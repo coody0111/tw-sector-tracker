@@ -7101,3 +7101,41 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 頁面還沒做（B），這則只驗資料。
 - 智邦的董監持股只到 2026-09、數值可疑（樣稿時發現），看一下是資料問題還是我讀錯欄位。
+
+
+## [2026-11-30] 個股籌碼 A 修正＋B：頁面
+
+### A 的 🔴 修正（commit 821ec08）
+- `data_key` 改成每張表「最新日:那天筆數」，並加 `foreign_holdings`。上市上櫃分開到、外資持股晚到都會再產一次。
+  測試：`test_late_market_same_day_triggers_rerun`、`test_foreign_holdings_in_key`。
+- 測試隔離：`publish()` 預設路徑改成呼叫時才取模組常數；`tests/conftest.py` autouse 把 `DB_PATH`／`OUT_DIR` 導到 tmp。
+  `_publish_env` 也 stub 掉 `_publish_stock_chips`。測試：`test_publish_stock_chips_in_tests_never_touches_real_files`。
+- 盤中不產：`test_run_only_publishes_stock_chips_outside_realtime`。
+- 另外（我交出後自己發現）：大戶比例先四捨五入到 2 位才相減，4 週累計會差 0.01。比例改留 4 位，
+  智邦 70.8347 − 69.7086 = **1.13**（你報告寫 1.12，是同一個四捨五入問題）。測試 `test_holder_change_not_rounded_first`。
+- 🟡 維持率口徑：個股籌碼頁維持用融資資料日的收盤（比較嚴謹），融資區塊標資料日；規格已註明。
+- 🟡 董監「大股東」欄改標「其他內部人」並加說明；10 月只抓到 17 檔是既有問題，另開。
+- 🟡 git 增長、小型股量比霸榜：等 Cody 決定，這次不動。
+
+### B 頁面（commit 26ad54e）
+- 新 `export/stock_chips_view.py`：`CHIPS_RENDER_JS`（scBars 正負長條、scColumns 一般長條、scLine 折線）共用；
+  `STOCK_VIEW_*` 是 chips.html#stock= 頁；`STOCK_CARD_*` 是族群頁卡片摘要。
+- `chips_generator`：`switchTab(id, focusTab, keepHash)`；初始網址是 `#stock=` 時不改網址；點分頁會離開個股檢視；
+  `hashchange` 切換個股／回分頁。
+- `index_generator`：卡片原本的一行籌碼換成 `#scChipsMini`，點開才 `loadStockChipsMini(sid, chipsHtml)`；讀不到 JSON 退回原本那一行。
+- 我用 scratch（master DB 唯讀產 JSON＋本機 http.server）截圖看過 1280 寬的 2345 頁跟卡片摘要。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（含 A 修正的新測試）；在有 DB 的 debug 資料夾跑完，`git status` 不能多出 `docs/stocks/`
+- [ ] 重現你上次的 scratch DB 情境：補上市融資後 `publish()` 要回 True、2345 margin.date 變新日
+- [ ] 頁面（scratch 產 JSON＋`python -m http.server`，不要寫 master docs/）：
+  - `chips.html#stock=2345`：燈號、大戶週增減兩組長條＋比例線、明細展開 26 週、融資長條、同族群表排序／點別檔切換、三大法人與明細、董監
+  - 輸入框：代號、名稱（例如「智易」）、不存在代號（顯示找不到）
+  - 點左側分頁 → 離開個股檢視；「← 回全市場籌碼」；瀏覽器上一頁
+  - `index.html#meta=網通設備` 點智邦 → 卡片摘要四列＋燈號 →「完整籌碼 →」到 chips.html#stock=2345 → 主族群連回 index.html#meta=網通設備
+  - 手機寬度 390（DevTools 裝置模擬；無頭 Chrome 最窄 500，截圖會裁切）：不能整頁橫向捲動，寬表格在框內捲
+  - stocks/ 不存在時（第一次部署前）卡片退回原本一行籌碼、個股頁顯示找不到，不壞頁
+- [ ] index.html 既有個股列表／卡片其他部分（K 線、近 N 日、基本面）沒被影響
+
+### 特別注意
+- 第一次產生 `docs/stocks` 會在發佈後的下一個收盤 15:00 或推薦發布 20:00。

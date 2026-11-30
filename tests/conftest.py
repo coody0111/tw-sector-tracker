@@ -10,3 +10,8 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "FUNDAMENTALS_STAMP_PATH", tmp_path / "fundamentals_last_update.txt")
     # 還原價事件表：測試不能讀到真的 data/corporate_events.csv（要用的測試自己傳 events_path）
     monkeypatch.setattr(recommend.data, "EVENTS_PATH", str(tmp_path / "no_events.csv"))
+    # 個股籌碼 JSON：沒給路徑的 publish() 一律讀 tmp 裡不存在的 DB、寫 tmp（2026-11-30 Debugger 🔴：
+    # 測試會真的讀工作目錄的 data/screener.db，把一千多個 JSON 寫進 docs/stocks/）
+    import export.stock_chips_data as stock_chips_data
+    monkeypatch.setattr(stock_chips_data, "DB_PATH", str(tmp_path / "no_screener.db"))
+    monkeypatch.setattr(stock_chips_data, "OUT_DIR", tmp_path / "stocks")

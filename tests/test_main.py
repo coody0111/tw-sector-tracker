@@ -610,6 +610,7 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
     monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
     monkeypatch.setattr(m, "_publish_weekly_chips", lambda push, failures=None: None)
+    monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: False)
     monkeypatch.setattr(pub, "latest_price_date", lambda: date.fromisoformat(day))
     monkeypatch.setattr(pub, "missing_inputs", lambda d, f: list(waiting))
     monkeypatch.setattr(pub, "shareholder_asof", lambda d: sh_asof)
@@ -793,3 +794,19 @@ def test_publish_stock_chips_pushes_only_when_written(monkeypatch):
     monkeypatch.setattr(scd, "publish", lambda **k: True)
     assert main._publish_stock_chips(push=True) is True and len(pushed) == 1
     assert main._publish_stock_chips(push=False) is True and len(pushed) == 1
+
+
+def test_publish_stock_chips_in_tests_never_touches_real_files(tmp_path):
+    """conftest 把 publish() 的預設 DB／輸出導到 tmp：沒有 DB → 例外被吞、回 False、不寫任何檔。"""
+    import export.stock_chips_data as scd
+    import main
+    from pathlib import Path
+    assert main._publish_stock_chips(push=False) is False
+    assert not Path(scd.OUT_DIR).exists()
+
+
+def test_run_only_publishes_stock_chips_outside_realtime():
+    """盤中（realtime）不產個股籌碼 JSON（2026-11-30 Debugger 🟡：沒有測試）。"""
+    import re
+    src = inspect.getsource(run)
+    assert re.search(r"if not realtime:\s*_publish_stock_chips\(push=False\)", src)

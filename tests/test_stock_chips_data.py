@@ -60,8 +60,8 @@ def test_publish_writes_stock_sector_and_meta(env):
     sectors = _read(out / "_sectors.json")
     assert sorted(r["stock_id"] for r in sectors["網通設備"]) == ["2345", "3596"]
     meta = _read(out / "_meta.json")
-    assert meta["key"] == {"price": "2026-11-27", "inst": "2026-11-27", "margin": "2026-11-27",
-                           "shareholder": "2026-11-27"} and meta["count"] == 2
+    assert meta["key"] == {"price": "2026-11-27:2", "inst": "2026-11-27:2", "margin": "2026-11-27:2",
+                           "foreign": "2026-11-27:2", "shareholder": "2026-11-27:2"} and meta["count"] == 2
 
 
 def test_publish_skips_same_key_and_reruns_on_new_data(env):
@@ -72,7 +72,32 @@ def test_publish_skips_same_key_and_reruns_on_new_data(env):
     con.execute("INSERT INTO institutional VALUES ('2345', '2026-11-30', 1000, 1000, 0, 2000)")
     con.close()
     assert scd.publish(**kw) is True
-    assert _read(out / "_meta.json")["key"]["inst"] == "2026-11-30"
+    assert _read(out / "_meta.json")["key"]["inst"] == "2026-11-30:1"
+
+
+def test_late_market_same_day_triggers_rerun(env):
+    """上市、上櫃同一天分開到：日期不變但筆數變了也要重產（2026-11-30 Debugger 🔴，融資先到上櫃）。"""
+    db, uni, out, kw = env
+    con = duckdb.connect(str(db))
+    con.execute("INSERT INTO margin VALUES ('2345', '2026-11-30', 2900, 100, 6, 0)")       # 先到一個市場
+    con.close()
+    assert scd.publish(**kw) is True
+    assert _read(out / "2345.json")["margin"]["date"] == "2026-11-30"
+    assert _read(out / "3596.json")["margin"]["date"] == "2026-11-27"
+    con = duckdb.connect(str(db))
+    con.execute("INSERT INTO margin VALUES ('3596', '2026-11-30', 2900, 100, 6, 0)")       # 另一個市場晚到
+    con.close()
+    assert scd.publish(**kw) is True
+    assert _read(out / "3596.json")["margin"]["date"] == "2026-11-30"
+
+
+def test_foreign_holdings_in_key(env):
+    db, uni, out, kw = env
+    assert scd.publish(**kw) is True
+    con = duckdb.connect(str(db))
+    con.execute("INSERT INTO foreign_holdings VALUES ('2345', '2026-11-30', 56.0)")
+    con.close()
+    assert scd.publish(**kw) is True
 
 
 def test_force_rewrites(env):

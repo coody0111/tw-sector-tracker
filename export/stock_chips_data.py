@@ -21,7 +21,8 @@ SECTORS_NAME = "_sectors.json"
 PRICE_LOOKBACK_DAYS = 200                        # 60 個交易日＋4 週股價，日曆天抓寬一點
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
 _SAFE_ID = re.compile(r"^[0-9A-Za-z]{1,10}$")    # 股號直接當檔名，先擋怪字元
-_KEY_TABLES = (("price", "daily_prices"), ("inst", "institutional"), ("margin", "margin"), ("shareholder", "shareholder"))
+_KEY_TABLES = (("price", "daily_prices"), ("inst", "institutional"), ("margin", "margin"),
+               ("foreign", "foreign_holdings"), ("shareholder", "shareholder"))
 
 
 def _connect(db_path):
@@ -33,11 +34,14 @@ def _connect(db_path):
 
 
 def data_key(con) -> dict:
-    """各來源最新資料日；任何一個變了才重產。"""
+    """各來源「最新資料日:那天的筆數」；任何一個變了才重產。
+    只看日期不夠：上市、上櫃同一天分開到（2026-11-30 融資先到上櫃），後到的市場日期不變，要靠筆數才知道要重產
+    （Debugger 🔴）。"""
     out = {}
     for key, table in _KEY_TABLES:
-        v = con.execute(f"SELECT max(date) FROM {table}").fetchone()[0]
-        out[key] = str(v)[:10] if v is not None else None
+        d, n = con.execute(f"SELECT max(date), count(*) FILTER (WHERE date = (SELECT max(date) FROM {table})) "
+                           f"FROM {table}").fetchone()
+        out[key] = f"{str(d)[:10]}:{n}" if d is not None else None
     return out
 
 
@@ -93,16 +97,19 @@ def _old_key(meta_path: Path):
         return None
 
 
-def publish(db_path=DB_PATH, universe_path=UNIVERSE_PATH, events_path=EVENTS_PATH,
-            out_dir=OUT_DIR, force: bool = False) -> bool:
-    """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。"""
-    out_dir = Path(out_dir)
+def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False) -> bool:
+    """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
+    沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
+    db_path = db_path or DB_PATH
+    universe_path = universe_path or UNIVERSE_PATH
+    events_path = events_path or EVENTS_PATH
+    out_dir = Path(out_dir or OUT_DIR)
     con = _connect(db_path)
     try:
         key = data_key(con)
         if not force and _old_key(out_dir / META_NAME) == key:
             return False
-        dates = [date.fromisoformat(v) for v in key.values() if v]
+        dates = [date.fromisoformat(v.split(":")[0]) for v in key.values() if v]
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events_path).items()}
     finally:
         con.close()

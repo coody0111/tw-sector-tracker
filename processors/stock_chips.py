@@ -122,7 +122,8 @@ def holder_weeks(sh: pd.DataFrame) -> list:
             old = prev.get(key) if prev else None
             return None if cur is None or old is None else _num(cur - old)
 
-        row = {"date": str(r.date)[:10], "pct": _num(pct), "pct1000": _num(pct1000),
+        # 比例留 4 位小數（集保原始精度），增減與 4 週累計才不會被先四捨五入吃掉（70.8347−69.7086＝1.13 不是 1.12）
+        row = {"date": str(r.date)[:10], "pct": pct, "pct1000": pct1000,
                "chg": diff(pct, "_pct"), "chg1000": diff(pct1000, "_pct1000"),
                "cnt": cnt, "cnt_chg": None if cnt is None or not prev or prev["cnt"] is None else cnt - prev["cnt"]}
         prev = {**row, "_pct": pct, "_pct1000": pct1000}

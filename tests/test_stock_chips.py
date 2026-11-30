@@ -100,6 +100,13 @@ def test_holder_weeks_and_change():
     assert sc.holder_change(weeks, 5) is None
 
 
+def test_holder_change_not_rounded_first():
+    # 智邦 10/30 → 11/27 原始值：先各自四捨五入到 2 位再相減會得 1.12，實際是 1.13
+    sh = _sh()
+    sh["lv12_15_pct"] = [69.7086, 70.2779, 70.2532, 70.4569, 70.8347]
+    assert sc.holder_change(sc.holder_weeks(sh), 4) == 1.13
+
+
 def _inst(px, foreign, trust):
     return pd.DataFrame({"date": px["date"], "foreign_net": foreign, "trust_net": trust, "dealer_net": 0})
 

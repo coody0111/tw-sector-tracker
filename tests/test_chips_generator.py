@@ -151,7 +151,7 @@ def test_generate_default_tab_is_margin_not_signal(tmp_path):
     output_path = tmp_path / "chips.html"
     generate(date(2026, 7, 5), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
-    assert "switchTab(_tabs.includes(_h)?_h:'tab-margin')" in html
+    assert "switchTab(_tabs.includes(_h)?_h:'tab-margin'," in html   # 第三個參數是 #stock= 時不改網址
 
 
 def test_coverage_flag_empty_when_not_partial():

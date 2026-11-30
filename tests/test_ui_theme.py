@@ -53,3 +53,9 @@ def test_index_header_uses_same_update_stamp():
 
 def test_heat_page_merged_into_index_not_in_nav():
     assert "heat.html" not in [h for h, _ in NAV_PAGES]          # 2026-11-02 熱度整合進族群績效
+
+
+def test_topbar_is_border_box_on_every_page():
+    """沒有全域 box-sizing reset 的頁面（report／weekly）按鈕會從 32px 變 44px、頁首 72px（2026-11-30 Cody）。
+    頁首自己帶 border-box，不靠各頁的 reset。"""
+    assert ".ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}" in SHARED_CSS

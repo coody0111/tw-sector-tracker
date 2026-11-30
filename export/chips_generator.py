@@ -848,7 +848,8 @@ _CSS = SHARED_CSS + """
 
 _TAB_JS = """
 <script>
-// keepHash：網址是 #stock=代號（個股籌碼頁）時，初始化分頁但不改網址；其餘情況點分頁就離開個股檢視
+// keepHash：開頁初始化時不改網址（2026-11-30：開頁就把網址改成 #tab-margin，瀏覽器載完會捲到那個分頁，一進來就往下跳 251px；
+// 網址是 #stock=代號 時也不能被改掉）。點分頁才改網址，並離開個股檢視。
 function switchTab(id, focusTab=false, keepHash=false){
   document.querySelectorAll('.tab-btn').forEach(b=>{
     const selected=b.dataset.tab===id;
@@ -877,7 +878,7 @@ document.querySelector('.tab-groups').addEventListener('keydown',e=>{
   switchTab(_tabs[next],true);
 });
 const _h=location.hash.slice(1);
-switchTab(_tabs.includes(_h)?_h:'tab-margin',false,_h.startsWith('stock='));
+switchTab(_tabs.includes(_h)?_h:'tab-margin',false,true);
 </script>
 """
 

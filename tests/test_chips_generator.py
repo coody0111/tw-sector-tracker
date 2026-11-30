@@ -923,5 +923,5 @@ def test_tab_init_keeps_stock_hash(tmp_path):
     html = output_path.read_text(encoding="utf-8")
     assert "function switchTab(id, focusTab=false, keepHash=false)" in html
     assert "if(keepHash)return;" in html
-    assert "_h.startsWith('stock='))" in html
+    assert "switchTab(_tabs.includes(_h)?_h:'tab-margin',false,true);" in html   # 開頁一律不改網址
     assert "hideStockView()" in html

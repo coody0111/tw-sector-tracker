@@ -375,16 +375,17 @@ tbody td{padding:5px 10px;border-bottom:1px solid #293346;vertical-align:middle;
 
 _TAB_JS = """
 <script>
-function switchTab(id){
+// keepHash：開頁初始化時不改網址——改成 #tab-xxx 的話瀏覽器載完會捲到那個分頁，一進來就往下跳（2026-11-30）
+function switchTab(id, keepHash=false){
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
   document.querySelector('.tab-btn[data-tab="'+id+'"]').classList.add('active');
   document.getElementById(id).classList.add('active');
-  history.replaceState(null,'','#'+id);
+  if(!keepHash)history.replaceState(null,'','#'+id);
 }
 const _tabs=['tab-overview','tab-screener','tab-patterns','tab-meta','tab-avoid'];
 const _h=location.hash.slice(1);
-switchTab(_tabs.includes(_h)?_h:'tab-screener');
+switchTab(_tabs.includes(_h)?_h:'tab-screener',true);
 let _exch='';
 function applyFilters(btn){
   if(btn&&btn.dataset.exch!==undefined){

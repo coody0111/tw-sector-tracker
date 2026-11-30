@@ -38,6 +38,8 @@ jobs:
           cp docs/.nojekyll _site/
           # report.html／weekly.html 的歷史切換會讀這兩個資料夾（index.json＋每期頁面）
           cp -r docs/reports docs/weekly _site/
+          # 個股籌碼 JSON（chips.html#stock=、族群頁卡片點開才讀）；第一次收盤排程跑完才會有
+          if [ -d docs/stocks ]; then cp -r docs/stocks _site/; fi
       - name: Check public site
         # 有內部文件或斷掉的相對連結就擋下部署，錯誤訊息會寫怎麼修
         run: python3 scripts/check_pages_site.py _site

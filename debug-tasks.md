@@ -7061,3 +7061,43 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+
+## [2026-11-30] 個股籌碼 A：資料與排程（頁面在下一則 B）
+
+規格：`docs/superpowers/specs/2026-11-27-stock-chips.md`；計畫：`docs/superpowers/plans/2026-11-30-stock-chips.md`（Task 1～4）。
+
+### 改了什麼
+- 新 `processors/stock_chips.py`：純函式。大戶逐週（400 張／千張、週增減、人數）、4 週累計、法人買超量比、
+  連買天數、融資區塊（佔比、維持率(估)、券資比）、四個籌碼燈號、同族群比較列。門檻集中在檔案最上面。
+- 新 `export/stock_chips_data.py`：`publish()` 只讀 DB＋還原價（`recommend.data.event_factors`／`adj_multiplier`），
+  寫 `docs/stocks/<代號>.json`、`_sectors.json`、`_meta.json`。`_meta.json` 的 key＝行情／三大法人／融資／集保最新日，
+  key 沒變就回 False 不寫。已不在股票池的檔會刪；股號不是英數字就跳過。
+- `main.py`：`_publish_stock_chips()`。收盤那輪（`not realtime`）在 `_push_html` 前產生，跟那次 push 一起帶上；
+  `publish_recommend()` finally 再呼叫一次（當晚籌碼到齊後）。`_push_html` 的 add 清單加 `docs/stocks`。
+- `.github/workflows/pages.yml`：`docs/stocks` 存在就複製進 `_site`。
+- 測試：`tests/test_stock_chips.py`、`tests/test_stock_chips_data.py`、`tests/test_main.py` 末尾 3 個。
+
+### 資料來源相關
+- 只讀 DB 既有表，不新增抓取，不分上市上櫃來源（都是 DB 裡已合併的表）。
+- **單位**：`institutional` 是股、`daily_prices.volume` 和 `margin` 是張。輸出一律張；法人買超量比 ÷1000。
+- 燈號的股價用還原價，而且只算到籌碼資料日（三大法人最新日），不用盤中價。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（新測試＋既有）
+- [ ] 用桌電 DB 跑一次（只讀 DB，輸出到暫存資料夾，**不要**寫進 master 的 docs/）：
+      `python -c "from export.stock_chips_data import publish; print(publish(db_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\screener.db', universe_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\stock_universe.csv', events_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\corporate_events.csv', out_dir=r'<暫存>'))"`
+      記下花多久、`docs/stocks` 總大小；再跑一次要回 False。DB 被排程鎖住就等一輪。
+- [ ] 智邦 2345 手算對 `2345.json`（直接查 DB）：
+  - 近 8 週大戶週增減、4 週累計（`shareholder.lv12_15_pct`）；千張 6 月前是 null 不是 0
+  - 外資、投信連買／連賣天數、20 日累計（張）
+  - 法人買超量比＝外資＋投信近 10 日（張）÷ 近 20 日均量（張）
+  - 四個燈號為什麼亮／不亮（11/30 盤中我算：價漲法人賣、大戶吃貨亮；門檻 0.5 百分點）
+  - 融資佔比、維持率(估) 跟 index.html 個股列表同一天的數字一致
+- [ ] `_sectors.json` 網通設備：2345 的名次；前幾名法人買超量比在 130%～160%，核對成交量口徑是不是真的這麼高
+- [ ] 抽一檔上櫃股、一檔沒融資的股票、一檔有減資的（台揚 2314），JSON 不壞、近 10 日漲跌用的是還原價
+- [ ] `run()` 盤中（realtime）不會呼叫 `_publish_stock_chips`
+
+### 特別注意
+- 頁面還沒做（B），這則只驗資料。
+- 智邦的董監持股只到 2026-09、數值可疑（樣稿時發現），看一下是資料問題還是我讀錯欄位。

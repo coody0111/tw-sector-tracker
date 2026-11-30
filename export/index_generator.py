@@ -26,6 +26,12 @@ import pandas as pd
 
 from export.heat_section import HEAT_SECTION_CSS, render_section as render_heat_section
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
+from export.ui_theme import SHARED_CSS, render_topbar
+
+# 2026-11-30 Cody 選 A：族群頁改用跟其他頁一樣的共用頁首（一行、按鈕順序一致），搜尋框移到頁首下方、內容最上面。
+_INDEX_SEARCH_CSS = (".index-search{margin:0 0 16px}.index-search .search-wrap{max-width:420px}"
+                     ".index-search .stock-search{min-height:40px;font-size:.86rem}"
+                     "@media (max-width:520px){.index-search .search-wrap{max-width:none}.index-search .stock-search{min-height:44px}}")
 
 _TIER_LABEL ={"super": "超強", "strong": "強", "mid": "整理", "weak": "弱", "superweak": "超弱"}
 
@@ -1478,12 +1484,9 @@ def generate(
         return
 
     date_str = trade_date.strftime("%Y-%m-%d")
-    weekday = ["一", "二", "三", "四", "五", "六", "日"][trade_date.weekday()]
     is_intraday = data_mode == "intraday"
     generated_at = generated_at or datetime.now()
     updated_time = generated_at.strftime("%H:%M")
-    updated_stamp = generated_at.strftime("%m/%d %H:%M")   # 右上「｜更新 10/27 00:39」，跟 ui_theme.format_data_date 同格式
-    mode_label = "盤中資料，尚未收盤確認" if is_intraday else "收盤快照"
 
     cards = build_heatgrid_cards(meta_perf, meta_signals, meta_chips, heatgrid_windows, cum_data)
     # 族群熱度（recommend/sector_heat.py，最近一次 20:00 資料到齊時算的）：預設依熱度排序（2026-10-27 Cody）
@@ -1571,32 +1574,21 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{_INDEX_SEARCH_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
-<header class="topbar">
-  <div class="brand"><div class="kicker">TW SECTOR TRACKER</div><h1>族群總覽</h1></div>
-  <div class="search-wrap">
-    <input id="stock-search" class="stock-search" placeholder="搜尋股票代號 / 名稱 / 族群…"
-      aria-label="搜尋股票代號、名稱或族群" oninput="searchStocks(this.value)" onblur="setTimeout(hideSearch,200)" autocomplete="off">
-    <div id="search-dropdown" class="search-dropdown" hidden></div>
-  </div>
-  <div class="updated"><strong>{mode_label}</strong><span>{date_str}（週{weekday}）｜更新 {updated_stamp}</span></div>
-  <nav class="nav-links" aria-label="主要功能">
-    <a class="nav-link active" href="index.html" aria-current="page">族群績效</a>
-    <a class="nav-link" href="report.html">每日報告</a>
-    <a class="nav-link" href="weekly.html">每週籌碼</a>
-    <a class="nav-link" href="chips.html">籌碼分析</a>
-    <a class="nav-link" href="patterns.html">形態掃描</a>
-    <a class="nav-link" href="momentum.html">逆轟策略</a>
-    <a class="nav-link" href="recommend.html">個股推薦</a>
-   <a class="nav-link" href="watchlist.html">自選股</a>
-  </nav>
-</header>
+{render_topbar("族群總覽", "index.html", date_str, data_mode="intraday" if is_intraday else "close", generated_at=generated_at)}
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
+  <div class="index-search" role="search">
+    <div class="search-wrap">
+      <input id="stock-search" class="stock-search" placeholder="搜尋股票代號 / 名稱 / 族群…"
+        aria-label="搜尋股票代號、名稱或族群" oninput="searchStocks(this.value)" onblur="setTimeout(hideSearch,200)" autocomplete="off">
+      <div id="search-dropdown" class="search-dropdown" hidden></div>
+    </div>
+  </div>
   {render_heat_section(heat)}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}

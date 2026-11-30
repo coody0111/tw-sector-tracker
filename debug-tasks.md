@@ -7170,3 +7170,16 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - heat.html（不在導覽裡）還是舊頁首，沒動。
+
+## [2026-12-01] 頁首統一修正：兩支舊測試
+
+### 改了什麼
+- `tests/test_ui_theme.py::test_index_header_uses_same_update_stamp`：改查 `generate()` 用 `render_topbar(` 且不再自己寫「｜更新」。
+- `tests/test_weekly_chips.py::test_new_page_is_pushed_and_linked`：族群頁導覽來自 NAV_PAGES，改查 `render_topbar(`。
+- 這次先 grep 了整個 tests/ 找查 index_generator 原始碼的測試，只有這兩支加 test_heat_page（仍過）。
+
+### 請 Debugger 驗證
+- [ ] 乾淨 clone 全套 pytest 全過
+
+### 特別注意
+- 🟡「今日研究」按鈕字型變 Public Sans（SHARED_CSS 的 `button{font-family:inherit}`）：跟全站一致，保留。

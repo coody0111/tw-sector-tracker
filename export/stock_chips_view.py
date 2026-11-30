@@ -355,8 +355,13 @@ const _SKV_COLS = [
 ];
 const _SKV_SIG_NAMES = {price_up_inst_sell: '價漲法人賣', price_up_holder_down: '價漲大戶減', margin_chase: '融資追高', holder_accumulate: '大戶吃貨'};
 
+// 法人買超量比：20 日均量 < 300 張（low_volume）排在一般股票後面——量少時一點買超就把比例放大（2026-12-01 Cody）
+function _skvLowLast(key) {
+  return (a, b) => key === 'inst_ratio' ? Number(!!a.low_volume) - Number(!!b.low_volume) : 0;
+}
+
 function _skvRank(rows, key, id) {
-  const ok = rows.filter(r => r[key] !== null && r[key] !== undefined).sort((a, b) => b[key] - a[key]);
+  const ok = rows.filter(r => r[key] !== null && r[key] !== undefined).sort((a, b) => _skvLowLast(key)(a, b) || b[key] - a[key]);
   const i = ok.findIndex(r => r.stock_id === id);
   return i < 0 ? '—' : `第 ${i + 1}／${rows.length}`;
 }
@@ -368,7 +373,7 @@ function _skvPeers(p, rows) {
     const av = a[key], bv = b[key];
     if (av === null || av === undefined) return 1;
     if (bv === null || bv === undefined) return -1;
-    return asc ? av - bv : bv - av;
+    return _skvLowLast(key)(a, b) || (asc ? av - bv : bv - av);
   });
   const head = _SKV_COLS.map(([k, label]) => {
     const sort = k === key ? (asc ? 'ascending' : 'descending') : 'none';
@@ -376,13 +381,15 @@ function _skvPeers(p, rows) {
   }).join('');
   const body = sorted.map((r, i) => `<tr class="${r.stock_id === p.stock_id ? 'me' : ''}"><td>${i + 1}</td>`
     + `<td class="l skv-peer"><a href="#stock=${encodeURIComponent(r.stock_id)}">${scEsc(r.name)}</a> <small style="color:var(--ui-ink-3,#636B80)">${scEsc(r.stock_id)}</small></td>`
-    + _SKV_COLS.map(([k, , fmt]) => `<td style="color:${scColor(r[k])}">${fmt(r[k])}</td>`).join('')
+    + _SKV_COLS.map(([k, , fmt]) => k === 'inst_ratio' && r.low_volume
+      ? `<td style="color:var(--ui-ink-3,#636B80)" title="20 日均量 ${r.avg_vol20 ?? '—'} 張">${fmt(r[k])} <small>量少</small></td>`
+      : `<td style="color:${scColor(r[k])}">${fmt(r[k])}</td>`).join('')
     + `<td class="l" style="color:var(--ui-accent,#F0BB55);font-size:.76rem">${(r.signals || []).map(k => _SKV_SIG_NAMES[k] || k).join(' · ') || '—'}</td></tr>`).join('');
   return `<section class="skv-card" aria-labelledby="skv-peer-h">
     <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
       <small style="font-size:.82rem;color:var(--ui-ink-2,#98A0B4)">法人買超量比 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
     <div class="skv-table-wrap"><table><thead><tr><th>#</th><th class="l">股票</th>${head}<th class="l">燈號</th></tr></thead><tbody>${body}</tbody></table></div>
-    <p class="skv-note">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量。只比主族群。點股票切換到那檔的籌碼頁。</p>
+    <p class="skv-note">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量；均量不到 300 張標「量少」、排在後面。只比主族群。點股票切換到那檔的籌碼頁。</p>
   </section>`;
 }
 

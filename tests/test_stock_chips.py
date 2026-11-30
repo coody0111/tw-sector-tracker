@@ -149,3 +149,21 @@ def test_sector_rows_sorted_by_inst_ratio():
     rows = sc.sector_rows([a, b, c])
     assert [r["stock_id"] for r in rows] == ["3", "1", "2"]
     assert rows[0]["signals"] == ["x"] and rows[0]["inst_ratio"] == 9.0
+
+
+def test_low_volume_sorted_after_normal():
+    """20 日均量 < 300 張＝量少：量比再高也排在一般股票後面（2026-12-01 Cody；網通設備前五名均量只有 100～250 張）。"""
+    small = {"stock_id": "8059", "name": "凱碩", "exchange": "TPEx", "summary": {"inst_ratio": 160.0, "avg_vol20": 150}, "signals": []}
+    big = {"stock_id": "2345", "name": "智邦", "exchange": "TWSE", "summary": {"inst_ratio": -10.1, "avg_vol20": 5435}, "signals": []}
+    edge = {"stock_id": "1", "name": "x", "exchange": "TWSE", "summary": {"inst_ratio": 5.0, "avg_vol20": 300}, "signals": []}
+    none = {"stock_id": "2", "name": "y", "exchange": "TWSE", "summary": {"inst_ratio": None, "avg_vol20": 10}, "signals": []}
+    rows = sc.sector_rows([small, big, edge, none])
+    assert [r["stock_id"] for r in rows] == ["1", "2345", "8059", "2"]
+    assert rows[2]["low_volume"] is True and rows[0]["low_volume"] is False      # 剛好 300 張不算量少
+
+
+def test_build_stock_has_avg_volume():
+    px = _px([100] * 30, volume=250)
+    p = sc.build_stock("8059", "凱碩", "TPEx", "網通設備", px, _inst(px, 1000, 0), pd.DataFrame(), pd.DataFrame(),
+                       pd.DataFrame(), pd.DataFrame())
+    assert p["summary"]["avg_vol20"] == 250 and sc.is_low_volume(p["summary"]["avg_vol20"])

@@ -925,3 +925,11 @@ def test_tab_init_keeps_stock_hash(tmp_path):
     assert "if(keepHash)return;" in html
     assert "switchTab(_tabs.includes(_h)?_h:'tab-margin',false,true);" in html   # 開頁一律不改網址
     assert "hideStockView()" in html
+
+
+def test_stock_view_marks_low_volume_peers(tmp_path):
+    """同族群表：均量 < 300 張的量比標「量少」，排名／排序排在後面（2026-12-01 Cody）。"""
+    output_path = tmp_path / "chips.html"
+    generate(date(2026, 12, 1), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    assert "function _skvLowLast(key)" in html and "r.low_volume" in html and "<small>量少</small>" in html

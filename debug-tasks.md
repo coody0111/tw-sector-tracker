@@ -7183,3 +7183,21 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 🟡「今日研究」按鈕字型變 Public Sans（SHARED_CSS 的 `button{font-family:inherit}`）：跟全站一致，保留。
+
+## [2026-12-01] 個股籌碼：晚上重產時機＋量少標示（Cody ok）
+
+### 改了什麼
+- `main.publish_recommend`：`stock_chips_ready = not waiting or past_deadline(...)`，只有這時 finally 才呼叫 `_publish_stock_chips`。
+  收盤那輪照舊產一次。目的：一天約 2 次，控制 git 增長（一週後量 `.git`）。
+- `processors/stock_chips.py`：`LOW_VOLUME_LOTS = 300`、`avg_volume()`、`is_low_volume()`；summary 多 `avg_vol20`（張）；
+  `sector_rows` 每列多 `avg_vol20`、`low_volume`，排序＝有量比的一般股 → 量少 → 沒量比。
+- `export/stock_chips_view.py`：同族群表量比欄量少的標灰＋「量少」，依量比排序與表頭名次都把量少排後（`_skvLowLast`）；說明文字補一句。
+- 已先 grep tests/：相關字串只有新測試會用到。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（新：test_publish_recommend_skips_stock_chips_while_waiting、test_publish_recommend_builds_stock_chips_when_ready_or_past_deadline、test_low_volume_sorted_after_normal、test_build_stock_has_avg_volume、test_stock_view_marks_low_volume_peers）
+- [ ] scratch 產 JSON：網通設備前段的凱碩／居易／盛達／展達／榮群／璟德等（均量 100～250 張）排到一般股之後、標「量少」；智邦法人買超量比名次變第 17／45（我 12/01 凌晨 scratch 看到的）
+- [ ] 剛好 300 張不算量少；改排其他欄位（大戶週增減等）時量少不影響順序
+
+### 特別注意
+- 無

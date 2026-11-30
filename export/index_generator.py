@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from export.heat_section import HEAT_SECTION_CSS, render_section as render_heat_section
+from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 
 _TIER_LABEL ={"super": "超強", "strong": "強", "mid": "整理", "weak": "弱", "superweak": "超弱"}
 
@@ -1570,7 +1571,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{_CSS}{HEAT_SECTION_CSS}</style>
+<style>{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -2348,12 +2349,17 @@ function openStockCard(sid) {{
         <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K 與成交量"></div>
         <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       </div>
-      ${{rollHtml}}${{chipsHtml}}${{_fundHtml(s.fundamentals)}}
+      ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
     </div>`;
   document.body.appendChild(backdrop);
   document.addEventListener('keydown', _stockCardEscHandler);
   mountStockChart(s);
+  // 籌碼摘要（大戶 8 週、外資／投信 20 日、融資）點開才讀 stocks/<代號>.json；讀不到退回今天的一行籌碼
+  loadStockChipsMini(sid, chipsHtml);
 }}
+
+{CHIPS_RENDER_JS}
+{STOCK_CARD_JS}
 
 function _stockCardEscHandler(e) {{
   if (e.key === 'Escape') closeStockCard();

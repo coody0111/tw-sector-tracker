@@ -903,3 +903,25 @@ def test_nav_badges_match_panel_cards_and_tabs_array_order(tmp_path):
     expected_tabs_str = ",".join(f"'tab-{t}'" for t, _, _ in tiers)
     assert tabs_array_match.group(1) == expected_tabs_str, \
         f"_tabs 陣列順序跟按鈕順序不一致：{tabs_array_match.group(1)} != {expected_tabs_str}"
+
+
+def test_generate_includes_stock_view_for_hash_route(tmp_path):
+    """chips.html#stock=代號 開個股籌碼頁（2026-11-30）：容器、讀 JSON、族群連回 index.html。"""
+    output_path = tmp_path / "chips.html"
+    generate(date(2026, 11, 30), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    assert 'id="stock-view"' in html
+    assert "'stocks/' + id + '.json'" in html and "stocks/_sectors.json" in html
+    assert "index.html#meta=" in html
+    assert "window.addEventListener('hashchange', _skvRoute)" in html
+
+
+def test_tab_init_keeps_stock_hash(tmp_path):
+    """初始化分頁時網址是 #stock= 就不能被 replaceState 改成 #tab-margin，否則個股頁一打開就跳走。"""
+    output_path = tmp_path / "chips.html"
+    generate(date(2026, 11, 30), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    assert "function switchTab(id, focusTab=false, keepHash=false)" in html
+    assert "if(keepHash)return;" in html
+    assert "_h.startsWith('stock='))" in html
+    assert "hideStockView()" in html

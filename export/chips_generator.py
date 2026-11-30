@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 import json
 
+from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_VIEW_CSS, STOCK_VIEW_HTML, STOCK_VIEW_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
 _CUM_THRESHOLD = 15
@@ -847,7 +848,8 @@ _CSS = SHARED_CSS + """
 
 _TAB_JS = """
 <script>
-function switchTab(id, focusTab=false){
+// keepHash：網址是 #stock=代號（個股籌碼頁）時，初始化分頁但不改網址；其餘情況點分頁就離開個股檢視
+function switchTab(id, focusTab=false, keepHash=false){
   document.querySelectorAll('.tab-btn').forEach(b=>{
     const selected=b.dataset.tab===id;
     b.classList.toggle('active',selected);
@@ -860,6 +862,8 @@ function switchTab(id, focusTab=false){
     p.classList.toggle('active',selected);
     p.hidden=!selected;
   });
+  if(keepHash)return;
+  if(typeof hideStockView==='function')hideStockView();
   history.replaceState(null,'','#'+id);
   if(typeof applyFilters==='function')applyFilters();
 }
@@ -873,7 +877,7 @@ document.querySelector('.tab-groups').addEventListener('keydown',e=>{
   switchTab(_tabs[next],true);
 });
 const _h=location.hash.slice(1);
-switchTab(_tabs.includes(_h)?_h:'tab-margin');
+switchTab(_tabs.includes(_h)?_h:'tab-margin',false,_h.startsWith('stock='));
 </script>
 """
 
@@ -1405,7 +1409,7 @@ def generate(
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>台股籌碼面板 {date_str}</title>
-  <style>{_CSS}</style>
+  <style>{_CSS}{STOCK_VIEW_CSS}</style>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到籌碼內容</a>
@@ -1445,6 +1449,7 @@ def generate(
       </div>
     </aside>
     <main id="main-content" class="main-content" tabindex="-1">
+      {STOCK_VIEW_HTML}
       {exch_filter_btns}
       {page_summary}
 
@@ -1504,6 +1509,7 @@ def generate(
   </div>
   </div>
   {_TAB_JS}
+  <script>{CHIPS_RENDER_JS}{STOCK_VIEW_JS}</script>
   <script>
   {exch_js_var}
   // 在個股代號旁加上市/上櫃 badge

@@ -244,6 +244,12 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 內容：加權、櫃買、台指期與三大法人台指期未平倉；融資維持率(估)的大盤與個股；大戶增加／減少最多各 10 檔、族群大戶增減、融資增減。
 融資維持率一律標明是估計值。報告要用 `shareholder` 最新資料日，先確認資料已到才出。
 
+## 🔎 個股籌碼（2026-11-30 Cody 要求）
+
+找族群時搭配看籌碼：族群頁個股卡片有籌碼摘要，「完整籌碼 →」到 `chips.html#stock=代號`（大戶每週增減、融資融券、主族群比較、籌碼燈號）。
+資料是 `docs/stocks/<代號>.json`，`main._publish_stock_chips` 在收盤那輪與推薦發布那幾輪產生，資料日期沒變就不重寫。
+規格 `docs/superpowers/specs/2026-11-27-stock-chips.md`；燈號門檻在 `processors/stock_chips.py` 最上面，都沒回測，只能標「觀察用」。
+
 ## 其他注意事項
 
 - **config.py 很大**，改動前先確認影響範圍

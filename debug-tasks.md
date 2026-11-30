@@ -7201,3 +7201,17 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+## [2026-12-01] 量少改用取整前均量判斷
+
+### 改了什麼
+- `processors/stock_chips.py`：`build_stock` 用未取整的 20 日均量算 `summary.low_volume`；`avg_vol20` 照舊取整顯示。
+  `sector_rows` 優先用 `summary.low_volume`，舊 payload 沒有這欄才退回用 `avg_vol20` 判斷。
+- 新測試 `test_low_volume_uses_unrounded_average`（均量 299.95 → 量少）。已 grep tests/。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] scratch 產 JSON：鼎天 3306、8249、6937 變量少
+
+### 特別注意
+- 無

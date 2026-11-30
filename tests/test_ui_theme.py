@@ -47,8 +47,9 @@ def test_all_pages_pass_data_mode_from_main():
 def test_index_header_uses_same_update_stamp():
     import inspect
     from export import index_generator
-    src = inspect.getsource(index_generator)
-    assert "｜更新 {updated_stamp}" in src
+    src = inspect.getsource(index_generator.generate)
+    # 2026-11-30 起族群頁直接用共用頁首，日期與「｜更新」字樣由 format_data_date 產生，不會再跟其他頁分岔
+    assert "render_topbar(" in src and "｜更新" not in src
 
 
 def test_heat_page_merged_into_index_not_in_nav():

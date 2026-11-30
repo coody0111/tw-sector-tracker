@@ -153,4 +153,5 @@ def test_new_page_is_pushed_and_linked():
     import main as m
     from export.ui_theme import NAV_PAGES
     assert '"docs/weekly"' in inspect.getsource(m._push_html) and ("weekly.html", "每週籌碼") in NAV_PAGES
-    assert 'href="weekly.html"' in Path("export/index_generator.py").read_text(encoding="utf-8")
+    # 族群頁 2026-11-30 起用共用頁首（導覽來自 NAV_PAGES），不再自己寫連結
+    assert "render_topbar(" in Path("export/index_generator.py").read_text(encoding="utf-8")

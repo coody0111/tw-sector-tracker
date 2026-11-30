@@ -7150,3 +7150,36 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 🟡 個股模式藏起左側分頁是刻意的（樣稿就是全寬）；離開靠「← 回全市場籌碼」、上方導覽、上一頁。清單那項不用再驗。
+
+## [2026-11-30] 頁首統一（Cody：「每一個點進去都怪怪的」）
+
+### 改了什麼
+- commit 76b6c9c：
+  - `export/ui_theme.py`：`.ui-topbar` 與底下元素一律 `box-sizing:border-box`。report／weekly 沒有全域 reset，按鈕原本 44px、頁首 72px，其他頁是 32／53。
+  - `export/chips_generator.py`、`export/patterns_generator.py`：開頁初始化分頁不再 `replaceState('#tab-xxx')`。
+    原本瀏覽器載完會捲到那個分頁，chips.html 一進來就往下跳 251px（頁首上方看起來一大塊空白）。點分頁才改網址，行為不變。
+- commit（這則）：`export/index_generator.py` 改用 `render_topbar`（Cody 選 A），按鈕順序跟 `ui_theme.NAV_PAGES` 一樣；
+  搜尋框移到頁首下方、內容最上面（`.index-search`）。拿掉自己的 `<header class="topbar">`，舊 `.topbar` CSS 沒刪（沒用到）。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（新測試：test_topbar_is_border_box_on_every_page、test_tab_init_does_not_rewrite_url、test_index_uses_shared_topbar_and_search_below）
+- [ ] 9 頁（index／report／weekly／chips／patterns／momentum／recommend／watchlist）1280 寬：頁首都 53px、按鈕 32px、順序一致、目前頁標亮
+- [ ] chips.html、patterns.html 直接開不會往下跳；`#tab-holder`、`#stock=2345` 這類網址照樣開對分頁；點分頁網址會變
+- [ ] index：搜尋框打代號／名稱／族群，下拉選單能用、不被遮；`#meta=族群` 深連結；手機 390 頁首改成 static、按鈕列橫向捲動
+- [ ] index 其他區塊（熱度、排行、抽屜、個股卡片、自選）沒被 SHARED_CSS 影響
+
+### 特別注意
+- heat.html（不在導覽裡）還是舊頁首，沒動。
+
+## [2026-12-01] 頁首統一修正：兩支舊測試
+
+### 改了什麼
+- `tests/test_ui_theme.py::test_index_header_uses_same_update_stamp`：改查 `generate()` 用 `render_topbar(` 且不再自己寫「｜更新」。
+- `tests/test_weekly_chips.py::test_new_page_is_pushed_and_linked`：族群頁導覽來自 NAV_PAGES，改查 `render_topbar(`。
+- 這次先 grep 了整個 tests/ 找查 index_generator 原始碼的測試，只有這兩支加 test_heat_page（仍過）。
+
+### 請 Debugger 驗證
+- [ ] 乾淨 clone 全套 pytest 全過
+
+### 特別注意
+- 🟡「今日研究」按鈕字型變 Public Sans（SHARED_CSS 的 `button{font-family:inherit}`）：跟全站一致，保留。

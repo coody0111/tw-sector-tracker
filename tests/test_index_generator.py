@@ -2061,3 +2061,22 @@ def test_stock_card_loads_chips_summary_and_links_to_stock_chips_page(tmp_path):
     assert "function renderStockChipsMini" in html
     assert "chips.html#stock=" in html
     assert "function scBars" in html and ".sc-mini-row" in html
+
+
+def test_index_uses_shared_topbar_and_search_below(tmp_path):
+    """2026-11-30 Cody 選 A：族群頁頁首跟其他頁同一套（一行、按鈕順序 ui_theme.NAV_PAGES），搜尋框移到頁首下方。"""
+    from export.ui_theme import NAV_PAGES
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+
+    generate(date(2026, 11, 30), meta_perf, universe_df, {}, {}, prices_df, {}, output_path=str(output_path))
+
+    html = output_path.read_text(encoding="utf-8")
+    assert '<header class="ui-topbar">' in html and '<header class="topbar">' not in html
+    hrefs = [h for h, _ in NAV_PAGES]
+    nav = html.split('class="ui-nav"')[1].split("</nav>")[0]
+    assert [nav.index(f'href="{h}"') for h in hrefs] == sorted(nav.index(f'href="{h}"') for h in hrefs)
+    assert 'class="ui-nav-link active" href="index.html"' in nav
+    assert html.index("</header>") < html.index('id="stock-search"') < html.index('class="market-section"')

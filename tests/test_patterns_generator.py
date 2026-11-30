@@ -60,3 +60,12 @@ def test_gap_badge_renders_percent_volume_and_fill_state():
     assert "向上跳空 3.25%" in html
     assert "量能確認" in html
     assert "盤中未回補" in html
+
+
+def test_tab_init_does_not_rewrite_url(tmp_path):
+    """開頁就把網址改成 #tab-screener，瀏覽器載完會捲到那個分頁、一進來就往下跳（2026-11-30）。"""
+    out = tmp_path / "patterns.html"
+    generate(date(2026, 6, 27), _SAMPLE, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "switchTab(_tabs.includes(_h)?_h:'tab-screener',true);" in html
+    assert "if(!keepHash)history.replaceState" in html

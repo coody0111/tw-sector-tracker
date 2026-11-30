@@ -7792,3 +7792,93 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（可以發佈）
+
+## [2026-11-30] 報告 - 個股籌碼 A：資料與排程（05ea79f）
+
+### 🔴 數據問題（需立刻修）
+- 問題：**同一天的籌碼分上市、上櫃兩批到，先到的那批一產完，後到的那批當天就不會再重產**。
+  位置：export/stock_chips_data.py `data_key()`（第 35～41 行）＋ `publish()` 第 103 行；main.py `publish_recommend()` 的 finally
+  說明：
+  - key 只記每張表的 `max(date)`。只要有一個市場的資料到了，max 就是今天；另一個市場晚點補齊時 max 還是今天，key 不變，`publish()` 回 False 跳過。
+  - `_publish_stock_chips` 放在 `publish_recommend()` 的 finally，**「還在等資料」那幾輪也會跑**，所以會先用不完整的資料寫一次。
+  - 今晚就是這樣：master DB 的 margin 11/30 只有上櫃 493 檔（上市 0 檔），三大法人則已到齊。這時產出來的檔，三大法人是 11/30，但上市股（例如 2345）的融資停在 11/27，而 `_meta.json` 的 margin key 已經是 11/30。
+  - 依 log，11/27 20:00 也等過「上市三大法人」，所以三大法人一樣會碰到。
+  - `foreign_holdings` 完全沒進 key，外資持股比例（今晚就在等「上市外資持股」）補齊後也不會觸發重產。
+  重現（scratch 複製 DB，不動正式資料）：
+  - 在 master DB 現況（11/30 融資只有上櫃）下跑 `publish()` → True，2345 的 margin.date = 11-27。
+  - 把上市 11/30 融資補進 scratch DB（2236 筆）再跑 → **False**，2345 還是 11-27。
+  建議（擇一）：
+  - key 改成每張表在最新日的筆數（或分市場的最新日），而且 `foreign_holdings` 也要進 key；
+  - 或者 `publish_recommend` 只在 `missing_inputs` 為空（或已過 deadline）時才產。
+
+### 🔴 程式問題（需立刻修）
+- 問題：**`publish_recommend` 的既有測試會真的跑 `publish()`，讀工作目錄的 `data/screener.db`，把一千多個 JSON 寫進工作目錄的 `docs/stocks/`**。debug 資料夾有一個舊的小 DB，所以這裡有 1 個測試失敗。
+  重現：
+  - debug 資料夾執行 `python -m pytest -q` → **1 failed, 1090 passed, 1 skipped**。
+  - `test_main.py::test_publish_waits_until_inputs_complete` 失敗：calls 多了一個 `('push', '2026-11-30')`。
+  - 跑完工作區多出 `?? docs/stocks/`：1043 個檔，`_meta.json` 的 key 是 price 2026-09-01，也就是這個資料夾那顆舊 DB。
+  原因：
+  - `_publish_env` 有 stub `_publish_weekly_chips`，但沒有 stub `_publish_stock_chips`。
+  - 有 DB 時 `publish()` 回 True，接著觸發 `_push_html`。
+  - 乾淨 clone（CI、dev 資料夾都沒有 `data/screener.db`）會連線失敗、例外被吞掉，所以那邊測試會過，問題被藏起來。
+  影響：
+  - 誰在有 DB 的資料夾跑 pytest，就會產出 `docs/stocks/`。master 資料夾有正式 DB，在那裡跑會寫出正式資料的 JSON，而且不在 git 管控內。
+  - 這種「看機器有沒有 DB」的測試差異，就是 11/26 `test_scan_patterns` 那類問題。
+  建議：
+  - `_publish_env`（或用 autouse fixture）把 `_publish_stock_chips` stub 掉；
+  - `publish()` 的預設路徑在測試裡不能碰到真檔。
+  - 我已把 debug 資料夾裡測試產生的 `docs/stocks/` 刪掉（未追蹤檔、是我跑測試造成的）。
+
+### 🟡 建議改善
+- **index.html 的融資維持率(估) 跟 JSON 不一樣**：2345 的 index.html 是 186.1，JSON 是 178.6。
+  - 原因：index 用今天的收盤 1620，JSON 用融資資料日 11/27 的收盤 1555，兩邊的 20 日均價都差不多是 1451。
+  - JSON 對齊融資日其實比較嚴謹；融資跟行情同一天時兩邊就會一樣。
+  - 交接說「要一致」，所以請選一個口徑，頁面上標資料日。
+  - 融資佔比兩邊都是 0.5，一致。
+- **`docs/stocks` 每次重產，大約讓 git 長 2.5 MB**：
+  - 1043 檔，未壓縮 13.0 MB，zlib 壓縮後 2.49 MB。目前 master `.git` 是 223 MB。
+  - 一天產 2～3 次，一年大約多 1～2 GB（實際 delta 壓縮後應該少一些）。
+  - 要不要改成 Actions 產、或不進 git，**請 Cody 決定**。
+- **法人買超量比 130～160%：口徑沒錯，是成交量少的小型股排在前面**。
+  - 前五名（8059 凱碩、6216、3027、5388、2419）20 日均量只有 100～250 張。
+  - 定義是「10 日合計 ÷ 1 日均量」，所以本來就可能超過 100%。
+  - 想避免冷門股霸榜，可以設最低均量門檻，或改成 ÷ 10 日總量。
+- **盤中不產沒有測試**：`run()` 的 `if not realtime:` 有寫，但 test_main 新增的 3 個測試都沒涵蓋 realtime=True。
+- **董監持股：資料沒讀錯，是 10 月那批沒抓完（既有問題）**：
+  - `insider_holdings` 2026-10-01 只有 17 檔，9 月是 1028 檔，所以智邦只到 9 月。
+  - 智邦的 `major_holder_shares=37` 跟爬蟲邏輯一致：`_classify_role` 把非董監頭銜（例如經理人）都歸進「大股東」桶，2330 這一欄是 0。數值不是錯，但「大股東持股」這個名字會讓人誤會。
+  - healthcheck 只看 `max(report_date)`，所以把 10 月判成正常。建議 healthcheck 也檢查最新月的檔數。
+- **規格「台揚 −63%（減資）」的說法不對**：
+  - 2314 的減資是 2025-10-20，不在 10 日窗內。
+  - 這 12 天原始收盤天天跌停（5.40 → 1.78），−63% 是真的跌，還原價沒算錯。規格這句可以更正。
+
+### ✅ 驗證通過
+- **實跑**（master DB 唯讀，輸出到 scratch，沒寫 master docs/）：
+  - 第一次 True，9.4 秒，1043 個檔（1041 檔＋`_sectors`＋`_meta`），13.0 MB。
+  - 第二次 False，0.0 秒。
+  - 跑完 master 工作區沒有新變更。
+- **智邦 2345 手算（直接查 DB）全部一致**：
+  - 大戶：本週 +0.38、4 週累計 +1.12（70.8347 − 69.7086）。
+  - 千張大戶：6 月起前幾週 `pct1000`、`chg1000` 是 null，不是 0。
+  - 外資連賣 10 天、投信連買 4 天；20 日外資 −11,702 張、投信 +9,304 張。
+  - 外資＋投信 10 日 −548.9 張；20 日均量 5,434.6 張 → 法人買超量比 −10.1%。
+  - 近 10 日還原價 1380 → 1620，+17.39%（窗內沒有事件）。
+  - 燈號：
+    - 價漲法人賣 亮（+17.4% 且 −549 張）；
+    - 大戶吃貨 亮（+1.12 ≥ 0.5）；
+    - 價漲大戶減 不亮（4 週股價 −3.7%）；
+    - 融資追高 不亮（融資 +4.8% < 2×17.4%，位置第 47 百分位）。
+- `_sectors.json` 網通設備 45 檔，2345 排第 36（法人買超量比 −10.1%）。
+- 前三名的量比我用 DB 重算：160.3／150.8／143.6，JSON 是 160.1／151.0／143.7（JSON 先換成張再除，差在四捨五入）。
+- **成交量確認是張**：上市 11/30 推算成交值約 6,127 億、上櫃約 1,519 億，量級合理。
+- **抽查**：
+  - 上櫃 8059：融資餘額 0，維持率 null、margin10 null，JSON 正常。
+  - 沒融資的股票 36 檔（例如 2237）：margin 區塊整個是空的；新上市股 w4 是 null。
+  - 2314 用還原價；1043 個檔都是合法 JSON（`allow_nan=False`）。
+- `run()`：`_publish_stock_chips(push=False)` 在 `_push_html` 前、`if not realtime` 內。
+- `pages.yml`：只在 `docs/stocks` 存在時複製。
+- 乾淨 CI clone 跑 `tests/test_main.py` 54 passed，沒產生 `docs/stocks`。
+
+### 結論
+- [x] 需要修改後再確認（晚到的市場不會重產；測試沒隔離會寫 docs/stocks）
+- [ ] 可以繼續下一個任務

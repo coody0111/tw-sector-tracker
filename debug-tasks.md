@@ -7139,3 +7139,14 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 第一次產生 `docs/stocks` 會在發佈後的下一個收盤 15:00 或推薦發布 20:00。
+
+## [2026-11-30] 個股籌碼 B 修正：預設分頁測試
+
+### 改了什麼
+- `tests/test_chips_generator.py::test_generate_default_tab_is_margin_not_signal` 改比 `switchTab(_tabs.includes(_h)?_h:'tab-margin',`（初始呼叫多了 keepHash 參數，行為不變）。
+
+### 請 Debugger 驗證
+- [ ] 乾淨 clone 全套 pytest 全過
+
+### 特別注意
+- 🟡 個股模式藏起左側分頁是刻意的（樣稿就是全寬）；離開靠「← 回全市場籌碼」、上方導覽、上一頁。清單那項不用再驗。

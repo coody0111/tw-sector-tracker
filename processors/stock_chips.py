@@ -257,6 +257,7 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
                                 date.fromisoformat(weeks[-1]["date"]))
            if len(weeks) > HOLDER_WEEKS else None)
     margin_block, m10, rank = _margin_block(margin, px, exchange, _total_shares(sh))
+    vol20 = avg_volume(px, chips_end) if chips_end is not None else None
     sigs = signals(p10, i10, p4w, w4, m10, rank)
     last = px.iloc[-1] if not px.empty else None
     fpct = []
@@ -275,7 +276,9 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
                     if chips_end is not None and inst is not None and not inst.empty else None,
                     "wk": weeks[-1]["chg"] if weeks else None, "w4": w4, "p4w": p4w, "margin10": m10,
                     "margin_rank": rank,
-                    "avg_vol20": _num(avg_volume(px, chips_end), 0) if chips_end is not None else None},
+                    "avg_vol20": _num(vol20, 0),
+                    # 用取整前的均量判斷（Debugger 12/01：299.95 取整成 300 就不算量少了）
+                    "low_volume": is_low_volume(vol20)},
         "holder": {"weeks": weeks[-HOLDER_HISTORY:]},
         "inst": _inst_block(inst, chips_end),
         "foreign_pct": fpct,
@@ -292,6 +295,6 @@ def sector_rows(payloads: list) -> list:
     """同族群比較表：每檔一列，依法人買超量比由高到低；量少的排在後面，沒有值的排最後。"""
     rows = [{"stock_id": p["stock_id"], "name": p["name"], "exchange": p.get("exchange"),
              **{k: p["summary"].get(k) for k in ("r10", "inst_ratio", "wk", "w4", "margin10", "avg_vol20")},
-             "low_volume": is_low_volume(p["summary"].get("avg_vol20")),
+             "low_volume": p["summary"].get("low_volume", is_low_volume(p["summary"].get("avg_vol20"))),
              "signals": [s["key"] for s in p["signals"] if s["on"]]} for p in payloads]
     return sorted(rows, key=lambda r: (r["inst_ratio"] is None, r["low_volume"], -(r["inst_ratio"] or 0)))

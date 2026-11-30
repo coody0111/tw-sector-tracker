@@ -167,3 +167,13 @@ def test_build_stock_has_avg_volume():
     p = sc.build_stock("8059", "凱碩", "TPEx", "網通設備", px, _inst(px, 1000, 0), pd.DataFrame(), pd.DataFrame(),
                        pd.DataFrame(), pd.DataFrame())
     assert p["summary"]["avg_vol20"] == 250 and sc.is_low_volume(p["summary"]["avg_vol20"])
+
+
+def test_low_volume_uses_unrounded_average():
+    """299.95 張取整會變 300（不算量少），要用取整前的值判斷（Debugger 2026-12-01：鼎天 3306）。"""
+    px = _px([100] * 20, volume=300)
+    px.loc[px.index[-1], "volume"] = 299                # 20 日均量 299.95
+    p = sc.build_stock("3306", "鼎天", "TPEx", "網通設備", px, _inst(px, 1000, 0), pd.DataFrame(), pd.DataFrame(),
+                       pd.DataFrame(), pd.DataFrame())
+    assert p["summary"]["avg_vol20"] == 300 and p["summary"]["low_volume"] is True
+    assert sc.sector_rows([p])[0]["low_volume"] is True

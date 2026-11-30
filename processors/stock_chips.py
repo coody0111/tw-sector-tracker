@@ -22,6 +22,7 @@ MARGIN_RANK_DAYS = 60      # 融資佔比在近 60 日的位置
 MARGIN_RANK_PCT = 0.8      # 前 20%
 MARGIN_RANK_MIN_DAYS = 20  # 少於這麼多天不比位置
 AVG_VOLUME_DAYS = 20       # 法人買超量比的均量
+LOW_VOLUME_LOTS = 300      # 20 日均量低於這個張數＝量少：量比容易被一點買超放大，同族群排名排到最後（2026-12-01 Cody）
 
 # 輸出長度
 INST_DAYS = 60
@@ -98,12 +99,18 @@ def _inst_sum_lots(inst: pd.DataFrame, end, n: int):
     return _lots((x["foreign_net"].fillna(0) + x["trust_net"].fillna(0)).sum())
 
 
+def avg_volume(px: pd.DataFrame, end):
+    """end（含）往前 20 個交易日的平均成交量（張）；沒有資料回 None。"""
+    vol = _upto(px, end).tail(AVG_VOLUME_DAYS)
+    avg = vol["volume"].mean() if not vol.empty else None
+    return None if avg is None or math.isnan(avg) else float(avg)
+
+
 def inst_ratio(inst: pd.DataFrame, px: pd.DataFrame, end, n: int = PRICE_DAYS):
     """法人買超量比：外資＋投信近 n 日合計（張）÷ 近 20 日平均成交量（張）× 100。"""
     total = _inst_sum_lots(inst, end, n)
-    vol = _upto(px, end).tail(AVG_VOLUME_DAYS)
-    avg = vol["volume"].mean() if not vol.empty else None
-    if total is None or not avg or math.isnan(avg):
+    avg = avg_volume(px, end)
+    if total is None or not avg:
         return None
     return _num(total / avg * 100, 1)
 
@@ -250,6 +257,7 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
                                 date.fromisoformat(weeks[-1]["date"]))
            if len(weeks) > HOLDER_WEEKS else None)
     margin_block, m10, rank = _margin_block(margin, px, exchange, _total_shares(sh))
+    vol20 = avg_volume(px, chips_end) if chips_end is not None else None
     sigs = signals(p10, i10, p4w, w4, m10, rank)
     last = px.iloc[-1] if not px.empty else None
     fpct = []
@@ -267,7 +275,10 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
         "summary": {"r10": p10, "inst10": i10, "inst_ratio": inst_ratio(inst, px, chips_end)
                     if chips_end is not None and inst is not None and not inst.empty else None,
                     "wk": weeks[-1]["chg"] if weeks else None, "w4": w4, "p4w": p4w, "margin10": m10,
-                    "margin_rank": rank},
+                    "margin_rank": rank,
+                    "avg_vol20": _num(vol20, 0),
+                    # 用取整前的均量判斷（Debugger 12/01：299.95 取整成 300 就不算量少了）
+                    "low_volume": is_low_volume(vol20)},
         "holder": {"weeks": weeks[-HOLDER_HISTORY:]},
         "inst": _inst_block(inst, chips_end),
         "foreign_pct": fpct,
@@ -276,9 +287,14 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
     }
 
 
+def is_low_volume(avg_vol20) -> bool:
+    return avg_vol20 is not None and avg_vol20 < LOW_VOLUME_LOTS
+
+
 def sector_rows(payloads: list) -> list:
-    """同族群比較表：每檔一列，依法人買超量比由高到低（沒有值的排最後）。"""
+    """同族群比較表：每檔一列，依法人買超量比由高到低；量少的排在後面，沒有值的排最後。"""
     rows = [{"stock_id": p["stock_id"], "name": p["name"], "exchange": p.get("exchange"),
-             **{k: p["summary"].get(k) for k in ("r10", "inst_ratio", "wk", "w4", "margin10")},
+             **{k: p["summary"].get(k) for k in ("r10", "inst_ratio", "wk", "w4", "margin10", "avg_vol20")},
+             "low_volume": p["summary"].get("low_volume", is_low_volume(p["summary"].get("avg_vol20"))),
              "signals": [s["key"] for s in p["signals"] if s["on"]]} for p in payloads]
-    return sorted(rows, key=lambda r: (r["inst_ratio"] is None, -(r["inst_ratio"] or 0)))
+    return sorted(rows, key=lambda r: (r["inst_ratio"] is None, r["low_volume"], -(r["inst_ratio"] or 0)))

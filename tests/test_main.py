@@ -810,3 +810,31 @@ def test_run_only_publishes_stock_chips_outside_realtime():
     import re
     src = inspect.getsource(run)
     assert re.search(r"if not realtime:\s*_publish_stock_chips\(push=False\)", src)
+
+
+def _stock_chips_calls(monkeypatch, m):
+    calls = []
+    monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: calls.append(push) or False)
+    return calls
+
+
+def test_publish_recommend_skips_stock_chips_while_waiting(monkeypatch, tmp_path):
+    """推薦發布那幾輪：籌碼還沒到齊、也還沒過期限就不重產個股籌碼 JSON（2026-12-01 Cody：一晚約一次，控制 git 增長）。"""
+    m, path, calls = _publish_env(monkeypatch, tmp_path, None, waiting=["上市三大法人"])
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: False)
+    chips = _stock_chips_calls(monkeypatch, m)
+    m.publish_recommend()
+    assert chips == []
+
+
+def test_publish_recommend_builds_stock_chips_when_ready_or_past_deadline(monkeypatch, tmp_path):
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(), waiting=["集保"])
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: True)        # 過期限：用已到資料產
+    chips = _stock_chips_calls(monkeypatch, m)
+    monkeypatch.setattr(m, "_run_and_publish", lambda *a, **k: {"mode": "publish", "updated": True})
+    m.publish_recommend()
+    assert chips == [True]
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload())          # 全部到齊
+    chips = _stock_chips_calls(monkeypatch, m)
+    m.publish_recommend()
+    assert chips == [True]

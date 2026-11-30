@@ -657,6 +657,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     from recommend.publish import latest_price_date, missing_inputs, past_deadline, shareholder_asof
     out = {"mode": "publish", "updated": False, "first": False, "added": [], "withdrawn": [], "waiting": [],
            "recommend": None}
+    stock_chips_ready = False      # 個股籌碼 JSON 只在當天籌碼到齊（或過了發布期限）才重產，一晚約一次（2026-12-01 Cody：控制 git 增長）
     try:
         ids = pd.read_csv(UNIVERSE_PATH, dtype=str, encoding="utf-8-sig")["stock_id"].tolist()
         _update_chips_db(date.today(), ids)
@@ -666,6 +667,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         prev = json.loads(RECOMMEND_PAYLOAD_PATH.read_text(encoding="utf-8")) if RECOMMEND_PAYLOAD_PATH.exists() else None
         same_day = prev is not None and prev.get("trade_date") == day.isoformat()
         waiting = missing_inputs(day, is_trading_day)
+        stock_chips_ready = not waiting or past_deadline(datetime.now(), day, is_trading_day)
         if waiting and not past_deadline(datetime.now(), day, is_trading_day):
             logger.info("個股推薦 %s 還在等資料：%s（下次排程再試）", day, "、".join(waiting))
             out["waiting"] = waiting
@@ -679,7 +681,8 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     finally:
         weekly_failures: list = []
         out["weekly_chips"] = _publish_weekly_chips(push, weekly_failures)
-        _publish_stock_chips(push, weekly_failures)
+        if stock_chips_ready:
+            _publish_stock_chips(push, weekly_failures)
         if weekly_failures:
             out["push_failed"] = "、".join([r for r in (out.get("push_failed"), *weekly_failures) if r])
         if summary_path:

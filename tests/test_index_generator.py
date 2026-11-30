@@ -2044,3 +2044,20 @@ def test_generate_without_heat_still_works(tmp_path):
              output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
     assert 'data-heat=""' in html and '<option value="heat">熱度</option>' in html
+
+
+def test_stock_card_loads_chips_summary_and_links_to_stock_chips_page(tmp_path):
+    """個股卡片點開才讀 stocks/<代號>.json 畫籌碼摘要，並連到 chips.html#stock=（2026-11-30）。"""
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+
+    generate(date(2026, 11, 30), meta_perf, universe_df, {}, {}, prices_df, {}, output_path=str(output_path))
+
+    html = output_path.read_text(encoding="utf-8")
+    assert 'id="scChipsMini"' in html
+    assert "loadStockChipsMini(sid, chipsHtml)" in html          # 讀不到 JSON 退回原本一行籌碼
+    assert "function renderStockChipsMini" in html
+    assert "chips.html#stock=" in html
+    assert "function scBars" in html and ".sc-mini-row" in html

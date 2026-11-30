@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>智邦 個股籌碼</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#080B12}
+a{color:#F0BB55;text-decoration:none}a:hover{color:#F7D28A;text-decoration:underline}
+th button{all:unset;cursor:pointer}th button:hover{color:#DADFE8}
+tr.peer:hover td{background:#161D2C}
+</style>
+</helmet>
+<div style="background: #080B12; color: #DADFE8; font-family: 'Public Sans', 'Microsoft JhengHei', 'PingFang TC', sans-serif; font-size: 14px; line-height: 1.55; min-height: 2350px;">
+  <nav aria-label="主選單" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 12px 26px; border-bottom: 1px solid #293346; background: #0F1420;">
+    <span style="font-weight: 800; letter-spacing: .02em; margin-right: 10px;">TW Sector</span>
+    <a href="#" style="color: #98A0B4;">族群績效</a>
+    <a href="#" style="color: #98A0B4;">每日報告</a>
+    <a href="#" style="color: #98A0B4;">每週籌碼</a>
+    <a href="#" style="color: #DADFE8; font-weight: 700; border-bottom: 2px solid #F0BB55; padding-bottom: 2px;">籌碼分析</a>
+    <a href="#" style="color: #98A0B4;">形態掃描</a>
+    <a href="#" style="color: #98A0B4;">個股推薦</a>
+  </nav>
+
+  <main style="max-width: 1240px; margin: 0 auto; padding: 22px 26px 60px; display: flex; flex-direction: column; gap: 22px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: #98A0B4;">
+      <a href="#">← 回全市場籌碼</a>
+      <span style="color: #636B80;">/</span>
+      <span>個股籌碼</span>
+    </div>
+
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;">
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;">
+          <h1 style="margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .01em;">智邦</h1>
+          <span style="font-size: 18px; color: #98A0B4; font-variant-numeric: tabular-nums;">2345 · 上市</span>
+          <span style="font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;">1,620</span>
+          <span style="font-size: 16px; font-weight: 700; color: #E6432F; font-variant-numeric: tabular-nums;">▲ +4.18%</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: #98A0B4;">
+          <span>主族群 <a href="#" style="font-weight: 700;">網通設備 →</a></span>
+          <span>行情 11/30 盤中</span>
+          <span>三大法人 11/30</span>
+          <span>融資 11/27</span>
+          <span>集保 11/27</span>
+        </div>
+      </div>
+      <form style="display: flex; gap: 6px; align-items: flex-end;">
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #98A0B4;">查其他個股
+          <input type="text" placeholder="代號或名稱，例如 3596" style="width: 220px; min-height: 40px; box-sizing: border-box; padding: 8px 10px; background: #0F1420; border: 1px solid #37435C; border-radius: 6px; color: #DADFE8; font-size: 14px;">
+        </label>
+        <button type="button" style="min-height: 40px; padding: 0 14px; background: #F0BB55; color: #080B12; border: 0; border-radius: 6px; font-weight: 800; cursor: pointer;">查詢</button>
+      </form>
+    </header>
+
+    <section aria-labelledby="sig-h" style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <h2 id="sig-h" style="margin: 0; font-size: 15px; font-weight: 800;">籌碼燈號</h2>
+        <span style="font-size: 11px; padding: 1px 7px; border: 1px dashed #37435C; border-radius: 5px; color: #98A0B4;">觀察用 · 門檻未回測</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px;">
+        <div style="padding: 12px 14px; background: rgba(240,187,85,.08); border: 1px solid rgba(240,187,85,.55); border-radius: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #F0BB55;"></span><b style="font-size: 15px;">價漲法人賣</b><span style="margin-left: auto; font-size: 11px; color: #F0BB55; font-weight: 700;">亮</span></div>
+          <div style="font-size: 12px; color: #98A0B4;">近 10 日股價 <b style="color: #E6432F;">+17.4%</b>，外資＋投信合計 <b style="color: #37B25C;">−548 張</b></div>
+        </div>
+        <div style="padding: 12px 14px; background: rgba(240,187,85,.08); border: 1px solid rgba(240,187,85,.55); border-radius: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #F0BB55;"></span><b style="font-size: 15px;">大戶吃貨</b><span style="margin-left: auto; font-size: 11px; color: #F0BB55; font-weight: 700;">亮</span></div>
+          <div style="font-size: 12px; color: #98A0B4;">大戶 4 週累計 <b style="color: #E6432F;">+1.13 百分點</b>（69.71% → 70.83%）</div>
+        </div>
+        <div style="padding: 12px 14px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #636B80; box-sizing: border-box;"></span><b style="font-size: 15px; color: #98A0B4;">價漲大戶減</b><span style="margin-left: auto; font-size: 11px; color: #636B80;">未亮</span></div>
+          <div style="font-size: 12px; color: #98A0B4;">近 4 週股價 −3.7%（沒漲），大戶 +1.13</div>
+        </div>
+        <div style="padding: 12px 14px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #636B80; box-sizing: border-box;"></span><b style="font-size: 15px; color: #98A0B4;">融資追高</b><span style="margin-left: auto; font-size: 11px; color: #636B80;">未亮</span></div>
+          <div style="font-size: 12px; color: #98A0B4;">融資 10 日 +4.8%（股價 +17.4%），融資佔比在近 60 日第 47 百分位</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="holder-h" style="padding: 18px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 14px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;">
+        <h2 id="holder-h" style="margin: 0; font-size: 18px; font-weight: 800;">大戶每週增減</h2>
+        <span style="font-size: 12px; color: #636B80;">集保 · 近 26 週 · 資料日 11/27</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">本週（400 張以上）</div><div style="font-size: 22px; font-weight: 800; color: #E6432F; font-variant-numeric: tabular-nums;">+0.38</div><div style="font-size: 11px; color: #636B80;">百分點 · 連 2 週增加</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">4 週累計</div><div style="font-size: 22px; font-weight: 800; color: #E6432F; font-variant-numeric: tabular-nums;">+1.13</div><div style="font-size: 11px; color: #636B80;">百分點</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">大戶比例</div><div style="font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums;">70.83%</div><div style="font-size: 11px; color: #636B80;">26 週低點 69.45%（10/22）</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">本週（千張大戶）</div><div style="font-size: 22px; font-weight: 800; color: #37B25C; font-variant-numeric: tabular-nums;">−0.15</div><div style="font-size: 11px; color: #636B80;">百分點 · 比例 58.33%</div></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <div style="font-size: 12px; color: #98A0B4;">400 張以上 · 每週增減（百分點）</div>
+        <div role="img" aria-label="400 張以上大戶近 26 週每週增減長條圖" style="position: relative; height: 120px; display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 3px; border-bottom: 1px solid #293346;">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60px; border-top: 1px dashed #37435C;"></div>
+          <sc-for list="{{ b12 }}" as="b" hint-placeholder-count="26">
+            <div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }}; border-radius: 2px;"></div></div>
+          </sc-for>
+        </div>
+        <div style="font-size: 12px; color: #98A0B4; margin-top: 10px;">千張大戶 · 每週增減（6 月前沒有分級資料）</div>
+        <div role="img" aria-label="千張大戶近 26 週每週增減長條圖" style="position: relative; height: 120px; display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 3px; border-bottom: 1px solid #293346;">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 60px; border-top: 1px dashed #37435C;"></div>
+          <sc-for list="{{ b15 }}" as="b" hint-placeholder-count="26">
+            <div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }}; border-radius: 2px; opacity: .75;"></div></div>
+          </sc-for>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 3px; font-size: 9px; color: #636B80; text-align: center; font-variant-numeric: tabular-nums;">
+          <sc-for list="{{ hlabels }}" as="l" hint-placeholder-count="26"><span>{{ l }}</span></sc-for>
+        </div>
+        <div style="font-size: 12px; color: #98A0B4; margin-top: 10px;">大戶比例（輔助）</div>
+        <svg role="img" aria-label="大戶比例 26 週折線，69.45% 到 71.47%" viewBox="0 0 1000 70" preserveAspectRatio="none" style="width: 100%; height: 70px; background: #161D2C; border-radius: 4px;">
+          <polyline points="{{ l12pts }}" fill="none" stroke="#F0BB55" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>
+        </svg>
+      </div>
+
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 640px;">
+          <caption style="text-align: left; font-size: 12px; color: #98A0B4; padding-bottom: 6px;">逐週明細（新到舊，前 8 週；完整 26 週可展開）</caption>
+          <thead><tr style="color: #98A0B4; font-size: 12px; text-align: right;">
+            <th style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #293346;">週</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;">大戶比例</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;">週增減</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;">千張比例</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;">千張週增減</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;">大戶人數</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ hrows }}" as="r" hint-placeholder-count="8">
+              <tr style="text-align: right;">
+                <td style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #1c2433;">{{ r.d }}</td>
+                <td style="padding: 6px 8px; border-bottom: 1px solid #1c2433;">{{ r.l12 }}</td>
+                <td style="padding: 6px 8px; border-bottom: 1px solid #1c2433; font-weight: 700; color: {{ r.c12 }};">{{ r.w12 }}</td>
+                <td style="padding: 6px 8px; border-bottom: 1px solid #1c2433;">{{ r.l15 }}</td>
+                <td style="padding: 6px 8px; border-bottom: 1px solid #1c2433; color: {{ r.c15 }};">{{ r.w15 }}</td>
+                <td style="padding: 6px 8px; border-bottom: 1px solid #1c2433;">{{ r.cnt }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin: 0; font-size: 11px; color: #636B80;">單週增減只當原始資料：2026-11-09 回測（45 週）單週沒有預測力，燈號只看 4 週累計。股東總人數尚未收錄。</p>
+    </section>
+
+    <section aria-labelledby="margin-h" style="padding: 18px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;">
+        <h2 id="margin-h" style="margin: 0; font-size: 18px; font-weight: 800;">融資融券</h2>
+        <span style="font-size: 12px; color: #636B80;">近 60 日 · 資料日 11/27</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 140px;"><div style="font-size: 11px; color: #98A0B4;">融資餘額</div><div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">2,811 張</div><div style="font-size: 11px; color: #636B80;">60 日高點 4,958（10/15）</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 140px;"><div style="font-size: 11px; color: #98A0B4;">融資佔比</div><div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">0.50%</div><div style="font-size: 11px; color: #636B80;">融資股數 ÷ 發行股數</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 140px;"><div style="font-size: 11px; color: #98A0B4;">融資維持率（估）</div><div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">179%</div><div style="font-size: 11px; color: #636B80;">估計值，130% 追繳</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 140px;"><div style="font-size: 11px; color: #98A0B4;">融券餘額 · 券資比</div><div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">6 張 · 0.2%</div><div style="font-size: 11px; color: #636B80;">幾乎沒有空單</div></div>
+      </div>
+      <div role="img" aria-label="融資餘額近 60 日長條圖，從 10 月中 4,958 張降到 2,811 張" style="height: 110px; display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); gap: 2px; align-items: end; border-bottom: 1px solid #293346;">
+        <sc-for list="{{ mbars }}" as="b" hint-placeholder-count="60">
+          <div style="height: {{ b.h }}px; background: #F0BB55; opacity: .7; border-radius: 1px 1px 0 0;"></div>
+        </sc-for>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 10px; color: #636B80;"><span>09/01</span><span>10/15</span><span>11/27</span></div>
+    </section>
+
+    <section aria-labelledby="peer-h" style="padding: 18px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;">
+        <h2 id="peer-h" style="margin: 0; font-size: 18px; font-weight: 800;">同族群比較 · 網通設備</h2>
+        <span style="font-size: 13px; color: #98A0B4;">法人買超量比 <b style="color: #DADFE8;">第 34／45</b> · 大戶 4 週累計 <b style="color: #DADFE8;">第 6／45</b></span>
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 760px;">
+          <thead><tr style="color: #98A0B4; font-size: 12px; text-align: right;">
+            <th style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #293346;">#</th>
+            <th style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #293346;">股票</th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;"><button type="button">近 10 日</button></th>
+            <th aria-sort="descending" style="padding: 6px 8px; border-bottom: 1px solid #293346; color: #F0BB55;"><button type="button">法人買超量比 ▼</button></th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;"><button type="button">大戶週增減</button></th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;"><button type="button">大戶 4 週</button></th>
+            <th style="padding: 6px 8px; border-bottom: 1px solid #293346;"><button type="button">融資 10 日</button></th>
+            <th style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #293346;">燈號</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ peers }}" as="p" hint-placeholder-count="9">
+              <tr class="peer" style="text-align: right; background: {{ p.bg }};">
+                <td style="text-align: left; padding: 7px 8px; border-bottom: 1px solid #1c2433; color: #636B80;">{{ p.rank }}</td>
+                <td style="text-align: left; padding: 7px 8px; border-bottom: 1px solid #1c2433;"><a href="#" style="color: #DADFE8; font-weight: {{ p.fw }};">{{ p.name }}</a> <span style="color: #636B80; font-size: 11px;">{{ p.id }}</span></td>
+                <td style="padding: 7px 8px; border-bottom: 1px solid #1c2433; color: {{ p.cr }};">{{ p.r10 }}</td>
+                <td style="padding: 7px 8px; border-bottom: 1px solid #1c2433; font-weight: 700; color: {{ p.cq }};">{{ p.ratio }}</td>
+                <td style="padding: 7px 8px; border-bottom: 1px solid #1c2433; color: {{ p.cw }};">{{ p.wk }}</td>
+                <td style="padding: 7px 8px; border-bottom: 1px solid #1c2433; color: {{ p.c4 }};">{{ p.w4 }}</td>
+                <td style="padding: 7px 8px; border-bottom: 1px solid #1c2433;">{{ p.mg }}</td>
+                <td style="text-align: left; padding: 7px 8px; border-bottom: 1px solid #1c2433; font-size: 12px; color: #F0BB55;">{{ p.sig }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin: 0; font-size: 11px; color: #636B80;">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量。點股票切換到那檔的籌碼頁。樣稿只列前 8 名和智邦，實作顯示全部 45 檔。</p>
+    </section>
+
+    <section aria-labelledby="ref-h" style="padding: 18px; background: #0F1420; border: 1px solid #293346; border-radius: 6px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;">
+        <h2 id="ref-h" style="margin: 0; font-size: 16px; font-weight: 800; color: #98A0B4;">參考 · 三大法人</h2>
+        <span style="font-size: 12px; color: #636B80;">近 60 日 · 資料日 11/30</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">外資</div><div style="font-size: 18px; font-weight: 800; color: #37B25C; font-variant-numeric: tabular-nums;">連賣 10 天</div><div style="font-size: 11px; color: #636B80;">20 日 −11,702 張</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">投信</div><div style="font-size: 18px; font-weight: 800; color: #E6432F; font-variant-numeric: tabular-nums;">連買 4 天</div><div style="font-size: 11px; color: #636B80;">20 日 +9,304 張</div></div>
+        <div style="padding: 10px 14px; background: #161D2C; border-radius: 6px; min-width: 150px;"><div style="font-size: 11px; color: #98A0B4;">外資持股比例</div><div style="font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;">54.64%</div><div style="font-size: 11px; color: #636B80;">60 日前 56.93%</div></div>
+      </div>
+      <div style="font-size: 12px; color: #98A0B4;">外資 · 每日買賣超（張）</div>
+      <div role="img" aria-label="外資近 60 日每日買賣超，11 月以賣超為主" style="position: relative; height: 90px; display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); gap: 2px;">
+        <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 45px; border-top: 1px dashed #37435C;"></div>
+        <sc-for list="{{ fbars }}" as="b" hint-placeholder-count="60">
+          <div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }};"></div></div>
+        </sc-for>
+      </div>
+      <div style="font-size: 12px; color: #98A0B4;">投信 · 每日買賣超（張）</div>
+      <div role="img" aria-label="投信近 60 日每日買賣超，10 月中後轉為買超" style="position: relative; height: 90px; display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); gap: 2px;">
+        <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 45px; border-top: 1px dashed #37435C;"></div>
+        <sc-for list="{{ tbars }}" as="b" hint-placeholder-count="60">
+          <div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }};"></div></div>
+        </sc-for>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 10px; color: #636B80;"><span>09/01</span><span>10/15</span><span>11/30</span></div>
+      <p style="margin: 0; font-size: 12px; color: #98A0B4;">實作另有：自營商、逐日明細表、股價線疊圖。董監持股（待驗證）：智邦的申報資料只到 2026-09，數值看起來不對，實作前要先查。</p>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2350}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const UP = '#E6432F', DOWN = '#37B25C', MUTED = '#98A0B4';
+    const diverge = (arr, height) => {
+      const half = height / 2;
+      const max = Math.max(...arr.filter(v => v !== null).map(v => Math.abs(v))) || 1;
+      return arr.map(v => {
+        if (v === null) return { top: half - 1, h: 2, c: '#293346' };
+        const h = Math.max(1, Math.abs(v) / max * (half - 4));
+        return v >= 0 ? { top: half - h, h: h, c: UP } : { top: half, h: h, c: DOWN };
+      });
+    };
+    const wk12 = [0.431,-0.032,0.157,0.199,0.117,-0.267,-0.091,0.271,0.037,-0.344,-0.034,0.232,-0.396,0.264,-0.516,-0.354,0.053,-0.41,0.075,-0.148,-0.401,0.263,0.569,-0.025,0.204,0.378];
+    const wk15 = [null,null,null,null,null,0.173,0.039,0.015,0.256,-0.415,-0.349,0.349,-0.037,-0.415,-0.037,-0.258,0.073,0.909,-0.515,-0.342,0.105,0.109,1.168,0.002,0.615,-0.145];
+    const hd = ['06/05','06/12','06/18','06/26','07/03','07/09','07/17','07/24','07/31','08/07','08/14','08/21','08/28','09/04','09/11','09/18','09/24','10/02','10/08','10/16','10/22','10/30','11/06','11/13','11/20','11/27'];
+    const l12 = [71.03,71.00,71.16,71.36,71.47,71.21,71.12,71.39,71.42,71.08,71.05,71.28,70.88,71.15,70.63,70.28,70.33,69.92,69.99,69.85,69.45,69.71,70.28,70.25,70.46,70.83];
+    const lo = Math.min(...l12) - 0.2, hi = Math.max(...l12) + 0.2;
+    const l12pts = l12.map((v, i) => `${(i / (l12.length - 1) * 1000).toFixed(1)},${(70 - (v - lo) / (hi - lo) * 70).toFixed(1)}`).join(' ');
+    const l15 = [56.816,56.475,56.579,56.688,57.856,57.859,58.474,58.329];
+    const cnt = [214,211,210,210,208,208,208,212];
+    const sign = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+    const col = v => v > 0 ? UP : v < 0 ? DOWN : MUTED;
+    const hrows = [];
+    for (let i = 25; i >= 18; i--) {
+      hrows.push({ d: hd[i], l12: l12[i].toFixed(2) + '%', w12: sign(wk12[i], 2), c12: col(wk12[i]),
+        l15: l15[i - 18].toFixed(2) + '%', w15: sign(wk15[i], 2), c15: col(wk15[i]), cnt: String(cnt[i - 18]) });
+    }
+    const m60 = [2219,2345,2343,2326,2322,2329,2718,2597,2647,2588,2597,2633,2690,2722,2854,2916,3127,3309,3297,3442,3652,4189,4151,4797,4760,4585,4729,4895,4708,4958,4777,4622,4081,3997,4023,3896,3780,3795,3778,3471,3367,3109,2934,2710,2329,2669,2494,2517,2412,2681,2481,2403,2558,2405,2172,2689,2916,2804,2821,2811];
+    const mmax = Math.max(...m60);
+    const mbars = m60.map(v => ({ h: (v / mmax * 104).toFixed(1) }));
+    const f60 = [360,-302,-246,-265,14,-2124,1647,63,572,325,-536,-258,480,-256,182,-149,-595,-5,-632,1075,487,-413,214,31,-216,141,-627,-1033,-596,-810,-63,1008,-553,-1544,-241,476,801,-34,361,-19,32,-85,-73,-507,-459,-1217,-1012,92,-795,301,-336,-89,-263,-412,-810,-378,-1344,-1042,-943,-2362];
+    const t60 = [-338,-446,-353,-64,32,-799,-850,-393,-652,-202,6,-129,-1210,-671,-786,-172,-532,-485,-736,-2183,-488,111,-189,-321,-74,456,122,643,414,372,354,-62,927,-120,86,22,-11,-174,-128,-163,-227,-27,-30,391,11,1120,327,46,293,-31,415,276,705,961,366,-4,1507,923,849,1433];
+    const peerRaw = [
+      ['1','8059','凱碩',-23.5,160.3,0.05,0.12,null,'大戶吃貨'],
+      ['2','6216','居易',-4.7,150.8,0.04,0.47,-15.1,'大戶吃貨'],
+      ['3','3027','盛達',-9.9,143.6,-0.07,-0.01,-10.8,''],
+      ['4','5388','中磊',1.6,140.2,-0.29,-0.01,-4.7,''],
+      ['5','2419','仲琦',0.4,134.2,-0.09,-0.09,-10.0,''],
+      ['6','3447','展達',-2.2,133.5,0.0,0.0,-19.6,''],
+      ['7','8034','榮群',-8.8,82.8,-0.11,0.18,-3.2,'大戶吃貨'],
+      ['8','3152','璟德',7.4,79.6,0.0,0.02,-10.7,'大戶吃貨'],
+      ['34','2345','智邦',17.4,-10.1,0.38,1.13,4.8,'價漲法人賣 · 大戶吃貨']
+    ];
+    const peers = peerRaw.map(r => ({ rank: r[0], id: r[1], name: r[2],
+      r10: sign(r[3], 1) + '%', cr: col(r[3]), ratio: sign(r[4], 1) + '%', cq: col(r[4]),
+      wk: sign(r[5], 2), cw: col(r[5]), w4: sign(r[6], 2), c4: col(r[6]),
+      mg: r[7] === null ? '—' : sign(r[7], 1) + '%', sig: r[8] || '—',
+      bg: r[1] === '2345' ? 'rgba(240,187,85,.10)' : 'transparent', fw: r[1] === '2345' ? '800' : '600' }));
+    return {
+      b12: diverge(wk12, 120), b15: diverge(wk15, 120),
+      hlabels: hd.map((d, i) => i % 4 === 1 || i === 25 ? d : ''),
+      l12pts, hrows, mbars, peers,
+      fbars: diverge(f60, 90), tbars: diverge(t60, 90)
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,466 @@
+"""個股籌碼的頁面片段（規格 docs/superpowers/specs/2026-11-27-stock-chips.md，樣稿 docs/superpowers/mockups/2026-11-30-stock-chips/）。
+
+- `CHIPS_RENDER_JS`：長條、折線、正負號格式。chips.html 與 index.html 共用一份。
+- `STOCK_VIEW_*`：chips.html#stock=代號 的個股籌碼頁。
+- `STOCK_CARD_*`：族群頁個股卡片裡的籌碼摘要。
+資料都是點開才 fetch `stocks/<代號>.json`（export/stock_chips_data.py 產生），頁面本身不內嵌。
+這裡全是一般字串（不是 f-string），插進頁面時當值帶入，大括號不用跳脫。
+"""
+
+CHIPS_RENDER_JS = r"""
+function scEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+function scSigned(v, d) {
+  if (v === null || v === undefined) return '—';
+  const s = Math.abs(v).toFixed(d);
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + s;
+}
+function scLots(v) {
+  if (v === null || v === undefined) return '—';
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US') + ' 張';
+}
+function scColor(v) {
+  return v > 0 ? 'var(--ui-up,#E6432F)' : v < 0 ? 'var(--ui-down,#37B25C)' : 'var(--ui-ink-2,#98A0B4)';
+}
+// 正負長條：正的往上（紅）、負的往下（綠）、null 是灰色細線（沒資料，不當 0）
+function scBars(values, height, titles, label) {
+  const nums = values.filter(v => v !== null && v !== undefined).map(Math.abs);
+  const max = Math.max(...nums, 0) || 1;
+  const half = height / 2;
+  const cols = values.map((v, i) => {
+    const t = titles && titles[i] ? ` title="${scEsc(titles[i])}"` : '';
+    if (v === null || v === undefined) return `<span${t}><i style="top:${half - 1}px;height:2px;background:var(--ui-border,#293346)"></i></span>`;
+    const h = Math.max(1, Math.abs(v) / max * (half - 2));
+    const top = v >= 0 ? half - h : half;
+    return `<span${t}><i style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px;background:${scColor(v === 0 ? 1 : v)}"></i></span>`;
+  }).join('');
+  return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;grid-template-columns:repeat(${values.length},minmax(0,1fr))">`
+    + `<b class="sc-zero" style="top:${half}px"></b>${cols}</div>`;
+}
+// 一般長條（只有正值，例如融資餘額）：從底部往上，用強調色
+function scColumns(values, height, titles, label) {
+  const max = Math.max(...values.filter(v => v !== null && v !== undefined), 0) || 1;
+  const cols = values.map((v, i) => {
+    const t = titles && titles[i] ? ` title="${scEsc(titles[i])}"` : '';
+    const h = v ? Math.max(1, v / max * (height - 2)) : 0;
+    return `<span${t}><i style="top:${(height - h).toFixed(1)}px;height:${h.toFixed(1)}px;background:var(--ui-accent,#F0BB55);opacity:.75"></i></span>`;
+  }).join('');
+  return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;border-bottom:1px solid var(--ui-border,#293346);grid-template-columns:repeat(${values.length},minmax(0,1fr))">${cols}</div>`;
+}
+function scLine(values, height, label) {
+  const pts = values.map((v, i) => [i, v]).filter(p => p[1] !== null && p[1] !== undefined);
+  if (pts.length < 2) return '';
+  const vs = pts.map(p => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = (hi - lo) || 1;
+  const n = values.length - 1 || 1;
+  const d = pts.map(([i, v]) => `${(i / n * 1000).toFixed(1)},${(height - 3 - (v - lo) / span * (height - 6)).toFixed(1)}`).join(' ');
+  return `<svg class="sc-line" role="img" aria-label="${scEsc(label || '')}" viewBox="0 0 1000 ${height}" preserveAspectRatio="none" style="height:${height}px">`
+    + `<polyline points="${d}" fill="none" stroke="var(--ui-accent,#F0BB55)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function scPct(v) {
+  return v === null || v === undefined ? '—' : Number(v).toFixed(2) + '%';
+}
+function scStreakText(n, buy, sell) {
+  if (!n) return '—';
+  return n > 0 ? `${buy} ${n} 天` : `${sell} ${-n} 天`;
+}
+"""
+
+_SHARED_CSS = """
+.sc-bars{position:relative;display:grid;gap:2px}
+.sc-bars span{position:relative;min-width:0}
+.sc-bars i{position:absolute;left:0;right:0;border-radius:2px}
+.sc-zero{position:absolute;left:0;right:0;border-top:1px dashed var(--ui-border-strong,#37435C)}
+.sc-line{display:block;width:100%}
+.sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed rgba(240,187,85,.7);border-radius:5px;color:var(--ui-accent,#F0BB55);font-size:.74rem;white-space:nowrap}
+"""
+
+STOCK_CARD_CSS = _SHARED_CSS + """
+.sc-mini{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ui-border,#293346)}
+.sc-mini-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.sc-mini-head b{font-size:.9rem}
+.sc-mini-head small{color:var(--ui-ink-3,#636B80);font-size:.68rem}
+.sc-mini-row{display:grid;grid-template-columns:48px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:8px 10px;background:var(--ui-panel-2,#161D2C);border-radius:6px}
+.sc-mini-row>b{font-size:.8rem}
+.sc-mini-row>div:last-child{color:var(--ui-ink-2,#98A0B4);font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.45}
+.sc-mini-link{justify-self:end;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--ui-accent,#F0BB55);border-radius:6px;color:var(--ui-accent,#F0BB55);font-weight:800;text-decoration:none}
+.sc-mini-link:hover,.sc-mini-link:focus-visible{background:rgba(240,187,85,.12)}
+.sc-mini-loading{color:var(--ui-ink-3,#636B80);font-size:.74rem}
+@media (max-width:540px){.sc-mini-row{grid-template-columns:40px minmax(0,1fr);}.sc-mini-row>div:last-child{grid-column:1/-1}}
+"""
+
+STOCK_CARD_JS = r"""
+// 個股卡片的籌碼摘要（2026-11-30）：點開卡片才讀 stocks/<代號>.json；讀不到就保留原本的一行籌碼。
+async function loadStockChipsMini(sid, fallbackHtml) {
+  const box = document.getElementById('scChipsMini');
+  if (!box) return;
+  try {
+    const res = await fetch('stocks/' + encodeURIComponent(sid) + '.json', {cache: 'no-cache'});
+    if (!res.ok) throw new Error(res.status);
+    const p = await res.json();
+    if (document.getElementById('scChipsMini') !== box) return;   // 卡片已經換了
+    box.outerHTML = renderStockChipsMini(p);
+  } catch (e) {
+    box.outerHTML = fallbackHtml || '';
+  }
+}
+
+function renderStockChipsMini(p) {
+  const weeks = (p.holder && p.holder.weeks || []).slice(-8);
+  const days = (p.inst && p.inst.days || []).slice(-20);
+  const mdays = (p.margin && p.margin.days || []).slice(-20);
+  const last = weeks[weeks.length - 1] || {};
+  const s = p.summary || {};
+  const sigs = (p.signals || []).filter(x => x.on).map(x => `<span class="sc-sig" title="${scEsc(x.detail)}">${scEsc(x.name)}</span>`).join('');
+  const asof = p.asof || {};
+  const row = (name, chart, text) => `<div class="sc-mini-row"><b>${name}</b><div>${chart}</div><div>${text}</div></div>`;
+  const inst = p.inst || {};
+  const m = p.margin || {};
+  const rows = [
+    weeks.length ? row('大戶', scBars(weeks.map(w => w.chg), 44, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '大戶近 8 週每週增減'),
+      `本週 <b style="color:${scColor(last.chg)}">${scSigned(last.chg, 2)}</b><br>4 週累計 <b style="color:${scColor(s.w4)}">${scSigned(s.w4, 2)}</b> · ${scPct(last.pct)}`) : '',
+    days.length ? row('外資', scBars(days.map(d => d.foreign), 44, days.map(d => `${d.date} ${scLots(d.foreign)}`), '外資近 20 日每日買賣超'),
+      `<b style="color:${scColor(inst.foreign_streak)}">${scStreakText(inst.foreign_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.foreign_20)}`) : '',
+    days.length ? row('投信', scBars(days.map(d => d.trust), 44, days.map(d => `${d.date} ${scLots(d.trust)}`), '投信近 20 日每日買賣超'),
+      `<b style="color:${scColor(inst.trust_streak)}">${scStreakText(inst.trust_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.trust_20)}`) : '',
+    mdays.length ? row('融資', scLine(mdays.map(d => d.margin), 44, '融資餘額近 20 日'),
+      `${(m.balance ?? 0).toLocaleString('en-US')} 張 · 佔比 ${m.financed_pct ?? '—'}%<br>維持率（估）${m.maintenance_est ?? '—'}%`) : '',
+  ].join('');
+  return `<section class="sc-mini" aria-label="籌碼摘要">
+    <div class="sc-mini-head"><b>籌碼</b><small>集保 ${scEsc(asof.holder || '—')} · 法人 ${scEsc(asof.inst || '—')} · 融資 ${scEsc(asof.margin || '—')}</small>
+      ${sigs ? sigs + '<small>觀察用</small>' : ''}</div>
+    ${rows || '<div class="sc-mini-loading">這檔目前沒有籌碼資料</div>'}
+    <a class="sc-mini-link" href="chips.html#stock=${encodeURIComponent(p.stock_id)}">完整籌碼 →</a>
+  </section>`;
+}
+"""
+
+STOCK_VIEW_CSS = _SHARED_CSS + """
+body.stock-mode .section-nav{display:none}
+body.stock-mode .workspace{grid-template-columns:minmax(0,1fr)}
+body.stock-mode .main-content>:not(#stock-view){display:none}
+.skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
+.skv>*{min-width:0}
+.skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.skv a{color:var(--ui-accent,#F0BB55);text-decoration:none}.skv a:hover{text-decoration:underline}
+.skv-crumb{font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
+.skv-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.skv-title h1{margin:0;font-size:2rem;font-weight:800}
+.skv-title .id{color:var(--ui-ink-2,#98A0B4);font-size:1.05rem}
+.skv-title .px{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
+.skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-search{display:flex;gap:6px;align-items:flex-end}
+.skv-search label{display:grid;gap:4px;font-size:.7rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-search input{width:220px;min-height:44px;box-sizing:border-box;padding:8px 10px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border-strong,#37435C);border-radius:6px;color:var(--ui-ink,#DADFE8);font-size:14px}
+.skv-search button,.skv-more{min-height:44px;padding:0 14px;border:0;border-radius:6px;background:var(--ui-accent,#F0BB55);color:#080B12;font-weight:800;cursor:pointer}
+.skv-more{background:transparent;border:1px solid var(--ui-border-strong,#37435C);color:var(--ui-ink-2,#98A0B4);min-height:36px;justify-self:start}
+.skv-h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.skv-h2 h2{margin:0;font-size:1.1rem;font-weight:800}
+.skv-h2 small{color:var(--ui-ink-3,#636B80);font-size:.74rem}
+.skv-card{display:grid;gap:12px;padding:18px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border,#293346);border-radius:6px;min-width:0}
+.skv-card.ref h2{color:var(--ui-ink-2,#98A0B4)}
+.skv-stats{display:flex;flex-wrap:wrap;gap:10px}
+.skv-stat{min-width:140px;padding:10px 14px;background:var(--ui-panel-2,#161D2C);border-radius:6px}
+.skv-stat span{display:block;font-size:.7rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-stat b{display:block;font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
+.skv-stat small{display:block;font-size:.7rem;color:var(--ui-ink-3,#636B80)}
+.skv-sigs{display:grid;gap:10px}
+.skv-sig{display:grid;gap:4px;padding:12px 14px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border,#293346);border-radius:6px}
+.skv-sig.on{background:rgba(240,187,85,.08);border-color:rgba(240,187,85,.55)}
+.skv-sig div{display:flex;align-items:center;gap:8px}
+.skv-sig .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ui-ink-3,#636B80);box-sizing:border-box}
+.skv-sig.on .dot{background:var(--ui-accent,#F0BB55);border-color:var(--ui-accent,#F0BB55)}
+.skv-sig b{font-size:.95rem}.skv-sig:not(.on) b{color:var(--ui-ink-2,#98A0B4)}
+.skv-sig em{margin-left:auto;font-style:normal;font-size:.7rem;color:var(--ui-ink-3,#636B80)}.skv-sig.on em{color:var(--ui-accent,#F0BB55);font-weight:700}
+.skv-sig p{margin:0;font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-observe{font-size:.7rem;padding:1px 7px;border:1px dashed var(--ui-border-strong,#37435C);border-radius:5px;color:var(--ui-ink-2,#98A0B4)}
+.skv-label{font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-axis{display:grid;gap:2px;font-size:.6rem;color:var(--ui-ink-3,#636B80);text-align:center;font-variant-numeric:tabular-nums}
+.skv-axis span{overflow:visible;white-space:nowrap}
+.skv-line{background:var(--ui-panel-2,#161D2C);border-radius:4px}
+.skv-table-wrap{overflow-x:auto}
+.skv table{width:100%;border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums}
+.skv th,.skv td{padding:6px 8px;border-bottom:1px solid #1c2433;text-align:right;white-space:nowrap}
+.skv th{color:var(--ui-ink-2,#98A0B4);font-size:.74rem;font-weight:600;border-bottom-color:var(--ui-border,#293346)}
+.skv th:first-child,.skv td:first-child,.skv th.l,.skv td.l{text-align:left}
+.skv th button{all:unset;cursor:pointer}.skv th button:hover,.skv th button:focus-visible{color:var(--ui-ink,#DADFE8);text-decoration:underline}
+.skv th[aria-sort]:not([aria-sort="none"]){color:var(--ui-accent,#F0BB55)}
+.skv tr.me td{background:rgba(240,187,85,.10)}
+.skv tr.me a{font-weight:800}
+.skv-peer a{color:var(--ui-ink,#DADFE8)}
+.skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3,#636B80)}
+.skv-empty{padding:16px;border:1px dashed var(--ui-border-strong,#37435C);border-radius:6px;color:var(--ui-ink-2,#98A0B4);text-align:center}
+@media (max-width:540px){.skv-title h1{font-size:1.6rem}.skv-search input{width:100%}.skv-search{width:100%}.skv-search label{flex:1}}
+"""
+
+STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite"></section>'
+
+STOCK_VIEW_JS = r"""
+// chips.html#stock=代號：個股籌碼頁（2026-11-30）。資料點開才讀 stocks/<代號>.json＋stocks/_sectors.json。
+let _skvSectors = null, _skvSort = {key: 'inst_ratio', asc: false}, _skvPayload = null, _skvAllWeeks = false;
+const _SKV_ID = /^[0-9A-Za-z]{1,10}$/;
+
+function _skvHashId() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  return h.startsWith('stock=') ? h.slice(6).trim() : null;
+}
+
+function hideStockView() {
+  if (!document.body.classList.contains('stock-mode')) return;
+  document.body.classList.remove('stock-mode');
+  const v = document.getElementById('stock-view');
+  if (v) { v.hidden = true; v.innerHTML = ''; }
+}
+
+async function _skvSectorsData() {
+  if (_skvSectors) return _skvSectors;
+  try {
+    const r = await fetch('stocks/_sectors.json', {cache: 'no-cache'});
+    _skvSectors = r.ok ? await r.json() : {};
+  } catch (e) { _skvSectors = {}; }
+  return _skvSectors;
+}
+
+function _skvSearchForm(value) {
+  return `<form class="skv-search" onsubmit="return skvSearch(event)">
+      <label>查其他個股<input id="skvInput" type="text" inputmode="search" autocomplete="off" placeholder="代號或名稱，例如 3596" value="${scEsc(value || '')}"></label>
+      <button type="submit">查詢</button></form>`;
+}
+
+async function skvSearch(e) {
+  e.preventDefault();
+  const q = (document.getElementById('skvInput').value || '').trim();
+  if (!q) return false;
+  let id = _SKV_ID.test(q) ? q : null;
+  if (!id) {
+    const all = Object.values(await _skvSectorsData()).flat();
+    const hit = all.find(r => r.name === q) || all.find(r => r.name.includes(q));
+    id = hit ? hit.stock_id : q;
+  }
+  location.hash = 'stock=' + encodeURIComponent(id);
+  return false;
+}
+
+function _skvShell(inner) {
+  return `<div class="skv-crumb"><a href="#tab-margin">← 回全市場籌碼</a> / 個股籌碼</div>${inner}`;
+}
+
+async function showStockView(id) {
+  const v = document.getElementById('stock-view');
+  if (!v) return;
+  document.body.classList.add('stock-mode');
+  v.hidden = false;
+  if (!_SKV_ID.test(id)) {
+    v.innerHTML = _skvShell(`<div class="skv-head">${_skvSearchForm(id)}</div><div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料</div>`);
+    return;
+  }
+  v.innerHTML = _skvShell(`<div class="skv-empty">${scEsc(id)} 籌碼載入中…</div>`);
+  try {
+    const [res, sectors] = await Promise.all([fetch('stocks/' + id + '.json', {cache: 'no-cache'}), _skvSectorsData()]);
+    if (!res.ok) throw new Error(res.status);
+    _skvPayload = await res.json();
+    _skvAllWeeks = false;
+    if (_skvHashId() !== id) return;          // 載入時又換了股票
+    v.innerHTML = _skvShell(renderStockView(_skvPayload, sectors[_skvPayload.sector] || []));
+    window.scrollTo(0, 0);
+  } catch (e) {
+    v.innerHTML = _skvShell(`<div class="skv-head">${_skvSearchForm(id)}</div><div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料</div>`);
+  }
+}
+
+function _skvStat(label, value, color, note) {
+  return `<div class="skv-stat"><span>${label}</span><b style="color:${color || 'inherit'}">${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+}
+
+function _skvAxis(labels, every) {
+  const n = labels.length;
+  return `<div class="skv-axis" style="grid-template-columns:repeat(${n},minmax(0,1fr))">`
+    + labels.map((l, i) => `<span>${i % every === every - 1 || i === n - 1 ? scEsc(l.slice(5).replace('-', '/')) : ''}</span>`).join('') + '</div>';
+}
+
+function _skvSignals(p) {
+  const cards = (p.signals || []).map(s => `<div class="skv-sig${s.on ? ' on' : ''}"><div><span class="dot" aria-hidden="true"></span><b>${scEsc(s.name)}</b><em>${s.on ? '亮' : '未亮'}</em></div><p>${scEsc(s.detail)}</p></div>`).join('');
+  return `<section aria-labelledby="skv-sig-h" style="display:grid;gap:10px"><div class="skv-h2"><h2 id="skv-sig-h">籌碼燈號</h2><span class="skv-observe">觀察用 · 門檻未回測</span></div><div class="skv-sigs">${cards}</div></section>`;
+}
+
+function _skvHolder(p) {
+  const weeks = (p.holder && p.holder.weeks) || [];
+  if (!weeks.length) return `<section class="skv-card"><div class="skv-h2"><h2>大戶每週增減</h2></div><div class="skv-empty">這檔沒有集保資料</div></section>`;
+  const last = weeks[weeks.length - 1];
+  let run = 0;
+  for (let i = weeks.length - 1; i >= 0 && weeks[i].chg !== null && Math.sign(weeks[i].chg) === Math.sign(last.chg) && last.chg; i--) run++;
+  const runText = run ? `連 ${run} 週${last.chg > 0 ? '增加' : '減少'}` : '';
+  const pcts = weeks.map(w => w.pct).filter(v => v !== null);
+  const low = Math.min(...pcts);
+  const lowWeek = weeks.find(w => w.pct === low);
+  const s = p.summary || {};
+  const dates = weeks.map(w => w.date);
+  const rows = (_skvAllWeeks ? weeks : weeks.slice(-8)).slice().reverse().map(w => `<tr><td>${scEsc(w.date)}</td>`
+    + `<td>${scPct(w.pct)}</td><td style="color:${scColor(w.chg)};font-weight:700">${scSigned(w.chg, 2)}</td>`
+    + `<td>${scPct(w.pct1000)}</td><td style="color:${scColor(w.chg1000)}">${scSigned(w.chg1000, 2)}</td>`
+    + `<td>${w.cnt ?? '—'}</td><td style="color:${scColor(w.cnt_chg)}">${scSigned(w.cnt_chg, 0)}</td></tr>`).join('');
+  return `<section class="skv-card" aria-labelledby="skv-holder-h">
+    <div class="skv-h2"><h2 id="skv-holder-h">大戶每週增減</h2><small>集保 · 近 ${weeks.length} 週 · 資料日 ${scEsc(last.date)}</small></div>
+    <div class="skv-stats">
+      ${_skvStat('本週（400 張以上）', scSigned(last.chg, 2), scColor(last.chg), '百分點' + (runText ? ' · ' + runText : ''))}
+      ${_skvStat('4 週累計', scSigned(s.w4, 2), scColor(s.w4), '百分點')}
+      ${_skvStat('大戶比例', scPct(last.pct), null, lowWeek ? `${weeks.length} 週低點 ${scPct(low)}（${lowWeek.date.slice(5)}）` : '')}
+      ${_skvStat('本週（千張大戶）', scSigned(last.chg1000, 2), scColor(last.chg1000), last.pct1000 === null ? '' : `百分點 · 比例 ${scPct(last.pct1000)}`)}
+    </div>
+    <div class="skv-label">400 張以上 · 每週增減（百分點）</div>
+    ${scBars(weeks.map(w => w.chg), 120, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '400 張以上大戶每週增減')}
+    <div class="skv-label">千張大戶 · 每週增減（灰線＝沒有分級資料）</div>
+    ${scBars(weeks.map(w => w.chg1000), 120, weeks.map(w => `${w.date} ${scSigned(w.chg1000, 2)}`), '千張大戶每週增減')}
+    ${_skvAxis(dates, 4)}
+    <div class="skv-label">大戶比例（輔助）</div>
+    <div class="skv-line">${scLine(weeks.map(w => w.pct), 70, '大戶比例走勢')}</div>
+    <div class="skv-table-wrap"><table><caption class="skv-note" style="text-align:left;padding-bottom:6px">逐週明細（新到舊）</caption>
+      <thead><tr><th>週</th><th>大戶比例</th><th>週增減</th><th>千張比例</th><th>千張週增減</th><th>大戶人數</th><th>人數增減</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    ${weeks.length > 8 ? `<button type="button" class="skv-more" onclick="_skvAllWeeks=!_skvAllWeeks;_skvRerender()">${_skvAllWeeks ? '只看前 8 週' : `展開全部 ${weeks.length} 週`}</button>` : ''}
+    <p class="skv-note">單週增減只當原始資料：2026-11-09 回測（45 週）單週沒有預測力，燈號只看 4 週累計。股東總人數尚未收錄。</p>
+  </section>`;
+}
+
+function _skvMargin(p) {
+  const m = p.margin || {};
+  const days = m.days || [];
+  if (!days.length) return `<section class="skv-card"><div class="skv-h2"><h2>融資融券</h2></div><div class="skv-empty">這檔沒有融資融券資料</div></section>`;
+  const max = Math.max(...days.map(d => d.margin));
+  const peak = days.find(d => d.margin === max);
+  const last = days[days.length - 1];
+  const maint = m.maintenance_est;
+  return `<section class="skv-card" aria-labelledby="skv-margin-h">
+    <div class="skv-h2"><h2 id="skv-margin-h">融資融券</h2><small>近 ${days.length} 日 · 資料日 ${scEsc(m.date)}</small></div>
+    <div class="skv-stats">
+      ${_skvStat('融資餘額', last.margin.toLocaleString('en-US') + ' 張', null, `${days.length} 日高點 ${max.toLocaleString('en-US')}（${peak.date.slice(5)}）`)}
+      ${_skvStat('融資佔比', (m.financed_pct ?? '—') + '%', null, '融資股數 ÷ 發行股數')}
+      ${_skvStat('融資維持率（估）', maint === null ? '—' : maint + '%', maint !== null && maint < 130 ? 'var(--ui-accent,#F0BB55)' : null, '估計值，130% 追繳')}
+      ${_skvStat('融券餘額 · 券資比', `${last.short.toLocaleString('en-US')} 張 · ${m.short_ratio ?? '—'}%`, null, '')}
+    </div>
+    <div class="skv-label">融資餘額（張）</div>
+    ${scColumns(days.map(d => d.margin), 110, days.map(d => `${d.date} 融資 ${d.margin.toLocaleString('en-US')} 張`), '融資餘額每日')}
+    ${_skvAxis(days.map(d => d.date), 10)}
+  </section>`;
+}
+
+const _SKV_COLS = [
+  ['r10', '近 10 日', v => scSigned(v, 1) + (v === null ? '' : '%')],
+  ['inst_ratio', '法人買超量比', v => scSigned(v, 1) + (v === null ? '' : '%')],
+  ['wk', '大戶週增減', v => scSigned(v, 2)],
+  ['w4', '大戶 4 週', v => scSigned(v, 2)],
+  ['margin10', '融資 10 日', v => scSigned(v, 1) + (v === null ? '' : '%')],
+];
+const _SKV_SIG_NAMES = {price_up_inst_sell: '價漲法人賣', price_up_holder_down: '價漲大戶減', margin_chase: '融資追高', holder_accumulate: '大戶吃貨'};
+
+function _skvRank(rows, key, id) {
+  const ok = rows.filter(r => r[key] !== null && r[key] !== undefined).sort((a, b) => b[key] - a[key]);
+  const i = ok.findIndex(r => r.stock_id === id);
+  return i < 0 ? '—' : `第 ${i + 1}／${rows.length}`;
+}
+
+function _skvPeers(p, rows) {
+  if (!p.sector || !rows.length) return '';
+  const {key, asc} = _skvSort;
+  const sorted = rows.slice().sort((a, b) => {
+    const av = a[key], bv = b[key];
+    if (av === null || av === undefined) return 1;
+    if (bv === null || bv === undefined) return -1;
+    return asc ? av - bv : bv - av;
+  });
+  const head = _SKV_COLS.map(([k, label]) => {
+    const sort = k === key ? (asc ? 'ascending' : 'descending') : 'none';
+    return `<th aria-sort="${sort}"><button type="button" onclick="skvSortBy('${k}')">${label}${k === key ? (asc ? ' ▲' : ' ▼') : ''}</button></th>`;
+  }).join('');
+  const body = sorted.map((r, i) => `<tr class="${r.stock_id === p.stock_id ? 'me' : ''}"><td>${i + 1}</td>`
+    + `<td class="l skv-peer"><a href="#stock=${encodeURIComponent(r.stock_id)}">${scEsc(r.name)}</a> <small style="color:var(--ui-ink-3,#636B80)">${scEsc(r.stock_id)}</small></td>`
+    + _SKV_COLS.map(([k, , fmt]) => `<td style="color:${scColor(r[k])}">${fmt(r[k])}</td>`).join('')
+    + `<td class="l" style="color:var(--ui-accent,#F0BB55);font-size:.76rem">${(r.signals || []).map(k => _SKV_SIG_NAMES[k] || k).join(' · ') || '—'}</td></tr>`).join('');
+  return `<section class="skv-card" aria-labelledby="skv-peer-h">
+    <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
+      <small style="font-size:.82rem;color:var(--ui-ink-2,#98A0B4)">法人買超量比 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
+    <div class="skv-table-wrap"><table><thead><tr><th>#</th><th class="l">股票</th>${head}<th class="l">燈號</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p class="skv-note">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量。只比主族群。點股票切換到那檔的籌碼頁。</p>
+  </section>`;
+}
+
+function skvSortBy(key) {
+  _skvSort = _skvSort.key === key ? {key, asc: !_skvSort.asc} : {key, asc: false};
+  _skvRerender();
+}
+
+function _skvInst(p) {
+  const inst = p.inst || {};
+  const days = inst.days || [];
+  const fp = p.foreign_pct || [];
+  if (!days.length) return `<section class="skv-card ref"><div class="skv-h2"><h2>參考 · 三大法人</h2></div><div class="skv-empty">這檔沒有三大法人資料</div></section>`;
+  const t = k => days.map(d => `${d.date} ${scLots(d[k])}`);
+  const rows = days.slice().reverse().map(d => `<tr><td>${scEsc(d.date)}</td>`
+    + ['foreign', 'trust', 'dealer'].map(k => `<td style="color:${scColor(d[k])}">${scLots(d[k])}</td>`).join('')
+    + `<td style="color:${scColor(d.foreign + d.trust + d.dealer)}">${scLots(d.foreign + d.trust + d.dealer)}</td></tr>`).join('');
+  const fpFirst = fp.length ? fp[0] : null, fpLast = fp.length ? fp[fp.length - 1] : null;
+  return `<section class="skv-card ref" aria-labelledby="skv-inst-h">
+    <div class="skv-h2"><h2 id="skv-inst-h">參考 · 三大法人</h2><small>近 ${days.length} 日 · 資料日 ${scEsc(inst.date)}</small></div>
+    <div class="skv-stats">
+      ${_skvStat('外資', scStreakText(inst.foreign_streak, '連買', '連賣'), scColor(inst.foreign_streak), '20 日 ' + scLots(inst.foreign_20))}
+      ${_skvStat('投信', scStreakText(inst.trust_streak, '連買', '連賣'), scColor(inst.trust_streak), '20 日 ' + scLots(inst.trust_20))}
+      ${fpLast ? _skvStat('外資持股比例', fpLast.pct + '%', null, `${fp.length} 日前 ${fpFirst.pct}%`) : ''}
+    </div>
+    <div class="skv-label">外資 · 每日買賣超（張）</div>${scBars(days.map(d => d.foreign), 90, t('foreign'), '外資每日買賣超')}
+    <div class="skv-label">投信 · 每日買賣超（張）</div>${scBars(days.map(d => d.trust), 90, t('trust'), '投信每日買賣超')}
+    <div class="skv-label">自營商 · 每日買賣超（張）</div>${scBars(days.map(d => d.dealer), 60, t('dealer'), '自營商每日買賣超')}
+    ${_skvAxis(days.map(d => d.date), 10)}
+    ${fp.length > 1 ? `<div class="skv-label">外資持股比例</div><div class="skv-line">${scLine(fp.map(x => x.pct), 60, '外資持股比例走勢')}</div>` : ''}
+    <details><summary class="skv-label" style="cursor:pointer">逐日明細</summary>
+      <div class="skv-table-wrap"><table><thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+  </section>`;
+}
+
+function _skvInsider(p) {
+  const rows = p.insider || [];
+  if (!rows.length) return '';
+  const fmt = v => v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US');
+  const body = rows.slice().reverse().map(r => `<tr><td>${scEsc(r.date)}</td><td>${fmt(r.company_shares)}</td><td>${r.company_pledge_pct ?? '—'}%</td>`
+    + `<td>${fmt(r.major_holder_shares)}</td><td>${r.major_holder_pledge_pct ?? '—'}%</td></tr>`).join('');
+  return `<section class="skv-card ref" aria-labelledby="skv-insider-h">
+    <div class="skv-h2"><h2 id="skv-insider-h">參考 · 董監持股</h2><span class="evid evid-unproven">待驗證</span></div>
+    <div class="skv-table-wrap"><table><thead><tr><th>申報月</th><th>董監持股</th><th>董監質押</th><th>其他內部人持股</th><th>其他內部人質押</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p class="skv-note">「其他內部人」含經理人等非董監頭銜（爬蟲分類），不只大股東。</p>
+  </section>`;
+}
+
+function renderStockView(p, sectorRows) {
+  const pct = p.change_pct;
+  const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '─';
+  const asof = p.asof || {};
+  const market = p.exchange === 'TWSE' ? '上市' : p.exchange === 'TPEx' ? '上櫃' : '';
+  const sector = p.sector ? `<span>主族群 <a href="index.html#meta=${encodeURIComponent(p.sector)}">${scEsc(p.sector)} →</a></span>` : '';
+  return `<div class="skv-head"><div style="display:grid;gap:6px">
+      <div class="skv-title"><h1>${scEsc(p.name)}</h1><span class="id">${scEsc(p.stock_id)}${market ? ' · ' + market : ''}</span>
+        <span class="px">${p.close === null ? '—' : Number(p.close).toLocaleString('en-US')}</span>
+        <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
+      <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
+    </div>${_skvSearchForm('')}</div>
+    ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvInsider(p)}`;
+}
+
+function _skvRerender() {
+  const v = document.getElementById('stock-view');
+  if (!v || !_skvPayload) return;
+  v.innerHTML = _skvShell(renderStockView(_skvPayload, (_skvSectors || {})[_skvPayload.sector] || []));
+}
+
+function _skvRoute() {
+  const id = _skvHashId();
+  if (id !== null) { showStockView(id); return; }
+  if (document.body.classList.contains('stock-mode')) {
+    hideStockView();
+    const h = location.hash.slice(1);
+    if (typeof switchTab === 'function') switchTab(_tabs.includes(h) ? h : 'tab-margin');
+  }
+}
+window.addEventListener('hashchange', _skvRoute);
+_skvRoute();
+"""

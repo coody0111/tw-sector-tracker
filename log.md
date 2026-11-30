@@ -861,3 +861,29 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 - 🟡 scan_patterns smoke test 的種子資料命中 0 筆，欄位檢查沒跑到，之後補一檔會命中型態的股票。
 - Pages 部署偶發 `No artifacts named "github-pages"`：加了 sleep 15，還要觀察；不夠就拆 build／deploy 兩個 job。
 - Harness 第 4 步（Feature Map、agent 專用指令、skill eval）先不做，前三步穩了再說。
+
+## 2026-11-27～11-30：個股籌碼（族群頁點個股 → 籌碼）
+
+### 需求來源
+
+- Cody：找族群時會搭配看籌碼面，單一個股的籌碼要能從族群那邊點進去。拿智邦 2345 當研究例子，
+  主要看大戶有沒有吃貨、散戶有沒有追、出貨警訊、跟同族群比；三大法人當參考。大戶每週增減「滿重要的」。
+
+### 完成內容
+
+- 規格 `docs/superpowers/specs/2026-11-27-stock-chips.md`、樣稿 `docs/superpowers/mockups/2026-11-30-stock-chips/`、
+  計畫 `docs/superpowers/plans/2026-11-30-stock-chips.md`；CONTEXT.md 加「個股籌碼」用語。
+- `processors/stock_chips.py`（算法＋四個籌碼燈號）、`export/stock_chips_data.py`（docs/stocks/ JSON，資料日期沒變不重寫）、
+  `main._publish_stock_chips`（收盤＋推薦發布）、`export/stock_chips_view.py`（chips.html#stock= 與卡片摘要共用 JS）。
+
+### 這次學到的
+
+- 畫樣稿用 DB 實數才發現：法人買賣超是股、成交量是張，直接除會放大 1000 倍；大戶 > 0 就亮燈太鬆（Cody 定 0.5 百分點）。
+- 大戶比例先四捨五入再相減會差 0.01（1.12 vs 1.13），比例保留集保原始 4 位小數。
+- 無頭 Chrome 視窗最窄 500px，390px 截圖是裁切不是溢出；手機寬度要用裝置模擬看。
+
+### 還沒做
+
+- 總股東人數：爬蟲讀到 `total_cnt` 但沒存，另開任務；滿 4 週後把「股東人數減少」加回「大戶吃貨」。
+- `chips.html` 全市場分頁晚上不重產（另開任務）。
+- （查過）台揚 2314 近 10 日 −63% 是真的：11/11 起連續跌停 6.66→1.78，不是還原價漏套。

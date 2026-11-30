@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>智邦 個股卡片籌碼摘要</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#080B12}
+a{color:#F0BB55;text-decoration:none}a:hover{color:#F7D28A}
+</style>
+</helmet>
+<div style="width: 600px; height: 900px; box-sizing: border-box; padding: 20px; background: rgba(8,11,18,.85); font-family: 'Public Sans', 'Microsoft JhengHei', 'PingFang TC', sans-serif; color: #DADFE8; font-size: 14px; line-height: 1.5;">
+  <div style="height: 100%; box-sizing: border-box; padding: 20px 22px; background: #0F1420; border: 1px solid #37435C; border-radius: 8px; display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: baseline; gap: 10px;">
+      <b style="font-size: 22px;">智邦</b><span style="color: #98A0B4;">2345</span>
+      <span style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">1,620</span>
+      <span style="color: #E6432F; font-weight: 700;">▲ +4.18%</span>
+      <button type="button" style="margin-left: auto; min-height: 36px; padding: 0 12px; background: transparent; color: #98A0B4; border: 1px solid #37435C; border-radius: 6px; cursor: pointer;">收合</button>
+    </div>
+    <div style="height: 150px; border: 1px dashed #37435C; border-radius: 6px; display: grid; place-items: center; color: #636B80; font-size: 12px;">（既有）日 K 與成交量 · 近 5/7/10/14 日 · 基本面</div>
+
+    <section aria-labelledby="card-chips-h" style="display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 1px solid #293346;">
+      <div style="display: flex; align-items: baseline; gap: 10px; padding-top: 8px;">
+        <h3 id="card-chips-h" style="margin: 0; font-size: 15px; font-weight: 800;">籌碼</h3>
+        <span style="font-size: 11px; color: #636B80;">集保 11/27 · 法人 11/30 · 融資 11/27</span>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <span style="font-size: 12px; padding: 2px 8px; border: 1px dashed rgba(240,187,85,.7); border-radius: 5px; color: #F0BB55;">價漲法人賣</span>
+        <span style="font-size: 12px; padding: 2px 8px; border: 1px dashed rgba(240,187,85,.7); border-radius: 5px; color: #F0BB55;">大戶吃貨</span>
+        <span style="font-size: 11px; color: #636B80; align-self: center;">觀察用</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 64px 1fr 170px; gap: 12px; align-items: center; padding: 10px; background: #161D2C; border-radius: 6px;">
+        <b style="font-size: 13px;">大戶</b>
+        <div role="img" aria-label="大戶近 8 週每週增減" style="position: relative; height: 46px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px;">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 23px; border-top: 1px dashed #37435C;"></div>
+          <sc-for list="{{ hb }}" as="b" hint-placeholder-count="8"><div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }}; border-radius: 2px;"></div></div></sc-for>
+        </div>
+        <div style="font-size: 12px; color: #98A0B4; font-variant-numeric: tabular-nums;">本週 <b style="color: #E6432F;">+0.38</b><br>4 週累計 <b style="color: #E6432F;">+1.13</b> · 70.83%</div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 64px 1fr 170px; gap: 12px; align-items: center; padding: 10px; background: #161D2C; border-radius: 6px;">
+        <b style="font-size: 13px;">外資</b>
+        <div role="img" aria-label="外資近 20 日每日買賣超" style="position: relative; height: 46px; display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 2px;">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 23px; border-top: 1px dashed #37435C;"></div>
+          <sc-for list="{{ fb }}" as="b" hint-placeholder-count="20"><div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }};"></div></div></sc-for>
+        </div>
+        <div style="font-size: 12px; color: #98A0B4; font-variant-numeric: tabular-nums;"><b style="color: #37B25C;">連賣 10 天</b><br>20 日 −11,702 張</div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 64px 1fr 170px; gap: 12px; align-items: center; padding: 10px; background: #161D2C; border-radius: 6px;">
+        <b style="font-size: 13px;">投信</b>
+        <div role="img" aria-label="投信近 20 日每日買賣超" style="position: relative; height: 46px; display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 2px;">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 23px; border-top: 1px dashed #37435C;"></div>
+          <sc-for list="{{ tb }}" as="b" hint-placeholder-count="20"><div style="position: relative;"><div style="position: absolute; left: 0; right: 0; top: {{ b.top }}px; height: {{ b.h }}px; background: {{ b.c }};"></div></div></sc-for>
+        </div>
+        <div style="font-size: 12px; color: #98A0B4; font-variant-numeric: tabular-nums;"><b style="color: #E6432F;">連買 4 天</b><br>20 日 +9,304 張</div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 64px 1fr 170px; gap: 12px; align-items: center; padding: 10px; background: #161D2C; border-radius: 6px;">
+        <b style="font-size: 13px;">融資</b>
+        <svg role="img" aria-label="融資餘額近 20 日折線" viewBox="0 0 200 46" preserveAspectRatio="none" style="width: 100%; height: 46px;">
+          <polyline points="{{ mpts }}" fill="none" stroke="#F0BB55" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>
+        </svg>
+        <div style="font-size: 12px; color: #98A0B4; font-variant-numeric: tabular-nums;">2,811 張 · 佔比 0.50%<br>維持率（估）179%</div>
+      </div>
+
+      <a href="Main.dc.html" style="align-self: flex-end; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #F0BB55; border-radius: 6px; font-weight: 800;">完整籌碼 →</a>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const diverge = (arr, height) => {
+      const half = height / 2;
+      const max = Math.max(...arr.map(v => Math.abs(v))) || 1;
+      return arr.map(v => {
+        const h = Math.max(1, Math.abs(v) / max * (half - 2));
+        return v >= 0 ? { top: half - h, h: h, c: '#E6432F' } : { top: half, h: h, c: '#37B25C' };
+      });
+    };
+    const m20 = [3367,3109,2934,2710,2329,2669,2494,2517,2412,2681,2481,2403,2558,2405,2172,2689,2916,2804,2821,2811];
+    const lo = Math.min(...m20), hi = Math.max(...m20);
+    const mpts = m20.map((v, i) => `${(i / 19 * 200).toFixed(1)},${(44 - (v - lo) / (hi - lo) * 42).toFixed(1)}`).join(' ');
+    return {
+      hb: diverge([0.075,-0.148,-0.401,0.263,0.569,-0.025,0.204,0.378], 46),
+      fb: diverge([32,-85,-73,-507,-459,-1217,-1012,92,-795,301,-336,-89,-263,-412,-810,-378,-1344,-1042,-943,-2362], 46),
+      tb: diverge([-227,-27,-30,391,11,1120,327,46,293,-31,415,276,705,961,366,-4,1507,923,849,1433], 46),
+      mpts
+    };
+  }
+}
+</script>
+</body>
+</html>

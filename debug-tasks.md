@@ -7061,3 +7061,92 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+
+## [2026-11-30] 個股籌碼 A：資料與排程（頁面在下一則 B）
+
+規格：`docs/superpowers/specs/2026-11-27-stock-chips.md`；計畫：`docs/superpowers/plans/2026-11-30-stock-chips.md`（Task 1～4）。
+
+### 改了什麼
+- 新 `processors/stock_chips.py`：純函式。大戶逐週（400 張／千張、週增減、人數）、4 週累計、法人買超量比、
+  連買天數、融資區塊（佔比、維持率(估)、券資比）、四個籌碼燈號、同族群比較列。門檻集中在檔案最上面。
+- 新 `export/stock_chips_data.py`：`publish()` 只讀 DB＋還原價（`recommend.data.event_factors`／`adj_multiplier`），
+  寫 `docs/stocks/<代號>.json`、`_sectors.json`、`_meta.json`。`_meta.json` 的 key＝行情／三大法人／融資／集保最新日，
+  key 沒變就回 False 不寫。已不在股票池的檔會刪；股號不是英數字就跳過。
+- `main.py`：`_publish_stock_chips()`。收盤那輪（`not realtime`）在 `_push_html` 前產生，跟那次 push 一起帶上；
+  `publish_recommend()` finally 再呼叫一次（當晚籌碼到齊後）。`_push_html` 的 add 清單加 `docs/stocks`。
+- `.github/workflows/pages.yml`：`docs/stocks` 存在就複製進 `_site`。
+- 測試：`tests/test_stock_chips.py`、`tests/test_stock_chips_data.py`、`tests/test_main.py` 末尾 3 個。
+
+### 資料來源相關
+- 只讀 DB 既有表，不新增抓取，不分上市上櫃來源（都是 DB 裡已合併的表）。
+- **單位**：`institutional` 是股、`daily_prices.volume` 和 `margin` 是張。輸出一律張；法人買超量比 ÷1000。
+- 燈號的股價用還原價，而且只算到籌碼資料日（三大法人最新日），不用盤中價。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（新測試＋既有）
+- [ ] 用桌電 DB 跑一次（只讀 DB，輸出到暫存資料夾，**不要**寫進 master 的 docs/）：
+      `python -c "from export.stock_chips_data import publish; print(publish(db_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\screener.db', universe_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\stock_universe.csv', events_path=r'C:\Users\Cody\Desktop\tw-sector-tracker\data\corporate_events.csv', out_dir=r'<暫存>'))"`
+      記下花多久、`docs/stocks` 總大小；再跑一次要回 False。DB 被排程鎖住就等一輪。
+- [ ] 智邦 2345 手算對 `2345.json`（直接查 DB）：
+  - 近 8 週大戶週增減、4 週累計（`shareholder.lv12_15_pct`）；千張 6 月前是 null 不是 0
+  - 外資、投信連買／連賣天數、20 日累計（張）
+  - 法人買超量比＝外資＋投信近 10 日（張）÷ 近 20 日均量（張）
+  - 四個燈號為什麼亮／不亮（11/30 盤中我算：價漲法人賣、大戶吃貨亮；門檻 0.5 百分點）
+  - 融資佔比、維持率(估) 跟 index.html 個股列表同一天的數字一致
+- [ ] `_sectors.json` 網通設備：2345 的名次；前幾名法人買超量比在 130%～160%，核對成交量口徑是不是真的這麼高
+- [ ] 抽一檔上櫃股、一檔沒融資的股票、一檔有減資的（台揚 2314），JSON 不壞、近 10 日漲跌用的是還原價
+- [ ] `run()` 盤中（realtime）不會呼叫 `_publish_stock_chips`
+
+### 特別注意
+- 頁面還沒做（B），這則只驗資料。
+- 智邦的董監持股只到 2026-09、數值可疑（樣稿時發現），看一下是資料問題還是我讀錯欄位。
+
+
+## [2026-11-30] 個股籌碼 A 修正＋B：頁面
+
+### A 的 🔴 修正（commit 821ec08）
+- `data_key` 改成每張表「最新日:那天筆數」，並加 `foreign_holdings`。上市上櫃分開到、外資持股晚到都會再產一次。
+  測試：`test_late_market_same_day_triggers_rerun`、`test_foreign_holdings_in_key`。
+- 測試隔離：`publish()` 預設路徑改成呼叫時才取模組常數；`tests/conftest.py` autouse 把 `DB_PATH`／`OUT_DIR` 導到 tmp。
+  `_publish_env` 也 stub 掉 `_publish_stock_chips`。測試：`test_publish_stock_chips_in_tests_never_touches_real_files`。
+- 盤中不產：`test_run_only_publishes_stock_chips_outside_realtime`。
+- 另外（我交出後自己發現）：大戶比例先四捨五入到 2 位才相減，4 週累計會差 0.01。比例改留 4 位，
+  智邦 70.8347 − 69.7086 = **1.13**（你報告寫 1.12，是同一個四捨五入問題）。測試 `test_holder_change_not_rounded_first`。
+- 🟡 維持率口徑：個股籌碼頁維持用融資資料日的收盤（比較嚴謹），融資區塊標資料日；規格已註明。
+- 🟡 董監「大股東」欄改標「其他內部人」並加說明；10 月只抓到 17 檔是既有問題，另開。
+- 🟡 git 增長、小型股量比霸榜：等 Cody 決定，這次不動。
+
+### B 頁面（commit 26ad54e）
+- 新 `export/stock_chips_view.py`：`CHIPS_RENDER_JS`（scBars 正負長條、scColumns 一般長條、scLine 折線）共用；
+  `STOCK_VIEW_*` 是 chips.html#stock= 頁；`STOCK_CARD_*` 是族群頁卡片摘要。
+- `chips_generator`：`switchTab(id, focusTab, keepHash)`；初始網址是 `#stock=` 時不改網址；點分頁會離開個股檢視；
+  `hashchange` 切換個股／回分頁。
+- `index_generator`：卡片原本的一行籌碼換成 `#scChipsMini`，點開才 `loadStockChipsMini(sid, chipsHtml)`；讀不到 JSON 退回原本那一行。
+- 我用 scratch（master DB 唯讀產 JSON＋本機 http.server）截圖看過 1280 寬的 2345 頁跟卡片摘要。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（含 A 修正的新測試）；在有 DB 的 debug 資料夾跑完，`git status` 不能多出 `docs/stocks/`
+- [ ] 重現你上次的 scratch DB 情境：補上市融資後 `publish()` 要回 True、2345 margin.date 變新日
+- [ ] 頁面（scratch 產 JSON＋`python -m http.server`，不要寫 master docs/）：
+  - `chips.html#stock=2345`：燈號、大戶週增減兩組長條＋比例線、明細展開 26 週、融資長條、同族群表排序／點別檔切換、三大法人與明細、董監
+  - 輸入框：代號、名稱（例如「智易」）、不存在代號（顯示找不到）
+  - 點左側分頁 → 離開個股檢視；「← 回全市場籌碼」；瀏覽器上一頁
+  - `index.html#meta=網通設備` 點智邦 → 卡片摘要四列＋燈號 →「完整籌碼 →」到 chips.html#stock=2345 → 主族群連回 index.html#meta=網通設備
+  - 手機寬度 390（DevTools 裝置模擬；無頭 Chrome 最窄 500，截圖會裁切）：不能整頁橫向捲動，寬表格在框內捲
+  - stocks/ 不存在時（第一次部署前）卡片退回原本一行籌碼、個股頁顯示找不到，不壞頁
+- [ ] index.html 既有個股列表／卡片其他部分（K 線、近 N 日、基本面）沒被影響
+
+### 特別注意
+- 第一次產生 `docs/stocks` 會在發佈後的下一個收盤 15:00 或推薦發布 20:00。
+
+## [2026-11-30] 個股籌碼 B 修正：預設分頁測試
+
+### 改了什麼
+- `tests/test_chips_generator.py::test_generate_default_tab_is_margin_not_signal` 改比 `switchTab(_tabs.includes(_h)?_h:'tab-margin',`（初始呼叫多了 keepHash 參數，行為不變）。
+
+### 請 Debugger 驗證
+- [ ] 乾淨 clone 全套 pytest 全過
+
+### 特別注意
+- 🟡 個股模式藏起左側分頁是刻意的（樣稿就是全寬）；離開靠「← 回全市場籌碼」、上方導覽、上一頁。清單那項不用再驗。

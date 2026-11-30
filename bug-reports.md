@@ -7970,3 +7970,48 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（個股籌碼 A＋B 可以發佈）
+
+## [2026-11-30] 報告 - 頁首統一（a0c9cb5）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：**有 2 支舊測試直接搜 `index_generator.py` 原始碼裡舊頁首的字串，頁首移走之後失敗，CI 會紅**。
+  重現：debug 資料夾和乾淨 clone 結果一樣，都是 **2 failed, 1100 passed, 1 skipped**。
+  - `tests/test_ui_theme.py::test_index_header_uses_same_update_stamp`：斷言原始碼有 `｜更新 {updated_stamp}`。這段已經刪了，現在改由 `render_topbar` → `format_data_date` 產生。
+  - `tests/test_weekly_chips.py::test_new_page_is_pushed_and_linked`（第 156 行）：斷言 `export/index_generator.py` 原始碼有 `href="weekly.html"`。現在連結來自 `ui_theme.NAV_PAGES`，同一個測試第 155 行已經檢查過 NAV_PAGES。
+  - 實際頁面沒問題：新版族群頁右上是「2026-11-30（週一）｜更新 11/30 15:01」，導覽也有每週籌碼。
+  建議：改成檢查 `generate()` 產出的 HTML，或拿掉跟 NAV_PAGES 重複的那條原始碼斷言。
+
+### 🟡 建議改善
+- **族群頁有一處受到 SHARED_CSS 影響**：`button,input,select{font-family:inherit}`。
+  - 「今日研究」那 15 列按鈕（`.research-row` 和裡面的 name／tags／tag）字型從瀏覽器預設 Arial 變成頁面字型 Public Sans，每列高 58 → 60px，整區高 2px。
+  - 新舊兩版我比了 1773 個元素的計算樣式，只有這組（加上 2 個 checkbox input）不同。
+  - 看起來反而比較一致，但不是原本預期的改動，記一下。
+- `chips.html#tab-holder`、`patterns.html#tab-avoid` 這種帶分頁的網址，開頁還是會往下捲（251／182px）。這是瀏覽器跳到同 id 錨點的原生行為，舊版也一樣；不帶 hash 開頁已經不會跳了。
+
+### ✅ 驗證通過
+- **驗證方式**（scratch，沒寫 master docs/）：
+  - 舊版：master 頁面加上 B 的片段，等於 e492dd4 的輸出。
+  - 新版：再套上 76b6c9c／9f31d38 的改動。用 exec 讀 e492dd4 的舊常數做精確字串替換，每處都檢查只命中一次。
+  - 兩版各開一個 http.server，用無頭 Chrome 比對。
+- **1280 寬 8 頁**（index、report、weekly、chips、patterns、momentum、recommend、watchlist）：
+  - 頁首全部 53px、按鈕全部 32px；
+  - 順序一致（每日報告→每週籌碼→族群績效→籌碼分析→形態掃描→逆轟策略→個股推薦→自選股），目前頁標亮。
+  - 改之前：index 98px；report／weekly 73px、按鈕 44px。
+- **開頁不跳**：
+  - 直接開 chips.html：scrollY 0、網址不變（改之前是 251、`#tab-margin`）。
+  - patterns.html：網址不再被改成 `#tab-screener`。
+  - 深連結：`#tab-holder`、`#tab-stealth`、`#tab-meta`、`#tab-avoid` 都開在對的分頁，跟舊版一樣；`#stock=2345` 進入個股頁。
+  - 點分頁會改網址（`#tab-stealth`、`#tab-meta`）；「← 回全市場籌碼」照常。
+- **index**：
+  - 搜尋框在頁首下方。打 2345、智邦、網通都會出現下拉選單，`elementFromPoint` 確認選單在最上層、沒被遮住。
+  - 點結果會開族群抽屜，跟舊版行為一樣。
+  - `#meta=網通設備` 深連結正常；個股卡片籌碼摘要 4 列正常。
+- **手機 390**（iPhone 13 模擬）：8 頁頁首都是 static；按鈕列可以橫向捲（651／366，`overflow-x:auto`）；整頁寬 390 沒有溢出；搜尋下拉選單正常。
+- 整輪沒有 pageerror。
+
+### 結論
+- [x] 需要修改後再確認（2 支測試沒跟著改，CI 會紅；頁面本身都正常）
+- [ ] 可以繼續下一個任務

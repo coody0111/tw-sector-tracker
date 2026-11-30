@@ -752,3 +752,44 @@ def test_rerun_of_past_trading_day_uses_saved_close_csv_for_pages():
     block = guard[:guard.index("if prices_are_new and not realtime")]
     assert 'saved_csv = Path(f"data/daily_prices/{trade_date.isoformat()}.csv")' in block
     assert "prices_df = pd.read_csv(saved_csv" in block
+
+
+def test_push_html_adds_stock_chips_dir_when_present(monkeypatch, tmp_path):
+    """個股籌碼 JSON（docs/stocks/）要跟頁面一起 commit（2026-11-30）。"""
+    (tmp_path / "docs" / "stocks").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    calls = []
+
+    def fake_run(cmd, *args, **kwargs):
+        calls.append(cmd)
+        return _FakeCompletedProcess(returncode=0)
+
+    monkeypatch.setattr("main.subprocess.run", fake_run)
+    monkeypatch.setattr("main.run_tree", fake_run)
+    _push_html(date(2026, 11, 30))
+    add = next(c for c in calls if c[:2] == ["git", "add"])
+    assert "docs/stocks" in add
+
+
+def test_publish_stock_chips_swallows_errors(monkeypatch):
+    import export.stock_chips_data as scd
+    import main
+
+    def boom(**kwargs):
+        raise RuntimeError("DB locked")
+
+    monkeypatch.setattr(scd, "publish", boom)
+    assert main._publish_stock_chips(push=True) is False
+
+
+def test_publish_stock_chips_pushes_only_when_written(monkeypatch):
+    import export.stock_chips_data as scd
+    import main
+
+    pushed = []
+    monkeypatch.setattr(main, "_push_html", lambda d, f=None: pushed.append(d) or True)
+    monkeypatch.setattr(scd, "publish", lambda **k: False)
+    assert main._publish_stock_chips(push=True) is False and pushed == []
+    monkeypatch.setattr(scd, "publish", lambda **k: True)
+    assert main._publish_stock_chips(push=True) is True and len(pushed) == 1
+    assert main._publish_stock_chips(push=False) is True and len(pushed) == 1

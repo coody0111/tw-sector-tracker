@@ -326,6 +326,8 @@ def _push_html(trade_date: date, failures: list | None = None) -> bool:
             files_to_add += ["docs/report.html", "docs/reports"]
         if os.path.exists("docs/weekly.html"):
             files_to_add += ["docs/weekly.html", "docs/weekly"]
+        if os.path.exists("docs/stocks"):
+            files_to_add.append("docs/stocks")      # 個股籌碼 JSON（_publish_stock_chips）
         subprocess.run(["git", "add"] + files_to_add, check=True)
         # 只看這幾個產出檔有沒有變動（限定範圍，不受其他 staged 變更影響判斷）
         result = subprocess.run(["git", "diff", "--cached", "--quiet", "--"] + files_to_add)
@@ -677,6 +679,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     finally:
         weekly_failures: list = []
         out["weekly_chips"] = _publish_weekly_chips(push, weekly_failures)
+        _publish_stock_chips(push, weekly_failures)
         if weekly_failures:
             out["push_failed"] = "、".join([r for r in (out.get("push_failed"), *weekly_failures) if r])
         if summary_path:
@@ -723,6 +726,23 @@ def _publish_weekly_chips(push: bool, push_failures: list | None = None) -> dict
     except Exception as exc:
         logger.error("每週籌碼報告產生失敗（下次排程重試）：%s", exc)
         return None
+
+
+def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
+    """個股籌碼 JSON（2026-11-30 Cody，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）：
+    收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
+    資料日期沒變就跳過；失敗只記 log，不影響頁面與推薦。回傳這次有沒有寫檔。"""
+    from export.stock_chips_data import publish
+    try:
+        written = publish()
+    except Exception as exc:
+        logger.error("個股籌碼 JSON 產生失敗（下次排程重試）：%s", exc)
+        return False
+    if written:
+        logger.info("個股籌碼 JSON 已更新 → docs/stocks/")
+        if push:
+            _push_html(date.today(), push_failures)
+    return written
 
 
 def _new_ids(payload: dict) -> set:
@@ -1604,6 +1624,9 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.info("HTML generated → docs/momentum.html")
         elif observation_scores:
             logger.warning("docs/momentum.html 沒有更新（decision_table 為空，可能是當天無掃描命中或資料源失敗）")
+
+        if not realtime:
+            _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
 
         # git_pushed 要反映 _push_html() 實際有沒有推成功，不是「有沒有呼叫 push」這個
         # 意圖——_push_html() 內部任何一步失敗都內部 log 吞掉、不往外拋，呼叫端只能靠

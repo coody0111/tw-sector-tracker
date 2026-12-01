@@ -2077,3 +2077,17 @@ def test_sector_returns_table_lists_all_sectors_sorted_by_5d(tmp_path):
     assert row_b.count(">—</td>") == 2                                 # 14、21 日資料不足
     assert "等權 · 盤中，未收盤確認" in html and "function sortReturns" in html
     assert "巨量換手" not in html
+
+
+def test_sector_returns_table_includes_sectors_without_today_card(tmp_path):
+    """今天卡片沒有的族群（cum_data 有）也要列，今日欄用 cum1（Debugger 2026-12-02：45 vs 47）。"""
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 1.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+    cum_data = [{"meta_name": "族群A", "cum1": 1.0, "cum3": 1, "cum5": 1, "cum7": 1, "cum14": 1, "cum21": 1},
+                {"meta_name": "族群Z", "cum1": -0.4, "cum3": 2, "cum5": 2, "cum7": 2, "cum14": 2, "cum21": 2}]
+    generate(date(2026, 12, 2), meta_perf, universe_df, {}, {}, prices_df, {}, cum_data=cum_data, output_path=str(output_path))
+    table = output_path.read_text(encoding="utf-8").split('id="returnsTable"')[1].split("</table>")[0]
+    row_z = table.split('data-meta-name="族群Z"')[1].split("</tr>")[0]
+    assert "-0.40%" in row_z

@@ -1320,10 +1320,13 @@ def _sector_returns_html(cards: List[Dict[str, Any]], cum_data: Optional[List[Di
     """族群漲幅表（2026-12-02 Cody）：全部族群的今日／3／5／7／14／21 日等權漲幅，預設依 5 日排序、每欄可點排序。
     今日沿用族群卡片的 pct（跟 Top 10 一致），其餘來自 calc_cumulative_meta()；資料不足的格子顯示「—」。"""
     cum = {r["meta_name"]: r for r in (cum_data or [])}
+    pct = {c["meta_name"]: c.get("pct") for c in cards}
     rows = []
-    for c in cards:
-        v = {"pct": c.get("pct"), **{k: cum.get(c["meta_name"], {}).get(k) for k, _ in RETURN_COLUMNS[1:]}}
-        rows.append((c["meta_name"], v))
+    # 列＝卡片 ∪ cum_data：今天沒行情的族群（停牌、盤中還沒報價）卡片沒有，表上照樣要列（Debugger 12/02：45 vs 47）
+    for name in list(pct) + [n for n in cum if n not in pct]:
+        today = pct.get(name, cum.get(name, {}).get("cum1"))
+        v = {"pct": today, **{k: cum.get(name, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}}
+        rows.append((name, v))
     scales = {}
     for k, _ in RETURN_COLUMNS:
         vals = sorted(abs(v[k]) for _, v in rows if v[k] is not None)
@@ -1352,7 +1355,7 @@ def _sector_returns_html(cards: List[Dict[str, Any]], cum_data: Optional[List[Di
     <div class="returns-wrap"><table class="returns-table" id="returnsTable">
       <thead><tr><th aria-sort="none"><button type="button" onclick="sortReturns(this.parentElement,'name')">族群</button></th>{head}</tr></thead>
       <tbody>{body}</tbody></table></div>
-    <p class="returns-note">等權＝成分股每天漲跌幅平均，再逐日連乘；盤中會把今天算進去。上方熱度表的 5／21 日是市值加權，數字會不同。
+    <p class="returns-note">等權＝成分股每天漲跌幅平均，再逐日連乘；盤中會把今天算進去。上方熱度表的 5／21 日只算有流動性的成分股、用還原價、晚上 20:00 才更新，數字會不同。
     資料不足那個天數的族群顯示「—」。點族群名稱看詳情。</p>
   </section>"""
 

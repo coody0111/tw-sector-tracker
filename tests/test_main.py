@@ -561,6 +561,7 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
     monkeypatch.setattr(m, "_publish_weekly_chips", lambda push, failures=None: None)
     monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: False)
+    monkeypatch.setattr(m, "_rebuild_chips_page", lambda day: calls.append(("chips_page", day.isoformat())) or True)
     monkeypatch.setattr(pub, "latest_price_date", lambda: date.fromisoformat(day))
     monkeypatch.setattr(pub, "missing_inputs", lambda d, f: list(waiting))
     monkeypatch.setattr(pub, "shareholder_asof", lambda d: sh_asof)
@@ -783,8 +784,20 @@ def test_publish_recommend_builds_stock_chips_when_ready_or_past_deadline(monkey
     chips = _stock_chips_calls(monkeypatch, m)
     monkeypatch.setattr(m, "_run_and_publish", lambda *a, **k: {"mode": "publish", "updated": True})
     m.publish_recommend()
-    assert chips == [True]
+    assert chips == [False]                      # 先不 push，等籌碼分析頁一起
     m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload())          # 全部到齊
     chips = _stock_chips_calls(monkeypatch, m)
     m.publish_recommend()
-    assert chips == [True]
+    assert chips == [False]
+
+
+def test_publish_recommend_rebuilds_chips_page_only_when_chips_data_changed(monkeypatch, tmp_path):
+    """當晚籌碼到齊、個股籌碼 JSON 真的重寫了，才重產 chips.html，兩樣一起 push 一次（2026-12-01 Cody）。"""
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload())
+    monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: True)
+    m.publish_recommend()
+    assert ("chips_page", "2026-10-23") in calls
+    assert calls.index(("chips_page", "2026-10-23")) < calls.index(("push", date.today().isoformat()))
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload())          # JSON 沒變（同一批資料）
+    m.publish_recommend()
+    assert not [c for c in calls if isinstance(c, tuple) and c[0] in ("chips_page", "push")]

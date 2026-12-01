@@ -352,57 +352,6 @@ def _market_regime_html(market_regime: Optional[Dict[str, Any]]) -> str:
     )
 
 
-def _vol_turnover_html(
-    vol_turnover_signals: Optional[List[Dict[str, Any]]],
-    *,
-    is_intraday: bool = False,
-) -> str:
-    """
-    巨量換手訊號（前日漲停→今日爆量收跌+三大法人確認），從
-    export/html_generator.py::_vol_turnover_section() 搬過來並改用新配色 CSS 變數。
-    沒有訊號時保留精簡空狀態；盤中模式改稱「疑似巨量換手」。
-    """
-    signal_label = "疑似巨量換手" if is_intraday else "巨量換手"
-    signals = vol_turnover_signals or []
-
-    rows = []
-    for s in signals:
-        chg = s.get("change_pct") or 0
-        chg_color = "var(--up)" if chg >= 0 else "var(--down)"
-        f_net = s.get("foreign_net")
-        confirmed = s.get("inst_confirmed", False)
-        inst_badge = '<span class="badge foreign">法人確認</span>' if confirmed else ""
-        if f_net and f_net > 0:
-            f_html = f'<span class="tabular" style="color:var(--up)">+{f_net // 1000:,}張</span>'
-        elif f_net and f_net < 0:
-            f_html = f'<span class="tabular" style="color:var(--down)">{f_net // 1000:,}張</span>'
-        else:
-            f_html = '<span class="tabular" style="color:var(--ink-3)">─</span>'
-        rows.append(
-            '<tr>'
-            f'<td><span class="tabular" style="color:var(--ink-3)">{_esc(s["stock_id"])}</span> '
-            f'<span>{_esc(s.get("stock_name", ""))}</span></td>'
-            f'<td class="vt-sector">{_esc(s.get("meta_sector", ""))}</td>'
-            f'<td class="tabular" style="color:{chg_color};font-weight:700">{chg:+.2f}%</td>'
-            f'<td class="tabular" style="color:var(--accent);font-weight:700">{s["vol_multiple"]}x</td>'
-            f'<td>{f_html}</td>'
-            f'<td>{inst_badge}</td>'
-            '</tr>'
-        )
-    rows_html = "".join(rows)
-    if not rows_html:
-        rows_html = f'<tr><td colspan="6" class="vt-empty">目前沒有{signal_label}訊號</td></tr>'
-    return (
-        '<section class="vol-turnover" aria-labelledby="vol-turnover-title">'
-        f'<div class="event-head"><div><span class="eyebrow">VOLUME EVENT</span><h2 id="vol-turnover-title">{signal_label}</h2></div>'
-        f'<span class="event-count tabular">{len(signals)} 檔</span></div>'
-        '<div class="overflow-wrap"><table class="vt-table">'
-        '<thead><tr><th>代號 / 名稱</th><th>族群</th><th>今日漲跌</th><th>量倍數</th><th>外資</th><th>確認</th></tr></thead>'
-        f'<tbody>{rows_html}</tbody>'
-        '</table></div></section>'
-    )
-
-
 def _margin_divergence_html(margin_divergence: Optional[Dict[str, Any]]) -> str:
     """
     融資背離警示（get_margin_divergence() 輸出）：個股融資餘額趨勢 vs 股價趨勢背離，
@@ -1338,6 +1287,76 @@ def _filter_attrs(card: Dict[str, Any], bucket: str = "") -> str:
     )
 
 
+RETURN_COLUMNS = (("pct", "今日"), ("cum3", "3 日"), ("cum5", "5 日"), ("cum7", "7 日"), ("cum14", "14 日"), ("cum21", "21 日"))
+RETURN_DEFAULT_SORT = "cum5"     # 2026-12-02 Cody：預設依 5 日（跟族群卡片「近 5 日報酬」一致）
+
+_RETURNS_CSS = (
+    ".returns-section{margin-top:18px;padding:0 16px 18px;background:color-mix(in srgb,var(--panel) 72%,transparent);"
+    "border:1px solid var(--border);border-radius:6px}"
+    ".returns-wrap{overflow-x:auto;max-height:640px;overflow-y:auto;border:1px solid var(--border);border-radius:6px}"
+    ".returns-table{width:100%;border-collapse:collapse;font-size:.8rem;font-variant-numeric:tabular-nums}"
+    ".returns-table th{position:sticky;top:0;z-index:1;background:var(--panel-2);color:var(--ink-2);font-weight:600;"
+    "padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}"
+    ".returns-table th:first-child,.returns-table td:first-child{text-align:left}"
+    ".returns-table th button{all:unset;cursor:pointer}.returns-table th button:hover,.returns-table th button:focus-visible{color:var(--ink);text-decoration:underline}"
+    ".returns-table th[aria-sort=ascending],.returns-table th[aria-sort=descending]{color:var(--accent)}"
+    ".returns-table td{padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent);text-align:right;white-space:nowrap;color:var(--ink)}"
+    ".returns-name{all:unset;cursor:pointer;font-weight:650}.returns-name:hover,.returns-name:focus-visible{color:var(--accent);text-decoration:underline}"
+    ".returns-note{margin:10px 0 0;color:var(--ink-3);font-size:.72rem;line-height:1.55}"
+)
+
+
+def _return_cell_style(v, scale: float) -> str:
+    """紅漲綠跌，越深越強；scale＝這一欄絕對值的 90 百分位（一兩個極端值不會把其他格都洗成淡色）。"""
+    if v is None:
+        return "color:var(--ink-3)"
+    a = 0.06 + 0.42 * min(abs(v) / scale, 1) if scale else 0.06
+    rgb = "230,67,47" if v > 0 else "55,178,92" if v < 0 else "152,160,180"
+    return f"background:rgba({rgb},{a:.2f})"
+
+
+def _sector_returns_html(cards: List[Dict[str, Any]], cum_data: Optional[List[Dict[str, Any]]],
+                         is_intraday: bool) -> str:
+    """族群漲幅表（2026-12-02 Cody）：全部族群的今日／3／5／7／14／21 日等權漲幅，預設依 5 日排序、每欄可點排序。
+    今日沿用族群卡片的 pct（跟 Top 10 一致），其餘來自 calc_cumulative_meta()；資料不足的格子顯示「—」。"""
+    cum = {r["meta_name"]: r for r in (cum_data or [])}
+    rows = []
+    for c in cards:
+        v = {"pct": c.get("pct"), **{k: cum.get(c["meta_name"], {}).get(k) for k, _ in RETURN_COLUMNS[1:]}}
+        rows.append((c["meta_name"], v))
+    scales = {}
+    for k, _ in RETURN_COLUMNS:
+        vals = sorted(abs(v[k]) for _, v in rows if v[k] is not None)
+        scales[k] = vals[int(len(vals) * 0.9)] if vals else 0
+    rows.sort(key=lambda r: (r[1][RETURN_DEFAULT_SORT] is None, -(r[1][RETURN_DEFAULT_SORT] or 0)))
+    def _th(k: str, label: str) -> str:
+        sort = "descending" if k == RETURN_DEFAULT_SORT else "none"
+        return (f'<th aria-sort="{sort}"><button type="button" '
+                f'onclick="sortReturns(this.parentElement,&#39;{k}&#39;)">{label}</button></th>')
+
+    def _tr(name: str, v: dict) -> str:
+        attrs = " ".join(f'data-{k}="{v[k]}"' for k, _ in RETURN_COLUMNS if v[k] is not None)
+        cells = "".join(f'<td style="{_return_cell_style(v[k], scales[k])}">{"—" if v[k] is None else _pct_str(v[k])}</td>'
+                        for k, _ in RETURN_COLUMNS)
+        return (f'<tr {attrs}><td><button type="button" class="returns-name" data-meta-name="{_esc(name)}" '
+                f'onclick="selectGroup(this.dataset.metaName)">{_esc(name)}</button></td>{cells}</tr>')
+
+    head = "".join(_th(k, label) for k, label in RETURN_COLUMNS)
+    body = "".join(_tr(name, v) for name, v in rows)
+    status = " · 盤中，未收盤確認" if is_intraday else ""
+    return f"""<section class="returns-section" aria-labelledby="sector-returns-title">
+    <div class="section-head ranking-head">
+      <div><span class="eyebrow">SECTOR RETURNS</span><h2 id="sector-returns-title">族群漲幅</h2></div>
+      <span class="count">{len(rows)} 個族群 · 等權{status}</span>
+    </div>
+    <div class="returns-wrap"><table class="returns-table" id="returnsTable">
+      <thead><tr><th aria-sort="none"><button type="button" onclick="sortReturns(this.parentElement,'name')">族群</button></th>{head}</tr></thead>
+      <tbody>{body}</tbody></table></div>
+    <p class="returns-note">等權＝成分股每天漲跌幅平均，再逐日連乘；盤中會把今天算進去。上方熱度表的 5／21 日是市值加權，數字會不同。
+    資料不足那個天數的族群顯示「—」。點族群名稱看詳情。</p>
+  </section>"""
+
+
 def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
     tiles = []
     for card in cards:
@@ -1446,7 +1465,6 @@ def generate(
     chips_df: Optional[pd.DataFrame] = None,
     cum_data: Optional[List[Dict[str, Any]]] = None,
     market_regime: Optional[Dict[str, Any]] = None,
-    vol_turnover_signals: Optional[List[Dict[str, Any]]] = None,
     rank_history: Optional[Dict[str, Dict[str, Any]]] = None,
     total_shares_df: Optional[pd.DataFrame] = None,
     avg20_map: Optional[Dict[str, float]] = None,
@@ -1469,7 +1487,6 @@ def generate(
     - chips_df：get_chips_today() 輸出，個股卡片外資/投信/融資摘要。
     - cum_data：calc_cumulative_meta() 輸出(list)，熱區格3/5/7日累積漲跌badge。
     - market_regime：main.py 算好的大盤分級dict，大盤現況儀表板。
-    - vol_turnover_signals：scan_volume_turnover() 輸出(list)，巨量換手訊號區塊。
     - rank_history：calc_meta_rank_history() 輸出，族群近況「排名進出榜」跟單一族群
       「歷史出現紀錄」用。
     - total_shares_df：get_latest_total_shares() 輸出，個股融資/融券佔比的分母
@@ -1574,7 +1591,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{_INDEX_SEARCH_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{_INDEX_SEARCH_CSS}{_RETURNS_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1636,8 +1653,9 @@ def generate(
     <div class="filter-empty" id="filterEmpty" hidden>目前沒有符合篩選條件的族群</div>
   </section>
 
+  {_sector_returns_html(cards, cum_data, is_intraday)}
+
   {_research_buckets_html(research_buckets)}
-  {_vol_turnover_html(vol_turnover_signals, is_intraday=is_intraday)}
 </div>
 </main>
 
@@ -2407,6 +2425,27 @@ function sortStockList(th, key) {{
   th.closest('table').querySelectorAll('th').forEach(h => h.setAttribute('aria-sort', 'none'));
   th.setAttribute('aria-sort', _panelSortAsc ? 'ascending' : 'descending');
   renderPanelStocks();
+}}
+
+// 族群漲幅表排序（2026-12-02）：同一欄再點一次切換方向；沒有值（資料不足）一律排最後
+function sortReturns(th, key) {{
+  const table = document.getElementById('returnsTable');
+  if (!table) return;
+  const cur = th.getAttribute('aria-sort');
+  const asc = key === 'name' ? cur !== 'ascending' : cur === 'descending';   // 數字欄第一次點由高到低
+  table.querySelectorAll('th').forEach(h => h.setAttribute('aria-sort', 'none'));
+  th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  const val = r => key === 'name' ? r.cells[0].textContent : (r.dataset[key] === undefined ? null : parseFloat(r.dataset[key]));
+  rows.sort((a, b) => {{
+    const av = val(a), bv = val(b);
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    const cmp = key === 'name' ? String(av).localeCompare(String(bv), 'zh-Hant') : av - bv;
+    return asc ? cmp : -cmp;
+  }});
+  rows.forEach(r => body.appendChild(r));
 }}
 
 function selectGroup(name, toggle) {{

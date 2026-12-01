@@ -85,18 +85,27 @@ def calc_universe_performance(
     return results
 
 
+CUM_WINDOWS = (1, 3, 5, 7, 14, 21)   # 族群漲幅（等權）的天數：卡片用 3／5／7，族群漲幅表用 3／5／7／14／21（2026-12-02 Cody）
+
+
 def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screener.db") -> List[Dict[str, Any]]:
     """
-    從 DuckDB daily_prices 計算各 META 族群最近 3/5/7 交易日累積漲跌幅。
-    回傳 list of dict: meta_name, cum3, cum5, cum7
+    從 DuckDB daily_prices 計算各 META 族群最近 N 個交易日的累積漲跌幅（等權：成分股每天 change_pct 平均，再逐日連乘）。
+    盤中跑時今天寫進 DB 的即時行情也會算進去（跟族群卡片一致）。
+    回傳 list of dict: meta_name, cum1, cum3, cum5, cum7, cum14, cum21。
+    某族群在窗口內有資料的交易日不足 N 天（新族群、成分股都停牌）→ 那個 cumN 是 None，不把缺的日子當 0 硬算。
     """
+    n_dates = max(CUM_WINDOWS)
     try:
         con = duckdb.connect(db_path, read_only=True)
         dates_df = con.execute(
-            "SELECT DISTINCT date FROM daily_prices ORDER BY date DESC LIMIT 8"
+            f"SELECT DISTINCT date FROM daily_prices ORDER BY date DESC LIMIT {n_dates}"
         ).fetchdf()
+        if dates_df.empty:
+            con.close()
+            return []
         prices_df = con.execute(
-            "SELECT stock_id, date, change_pct FROM daily_prices"
+            "SELECT stock_id, date, change_pct FROM daily_prices WHERE date >= ?", [dates_df["date"].min()]
         ).fetchdf()
         con.close()
     except Exception:
@@ -114,28 +123,24 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
     merged = merged.dropna(subset=["change_pct", "meta_sector"])
 
     daily_avg = merged.groupby(["meta_sector", "date"])["change_pct"].mean()
-    pivot = daily_avg.unstack(level="date").reindex(columns=all_dates).fillna(0)
+    pivot = daily_avg.unstack(level="date").reindex(columns=all_dates)
 
     results = []
     for meta_name in pivot.index:
         row = pivot.loc[meta_name]
 
-        def _cum(cols, r=row):
-            valid = [c for c in cols if c in pivot.columns]
-            if not valid:
-                return 0.0
+        def _cum(n, r=row):
+            if len(all_dates) < n:
+                return None
+            window = r[all_dates[-n:]]
+            if window.notna().sum() < n:
+                return None
             f = 1.0
-            for c in valid:
-                f *= (1 + r[c] / 100)
+            for v in window:
+                f *= (1 + v / 100)
             return round((f - 1) * 100, 2)
 
-        results.append({
-            "meta_name": meta_name,
-            "cum1": _cum(all_dates[-1:]),
-            "cum3": _cum(all_dates[-3:]),
-            "cum5": _cum(all_dates[-5:]) if len(all_dates) >= 5 else None,
-            "cum7": _cum(all_dates[-7:]) if len(all_dates) >= 7 else None,
-        })
+        results.append({"meta_name": meta_name, **{f"cum{n}": _cum(n) for n in CUM_WINDOWS}})
 
     return results
 

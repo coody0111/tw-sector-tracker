@@ -1410,38 +1410,6 @@ def test_generate_renders_market_regime_dashboard_when_provided(tmp_path):
     assert "大盤現況" not in html2
 
 
-def test_generate_renders_volume_turnover_section_when_provided(tmp_path):
-    """巨量換手維持完整寬度獨立事件；沒有訊號時顯示精簡空狀態。"""
-    output_path = tmp_path / "index.html"
-    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
-    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
-    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
-    vol_turnover_signals = [
-        {"stock_id": "2330", "stock_name": "台積電", "meta_sector": "半導體", "change_pct": -3.5,
-         "vol_multiple": 4.2, "foreign_net": -500000, "inst_confirmed": True},
-    ]
-
-    generate(date(2026, 7, 22), meta_perf, universe_df, {}, {}, prices_df, {},
-             vol_turnover_signals=vol_turnover_signals, output_path=str(output_path))
-    html = output_path.read_text(encoding="utf-8")
-    assert "巨量換手" in html
-    assert "台積電" in html
-    assert "法人確認" in html
-
-    output_path2 = tmp_path / "index2.html"
-    generate(date(2026, 7, 22), meta_perf, universe_df, {}, {}, prices_df, {},
-             vol_turnover_signals=[], output_path=str(output_path2))
-    html2 = output_path2.read_text(encoding="utf-8")
-    assert "目前沒有巨量換手訊號" in html2
-
-    output_path3 = tmp_path / "index3.html"
-    generate(date(2026, 7, 22), meta_perf, universe_df, {}, {}, prices_df, {},
-             data_mode="intraday", vol_turnover_signals=[], output_path=str(output_path3))
-    html3 = output_path3.read_text(encoding="utf-8")
-    assert "疑似巨量換手" in html3
-    assert "盤中資料，尚未收盤確認" in html3
-
-
 def test_generate_includes_search_box_and_meta_hash_routing(tmp_path):
     """Cody稽核發現的兩個項目：(1)個股搜尋框不見了 (2)chips.html的#meta=連結深連結失效
     （chips_generator.py:_meta_link()還在產生index.html#meta={name}格式的連結，但舊版
@@ -1932,12 +1900,14 @@ def test_generate_desktop_information_order_and_removed_visible_copy(tmp_path):
     }
     generate(
         date(2026, 9, 1), _sample_meta_perf(), _sample_universe_df(), {}, {}, _sample_prices_df(), {},
-        market_regime=market_regime, vol_turnover_signals=[], output_path=str(output_path),
+        market_regime=market_regime, output_path=str(output_path),
     )
 
     html = output_path.read_text(encoding="utf-8")
     assert html.index("大盤現況") < html.index('id="heatgrid"') < html.index('id="sector-recap-title"')
-    assert html.index('id="sector-recap-title"') < html.index('id="vol-turnover-title"')
+    # 2026-12-02：巨量換手拿掉，Top 10 下面改放族群漲幅表
+    assert html.index('id="heatgrid"') < html.index('id="sector-returns-title"') < html.index('id="sector-recap-title"')
+    assert 'id="vol-turnover-title"' not in html
     assert 'id="themeToggle"' not in html
     assert 'class="tier-legend"' not in html
     assert 'class="turning-wrap"' not in html
@@ -2080,3 +2050,30 @@ def test_index_uses_shared_topbar_and_search_below(tmp_path):
     assert [nav.index(f'href="{h}"') for h in hrefs] == sorted(nav.index(f'href="{h}"') for h in hrefs)
     assert 'class="ui-nav-link active" href="index.html"' in nav
     assert html.index("</header>") < html.index('id="stock-search"') < html.index('class="market-section"')
+
+
+def test_sector_returns_table_lists_all_sectors_sorted_by_5d(tmp_path):
+    """族群漲幅表：全部族群、今日／3／5／7／14／21 日、預設依 5 日由高到低、資料不足顯示「—」（2026-12-02 Cody）。"""
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": n, "avg_change_pct": p, "up_count": 1, "down_count": 0, "flat_count": 0}
+                 for n, p in (("族群A", 1.0), ("族群B", -0.5), ("族群C", 0.2))]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+    cum_data = [
+        {"meta_name": "族群A", "cum1": 1.0, "cum3": 2.0, "cum5": 3.0, "cum7": 4.0, "cum14": 5.0, "cum21": 6.0},
+        {"meta_name": "族群B", "cum1": -0.5, "cum3": 1.0, "cum5": 9.0, "cum7": 8.0, "cum14": None, "cum21": None},
+        {"meta_name": "族群C", "cum1": 0.2, "cum3": 0.1, "cum5": -2.0, "cum7": -3.0, "cum14": -4.0, "cum21": -5.0},
+    ]
+    generate(date(2026, 12, 2), meta_perf, universe_df, {}, {}, prices_df, {}, cum_data=cum_data,
+             data_mode="intraday", output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    table = html.split('id="returnsTable"')[1].split("</table>")[0]
+    for label in ("今日", "3 日", "5 日", "7 日", "14 日", "21 日"):
+        assert f">{label}</button>" in table
+    names = [table.index(f'data-meta-name="{n}"') for n in ("族群B", "族群A", "族群C")]
+    assert names == sorted(names)                                      # 5 日：B 9 > A 3 > C -2
+    assert 'aria-sort="descending"><button type="button" onclick="sortReturns(this.parentElement,&#39;cum5&#39;)"' in table
+    row_b = table.split('data-meta-name="族群B"')[1].split("</tr>")[0]
+    assert row_b.count(">—</td>") == 2                                 # 14、21 日資料不足
+    assert "等權 · 盤中，未收盤確認" in html and "function sortReturns" in html
+    assert "巨量換手" not in html

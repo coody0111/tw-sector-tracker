@@ -23,7 +23,7 @@ def _esc(value) -> str:
 def _make_cum_ranks(cum_data: list) -> dict:
     if not cum_data:
         return {"r3": {}, "r5": {}, "r7": {}, "v": {}}
-    r3 = {r["meta_name"]: i + 1 for i, r in enumerate(sorted(cum_data, key=lambda x: x["cum3"], reverse=True))}
+    r3 = {r["meta_name"]: i + 1 for i, r in enumerate(sorted(cum_data, key=lambda x: (x["cum3"] if x["cum3"] is not None else -999), reverse=True))}
     r5 = {r["meta_name"]: i + 1 for i, r in enumerate(sorted(cum_data, key=lambda x: (x["cum5"] if x["cum5"] is not None else -999), reverse=True))}
     r7 = {r["meta_name"]: i + 1 for i, r in enumerate(sorted(cum_data, key=lambda x: (x["cum7"] if x["cum7"] is not None else -999), reverse=True))}
     return {"r3": r3, "r5": r5, "r7": r7, "v": {r["meta_name"]: r for r in cum_data}}

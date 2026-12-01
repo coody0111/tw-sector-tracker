@@ -7306,3 +7306,32 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - CLAUDE-debugger.md 沒動；你那邊的流程不變。
+
+## [2026-12-02] 族群漲幅表＋拿掉巨量換手
+
+### 改了什麼（Cody 定案：A 族群頁新區塊／A 等權／A 盤中含今天／A 預設 5 日）
+- `processors/performance.calc_cumulative_meta`：`CUM_WINDOWS = (1,3,5,7,14,21)`，抓最近 21 個交易日（只查那段，不再全表）；
+  **改了既有行為**：族群在窗口內有資料的天數不足 N → cumN 是 None（原本 fillna(0) 把缺的日子當 0 照算）。卡片 3／5／7 日在極少數缺資料時會變「—」。
+- `export/chips_generator._make_cum_ranks`：cum3 排序補 None 防護（原本只有 5／7 有）。
+- `export/index_generator.py`：`_sector_returns_html`（族群 Top 10 下面）：全部族群、今日（卡片 pct）＋3／5／7／14／21 日；
+  格子依該欄 |值| 90 百分位上色；預設 5 日由高到低；`sortReturns()` 每欄可點、名稱欄字典序、沒值排最後；點名稱 `selectGroup`。表頭標「等權」，盤中加「盤中，未收盤確認」。
+- 拿掉巨量換手：`_vol_turnover_html`、generate 的 `vol_turnover_signals` 參數、`run()` 裡的 `scan_volume_turnover` 呼叫。
+  `screener/signals.scan_volume_turnover` 與 `--backtest` 保留。
+- `export/heat_section.py`：熱度說明補「5 日、21 日是市值加權」。
+- `docs/CONTEXT.md`：新增「族群漲幅（等權）」；巨量換手註明不再顯示。
+- 測試：test_calc_cumulative_meta_has_14_and_21_and_skips_short_history、test_sector_returns_table_lists_all_sectors_sorted_by_5d；
+  刪 test_generate_renders_volume_turnover_section_when_provided；版面順序測試改成 heatgrid < 族群漲幅 < 今日研究。
+- 我在 dev 跑全套：1122 passed, 1 skipped。用 master DB 唯讀產頁截圖看過（47 族群、都有 21 日）。
+
+### 資料來源相關
+- 只讀 daily_prices.change_pct，不分上市上櫃、不動抓取。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 抽 2～3 個族群手算 5／21 日等權連乘，跟表上一致（例：先進封裝設備 7 日 +31.63%、14 日 −8.55%，這族群 11/16～11/20 近乎全跌停、11/23 起大漲）
+- [ ] 族群卡片 3／5／7 日在同一份資料新舊版一樣（除非某族群窗口內缺資料）
+- [ ] chips.html 族群累積欄位沒壞
+- [ ] 頁面：每欄點排序與切換方向、名稱排序、點名稱開側欄、手機寬度表格在框內捲動；頁面沒有巨量換手字樣
+
+### 特別注意
+- 無

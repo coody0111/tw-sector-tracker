@@ -195,3 +195,24 @@ def test_fetch_realtime_prices_skips_stock_with_no_trade_at_all():
     with _patch_session([item, traded]), patch("scrapers.realtime.time.sleep"):
         df = fetch_realtime_prices(["3064", "2330"])
     assert list(df["stock_id"]) == ["2330"]
+
+
+def test_second_pass_skipped_when_first_round_slow_and_stops_at_deadline():
+    """補抓算進總預算：第一輪超過 120 秒不補；補抓途中超過 220 秒就停（Debugger 2026-12-02：最壞貼著 540 秒）。"""
+    import requests
+    import scrapers.realtime as rt
+    session = MagicMock()
+    session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
+    clock = iter([0.0, 1000.0, 1000.0, 1000.0, 1000.0])          # 開始 → 第一批已超過重試預算 → 第二批 → 補抓判斷
+    ids = [f"{i:04d}" for i in range(160)]
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+        rt.fetch_realtime_prices(ids)
+    assert session.get.call_count == 1 + 2                          # 初始化＋兩批各 1 次，不補抓
+
+    session = MagicMock()
+    session.get.side_effect = ([MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
+                               + [MagicMock(), requests.exceptions.ReadTimeout("slow")])
+    clock = iter([0.0, 100.0, 100.0, 100.0, 100.0, 300.0, 300.0])  # 第一輪 100 秒 → 補第 1 批 → 第 2 批前已 300 秒
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+        rt.fetch_realtime_prices(ids)
+    assert session.get.call_count == 1 + 2 + 2                      # 重新暖身＋只補 1 批

@@ -182,7 +182,8 @@ def _parse_batch(data: dict, rows: list) -> None:
 
 
 SECOND_PASS_WAIT_SEC = 3        # 第一輪失敗的批次，全部抓完後重新暖身、等一下再補抓一次
-SECOND_PASS_BUDGET_SEC = 240    # 第一輪已經花超過這麼久就不補抓（盤中一輪逾時 540 秒）
+SECOND_PASS_BUDGET_SEC = 120    # 第一輪已經花超過這麼久就不補抓
+FETCH_DEADLINE_SEC = 220        # 補抓途中整體超過這麼久就停（Debugger 12/02：原本最壞 402～411 秒＋其他步驟 ≈ 538，貼著盤中 540 秒上限）
 
 
 def _warm_up(session) -> None:
@@ -232,6 +233,9 @@ def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
         _warm_up(session)
         recovered = 0
         for bi, ex_ch in failed:
+            if time.monotonic() - started > FETCH_DEADLINE_SEC:
+                logger.warning("即時行情：補抓超過 %d 秒，剩下的批次不補", FETCH_DEADLINE_SEC)
+                break
             data = _get_batch(session, ex_ch, bi, total_batches, retry=False)
             if data is not None:
                 _parse_batch(data, rows)

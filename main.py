@@ -554,13 +554,15 @@ def _update_shareholder() -> None:
     logger.info("=== 集保更新完成，寫入 %d 筆 ===", n)
 
 
-def _update_insider_holdings() -> None:
-    """抓公開資訊觀測站內部人持股（公司派/大股東），計算月變化並存入 DB。"""
+def _update_insider_holdings(stock_ids: list | None = None, month: date | None = None) -> None:
+    """抓公開資訊觀測站內部人持股（公司派/大股東），計算月變化並存入 DB。
+    stock_ids 沒給就是整個股票池；month 給定就抓那一期（補缺用），沒給就抓各股最新一期。"""
     from scrapers.insider_holdings import fetch_insider_holdings_monthly, save_to_db as ih_save
     init_db()
-    stock_ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+    if stock_ids is None:
+        stock_ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
     logger.info("=== 內部人持股更新（%d 支股票）===", len(stock_ids))
-    rows, blocked_ids = fetch_insider_holdings_monthly(stock_ids)
+    rows, blocked_ids = fetch_insider_holdings_monthly(stock_ids, month=month)
     n = ih_save(rows)
     logger.info("=== 內部人持股更新完成，寫入 %d 筆 ===", n)
     if blocked_ids:
@@ -825,29 +827,38 @@ def _update_fundamentals_db(realtime: bool, warnings: list | None = None) -> Non
             warnings.append("官方基本面（月營收/季報）更新失敗")
 
 
-def _update_insider_holdings_db(realtime: bool, warnings: list | None = None) -> None:
-    """董監持股：MOPS逐股查詢(1036支×1秒delay起跳，17分鐘以上，還容易被限流擋掉)，
-    但資料本身是月更——不像籌碼/集保那樣適合塞進每天的收盤流程（今天16:38已經實測過
-    收盤流程被電腦睡眠中斷一次，不該再加重這條路徑的負擔）。改成「最新一期還沒抓到
-    才抓」：report_date 是資料所屬月份，最新只會到上個月（10 月時是 09-01），所以
-    DB 最新 report_date 已經是上個月（或更新）就跳過，不夠新才觸發逐股查詢。
-    （2026-10-21 修：舊版拿 report_date 跟「這個月」比永遠不成立，每天重抓 38 分鐘，
-    把收盤排程拖到 900 秒逾時、頁面停更一個月。）"""
+def _insider_missing_ids(month: date) -> tuple[list, int]:
+    """股票池裡 month 那一期還沒有董監持股資料的股號，以及已有的檔數。"""
+    from screener.database import get_conn
+    ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+    con = get_conn()
+    have = {r[0] for r in con.execute(
+        "SELECT DISTINCT stock_id FROM insider_holdings WHERE report_date = ?", [month]).fetchall()}
+    return [sid for sid in ids if sid not in have], len(have & set(ids))
+
+
+def _update_insider_holdings_db(realtime: bool, warnings: list | None = None, today: date | None = None,
+                                force: bool = False) -> None:
+    """董監持股：MOPS逐股查詢(1036支×1秒delay起跳，17～38 分鐘，還容易被限流擋掉)，資料是月更。
+    「該到齊的月份」（過了 15 號申報期限是上個月，沒過是上上個月）在股票池的 90% 以上就跳過，
+    不夠才只補那個月缺的股票（指定月份查詢）。
+    2026-12-01 改：舊 gate 只看 MAX(report_date) 是不是上個月，11 月初只有 17 家先報了 10 月，
+    之後整個 11 月都「已有資料，跳過」，10 月一直缺 1000 多檔。force：手動指令，不管比例照樣補缺。"""
+    from scrapers.insider_holdings import is_complete, target_month
     if realtime:
         return
+    month = target_month(today or date.today())
+    missing = None
     try:
-        from screener.database import get_conn
-        con = get_conn()
-        latest = con.execute("SELECT MAX(report_date) FROM insider_holdings").fetchone()[0]
-        today = date.today()
-        prev_month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
-        if latest is not None and (latest.year, latest.month) >= prev_month:
-            logger.info("董監持股最新一期（%s）已有資料，跳過", latest.strftime("%Y-%m"))
+        missing, have = _insider_missing_ids(month)
+        if not force and is_complete(have, have + len(missing)):
+            logger.info("董監持股 %s 已到齊（%d 檔），跳過", month.strftime("%Y-%m"), have)
             return
+        logger.info("董監持股 %s 只有 %d 檔，補 %d 檔", month.strftime("%Y-%m"), have, len(missing))
     except Exception as exc:
-        logger.warning("董監持股月份檢查失敗，改直接嘗試更新: %s", exc)
+        logger.warning("董監持股到齊檢查失敗，改整批抓 %s: %s", month.strftime("%Y-%m"), exc)
     try:
-        _update_insider_holdings()
+        _update_insider_holdings(missing, month)
     except Exception as exc:
         logger.warning("董監持股更新失敗: %s", exc)
         if warnings is not None:
@@ -1791,7 +1802,7 @@ if __name__ == "__main__":
     elif args.backfill_shareholder:
         _backfill_shareholder(weeks=args.backfill_shareholder)
     elif args.update_insider_holdings:
-        _update_insider_holdings()
+        _update_insider_holdings_db(realtime=False, force=True)    # 補「該到齊月份」還缺的股票
     elif args.update_fundamentals:
         _update_fundamentals()
     elif args.backfill_fundamentals is not None:

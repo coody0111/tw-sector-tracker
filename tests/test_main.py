@@ -403,112 +403,62 @@ def test_update_fundamentals_db_appends_failure_to_warnings(monkeypatch):
     assert "官方基本面（月營收/季報）更新失敗" in warnings
 
 
-class _FakeConn:
-    """模擬screener.database.get_conn()回傳值，只支援_update_insider_holdings_db()
-    用到的單一MAX(report_date)查詢。"""
-
-    def __init__(self, latest_report_date):
-        self._latest = latest_report_date
-
-    def execute(self, *a, **k):
-        return self
-
-    def fetchone(self):
-        return (self._latest,)
+def _insider_env(monkeypatch, have: int, universe: int = 100, boom: bool = False):
+    """_insider_missing_ids 回傳（缺的股號, 已有檔數）；記錄 _update_insider_holdings 被叫的參數。"""
+    def fake_missing(month):
+        if boom:
+            raise RuntimeError("DB locked")
+        return [f"{i:04d}" for i in range(have, universe)], have
+    monkeypatch.setattr(main, "_insider_missing_ids", fake_missing)
+    calls = []
+    monkeypatch.setattr(main, "_update_insider_holdings", lambda ids=None, month=None: calls.append((ids, month)))
+    return calls
 
 
 def test_update_insider_holdings_db_skips_when_realtime(monkeypatch):
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
+    calls = _insider_env(monkeypatch, have=0)
     _update_insider_holdings_db(realtime=True)
-
     assert calls == []
 
 
-def test_update_insider_holdings_db_skips_when_this_month_already_has_data(monkeypatch):
-    """董監持股逐股查詢成本高(17分鐘起跳)，本月已經有資料時不該再觸發一次。"""
-    today = date.today()
-    monkeypatch.setattr(
-        "screener.database.get_conn",
-        lambda: _FakeConn(date(today.year, today.month, 1)),
-    )
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
-    _update_insider_holdings_db(realtime=False)
-
+def test_insider_skips_when_target_month_complete(monkeypatch):
+    """該到齊的月份有股票池 90% 以上就不跑（逐股查詢 17～38 分鐘）。"""
+    calls = _insider_env(monkeypatch, have=90)
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 20))
     assert calls == []
 
 
-def _first_of_month_shift(base: date, months_back: int) -> date:
-    y, m = base.year, base.month - months_back
-    while m < 1:
-        y, m = y - 1, m + 12
-    return date(y, m, 1)
+def test_insider_fills_only_missing_stocks_of_target_month(monkeypatch):
+    """2026-11 初只有 17 家先報 10 月，舊 gate 看 MAX(report_date) 就當成抓完了；現在不到 90% 就補缺的。"""
+    calls = _insider_env(monkeypatch, have=17)
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 1))
+    assert len(calls) == 1
+    ids, month = calls[0]
+    assert month == date(2026, 10, 1) and len(ids) == 83 and "0000" not in ids
 
 
-def test_update_insider_holdings_db_skips_when_previous_month_already_has_data(monkeypatch):
-    """report_date 是資料所屬月份，最新只會到上個月（10 月時是 09-01）。
-    舊 gate 拿它跟「這個月」比永遠不成立，每天重抓 38 分鐘把收盤排程拖到逾時（2026-10-21）。"""
-    monkeypatch.setattr(
-        "screener.database.get_conn",
-        lambda: _FakeConn(_first_of_month_shift(date.today(), 1)),
-    )
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
-    _update_insider_holdings_db(realtime=False)
-
-    assert calls == []
+def test_insider_force_fills_even_when_complete(monkeypatch):
+    calls = _insider_env(monkeypatch, have=95)
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 20), force=True)
+    assert calls and calls[0][1] == date(2026, 11, 1) and len(calls[0][0]) == 5
 
 
-def test_update_insider_holdings_db_updates_when_two_months_behind(monkeypatch):
-    monkeypatch.setattr(
-        "screener.database.get_conn",
-        lambda: _FakeConn(_first_of_month_shift(date.today(), 2)),
-    )
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
-    _update_insider_holdings_db(realtime=False)
-
-    assert calls == [1]
-
-
-def test_update_insider_holdings_db_updates_when_data_is_stale(monkeypatch):
-    monkeypatch.setattr(
-        "screener.database.get_conn",
-        lambda: _FakeConn(date(2020, 1, 1)),
-    )
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
-    _update_insider_holdings_db(realtime=False)
-
-    assert calls == [1]
-
-
-def test_update_insider_holdings_db_updates_when_no_existing_data(monkeypatch):
-    monkeypatch.setattr("screener.database.get_conn", lambda: _FakeConn(None))
-    calls = []
-    monkeypatch.setattr(main, "_update_insider_holdings", lambda: calls.append(1))
-
-    _update_insider_holdings_db(realtime=False)
-
-    assert calls == [1]
+def test_insider_check_failure_fetches_whole_month(monkeypatch):
+    calls = _insider_env(monkeypatch, have=0, boom=True)
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 20))
+    assert calls == [(None, date(2026, 11, 1))]
 
 
 def test_update_insider_holdings_db_appends_failure_to_warnings(monkeypatch):
-    monkeypatch.setattr("screener.database.get_conn", lambda: _FakeConn(None))
+    _insider_env(monkeypatch, have=0)
 
-    def _boom():
+    def _boom(ids=None, month=None):
         raise RuntimeError("董監持股炸了")
 
     monkeypatch.setattr(main, "_update_insider_holdings", _boom)
     warnings: list = []
 
-    _update_insider_holdings_db(realtime=False, warnings=warnings)
+    _update_insider_holdings_db(realtime=False, warnings=warnings, today=date(2026, 12, 20))
 
     assert "董監持股更新失敗" in warnings
 

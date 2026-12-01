@@ -215,7 +215,7 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 | 三大法人/融資融券/外資持股% | `institutional`/`margin`/`foreign_holdings` | 每交易日 | ✅ 自動（`backfill_chips(days=14)`，每次 `python main.py` 都會跑） |
 | 集保大戶 | `shareholder` | 每週（通常週五） | ✅ 自動（`_backfill_shareholder(weeks=4)`，只在收盤模式跑） |
 | 官方月營收/季報 | `monthly_revenue`/`financial_facts` | 月營收月更、季報季更 | ✅ 自動（`_update_fundamentals_db`，只在收盤模式跑，成本低每天都跑） |
-| 董監持股 | `insider_holdings` | 月更 | ✅ 自動（`_update_insider_holdings_db`，只在收盤模式跑，DB 最新一期已是上個月就跳過（2026-10-21 修正舊 gate 永遠不成立的 bug），避免每天觸發那個 38 分鐘起跳的逐股查詢；跟集保回補一起排在頁面 push 之後才跑，收盤排程上限 90 分鐘） |
+| 董監持股 | `insider_holdings` | 月更（每月 15 日前申報上個月） | ✅ 自動（`_update_insider_holdings_db`，只在收盤模式跑）。2026-12-01 起看「該到齊的月份」（過 15 號是上個月）有沒有股票池 90%，不夠只補缺的股票（指定月份查詢）；之前只看最新月份有沒有資料，2026-10 只抓到 17 檔就停了。MOPS 連線用 `mops_session()`（舊加密套件），排在頁面 push 之後，收盤排程上限 90 分鐘 |
 
 **判斷「這個資料是不是缺很久」**：看 `healthcheck.py` 的結果就好（門檻在程式裡，不在這份文件）。
 落後的話就該懷疑排程沒正常跑（先查

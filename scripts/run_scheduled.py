@@ -172,7 +172,8 @@ def acquire_with_wait(lock: "ExecutionLock", wait_sec: float, poll_sec: float = 
         sleep(poll_sec)
         if lock.acquire(quiet=True):
             return True
-    logger.warning("等了 %.0f 秒執行鎖仍被 PID %s 持有，本次放棄", wait_sec, lock.held_pid)
+    if wait_sec > 0:                  # 不等的（盤中）acquire() 自己已經印過「本次直接結束」
+        logger.warning("等了 %.0f 秒執行鎖仍被 PID %s 持有，本次放棄", wait_sec, lock.held_pid)
     return False
 
 

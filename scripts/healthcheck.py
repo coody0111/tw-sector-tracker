@@ -34,6 +34,9 @@ SHAREHOLDER_MAX_LAG_DAYS = 14  # 集保每週五資料、週六公布
 MONTHLY_MAX_LAG_MONTHS = 2     # 10 月的資料 12 月 12 號後還沒有就算落後（月營收 10 號前公布）
 MONTHLY_DUE_DAY = 12
 OFFICIAL_BACKFILL_MAX_DAYS = 2  # 只缺一兩天優先官方來源（CLAUDE.md「資料跑掉時」）
+# 某天行情 < 近期每日筆數中位數 × 95% 就算只抓到一部分（2026-12-01 Cody：11/30、12/01 各少 81 檔＝92%，80% 抓不到）。
+# 只用在這裡；main.py 盤中體檢會把今天寫到一半的行情算進去，維持 data_integrity.PARTIAL_RATIO（80%）免得每輪都警告。
+PRICE_PARTIAL_RATIO = 0.95
 
 
 def _result(name: str, status: str, detail: str, next_step: str | None = None) -> dict:
@@ -47,7 +50,7 @@ def _latest(con, table: str, col: str) -> date | None:
 
 def check_prices(con, now: datetime, is_trading=calendar_status) -> dict:
     as_of = now.date() if now.hour >= PRICE_READY_HOUR else now.date() - timedelta(days=1)
-    r = check_price_continuity(con, today=as_of, is_trading=is_trading)
+    r = check_price_continuity(con, today=as_of, is_trading=is_trading, partial_ratio=PRICE_PARTIAL_RATIO)
     if r["ok"]:
         # 日曆還沒收今天（排程整輪沒跑時也不會更新）→ _stale_days 不算今天；平日 15 點後沒行情要提醒
         today = now.date()

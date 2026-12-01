@@ -7215,3 +7215,40 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+## [2026-12-01] 董監持股少抓：判斷改看到齊比例＋MOPS 連線
+
+### 為什麼
+- DB：2026-07～09 每月 1028～1030 檔，**2026-10 只有 17 檔**。11 月初排程抓的時候只有 17 家先報了 10 月；
+  舊 gate 只看 `MAX(report_date)` 是不是上個月，從 11/10 起每天 log「已有資料，跳過」，之後再也沒補。
+- 另外：Python（OpenSSL 3）連 `mopsov.twse.com.tw` 大多交握失敗（`SSLV3_ALERT_HANDSHAKE_FAILURE`）。
+  12/01 實測 requests 6 次失敗 5 次；ssl context 改 `DEFAULT:@SECLEVEL=1` 後 6/6。原因：部分主機只談 TLS 1.2 舊套件。
+
+### 改了什麼
+- `scrapers/insider_holdings.py`：
+  - `FILING_DUE_DAY=15`、`COMPLETE_RATIO=0.9`、`target_month(today)`（過 15 號＝上個月，否則上上個月）、`is_complete()`。
+  - `_LegacyTLSAdapter`＋`mops_session()`；`fetch_insider_holdings_monthly(..., month=)` 共用一個 session。
+  - `_fetch_one_stock(stock_id, session=None, month=None)`：month 給定送 `isnew=false`＋民國年＋月；
+    回來的資料年月不是那期就當查無（12/01 實測 2345 查 115/10 回 2026-10-01）。
+- `main.py`：`_insider_missing_ids(month)`；`_update_insider_holdings_db(realtime, warnings, today=None, force=False)`：
+  該到齊月份 ≥ 90% 就跳過，否則只補缺的股票（指定月份）；檢查失敗改整月抓。
+  `_update_insider_holdings(stock_ids=None, month=None)`。CLI `--update-insider-holdings` 改成 force 補缺。
+- `scripts/healthcheck.py`：董監改 `check_insider`（該到齊月份的檔數）；12/01 跑：⚠️ 2026-10 只有 17 檔（股票池 1041）。
+- `CLAUDE-developer.md` 資料源表董監那列。
+- 已 grep tests/：舊 gate 的 5 支測試改寫；`test_fetch_insider_holdings_monthly_separates_blocked_from_no_data` 的 fake 加 `**kwargs`。
+- 另外兩支 MOPS 爬蟲（mops_monthly_revenue、mops_xbrl，只在手動回補用）**沒改**，之後要用再接 `mops_session()`。
+
+### 資料來源相關
+- 只有董監持股（MOPS），上市上櫃同一個查詢，沒動行情／籌碼。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（新／改：test_main 的 insider 6 支、test_insider_holdings 新 4 支、test_healthcheck 新 1 支）
+- [ ] 小量實打 MOPS（**只讀，寫到 scratch DB，不要寫 master DB**）：用 `fetch_insider_holdings_monthly(['2345','2330','3596','6285','2314'], month=date(2026,10,1))`，
+      看成功率、report_date 都是 2026-10-01、被擋數；再用舊寫法（requests.post）同幾檔對照交握失敗率
+- [ ] 對照智邦 2026-09（DB 既有）跟 2026-10 抓回來的數字合理（董監持股股數）
+- [ ] 時間估算：今天 15:00 收盤排程會補 10 月約 1024 檔。照 delay 1 秒＋jitter 估要多久，會不會超過收盤上限 90 分鐘
+- [ ] healthcheck 在 master DB 跑（唯讀）出現董監 ⚠️
+
+### 特別注意
+- 發佈後第一次收盤（12/01 15:00）就會自動補 10 月（排程本來就會跑這段，不是新增回補）。
+  沒發佈的話，舊程式今天 15:00 也會觸發一次，但大多會 SSL 失敗。

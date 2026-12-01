@@ -172,3 +172,23 @@ def test_insider_counts_target_month_not_just_latest(con):
         con.execute("INSERT INTO insider_holdings VALUES (?, '2026-10-01')", [f"{i:04d}"])
     assert hc.check_insider(con, date(2026, 12, 1), ids)["status"] == "ok"
     assert hc.check_insider(con, date(2026, 12, 16), ids)["status"] == "warn"     # 過 15 號要看 11 月
+
+
+def test_prices_missing_81_of_1035_is_partial(con):
+    """11/30、12/01 收盤沒跑：每天只有 953／1035（92%）。80% 門檻抓不到，healthcheck 用 95%（2026-12-01 Cody）。"""
+    days = _days(date(2026, 11, 26), 40)
+    _prices(con, days, n=100, skip={date(2026, 11, 19)})
+    _prices(con, [date(2026, 11, 19)], n=92)
+    r = hc.check_prices(con, THU_AFTER_CLOSE, _weekday)
+    assert r["status"] == "fail" and "只抓到一部分" in r["detail"]
+    assert r["next_step"] == "python main.py --backfill-official 2026-11-19"
+
+
+def test_main_precheck_keeps_loose_ratio(con):
+    """main.py 盤中體檢沿用 80%：今天寫到一半的行情不能每輪都觸發警告。"""
+    from screener.data_integrity import PARTIAL_RATIO, check_price_continuity
+    assert PARTIAL_RATIO == 0.8
+    days = _days(date(2026, 11, 26), 40)
+    _prices(con, days, n=100, skip={date(2026, 11, 26)})
+    _prices(con, [date(2026, 11, 26)], n=92)
+    assert check_price_continuity(con, today=date(2026, 11, 26), is_trading=_weekday)["partial"] == []

@@ -123,7 +123,7 @@ def _stale_days(latest: Optional[date], today: date, is_trading: IsTrading) -> L
 
 
 def check_price_continuity(con, lookback_days: int = 90, is_trading: IsTrading = calendar_status,
-                           today: Optional[date] = None) -> dict:
+                           today: Optional[date] = None, partial_ratio: float = PARTIAL_RATIO) -> dict:
     """檢查 daily_prices 最近 lookback_days 個日曆天：缺了哪些交易日、有沒有只抓到一部分的日子、最新一天是否落後。
 
     con 是既有的 DuckDB connection（呼叫端負責開關）。
@@ -145,7 +145,7 @@ def check_price_continuity(con, lookback_days: int = 90, is_trading: IsTrading =
     stale = _stale_days(latest, today, is_trading)
     counts = sorted(r[1] for r in rows)
     median = counts[len(counts) // 2] if counts else 0
-    partial = [(d, n) for d, n in rows if n < median * PARTIAL_RATIO]
+    partial = [(d, n) for d, n in rows if n < median * partial_ratio]
 
     problems = []
     if not dates:

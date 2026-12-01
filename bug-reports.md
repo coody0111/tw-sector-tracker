@@ -8193,3 +8193,31 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（三項可以一起發佈）
+
+## [2026-12-01] 報告 - healthcheck 行情門檻 95%＋Developer 交接前跑 pytest（816f3ec）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無
+
+### ✅ 驗證通過
+- 全套 pytest **1121 passed, 1 skipped**（跟交接寫的 dev 結果一樣），跑完 `git status` 乾淨。
+- **healthcheck 在 master DB**（唯讀，12/01 23:42）：
+  - **❌ 行情：只抓到一部分 2026-12-01（954 筆）→ `python main.py --backfill-official 2026-12-01`**；
+  - 11/30 已經補到 1032 筆，沒有被報；其他項目照舊。
+- **95% 不會誤報**：近 60 個交易日中位數 1028、門檻 976.6。只有 12/01（954）低於門檻；下一個最低是 9/14 的 1018（99%），其餘都在 1020 以上。
+- **main.py 體檢行為不變**：把 master daily_prices（8/1 起）載入 in-memory，舊版（6a04834 的 data_integrity.py）跟新版的 `check_price_continuity` 在兩種情況下結果完全一樣：
+  - 現況（12/01＝954，80% 門檻不報）→ 都是 `ok=True`；
+  - 12/01 只留 700 筆 → 都報 `partial=[(12-01, 700)]`。
+  - 帶 today 和不帶 today 都比過。
+- `run_scheduled.acquire_with_wait`：wait=0 時不再印「等了 0 秒…本次放棄」，有 wait 的模式照樣印。
+- CLAUDE-developer.md 的改動只動 Developer 的流程（交接前跑 pytest），Debugger 流程不變。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（可以發佈；12/01 官方回補跑完後 healthcheck 應恢復 ✅）

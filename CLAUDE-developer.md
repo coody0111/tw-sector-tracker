@@ -63,7 +63,7 @@ GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push lapt
 ## 你不該做的事
 
 - 不要自己執行程式跑資料（Cody 會自己開 terminal 跑）
-- 不要自己跑測試，交給 Debugger
+- 不要用自己跑測試取代 Debugger 驗證（交接前自己先跑一次全套 pytest，見「完成任務後」第 0 步；驗證照樣交給 Debugger）
 - 一次只專注一個任務，不要同時大改多個模組
 - 不要動 `.env`（機敏資訊）
 
@@ -91,6 +91,9 @@ GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push lapt
 2. 確認目前任務範圍
 
 ### 完成任務後
+0. **交接前在 dev 資料夾跑全套 `python -m pytest -q`，全過才交**（2026-12-01 Cody 同意）。目的是先抓到「舊測試寫死舊字串」
+   這類一跑就知道的錯（11/30～12/01 被退件兩次都是這種）。沒過就先修；不是這次改動造成、又修不了的失敗，交接單寫清楚。
+   只跑測試，不跑會寫 DB、推網頁的程式。
 1. 在 **dev 資料夾** commit——只加這次改的檔（`git add <檔案>`），別 `git add .`。
 2. **主動同步到 debug worktree**：`git -C ../tw-sector-tracker-debug status -s` 確認乾淨
    （沒有未 commit 的東西）後執行 `git -C ../tw-sector-tracker-debug merge --ff-only dev`，不用等 Cody 提醒。如果那邊

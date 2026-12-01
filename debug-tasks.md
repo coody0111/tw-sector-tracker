@@ -7383,3 +7383,16 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 今天 09:00 起盤中排程會用到；發佈後我會看 run.log 的補抓訊息。
+
+## [2026-12-02] 即時行情補抓：總預算
+
+### 改了什麼（你的 🟡1）
+- `SECOND_PASS_BUDGET_SEC` 240 → 120（第一輪超過就不補抓）；新 `FETCH_DEADLINE_SEC = 220`：補抓途中整體超過就停、log 警告。
+- 新測試 test_second_pass_skipped_when_first_round_slow_and_stops_at_deadline。dev 全套 1126 passed。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 用你的虛擬時鐘重跑最壞情況：抓行情的時間回到改之前（約 370 秒以內）＋最多到 220 秒停
+
+### 特別注意
+- 🟡2（開盤後看補抓 log）我發佈後會看。

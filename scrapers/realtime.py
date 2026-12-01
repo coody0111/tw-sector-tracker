@@ -132,20 +132,86 @@ def _get_batch(session, ex_ch: str, bi: int, total: int, retry: bool = True):
             time.sleep(wait)
 
 
+def _parse_batch(data: dict, rows: list) -> None:
+    """一批回應裡的每檔股票解析成 rows 的一列（同一批同一檔只取第一筆）。"""
+    seen = set()
+    for item in data.get("msgArray", []):
+        sid = item.get("c", "").strip()
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+
+        price = _best_price(item)
+        if price is None or price <= 0:
+            continue
+
+        # 先夾回當日成交區間，change/change_pct 才會跟 OHLC 一致
+        day_open, day_high, day_low = (_field(item, k) for k in ("o", "h", "l"))
+        # 整天沒有成交（沒有最高最低、量 0）：不寫列，跟官方回補一致（官方收盤是 ---）。
+        # 原本會拿買方掛單價當收盤，例如 3064 泰偉 11/02 寫成 13.20、−9.59%，其實一張都沒成交
+        # （2026-11-03 bug-reports；10/27 起 47 筆）。鎖漲跌停一定有成交（h/l 有值），不受影響。
+        vol_str = item.get("v", "0")
+        vol = int(float(vol_str.replace(",", ""))) if vol_str and vol_str != "-" else 0
+        if vol == 0 and day_high is None and day_low is None:
+            continue
+        price = _clamp_to_day_range(price, day_high, day_low)
+
+        y_str = item.get("y", "-")
+        prev = float(y_str.replace(",", "")) if y_str and y_str != "-" else None
+        if prev is None or prev == 0:
+            continue
+
+        change = round(price - prev, 2)
+        change_pct = round(change / prev * 100, 2)
+
+        rows.append({
+            "stock_id":   sid,
+            "stock_name": item.get("n", ""),
+            "close":      price,
+            "change":     change,
+            "change_pct": change_pct,
+            "volume":     vol,
+            "open":       day_open,
+            "high":       day_high,
+            "low":        day_low,
+            "time":       item.get("t", ""),
+            # 報價所屬交易日（YYYYMMDD）。休市日 API 仍回最近交易日的報價，
+            # main.py 用它擋掉「把前一交易日複本寫成休市日」（2026-10-22 bug-reports）
+            "quote_date": item.get("d", ""),
+        })
+
+
+SECOND_PASS_WAIT_SEC = 3        # 第一輪失敗的批次，全部抓完後重新暖身、等一下再補抓一次
+SECOND_PASS_BUDGET_SEC = 120    # 第一輪已經花超過這麼久就不補抓
+FETCH_DEADLINE_SEC = 220        # 補抓途中整體超過這麼久就停（Debugger 12/02：原本最壞 402～411 秒＋其他步驟 ≈ 538，貼著盤中 540 秒上限）
+
+
+def _warm_up(session) -> None:
+    """先打首頁拿 session cookie。第 1 批最常失敗（2026-12-02 Debugger：run.log 第 1 批 462 次，
+    回應不是 JSON），多半是 cookie 還沒拿到；失敗就再試一次。"""
+    for attempt in range(2):
+        try:
+            session.get(_INIT_URL, headers=_HEADERS, timeout=8)
+            return
+        except Exception:
+            if attempt == 0:
+                time.sleep(1)
+
+
 def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
     """
     批次查詢即時行情，回傳 DataFrame 欄位：
       stock_id, close, change, change_pct, volume, open, high, low, time, quote_date
+    第一輪失敗的批次在最後重新暖身再補抓一次：股票池前 80 檔是 AI伺服器／IC封裝／AI晶片，
+    第 1 批一失敗這幾個族群就整個從族群頁消失（2026-12-02）。
     """
     session = requests.Session()
-    try:
-        session.get(_INIT_URL, headers=_HEADERS, timeout=8)
-    except Exception:
-        pass  # 初始化失敗也繼續，部分情境不需要 session cookie
+    _warm_up(session)
 
     rows = []
     total_batches = (len(stock_ids) + _BATCH - 1) // _BATCH
     started = time.monotonic()
+    failed = []
 
     for bi, i in enumerate(range(0, len(stock_ids), _BATCH), 1):
         batch = stock_ids[i:i + _BATCH]
@@ -155,56 +221,30 @@ def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
         data = _get_batch(session, ex_ch, bi, total_batches,
                           retry=time.monotonic() - started < RETRY_BUDGET_SEC)
         if data is None:
-            continue
-
-        seen = set()
-        for item in data.get("msgArray", []):
-            sid = item.get("c", "").strip()
-            if not sid or sid in seen:
-                continue
-            seen.add(sid)
-
-            price = _best_price(item)
-            if price is None or price <= 0:
-                continue
-
-            # 先夾回當日成交區間，change/change_pct 才會跟 OHLC 一致
-            day_open, day_high, day_low = (_field(item, k) for k in ("o", "h", "l"))
-            # 整天沒有成交（沒有最高最低、量 0）：不寫列，跟官方回補一致（官方收盤是 ---）。
-            # 原本會拿買方掛單價當收盤，例如 3064 泰偉 11/02 寫成 13.20、−9.59%，其實一張都沒成交
-            # （2026-11-03 bug-reports；10/27 起 47 筆）。鎖漲跌停一定有成交（h/l 有值），不受影響。
-            vol_str = item.get("v", "0")
-            vol = int(float(vol_str.replace(",", ""))) if vol_str and vol_str != "-" else 0
-            if vol == 0 and day_high is None and day_low is None:
-                continue
-            price = _clamp_to_day_range(price, day_high, day_low)
-
-            y_str = item.get("y", "-")
-            prev = float(y_str.replace(",", "")) if y_str and y_str != "-" else None
-            if prev is None or prev == 0:
-                continue
-
-            change = round(price - prev, 2)
-            change_pct = round(change / prev * 100, 2)
-
-            rows.append({
-                "stock_id":   sid,
-                "stock_name": item.get("n", ""),
-                "close":      price,
-                "change":     change,
-                "change_pct": change_pct,
-                "volume":     vol,
-                "open":       day_open,
-                "high":       day_high,
-                "low":        day_low,
-                "time":       item.get("t", ""),
-                # 報價所屬交易日（YYYYMMDD）。休市日 API 仍回最近交易日的報價，
-                # main.py 用它擋掉「把前一交易日複本寫成休市日」（2026-10-22 bug-reports）
-                "quote_date": item.get("d", ""),
-            })
+            failed.append((bi, ex_ch))
+        else:
+            _parse_batch(data, rows)
 
         if bi < total_batches:
             time.sleep(0.3)
+
+    if failed and time.monotonic() - started < SECOND_PASS_BUDGET_SEC:
+        time.sleep(SECOND_PASS_WAIT_SEC)
+        _warm_up(session)
+        recovered = 0
+        for bi, ex_ch in failed:
+            if time.monotonic() - started > FETCH_DEADLINE_SEC:
+                logger.warning("即時行情：補抓超過 %d 秒，剩下的批次不補", FETCH_DEADLINE_SEC)
+                break
+            data = _get_batch(session, ex_ch, bi, total_batches, retry=False)
+            if data is not None:
+                _parse_batch(data, rows)
+                recovered += 1
+        logger.info("即時行情：第一輪失敗 %d 批，補抓成功 %d 批（%s）", len(failed), recovered,
+                    "、".join(str(bi) for bi, _ in failed))
+    elif failed:
+        logger.warning("即時行情：%d 批失敗，已超過 %d 秒不補抓（%s）", len(failed), SECOND_PASS_BUDGET_SEC,
+                       "、".join(str(bi) for bi, _ in failed))
 
     df = pd.DataFrame(rows)
     logger.info("即時行情：取得 %d 支", len(df))

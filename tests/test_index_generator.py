@@ -2091,3 +2091,5 @@ def test_sector_returns_table_includes_sectors_without_today_card(tmp_path):
     table = output_path.read_text(encoding="utf-8").split('id="returnsTable"')[1].split("</table>")[0]
     row_z = table.split('data-meta-name="族群Z"')[1].split("</tr>")[0]
     assert "-0.40%" in row_z
+    z_cell = table.split('data-meta-name="族群Z"')[0].rsplit("<td>", 1)[1] + table.split('data-meta-name="族群Z"')[1]
+    assert "今日無行情" in z_cell and 'onclick="selectGroup' not in row_z.split("</td>")[0]

@@ -137,10 +137,39 @@ def test_failed_batch_is_retried_then_succeeds():
 def test_batch_gives_up_after_retries():
     import requests
     session = MagicMock()
-    session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 3
+    session.get.side_effect = ([MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 3
+                               + [MagicMock(), requests.exceptions.ReadTimeout("slow")])
     with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
         df = fetch_realtime_prices(["2330"])
-    assert df.empty and session.get.call_count == 1 + 3          # 初始化＋1 次＋重試 2 次
+    # 初始化＋1 次＋重試 2 次；最後補抓一輪：重新暖身＋1 次（2026-12-02）
+    assert df.empty and session.get.call_count == 1 + 3 + 2
+
+
+def test_failed_batch_recovered_in_second_pass():
+    """第 1 批最常失敗（股票池前 80 檔＝AI伺服器／IC封裝／AI晶片），全部抓完後重新暖身再補抓一次（2026-12-02）。"""
+    import requests
+    ok = MagicMock()
+    ok.json.return_value = {"msgArray": [_item("2330")]}
+    second = MagicMock()
+    second.json.return_value = {"msgArray": [_item("2317")]}
+    session = MagicMock()
+    session.get.side_effect = ([MagicMock()] + [ValueError("Expecting value")] * 3   # 初始化、第 1 批 3 次都不是 JSON
+                               + [second]                                             # 第 2 批成功
+                               + [MagicMock(), ok])                                   # 重新暖身、補抓第 1 批成功
+    ids = [f"{i:04d}" for i in range(80)] + ["2317"]
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
+        df = fetch_realtime_prices(ids)
+    assert sorted(df["stock_id"]) == ["2317", "2330"]
+
+
+def test_warm_up_retries_once():
+    import requests
+    from scrapers.realtime import _warm_up
+    session = MagicMock()
+    session.get.side_effect = [requests.exceptions.ConnectionError("x"), MagicMock()]
+    with patch("scrapers.realtime.time.sleep"):
+        _warm_up(session)
+    assert session.get.call_count == 2
 
 
 def test_no_more_retries_after_budget_used_up():
@@ -166,3 +195,24 @@ def test_fetch_realtime_prices_skips_stock_with_no_trade_at_all():
     with _patch_session([item, traded]), patch("scrapers.realtime.time.sleep"):
         df = fetch_realtime_prices(["3064", "2330"])
     assert list(df["stock_id"]) == ["2330"]
+
+
+def test_second_pass_skipped_when_first_round_slow_and_stops_at_deadline():
+    """補抓算進總預算：第一輪超過 120 秒不補；補抓途中超過 220 秒就停（Debugger 2026-12-02：最壞貼著 540 秒）。"""
+    import requests
+    import scrapers.realtime as rt
+    session = MagicMock()
+    session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
+    clock = iter([0.0, 1000.0, 1000.0, 1000.0, 1000.0])          # 開始 → 第一批已超過重試預算 → 第二批 → 補抓判斷
+    ids = [f"{i:04d}" for i in range(160)]
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+        rt.fetch_realtime_prices(ids)
+    assert session.get.call_count == 1 + 2                          # 初始化＋兩批各 1 次，不補抓
+
+    session = MagicMock()
+    session.get.side_effect = ([MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
+                               + [MagicMock(), requests.exceptions.ReadTimeout("slow")])
+    clock = iter([0.0, 100.0, 100.0, 100.0, 100.0, 300.0, 300.0])  # 第一輪 100 秒 → 補第 1 批 → 第 2 批前已 300 秒
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+        rt.fetch_realtime_prices(ids)
+    assert session.get.call_count == 1 + 2 + 2                      # 重新暖身＋只補 1 批

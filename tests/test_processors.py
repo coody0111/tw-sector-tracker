@@ -982,3 +982,26 @@ def test_calc_avg20_close_returns_empty_dict_when_no_price_data(tmp_path):
 
     result = calc_avg20_close(pd.DataFrame([{"stock_id": "2330"}]), db_path=db_path, lookback=20)
     assert result == {}
+
+
+def test_calc_cumulative_meta_has_14_and_21_and_skips_short_history(tmp_path):
+    """族群漲幅表要 3／5／7／14／21 日等權漲幅（2026-12-02 Cody）；資料不到 N 天的族群那格是 None，不把缺的日子當 0。"""
+    import duckdb
+    import pandas as pd
+    from processors.performance import calc_cumulative_meta
+    db = tmp_path / "s.db"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, change_pct DOUBLE)")
+    days = pd.bdate_range(end="2026-12-01", periods=21).date
+    for i, d in enumerate(days):
+        con.execute("INSERT INTO daily_prices VALUES ('A1', ?, 1.0)", [d])        # 族群A 每天 +1%
+        con.execute("INSERT INTO daily_prices VALUES ('A2', ?, 1.0)", [d])
+        if i >= 11:                                                              # 族群B 只有最近 10 天
+            con.execute("INSERT INTO daily_prices VALUES ('B1', ?, -1.0)", [d])
+    con.close()
+    uni = pd.DataFrame({"stock_id": ["A1", "A2", "B1"], "meta_sector": ["族群A", "族群A", "族群B"]})
+    out = {r["meta_name"]: r for r in calc_cumulative_meta(uni, db_path=str(db))}
+    a, b = out["族群A"], out["族群B"]
+    assert a["cum21"] == round((1.01 ** 21 - 1) * 100, 2) and a["cum14"] == round((1.01 ** 14 - 1) * 100, 2)
+    assert b["cum7"] == round((0.99 ** 7 - 1) * 100, 2)
+    assert b["cum14"] is None and b["cum21"] is None

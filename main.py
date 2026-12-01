@@ -1578,12 +1578,6 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("季報基本面快照計算失敗，index.html個股卡片本次不顯示基本面: %s", exc)
             index_fundamentals_df = pd.DataFrame()
 
-        try:
-            vol_turnover_signals = scan_volume_turnover(trade_date.isoformat()) if universe_df is not None else []
-        except Exception as exc:
-            logger.warning("巨量換手訊號計算失敗，index.html本次不顯示: %s", exc)
-            vol_turnover_signals = []
-
         if universe_df is not None:
             generate_index_html(trade_date, meta_perf, universe_df,
                                  meta_signals=meta_signals,
@@ -1595,7 +1589,6 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                                  chips_df=index_chips_df,
                                  cum_data=cum_data,
                                  market_regime=market_regime,
-                                 vol_turnover_signals=vol_turnover_signals,
                                  rank_history=rank_history,
                                  total_shares_df=total_shares_df,
                                  avg20_map=avg20_map,

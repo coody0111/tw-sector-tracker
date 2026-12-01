@@ -7287,3 +7287,22 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 這三項一起發佈。行情補資料等 Cody。
+
+## [2026-12-01] healthcheck 行情門檻 95%＋Developer 交接前跑 pytest
+
+### 改了什麼
+- `screener/data_integrity.check_price_continuity(..., partial_ratio=PARTIAL_RATIO)` 多一個參數，預設不變（80%）。
+- `scripts/healthcheck.py`：`PRICE_PARTIAL_RATIO = 0.95` 只用在 healthcheck（Cody ok）。11/30、12/01 各 953／1035＝92%，80% 抓不到。
+  `main.py` 盤中體檢沒動（會把今天寫到一半的行情算進去，95% 會每輪警告）。
+- `scripts/run_scheduled.py`：你的 🟡，wait=0 時不再多印「等了 0 秒…本次放棄」。
+- `CLAUDE-developer.md`：「完成任務後」第 0 步＝交接前在 dev 跑全套 pytest，全過才交（Cody ok）；「不該做的事」那條改寫。驗證照樣交給你。
+- 這次我在 dev 跑過：1121 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] master DB 唯讀跑 healthcheck：11/30 已補（1032）；12/01 補完前應出現「只抓到一部分 2026-12-01（954 筆）」→ 官方回補
+      （12/01 我排在 12/02 00:00 後、排程鎖空時自動跑 `--backfill-official 2026-12-01`，補完就會恢復 ✅）
+- [ ] main.py 體檢行為不變（同一份資料新舊版結果一樣）
+
+### 特別注意
+- CLAUDE-debugger.md 沒動；你那邊的流程不變。

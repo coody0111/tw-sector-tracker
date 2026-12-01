@@ -443,10 +443,35 @@ def test_insider_force_fills_even_when_complete(monkeypatch):
     assert calls and calls[0][1] == date(2026, 11, 1) and len(calls[0][0]) == 5
 
 
-def test_insider_check_failure_fetches_whole_month(monkeypatch):
+def test_insider_check_failure_fetches_universe_capped(monkeypatch, tmp_path):
     calls = _insider_env(monkeypatch, have=0, boom=True)
+    uni = tmp_path / "u.csv"
+    uni.write_text("stock_id" + chr(10) + chr(10).join(f"{i:04d}" for i in range(1000)), encoding="utf-8")
+    monkeypatch.setattr(main, "UNIVERSE_PATH", uni)
     _update_insider_holdings_db(realtime=False, today=date(2026, 12, 20))
-    assert calls == [(None, date(2026, 11, 1))]
+    ids, month = calls[0]
+    assert month == date(2026, 11, 1) and ids[0] == "0000" and len(ids) == 400
+
+
+def test_insider_scheduled_run_capped_but_manual_not(monkeypatch):
+    """排程每輪最多 400 檔（實測每檔 4.5 秒，補 1024 檔要 77 分鐘會超過收盤上限）；手動 force 一次補完（Debugger 2026-12-01）。"""
+    calls = _insider_env(monkeypatch, have=17, universe=1041)
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 1))
+    assert len(calls[-1][0]) == 400 and calls[-1][0][0] == "0017"
+    _update_insider_holdings_db(realtime=False, today=date(2026, 12, 1), force=True)
+    assert len(calls[-1][0]) == 1024
+
+
+def test_update_insider_holdings_saves_every_batch(monkeypatch):
+    """每 100 檔存一次：逾時被砍也保留已抓的（Debugger 2026-12-01：原本全部抓完才 save）。"""
+    import scrapers.insider_holdings as ih
+    fetched, saved = [], []
+    monkeypatch.setattr(main, "init_db", lambda: None)
+    monkeypatch.setattr(ih, "fetch_insider_holdings_monthly",
+                        lambda ids, delay=1.0, month=None: ([{"stock_id": i} for i in ids], fetched.append(len(ids)) or []))
+    monkeypatch.setattr(ih, "save_to_db", lambda rows, db_path=None: saved.append(len(rows)) or len(rows))
+    main._update_insider_holdings([f"{i:04d}" for i in range(250)], date(2026, 10, 1))
+    assert fetched == [100, 100, 50] and saved == [100, 100, 50]
 
 
 def test_update_insider_holdings_db_appends_failure_to_warnings(monkeypatch):

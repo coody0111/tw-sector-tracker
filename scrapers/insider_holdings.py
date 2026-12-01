@@ -41,6 +41,10 @@ _DATE_RE = re.compile(r"資料年月[:：](\d{5})")
 FILING_DUE_DAY = 15
 # 某月抓到股票池這個比例以上才算到齊（9 月 1028／1041＝98.8%：少數公司本來就沒有申報）
 COMPLETE_RATIO = 0.9
+# 實測每檔約 4.5 秒（Debugger 2026-12-01）：補 1024 檔要 77 分鐘，收盤排程上限 90 分鐘會被砍、而且全部抓完才存＝一筆都沒存。
+# 改成每 BATCH_SIZE 檔存一次、每輪最多 MAX_PER_RUN 檔（約 30 分鐘），沒補完的下一輪接著補。
+BATCH_SIZE = 100
+MAX_PER_RUN = 400
 
 
 def target_month(today: date) -> date:

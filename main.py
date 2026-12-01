@@ -559,11 +559,15 @@ def _update_insider_holdings(stock_ids: list | None = None, month: date | None =
     stock_ids 沒給就是整個股票池；month 給定就抓那一期（補缺用），沒給就抓各股最新一期。"""
     from scrapers.insider_holdings import fetch_insider_holdings_monthly, save_to_db as ih_save
     init_db()
+    from scrapers.insider_holdings import BATCH_SIZE
     if stock_ids is None:
         stock_ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
     logger.info("=== 內部人持股更新（%d 支股票）===", len(stock_ids))
-    rows, blocked_ids = fetch_insider_holdings_monthly(stock_ids, month=month)
-    n = ih_save(rows)
+    n, blocked_ids = 0, []
+    for start in range(0, len(stock_ids), BATCH_SIZE):       # 每批抓完就存：排程逾時被砍也不會全丟
+        rows, blocked = fetch_insider_holdings_monthly(stock_ids[start:start + BATCH_SIZE], month=month)
+        n += ih_save(rows)
+        blocked_ids += blocked
     logger.info("=== 內部人持股更新完成，寫入 %d 筆 ===", n)
     if blocked_ids:
         logger.warning(
@@ -849,7 +853,7 @@ def _update_insider_holdings_db(realtime: bool, warnings: list | None = None, to
     不夠才只補那個月缺的股票（指定月份查詢）。
     2026-12-01 改：舊 gate 只看 MAX(report_date) 是不是上個月，11 月初只有 17 家先報了 10 月，
     之後整個 11 月都「已有資料，跳過」，10 月一直缺 1000 多檔。force：手動指令，不管比例照樣補缺。"""
-    from scrapers.insider_holdings import is_complete, target_month
+    from scrapers.insider_holdings import MAX_PER_RUN, is_complete, target_month
     if realtime:
         return
     month = target_month(today or date.today())
@@ -859,9 +863,16 @@ def _update_insider_holdings_db(realtime: bool, warnings: list | None = None, to
         if not force and is_complete(have, have + len(missing)):
             logger.info("董監持股 %s 已到齊（%d 檔），跳過", month.strftime("%Y-%m"), have)
             return
-        logger.info("董監持股 %s 只有 %d 檔，補 %d 檔", month.strftime("%Y-%m"), have, len(missing))
+        logger.info("董監持股 %s 只有 %d 檔，缺 %d 檔", month.strftime("%Y-%m"), have, len(missing))
     except Exception as exc:
-        logger.warning("董監持股到齊檢查失敗，改整批抓 %s: %s", month.strftime("%Y-%m"), exc)
+        logger.warning("董監持股到齊檢查失敗，改從股票池開頭抓 %s: %s", month.strftime("%Y-%m"), exc)
+        try:
+            missing = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+        except Exception as exc2:
+            logger.warning("董監持股：股票池也讀不到，這輪不抓: %s", exc2)
+            return
+    if not force:                    # 排程每輪最多 MAX_PER_RUN 檔（收盤上限 90 分鐘）；手動指令沒有時間限制，一次補完
+        missing = missing[:MAX_PER_RUN]
     try:
         _update_insider_holdings(missing, month)
     except Exception as exc:

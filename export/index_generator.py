@@ -1301,7 +1301,8 @@ _RETURNS_CSS = (
     ".returns-table th button{all:unset;cursor:pointer}.returns-table th button:hover,.returns-table th button:focus-visible{color:var(--ink);text-decoration:underline}"
     ".returns-table th[aria-sort=ascending],.returns-table th[aria-sort=descending]{color:var(--accent)}"
     ".returns-table td{padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent);text-align:right;white-space:nowrap;color:var(--ink)}"
-    ".returns-name{all:unset;cursor:pointer;font-weight:650}.returns-name:hover,.returns-name:focus-visible{color:var(--accent);text-decoration:underline}"
+    ".returns-name{all:unset;cursor:pointer;font-weight:650}button.returns-name:hover,button.returns-name:focus-visible{color:var(--accent);text-decoration:underline}"
+    ".returns-name.off{cursor:default;color:var(--ink-2)}.returns-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}"
     ".returns-note{margin:10px 0 0;color:var(--ink-3);font-size:.72rem;line-height:1.55}"
 )
 
@@ -1341,6 +1342,9 @@ def _sector_returns_html(cards: List[Dict[str, Any]], cum_data: Optional[List[Di
         attrs = " ".join(f'data-{k}="{v[k]}"' for k, _ in RETURN_COLUMNS if v[k] is not None)
         cells = "".join(f'<td style="{_return_cell_style(v[k], scales[k])}">{"—" if v[k] is None else _pct_str(v[k])}</td>'
                         for k, _ in RETURN_COLUMNS)
+        if name not in pct:      # 今天沒行情、族群卡片沒有這個族群：側欄打不開，不做成按鈕（Debugger 12/02 🟡）
+            return (f'<tr {attrs}><td><span class="returns-name off" data-meta-name="{_esc(name)}" '
+                    f'title="今天沒有行情，族群詳情暫時打不開">{_esc(name)}<small>今日無行情</small></span></td>{cells}</tr>')
         return (f'<tr {attrs}><td><button type="button" class="returns-name" data-meta-name="{_esc(name)}" '
                 f'onclick="selectGroup(this.dataset.metaName)">{_esc(name)}</button></td>{cells}</tr>')
 

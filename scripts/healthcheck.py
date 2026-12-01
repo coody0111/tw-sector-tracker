@@ -3,7 +3,8 @@
 只讀 DB（read_only），不抓資料、不寫檔。每項回 ok／warn／fail，有問題時附上「下一步跑什麼」。
 - 行情：缺交易日、只抓到一部分的日子、最新一天落後（15 點前今天的行情還不算該有）
 - 籌碼：三大法人／融資／外資持股，上市上櫃各自落後 > 1 個交易日（當天的晚上才公布）
-- 集保：落後 > 14 天；月營收、董監持股：落後 > 2 個月，或 2 個月且已過 12 號
+- 集保：落後 > 14 天；月營收：落後 > 2 個月，或 2 個月且已過 12 號
+- 董監持股：該到齊的月份（過 15 號是上個月）要有股票池 90% 以上
 
 用法（dev 資料夾沒有 data/，用 --data-dir 指 master 的）：
     python scripts/healthcheck.py
@@ -23,6 +24,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from scrapers.insider_holdings import COMPLETE_RATIO, is_complete, target_month  # noqa: E402
 from scrapers.trading_calendar import calendar_status  # noqa: E402
 from screener.data_integrity import check_price_continuity, chips_freshness  # noqa: E402
 from storage.duck import _is_lock_error  # noqa: E402
@@ -103,6 +105,18 @@ def check_monthly(con, today: date, name: str, table: str, col: str, step: str) 
     return _result(name, "ok", f"最新 {latest:%Y-%m}")
 
 
+def check_insider(con, today: date, universe_ids: set) -> dict:
+    """董監持股看「該到齊的月份」有幾檔，不只看最新月份（2026-11：10 月只有 17 檔，只看最新月份會判成正常）。"""
+    month = target_month(today)
+    have = {r[0] for r in con.execute(
+        "SELECT DISTINCT stock_id FROM insider_holdings WHERE report_date = ?", [month]).fetchall()} & universe_ids
+    if not is_complete(len(have), len(universe_ids)):
+        return _result("董監持股", "warn",
+                       f"{month:%Y-%m} 只有 {len(have)} 檔（股票池 {len(universe_ids)}，要 {COMPLETE_RATIO:.0%}）",
+                       "python main.py --update-insider-holdings（只補缺的股票，約每檔 1～2 秒）")
+    return _result("董監持股", "ok", f"{month:%Y-%m} 有 {len(have)} 檔")
+
+
 def load_ids_by_market(universe_path: Path) -> dict:
     df = pd.read_csv(universe_path, dtype={"stock_id": str}, encoding="utf-8-sig")
     return {ex: set(g["stock_id"]) for ex, g in df.groupby("exchange")}
@@ -113,14 +127,14 @@ def run(data_dir: Path, now: datetime, universe_path: Path = ROOT / "data" / "st
     con = duckdb.connect(str(data_dir / "screener.db"), read_only=True)
     try:
         today = now.date()
+        ids_by_market = load_ids_by_market(universe_path)
         return [
             check_prices(con, now, is_trading),
-            check_chips(con, now, load_ids_by_market(universe_path), is_trading),
+            check_chips(con, now, ids_by_market, is_trading),
             check_shareholder(con, today),
             check_monthly(con, today, "月營收", "monthly_revenue", "revenue_month",
                           "python main.py --update-fundamentals"),
-            check_monthly(con, today, "董監持股", "insider_holdings", "report_date",
-                          "python main.py --update-insider-holdings（逐股查詢約 38 分鐘）"),
+            check_insider(con, today, set().union(*ids_by_market.values())),
         ]
     finally:
         con.close()

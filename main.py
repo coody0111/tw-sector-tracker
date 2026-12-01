@@ -554,14 +554,20 @@ def _update_shareholder() -> None:
     logger.info("=== 集保更新完成，寫入 %d 筆 ===", n)
 
 
-def _update_insider_holdings() -> None:
-    """抓公開資訊觀測站內部人持股（公司派/大股東），計算月變化並存入 DB。"""
+def _update_insider_holdings(stock_ids: list | None = None, month: date | None = None) -> None:
+    """抓公開資訊觀測站內部人持股（公司派/大股東），計算月變化並存入 DB。
+    stock_ids 沒給就是整個股票池；month 給定就抓那一期（補缺用），沒給就抓各股最新一期。"""
     from scrapers.insider_holdings import fetch_insider_holdings_monthly, save_to_db as ih_save
     init_db()
-    stock_ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+    from scrapers.insider_holdings import BATCH_SIZE
+    if stock_ids is None:
+        stock_ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
     logger.info("=== 內部人持股更新（%d 支股票）===", len(stock_ids))
-    rows, blocked_ids = fetch_insider_holdings_monthly(stock_ids)
-    n = ih_save(rows)
+    n, blocked_ids = 0, []
+    for start in range(0, len(stock_ids), BATCH_SIZE):       # 每批抓完就存：排程逾時被砍也不會全丟
+        rows, blocked = fetch_insider_holdings_monthly(stock_ids[start:start + BATCH_SIZE], month=month)
+        n += ih_save(rows)
+        blocked_ids += blocked
     logger.info("=== 內部人持股更新完成，寫入 %d 筆 ===", n)
     if blocked_ids:
         logger.warning(
@@ -658,6 +664,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     out = {"mode": "publish", "updated": False, "first": False, "added": [], "withdrawn": [], "waiting": [],
            "recommend": None}
     stock_chips_ready = False      # 個股籌碼 JSON 只在當天籌碼到齊（或過了發布期限）才重產，一晚約一次（2026-12-01 Cody：控制 git 增長）
+    chips_day = None
     try:
         ids = pd.read_csv(UNIVERSE_PATH, dtype=str, encoding="utf-8-sig")["stock_id"].tolist()
         _update_chips_db(date.today(), ids)
@@ -668,6 +675,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         same_day = prev is not None and prev.get("trade_date") == day.isoformat()
         waiting = missing_inputs(day, is_trading_day)
         stock_chips_ready = not waiting or past_deadline(datetime.now(), day, is_trading_day)
+        chips_day = day
         if waiting and not past_deadline(datetime.now(), day, is_trading_day):
             logger.info("個股推薦 %s 還在等資料：%s（下次排程再試）", day, "、".join(waiting))
             out["waiting"] = waiting
@@ -681,8 +689,11 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     finally:
         weekly_failures: list = []
         out["weekly_chips"] = _publish_weekly_chips(push, weekly_failures)
-        if stock_chips_ready:
-            _publish_stock_chips(push, weekly_failures)
+        # 籌碼資料有新的（個股籌碼 JSON 真的重寫了）才重產籌碼分析頁，兩樣一起 push 一次（2026-12-01 Cody）
+        if stock_chips_ready and _publish_stock_chips(push=False):
+            _rebuild_chips_page(chips_day)
+            if push:
+                _push_html(date.today(), weekly_failures)
         if weekly_failures:
             out["push_failed"] = "、".join([r for r in (out.get("push_failed"), *weekly_failures) if r])
         if summary_path:
@@ -825,29 +836,45 @@ def _update_fundamentals_db(realtime: bool, warnings: list | None = None) -> Non
             warnings.append("官方基本面（月營收/季報）更新失敗")
 
 
-def _update_insider_holdings_db(realtime: bool, warnings: list | None = None) -> None:
-    """董監持股：MOPS逐股查詢(1036支×1秒delay起跳，17分鐘以上，還容易被限流擋掉)，
-    但資料本身是月更——不像籌碼/集保那樣適合塞進每天的收盤流程（今天16:38已經實測過
-    收盤流程被電腦睡眠中斷一次，不該再加重這條路徑的負擔）。改成「最新一期還沒抓到
-    才抓」：report_date 是資料所屬月份，最新只會到上個月（10 月時是 09-01），所以
-    DB 最新 report_date 已經是上個月（或更新）就跳過，不夠新才觸發逐股查詢。
-    （2026-10-21 修：舊版拿 report_date 跟「這個月」比永遠不成立，每天重抓 38 分鐘，
-    把收盤排程拖到 900 秒逾時、頁面停更一個月。）"""
+def _insider_missing_ids(month: date) -> tuple[list, int]:
+    """股票池裡 month 那一期還沒有董監持股資料的股號，以及已有的檔數。"""
+    from screener.database import get_conn
+    ids = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+    con = get_conn()
+    have = {r[0] for r in con.execute(
+        "SELECT DISTINCT stock_id FROM insider_holdings WHERE report_date = ?", [month]).fetchall()}
+    return [sid for sid in ids if sid not in have], len(have & set(ids))
+
+
+def _update_insider_holdings_db(realtime: bool, warnings: list | None = None, today: date | None = None,
+                                force: bool = False) -> None:
+    """董監持股：MOPS逐股查詢(1036支×1秒delay起跳，17～38 分鐘，還容易被限流擋掉)，資料是月更。
+    「該到齊的月份」（過了 15 號申報期限是上個月，沒過是上上個月）在股票池的 90% 以上就跳過，
+    不夠才只補那個月缺的股票（指定月份查詢）。
+    2026-12-01 改：舊 gate 只看 MAX(report_date) 是不是上個月，11 月初只有 17 家先報了 10 月，
+    之後整個 11 月都「已有資料，跳過」，10 月一直缺 1000 多檔。force：手動指令，不管比例照樣補缺。"""
+    from scrapers.insider_holdings import MAX_PER_RUN, is_complete, target_month
     if realtime:
         return
+    month = target_month(today or date.today())
+    missing = None
     try:
-        from screener.database import get_conn
-        con = get_conn()
-        latest = con.execute("SELECT MAX(report_date) FROM insider_holdings").fetchone()[0]
-        today = date.today()
-        prev_month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
-        if latest is not None and (latest.year, latest.month) >= prev_month:
-            logger.info("董監持股最新一期（%s）已有資料，跳過", latest.strftime("%Y-%m"))
+        missing, have = _insider_missing_ids(month)
+        if not force and is_complete(have, have + len(missing)):
+            logger.info("董監持股 %s 已到齊（%d 檔），跳過", month.strftime("%Y-%m"), have)
             return
+        logger.info("董監持股 %s 只有 %d 檔，缺 %d 檔", month.strftime("%Y-%m"), have, len(missing))
     except Exception as exc:
-        logger.warning("董監持股月份檢查失敗，改直接嘗試更新: %s", exc)
+        logger.warning("董監持股到齊檢查失敗，改從股票池開頭抓 %s: %s", month.strftime("%Y-%m"), exc)
+        try:
+            missing = pd.read_csv(UNIVERSE_PATH, dtype=str)["stock_id"].tolist()
+        except Exception as exc2:
+            logger.warning("董監持股：股票池也讀不到，這輪不抓: %s", exc2)
+            return
+    if not force:                    # 排程每輪最多 MAX_PER_RUN 檔（收盤上限 90 分鐘）；手動指令沒有時間限制，一次補完
+        missing = missing[:MAX_PER_RUN]
     try:
-        _update_insider_holdings()
+        _update_insider_holdings(missing, month)
     except Exception as exc:
         logger.warning("董監持股更新失敗: %s", exc)
         if warnings is not None:
@@ -870,6 +897,165 @@ def _backfill_fundamentals(start_year: int = 2013) -> None:
         "=== MOPS 官方基本面歷史回填完成：月營收 pages %d、versions %d、current rows %d ===",
         monthly_totals["pages"], monthly_totals["versions"], monthly_totals["current_rows"],
     )
+
+
+def _generate_chips_page(trade_date: date, universe_df, meta_chips: dict, stock_chips: dict, margin_div: dict,
+                         cum_data: list, meta_signals: dict, data_mode: str = "close") -> tuple[bool, list]:
+    """組 docs/chips.html 的資料（法人篩選、大戶、董監）並產生頁面；回傳 (有沒有寫檔, 法人篩選結果)。
+    收盤那輪（run）跟推薦發布那輪（_rebuild_chips_page，當晚籌碼到齊後）共用（2026-12-01 Cody）。"""
+    try:
+        inst_results = scan_institutional(trade_date.isoformat(), lookback=40)
+        if universe_df is not None:
+            name_map = universe_df.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
+            # fallback: 從每日全市場名稱快取補齊 universe 以外的股票名字
+            name_cache_path = Path("data/stock_names.csv")
+            if name_cache_path.exists():
+                try:
+                    cache_df = pd.read_csv(name_cache_path, dtype=str)
+                    for _, r in cache_df.iterrows():
+                        if r["stock_id"] not in name_map:
+                            name_map[r["stock_id"]] = {"stock_name": r["stock_name"], "meta_sector": ""}
+                except Exception:
+                    pass
+            for row in inst_results:
+                info = name_map.get(row["stock_id"], {})
+                row["stock_name"] = info.get("stock_name", "")
+                row["meta_sector"] = info.get("meta_sector", "")
+        logger.info("法人篩選：%d 檔有籌碼資料", len(inst_results))
+    except Exception as exc:
+        logger.warning("法人篩選失敗: %s", exc)
+        inst_results = []
+    insider_rows = _load_insider_ranking_rows()
+    try:
+        from screener.database import get_shareholder_top
+        import duckdb as _ddb
+        sh_df = get_shareholder_top()
+        if not sh_df.empty:
+            universe = pd.read_csv(UNIVERSE_PATH, dtype=str, usecols=["stock_id", "stock_name", "meta_sector"])
+            name_map = universe.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
+
+            # 價格對齊集保週期：本週/上週各自查對應日期的收盤價（不是「最新交易日」）
+            _dates = pd.unique(pd.concat([sh_df["date"], sh_df["prev_date"].dropna()]))
+            try:
+                _con = _ddb.connect("data/screener.db", read_only=True)
+                _pdf = _con.execute(
+                    "SELECT stock_id, date, close FROM daily_prices WHERE date IN (SELECT UNNEST(?))",
+                    [list(_dates)],
+                ).fetchdf() if len(_dates) else pd.DataFrame()
+                _con.close()
+                _price_map = {(str(r["stock_id"]), str(r["date"])): r["close"] for _, r in _pdf.iterrows()}
+            except Exception:
+                _price_map = {}
+
+            # 內部人持股（公司派/大股東）：取每支股票最新一筆月資料
+            try:
+                _con = _ddb.connect("data/screener.db", read_only=True)
+                _ihdf = _con.execute("""
+                    SELECT stock_id, company_shares, company_chg, company_pledge_pct,
+                           major_holder_shares, major_holder_chg, major_holder_pledge_pct
+                    FROM insider_holdings
+                    QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY report_date DESC) = 1
+                """).fetchdf()
+                _con.close()
+                _insider_map = {str(r["stock_id"]): r for _, r in _ihdf.iterrows()}
+            except Exception:
+                _insider_map = {}
+
+            # 近5/7/10/14日累積漲跌幅：共用 get_rolling_returns()（收盤價比值法，錨最新交易日，
+            # 不錨集保週期），跟 index 族群個股表用同一個算法確保兩頁「近N日」一致。
+            try:
+                from screener.database import get_rolling_returns
+                _roll_map = get_rolling_returns((5, 7, 10, 14))
+            except Exception:
+                _roll_map = {}
+
+            try:
+                from screener.database import get_shareholder_trend
+                _trend_map = get_shareholder_trend(weeks=5)
+            except Exception:
+                _trend_map = {}
+
+            sh_rows = []
+            for _, row in sh_df.iterrows():
+                sid = str(row["stock_id"])
+                info = name_map.get(sid, {})
+                close = _price_map.get((sid, str(row["date"])))
+                if close is not None and pd.isna(close):
+                    close = None  # daily_prices.close 可能是 NULL→nan，洗成 None 免得 _price_cell int(nan) crash
+                prev_close = _price_map.get((sid, str(row["prev_date"]))) if pd.notna(row["prev_date"]) else None
+                if prev_close is not None and pd.isna(prev_close):
+                    prev_close = None
+                price_week_chg = (
+                    round((close - prev_close) / prev_close * 100, 2)
+                    if close is not None and prev_close is not None and prev_close != 0 else None
+                )
+                share_chg = row["share_chg"] if pd.notna(row["share_chg"]) else None
+                insider = _insider_map.get(sid)
+                roll = _roll_map.get(sid, {})
+
+                sh_rows.append({
+                    "stock_id":    sid,
+                    "stock_name":  info.get("stock_name", ""),
+                    "meta_sector": info.get("meta_sector", ""),
+                    "lv12_15_pct": float(row["lv12_15_pct"]) if row["lv12_15_pct"] is not None else None,
+                    "lv12_15_shares": int(row["lv12_15_shares"]) if pd.notna(row["lv12_15_shares"]) else None,
+                    "share_chg":   int(share_chg) if share_chg is not None else None,
+                    "week_chg":    None if pd.isna(row["week_chg"]) else float(row["week_chg"]),
+                    "streak":      int(row["streak"]) if row["streak"] is not None else 0,
+                    "date":        str(row["date"]),
+                    "close":       float(close) if close is not None else None,
+                    "change_pct":  price_week_chg,
+                    "chg_5d":      roll.get(5),
+                    "chg_7d":      roll.get(7),
+                    "chg_10d":     roll.get(10),
+                    "chg_14d":     roll.get(14),
+                    "company_shares":          int(insider["company_shares"]) if insider is not None and pd.notna(insider["company_shares"]) else None,
+                    "company_chg":             int(insider["company_chg"]) if insider is not None and pd.notna(insider["company_chg"]) else None,
+                    "company_pledge_pct":      float(insider["company_pledge_pct"]) if insider is not None and pd.notna(insider["company_pledge_pct"]) else None,
+                    "major_holder_shares":     int(insider["major_holder_shares"]) if insider is not None and pd.notna(insider["major_holder_shares"]) else None,
+                    "major_holder_chg":        int(insider["major_holder_chg"]) if insider is not None and pd.notna(insider["major_holder_chg"]) else None,
+                    "major_holder_pledge_pct": float(insider["major_holder_pledge_pct"]) if insider is not None and pd.notna(insider["major_holder_pledge_pct"]) else None,
+                    "lv12_shares": int(row["lv12_shares"]) if pd.notna(row["lv12_shares"]) else None,
+                    "lv12_pct":    float(row["lv12_pct"]) if pd.notna(row["lv12_pct"]) else None,
+                    "lv12_chg":    int(row["lv12_chg"]) if pd.notna(row["lv12_chg"]) else None,
+                    "lv15_shares": int(row["lv15_shares"]) if pd.notna(row["lv15_shares"]) else None,
+                    "lv15_pct":    float(row["lv15_pct"]) if pd.notna(row["lv15_pct"]) else None,
+                    "lv15_chg":    int(row["lv15_chg"]) if pd.notna(row["lv15_chg"]) else None,
+                    "trend":       _trend_map.get(sid, []),
+                })
+        else:
+            sh_rows = []
+    except Exception as exc:
+        logger.warning("大戶持倉資料載入失敗: %s", exc)
+        sh_rows = []
+    chips_html_written = generate_chips_html(
+        trade_date, meta_chips, stock_chips,
+        inst_scan=inst_results, margin_divergence=margin_div, cum_data=cum_data,
+        meta_signals=meta_signals, shareholder_data=sh_rows, insider_data=insider_rows,
+        data_mode=data_mode,
+    )
+    if chips_html_written:
+        logger.info("HTML generated → docs/chips.html")
+    else:
+        logger.warning("docs/chips.html 沒有更新（meta_chips/stock_chips 皆為空，可能是資料源當天抓取失敗）")
+    return chips_html_written, inst_results
+
+
+def _rebuild_chips_page(day: date) -> bool:
+    """推薦發布那輪（當晚籌碼到齊後）重產 docs/chips.html：收盤 15:00 那次用的是前一天的籌碼（2026-12-01 Cody）。
+    只重算籌碼分析頁用到的資料，不動其他頁；失敗只記 log。回傳有沒有寫檔。"""
+    try:
+        universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
+        written, _ = _generate_chips_page(
+            day, universe_df,
+            meta_chips=calc_meta_chips_signals(universe_df), stock_chips=get_stock_chips_ranking(universe_df),
+            margin_div=get_margin_divergence(universe_df), cum_data=calc_cumulative_meta(universe_df),
+            meta_signals=calc_meta_signals(universe_df), data_mode="close",
+        )
+        return written
+    except Exception as exc:
+        logger.error("籌碼分析頁晚上重產失敗（下次排程重試）：%s", exc)
+        return False
 
 
 def _load_insider_ranking_rows(db_path: str = "data/screener.db") -> list[dict]:
@@ -1435,141 +1621,10 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         else:
             logger.warning("universe_df 未載入（data/stock_universe.csv 不存在），本次不產生 docs/index.html")
 
-        try:
-            inst_results = scan_institutional(trade_date.isoformat(), lookback=40)
-            if universe_df is not None:
-                name_map = universe_df.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
-                # fallback: 從每日全市場名稱快取補齊 universe 以外的股票名字
-                name_cache_path = Path("data/stock_names.csv")
-                if name_cache_path.exists():
-                    try:
-                        cache_df = pd.read_csv(name_cache_path, dtype=str)
-                        for _, r in cache_df.iterrows():
-                            if r["stock_id"] not in name_map:
-                                name_map[r["stock_id"]] = {"stock_name": r["stock_name"], "meta_sector": ""}
-                    except Exception:
-                        pass
-                for row in inst_results:
-                    info = name_map.get(row["stock_id"], {})
-                    row["stock_name"] = info.get("stock_name", "")
-                    row["meta_sector"] = info.get("meta_sector", "")
-            logger.info("法人篩選：%d 檔有籌碼資料", len(inst_results))
-        except Exception as exc:
-            logger.warning("法人篩選失敗: %s", exc)
-            inst_results = []
-        insider_rows = _load_insider_ranking_rows()
-        try:
-            from screener.database import get_shareholder_top
-            import duckdb as _ddb
-            sh_df = get_shareholder_top()
-            if not sh_df.empty:
-                universe = pd.read_csv(UNIVERSE_PATH, dtype=str, usecols=["stock_id", "stock_name", "meta_sector"])
-                name_map = universe.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
-
-                # 價格對齊集保週期：本週/上週各自查對應日期的收盤價（不是「最新交易日」）
-                _dates = pd.unique(pd.concat([sh_df["date"], sh_df["prev_date"].dropna()]))
-                try:
-                    _con = _ddb.connect("data/screener.db", read_only=True)
-                    _pdf = _con.execute(
-                        "SELECT stock_id, date, close FROM daily_prices WHERE date IN (SELECT UNNEST(?))",
-                        [list(_dates)],
-                    ).fetchdf() if len(_dates) else pd.DataFrame()
-                    _con.close()
-                    _price_map = {(str(r["stock_id"]), str(r["date"])): r["close"] for _, r in _pdf.iterrows()}
-                except Exception:
-                    _price_map = {}
-
-                # 內部人持股（公司派/大股東）：取每支股票最新一筆月資料
-                try:
-                    _con = _ddb.connect("data/screener.db", read_only=True)
-                    _ihdf = _con.execute("""
-                        SELECT stock_id, company_shares, company_chg, company_pledge_pct,
-                               major_holder_shares, major_holder_chg, major_holder_pledge_pct
-                        FROM insider_holdings
-                        QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY report_date DESC) = 1
-                    """).fetchdf()
-                    _con.close()
-                    _insider_map = {str(r["stock_id"]): r for _, r in _ihdf.iterrows()}
-                except Exception:
-                    _insider_map = {}
-
-                # 近5/7/10/14日累積漲跌幅：共用 get_rolling_returns()（收盤價比值法，錨最新交易日，
-                # 不錨集保週期），跟 index 族群個股表用同一個算法確保兩頁「近N日」一致。
-                try:
-                    from screener.database import get_rolling_returns
-                    _roll_map = get_rolling_returns((5, 7, 10, 14))
-                except Exception:
-                    _roll_map = {}
-
-                try:
-                    from screener.database import get_shareholder_trend
-                    _trend_map = get_shareholder_trend(weeks=5)
-                except Exception:
-                    _trend_map = {}
-
-                sh_rows = []
-                for _, row in sh_df.iterrows():
-                    sid = str(row["stock_id"])
-                    info = name_map.get(sid, {})
-                    close = _price_map.get((sid, str(row["date"])))
-                    if close is not None and pd.isna(close):
-                        close = None  # daily_prices.close 可能是 NULL→nan，洗成 None 免得 _price_cell int(nan) crash
-                    prev_close = _price_map.get((sid, str(row["prev_date"]))) if pd.notna(row["prev_date"]) else None
-                    if prev_close is not None and pd.isna(prev_close):
-                        prev_close = None
-                    price_week_chg = (
-                        round((close - prev_close) / prev_close * 100, 2)
-                        if close is not None and prev_close is not None and prev_close != 0 else None
-                    )
-                    share_chg = row["share_chg"] if pd.notna(row["share_chg"]) else None
-                    insider = _insider_map.get(sid)
-                    roll = _roll_map.get(sid, {})
-
-                    sh_rows.append({
-                        "stock_id":    sid,
-                        "stock_name":  info.get("stock_name", ""),
-                        "meta_sector": info.get("meta_sector", ""),
-                        "lv12_15_pct": float(row["lv12_15_pct"]) if row["lv12_15_pct"] is not None else None,
-                        "lv12_15_shares": int(row["lv12_15_shares"]) if pd.notna(row["lv12_15_shares"]) else None,
-                        "share_chg":   int(share_chg) if share_chg is not None else None,
-                        "week_chg":    None if pd.isna(row["week_chg"]) else float(row["week_chg"]),
-                        "streak":      int(row["streak"]) if row["streak"] is not None else 0,
-                        "date":        str(row["date"]),
-                        "close":       float(close) if close is not None else None,
-                        "change_pct":  price_week_chg,
-                        "chg_5d":      roll.get(5),
-                        "chg_7d":      roll.get(7),
-                        "chg_10d":     roll.get(10),
-                        "chg_14d":     roll.get(14),
-                        "company_shares":          int(insider["company_shares"]) if insider is not None and pd.notna(insider["company_shares"]) else None,
-                        "company_chg":             int(insider["company_chg"]) if insider is not None and pd.notna(insider["company_chg"]) else None,
-                        "company_pledge_pct":      float(insider["company_pledge_pct"]) if insider is not None and pd.notna(insider["company_pledge_pct"]) else None,
-                        "major_holder_shares":     int(insider["major_holder_shares"]) if insider is not None and pd.notna(insider["major_holder_shares"]) else None,
-                        "major_holder_chg":        int(insider["major_holder_chg"]) if insider is not None and pd.notna(insider["major_holder_chg"]) else None,
-                        "major_holder_pledge_pct": float(insider["major_holder_pledge_pct"]) if insider is not None and pd.notna(insider["major_holder_pledge_pct"]) else None,
-                        "lv12_shares": int(row["lv12_shares"]) if pd.notna(row["lv12_shares"]) else None,
-                        "lv12_pct":    float(row["lv12_pct"]) if pd.notna(row["lv12_pct"]) else None,
-                        "lv12_chg":    int(row["lv12_chg"]) if pd.notna(row["lv12_chg"]) else None,
-                        "lv15_shares": int(row["lv15_shares"]) if pd.notna(row["lv15_shares"]) else None,
-                        "lv15_pct":    float(row["lv15_pct"]) if pd.notna(row["lv15_pct"]) else None,
-                        "lv15_chg":    int(row["lv15_chg"]) if pd.notna(row["lv15_chg"]) else None,
-                        "trend":       _trend_map.get(sid, []),
-                    })
-            else:
-                sh_rows = []
-        except Exception as exc:
-            logger.warning("大戶持倉資料載入失敗: %s", exc)
-            sh_rows = []
-        chips_html_written = generate_chips_html(
-            trade_date, meta_chips, stock_chips,
-            inst_scan=inst_results, margin_divergence=margin_div, cum_data=cum_data,
-            meta_signals=meta_signals, shareholder_data=sh_rows, insider_data=insider_rows,
+        chips_html_written, inst_results = _generate_chips_page(
+            trade_date, universe_df, meta_chips, stock_chips, margin_div, cum_data, meta_signals,
             data_mode="intraday" if realtime else "close",
         )
-        if chips_html_written:
-            logger.info("HTML generated → docs/chips.html")
-        else:
-            logger.warning("docs/chips.html 沒有更新（meta_chips/stock_chips 皆為空，可能是資料源當天抓取失敗）")
 
         try:
             from screener.patterns import scan_and_track
@@ -1791,7 +1846,7 @@ if __name__ == "__main__":
     elif args.backfill_shareholder:
         _backfill_shareholder(weeks=args.backfill_shareholder)
     elif args.update_insider_holdings:
-        _update_insider_holdings()
+        _update_insider_holdings_db(realtime=False, force=True)    # 補「該到齊月份」還缺的股票
     elif args.update_fundamentals:
         _update_fundamentals()
     elif args.backfill_fundamentals is not None:

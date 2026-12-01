@@ -132,7 +132,7 @@ class ExecutionLock:
             return False
         return True
 
-    def acquire(self) -> bool:
+    def acquire(self, quiet: bool = False) -> bool:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
         if self.lock_path.exists():
             try:
@@ -141,7 +141,8 @@ class ExecutionLock:
                 held_pid = None
             if held_pid and self._pid_alive(held_pid):
                 self.held_pid = held_pid
-                logger.warning("執行鎖被 PID %d 持有，本次直接結束", held_pid)
+                if not quiet:
+                    logger.warning("執行鎖被 PID %d 持有，本次直接結束", held_pid)
                 return False
             logger.info("偵測到過期鎖（PID %s 已不存在），自動接管", held_pid)
         self.lock_path.write_text(str(os.getpid()))
@@ -152,6 +153,27 @@ class ExecutionLock:
             self.lock_path.unlink()
         except FileNotFoundError:
             pass
+
+
+# 收盤／推薦發布拿不到鎖時等多久（2026-12-01 Debugger：盤中最後一輪 14:59 才開始，15:00 收盤拿不到鎖就結束，
+# 11/30、12/01 兩天收盤都沒跑）。盤中一輪最多 540 秒就會被砍，等 600 秒一定等得到；盤中自己不等，跳過就好。
+_LOCK_WAIT_SEC = {"close": 600, "preopen": 600}
+_LOCK_POLL_SEC = 15
+
+
+def acquire_with_wait(lock: "ExecutionLock", wait_sec: float, poll_sec: float = _LOCK_POLL_SEC,
+                      sleep=time.sleep, clock=time.monotonic) -> bool:
+    """拿鎖；拿不到就每 poll_sec 秒再試，最多等 wait_sec 秒。"""
+    deadline = clock() + wait_sec
+    if lock.acquire(quiet=wait_sec > 0):
+        return True
+    while clock() < deadline:
+        logger.info("執行鎖被 PID %s 持有，等它結束（最多再等 %.0f 秒）", lock.held_pid, deadline - clock())
+        sleep(poll_sec)
+        if lock.acquire(quiet=True):
+            return True
+    logger.warning("等了 %.0f 秒執行鎖仍被 PID %s 持有，本次放棄", wait_sec, lock.held_pid)
+    return False
 
 
 _INTRADAY_TIMEOUT_SEC = 540   # 每 10 分鐘一輪（一輪約 2.5 分）；超過 9 分鐘就砍，別擋到下一輪
@@ -445,7 +467,7 @@ def main() -> int:
         return 0
 
     lock = ExecutionLock()
-    if not lock.acquire():
+    if not acquire_with_wait(lock, _LOCK_WAIT_SEC.get(mode, 0)):
         logger.info("執行鎖持有中，本次跳過")
         _notify_if_lock_stuck(mode, lock)
         return 0

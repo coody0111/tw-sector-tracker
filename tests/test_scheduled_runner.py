@@ -602,3 +602,47 @@ def test_first_publish_with_withdrawn_also_sends_withdraw_note(monkeypatch):
     sr.send_preopen_message({"recommend": rec, "first": True,
                              "withdrawn": [{"stock_id": "1569", "stock_name": "濱川", "reason": "法人…"}]}, "https://x/")
     assert len(sent) == 2 and sent[0].startswith("10/27 推薦\n") and "撤回 1 檔" in sent[1]
+
+
+class _FakeLock:
+    """前 free_after 次 acquire 失敗（鎖被盤中那輪拿著），之後成功。"""
+
+    def __init__(self, free_after: int):
+        self.free_after, self.calls, self.held_pid = free_after, 0, 4242
+
+    def acquire(self, quiet=False):
+        self.calls += 1
+        return self.calls > self.free_after
+
+
+def _fake_clock():
+    t = [0.0]
+    return (lambda s: t.__setitem__(0, t[0] + s)), (lambda: t[0])
+
+
+def test_close_waits_for_intraday_lock_then_runs():
+    """盤中最後一輪 14:59 才開始，15:00 收盤要等它結束再跑，不能直接放棄（2026-11-30、12-01 收盤都沒跑）。"""
+    sleep, clock = _fake_clock()
+    lock = _FakeLock(free_after=8)                       # 第 9 次（約 2 分鐘後）拿到
+    assert sr.acquire_with_wait(lock, 600, poll_sec=15, sleep=sleep, clock=clock) is True
+    assert clock() == 120
+
+
+def test_close_gives_up_after_wait_limit():
+    sleep, clock = _fake_clock()
+    lock = _FakeLock(free_after=10_000)
+    assert sr.acquire_with_wait(lock, 600, poll_sec=15, sleep=sleep, clock=clock) is False
+    assert clock() == 600
+
+
+def test_intraday_does_not_wait():
+    sleep, clock = _fake_clock()
+    lock = _FakeLock(free_after=1)
+    assert sr.acquire_with_wait(lock, sr._LOCK_WAIT_SEC.get("intraday", 0), sleep=sleep, clock=clock) is False
+    assert lock.calls == 1 and clock() == 0
+
+
+def test_lock_wait_covers_intraday_timeout():
+    """收盤／推薦發布等的時間要比盤中一輪的逾時長，才保證等得到。"""
+    assert sr._LOCK_WAIT_SEC["close"] > sr._INTRADAY_TIMEOUT_SEC
+    assert sr._LOCK_WAIT_SEC["preopen"] > sr._INTRADAY_TIMEOUT_SEC

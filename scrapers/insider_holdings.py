@@ -5,11 +5,14 @@
 import logging
 import random
 import re
+import ssl
 import time
+from datetime import date
 from typing import Optional
 
 import duckdb
 import requests
+from requests.adapters import HTTPAdapter
 from storage.duck import connect_rw
 
 logger = logging.getLogger(__name__)
@@ -32,6 +35,50 @@ _BLOCK_BACKOFF = (20.0, 40.0)
 _ROW_RE = re.compile(r"<TR class=['\"](?:odd|even)['\"]>(.*?)</TR>", re.IGNORECASE | re.DOTALL)
 _CELL_RE = re.compile(r"<TD[^>]*>(.*?)</td>", re.IGNORECASE | re.DOTALL)
 _DATE_RE = re.compile(r"資料年月[:：](\d{5})")
+
+
+# 月報申報期限：每月 15 日前申報上個月（2026-11 初只抓到 17 家先報的 10 月份，舊 gate 就當成抓完了）
+FILING_DUE_DAY = 15
+# 某月抓到股票池這個比例以上才算到齊（9 月 1028／1041＝98.8%：少數公司本來就沒有申報）
+COMPLETE_RATIO = 0.9
+# 實測每檔約 4.5 秒（Debugger 2026-12-01）：補 1024 檔要 77 分鐘，收盤排程上限 90 分鐘會被砍、而且全部抓完才存＝一筆都沒存。
+# 改成每 BATCH_SIZE 檔存一次、每輪最多 MAX_PER_RUN 檔（約 30 分鐘），沒補完的下一輪接著補。
+BATCH_SIZE = 100
+MAX_PER_RUN = 400
+
+
+def target_month(today: date) -> date:
+    """排程該確保到齊的月份：過了 15 號是上個月，還沒過是上上個月（上個月的還在申報中）。"""
+    back = 1 if today.day > FILING_DUE_DAY else 2
+    y, m = today.year, today.month - back
+    while m < 1:
+        y, m = y - 1, m + 12
+    return date(y, m, 1)
+
+
+def is_complete(n_rows: int, n_universe: int) -> bool:
+    return n_universe > 0 and n_rows >= n_universe * COMPLETE_RATIO
+
+
+class _LegacyTLSAdapter(HTTPAdapter):
+    """mopsov 部分主機只談 TLS 1.2 的舊加密套件，OpenSSL 3 預設 SECLEVEL 2 交握失敗
+    （2026-12-01 實測 requests 6 次失敗 5 次，SSLV3_ALERT_HANDSHAKE_FAILURE；SECLEVEL=1 後 6/6）。
+    原本就 verify=False，這裡不驗憑證跟原本一致。"""
+
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context()
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        kwargs["ssl_context"] = ctx
+        return super().init_poolmanager(*args, **kwargs)
+
+
+def mops_session() -> requests.Session:
+    """連 mopsov.twse.com.tw 用的 Session（其他 MOPS 爬蟲之後也可以改用這個）。"""
+    session = requests.Session()
+    session.mount("https://", _LegacyTLSAdapter())
+    return session
 
 
 class MOPSBlockedError(RuntimeError):
@@ -118,23 +165,31 @@ def _parse_response(html: str) -> Optional[dict]:
     }
 
 
-def _fetch_one_stock(stock_id: str) -> Optional[dict]:
+def _fetch_one_stock(stock_id: str, session: requests.Session | None = None,
+                     month: date | None = None) -> Optional[dict]:
+    """month 給定就查那一期（isnew=false＋民國年月；2026-12-01 實測 2345 查 115/10 回 2026-10-01），
+    沒給就查最新一期。查指定月份卻回別的月份 → 當查無資料。"""
     data = {
         "step": "1", "firstin": "true", "off": "1",
         "keyword4": "", "code1": "", "TYPEK2": "", "checkbtn": "",
         "queryName": "co_id", "inpuType": "co_id", "TYPEK": "all",
-        "isnew": "true", "co_id": stock_id, "year": "", "month": "",
+        "isnew": "false" if month else "true", "co_id": stock_id,
+        "year": str(month.year - 1911) if month else "", "month": str(month.month) if month else "",
     }
     # 注意：不要在這裡 catch POST 的例外——讓例外往上冒給呼叫端的重試迴圈接住重打
     # （比照 shareholder.py 修過的教訓，內層吞例外會讓外層重試機制形同虛設）
-    r = requests.post(_URL, data=data, headers=_HEADERS, timeout=30, verify=False)
+    r = (session or mops_session()).post(_URL, data=data, headers=_HEADERS, timeout=30, verify=False)
     r.raise_for_status()
     _check_mops_response(r)  # 擋頁不會被 raise_for_status() 攔到（307 不是 4xx/5xx），要另外查
-    return _parse_response(r.text)
+    rec = _parse_response(r.text)
+    if rec and month and rec["report_date"] != month.isoformat():
+        return None
+    return rec
 
 
-def fetch_insider_holdings_monthly(stock_ids: list[str], delay: float = 1.0) -> tuple[list[dict], list[str]]:
-    """抓一批股票最新一期的內部人持股資料。
+def fetch_insider_holdings_monthly(stock_ids: list[str], delay: float = 1.0,
+                                  month: date | None = None) -> tuple[list[dict], list[str]]:
+    """抓一批股票的內部人持股資料：month 給定就抓那一期，沒給就抓最新一期。
     回傳 (results, blocked_ids)：
       results     — 成功解析到資料的 list of dict
       blocked_ids — 3 次重試都被 MOPS 擋掉（不是真的查無資料）的股票代號，
@@ -143,7 +198,8 @@ def fetch_insider_holdings_monthly(stock_ids: list[str], delay: float = 1.0) -> 
     import warnings
     warnings.filterwarnings("ignore")
 
-    logger.info("內部人持股更新，共 %d 支股票", len(stock_ids))
+    logger.info("內部人持股更新，共 %d 支股票（%s）", len(stock_ids), month.strftime("%Y-%m") if month else "最新一期")
+    session = mops_session()
     results = []
     blocked_ids: list[str] = []
     no_data = 0  # 真的解析不到資料（合法回應但查無揭露），跟被擋分開計數
@@ -154,7 +210,7 @@ def fetch_insider_holdings_monthly(stock_ids: list[str], delay: float = 1.0) -> 
         blocked = False
         for attempt in range(_MAX_RETRIES):
             try:
-                rec = _fetch_one_stock(sid)
+                rec = _fetch_one_stock(sid, session=session, month=month)
                 ok = True
                 break
             except MOPSBlockedError as e:

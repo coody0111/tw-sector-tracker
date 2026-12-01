@@ -158,3 +158,17 @@ def test_main_json_end_to_end(tmp_path, monkeypatch, capsys):
     assert hc.main(["--json", "--data-dir", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert '"exit_code": 1' in out and '"next_step": "do y"' in out
+
+
+def test_insider_counts_target_month_not_just_latest(con):
+    """2026-10 只有 17 檔也算「最新月份有資料」；要看該到齊的月份在股票池佔幾成（2026-12-01）。"""
+    con.execute("CREATE TABLE insider_holdings (stock_id VARCHAR, report_date DATE)")
+    ids = {f"{i:04d}" for i in range(100)}
+    for i in range(17):
+        con.execute("INSERT INTO insider_holdings VALUES (?, '2026-10-01')", [f"{i:04d}"])
+    r = hc.check_insider(con, date(2026, 12, 1), ids)
+    assert r["status"] == "warn" and "17 檔" in r["detail"] and "--update-insider-holdings" in r["next_step"]
+    for i in range(17, 95):
+        con.execute("INSERT INTO insider_holdings VALUES (?, '2026-10-01')", [f"{i:04d}"])
+    assert hc.check_insider(con, date(2026, 12, 1), ids)["status"] == "ok"
+    assert hc.check_insider(con, date(2026, 12, 16), ids)["status"] == "warn"     # 過 15 號要看 11 月

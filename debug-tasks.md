@@ -7252,3 +7252,38 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 發佈後第一次收盤（12/01 15:00）就會自動補 10 月（排程本來就會跑這段，不是新增回補）。
   沒發佈的話，舊程式今天 15:00 也會觸發一次，但大多會 SSL 失敗。
+
+## [2026-12-01] 收盤搶鎖＋董監第 2 輪＋籌碼分析頁晚上重產
+
+### 1. 收盤／推薦發布等鎖（commit f845832，你上一則 🔴1 的程式部分）
+- `scripts/run_scheduled.py`：`acquire_with_wait(lock, wait_sec)`；`_LOCK_WAIT_SEC = {"close": 600, "preopen": 600}`，
+  每 15 秒再試；盤中不等（照舊跳過）。600 > 盤中逾時 540，盤中那輪一定會先結束。`ExecutionLock.acquire(quiet=)` 等待中不洗 warning。
+- 測試：test_close_waits_for_intraday_lock_then_runs、test_close_gives_up_after_wait_limit、test_intraday_does_not_wait、test_lock_wait_covers_intraday_timeout。
+- 11/30、12/01 缺的 81 檔行情：**等 Cody 決定**是否 `--backfill-official`（寫 master DB），這則不含。
+
+### 2. 董監第 2 輪（commit e03aced，你上一則 🔴2）
+- `scrapers/insider_holdings.py`：`BATCH_SIZE = 100`、`MAX_PER_RUN = 400`（4.5 秒／檔 ≈ 30 分鐘）。
+- `main._update_insider_holdings`：每 100 檔 fetch＋save 一次。
+- `main._update_insider_holdings_db`：排程每輪只補前 400 檔，下一輪 gate 重算缺的接著補；`force`（手動指令）不限。
+  到齊檢查失敗改從股票池開頭抓（同樣受 400 上限），股票池也讀不到就這輪不抓（不往外丟例外）。
+- 測試：test_insider_check_failure_fetches_universe_capped（取代 fetches_whole_month）、test_insider_scheduled_run_capped_but_manual_not、test_update_insider_holdings_saves_every_batch。
+- 預期：10 月缺 1024 檔要 3 個交易日的收盤排程補完（400＋400＋224）。
+
+### 3. 籌碼分析頁晚上重產（commit 5911b13，Cody「第三個」）
+- `main._generate_chips_page(...)`：把 `run()` 裡組 chips.html 的那段（法人篩選、大戶、董監、generate）原封不動抽出來；`run()` 改呼叫它。
+- `main._rebuild_chips_page(day)`：重算 meta_chips／stock_chips／margin_div／cum_data／meta_signals 後呼叫上面，data_mode=close。
+- `publish_recommend()` finally：`stock_chips_ready and _publish_stock_chips(push=False)`（個股籌碼 JSON 真的重寫＝籌碼有新資料）
+  才 `_rebuild_chips_page(chips_day)`，然後 push 一次。原本 `_publish_stock_chips(push, ...)` 自己 push 改成這裡統一 push。
+- 測試：test_publish_recommend_rebuilds_chips_page_only_when_chips_data_changed；test_publish_recommend_builds_stock_chips_when_ready_or_past_deadline 改成 push=False。
+- 已 grep tests/：沒有測試查這段原始碼。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 1：用真的 ExecutionLock（tmp 鎖檔、自己的 PID 當持鎖者，幾秒後刪）確認 close 會等到並繼續；scheduler.log 等待訊息正常
+- [ ] 2：scratch DB 小量實打（例如 250 檔用 BATCH_SIZE 100），中途中斷後 DB 留有已完成批次；gate 第二輪只補剩下的
+- [ ] 3：用 master DB 唯讀、output 到 scratch，`_rebuild_chips_page(date(2026,12,1))` 產的 chips.html 籌碼日期是 12/01（收盤那次是 11/28 或更早），
+      跟 run() 收盤產的版本除了資料日外結構一致
+- [ ] run() 收盤路徑的 chips.html 行為不變（抽函式後）
+
+### 特別注意
+- 這三項一起發佈。行情補資料等 Cody。

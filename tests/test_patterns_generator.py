@@ -69,3 +69,12 @@ def test_tab_init_does_not_rewrite_url(tmp_path):
     html = out.read_text(encoding="utf-8")
     assert "switchTab(_tabs.includes(_h)?_h:'tab-screener',true);" in html
     assert "if(!keepHash)history.replaceState" in html
+
+
+def test_stock_lists_have_headers_for_sorting(tmp_path):
+    """形態清單原本沒有表頭，全站自動排序點不到（2026-12-03）。"""
+    out = tmp_path / "patterns.html"
+    generate(date(2026, 6, 27), _SAMPLE, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "<th style='padding:2px 8px 4px 0;font-weight:600'>代號</th>" in html
+    assert "<table style='width:100%;border-collapse:collapse'><tr" not in html

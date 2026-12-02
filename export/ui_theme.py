@@ -44,7 +44,104 @@ button,input,select{font-family:inherit}
   .ui-nav-link{min-height:44px;padding:5px 12px}
 }
 @media(prefers-reduced-motion:reduce){.ui-nav-link{transition:none}}
+/* 全站表格自動排序（SORTABLE_TABLE_JS）：表頭變成按鈕，排序方向顯示在後面 */
+.ui-sort{all:unset;cursor:pointer;white-space:nowrap}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
+th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
 """
+
+# 全站表格自動排序（2026-12-03 Cody：「只要有欄位都要做好排序」，選「所有表格」）。
+# render_topbar() 會把這段帶進每一頁：頁面載入後、以及之後用 JS 產生的表（個股卡片、側欄、個股籌碼頁）都自動處理。
+# - 已經有自己排序的表（表頭有 button、aria-sort 或 data-sort）跳過，不重複綁。
+# - 不要排序的表加 data-nosort，而且要登記在 tests/test_ui_theme.py 的 NOSORT_ALLOWED（寫理由）。
+# - 數字欄讀得懂 +3.2%、−1,234 張、1.2 億；「—」「─」「-」空白一律排最後。數字第一次點由高到低，文字由小到大。
+# - 展開明細列（被上一列的 aria-controls 指到、或整列只有一格跨欄）跟著上一列一起移動。
+SORTABLE_TABLE_JS = r"""
+(function(){
+  if(window.__uiSortable)return;window.__uiSortable=true;
+  var EMPTY=/^[\s—─\-–]*$/;
+  function cellValue(td){
+    if(!td)return null;
+    var raw=td.dataset.sortValue!==undefined?td.dataset.sortValue:(td.dataset.v!==undefined?td.dataset.v:td.textContent);
+    raw=String(raw).trim();
+    if(EMPTY.test(raw))return null;
+    if(raw==='持平')return 0;
+    var t=raw.replace(/[−–]/g,'-').replace(/,/g,'');
+    // 數字前面只允許這些符號（排名 #、名次 ▲▼↑↓、錢號）；「PCB 18 檔」「5G…」這種是文字
+    var m=t.match(/^([#$▲▼△▽↑↓]?)\s*([+\-]?\d+(?:\.\d+)?)(?![\d\/])/);
+    if(m&&!/^\d{1,4}[-\/]\d{1,2}([-\/]|$|\s|（)/.test(t)){
+      var n=parseFloat(m[2]);if(/[▼▽↓]/.test(m[1]))n=-n;
+      var rest=t.slice(m[0].length);
+      if(/^\s*萬/.test(rest))n*=1e4;else if(/^\s*億/.test(rest))n*=1e8;
+      // 數字後面只能接單位或括號註記；「6925 意藍」「8299 群聯」這種後面還有字的當文字
+      var tail=rest.replace(/^\s*(%|張|元|檔|倍|天|週|日|萬|億|R|pp|x)?/,'').replace(/[（(].*$/,'');
+      if(!/[\u4e00-\u9fffA-Za-z]{2,}/.test(tail))return n;
+    }
+    return raw.toLocaleLowerCase('zh-TW');
+  }
+  function headerRow(table){
+    if(table.tHead&&table.tHead.rows.length)return table.tHead.rows[table.tHead.rows.length-1];
+    var first=table.rows[0];
+    if(first&&first.cells.length&&Array.prototype.every.call(first.cells,function(c){return c.tagName==='TH'}))return first;
+    return null;
+  }
+  function groups(body,head){
+    var out=[],controlled={};
+    Array.prototype.forEach.call(body.querySelectorAll('[aria-controls]'),function(el){el.getAttribute('aria-controls').split(/\s+/).forEach(function(id){controlled[id]=el.closest('tr')})});
+    Array.prototype.forEach.call(body.rows,function(tr){
+      if(tr===head)return;
+      var detail=(tr.id&&controlled[tr.id]&&controlled[tr.id]!==tr)||(tr.cells.length===1&&tr.cells[0].colSpan>1);
+      if(detail&&out.length)out[out.length-1].push(tr);else out.push([tr]);
+    });
+    return out;
+  }
+  function enhance(table){
+    if(table.dataset.sortReady||table.hasAttribute('data-nosort'))return;
+    var head=headerRow(table);
+    if(!head){table.dataset.sortReady='nohead';return}
+    if(table.querySelector('th button, th[aria-sort], th[data-sort]')){table.dataset.sortReady='custom';return}
+    table.dataset.sortReady='auto';
+    if(!table.tBodies.length)return;
+    Array.prototype.forEach.call(head.cells,function(th,col){
+      var label=th.textContent.trim();
+      if(!label||th.colSpan>1)return;
+      th.setAttribute('aria-sort','none');
+      var btn=document.createElement('button');btn.type='button';btn.className='ui-sort';
+      while(th.firstChild)btn.appendChild(th.firstChild);
+      btn.setAttribute('aria-label',label+'，點擊排序');
+      th.appendChild(btn);
+      btn.addEventListener('click',function(){
+        var bodies=Array.prototype.slice.call(table.tBodies);
+        var all=[];bodies.forEach(function(b){all=all.concat(groups(b,head))});
+        var vals=all.map(function(g){return cellValue(g[0].cells[col])}).filter(function(v){return v!==null});
+        // 多數（八成以上）是數字才算數字欄，第一次點由高到低
+        var numeric=vals.length>0&&vals.filter(function(v){return typeof v==='number'}).length>=vals.length*0.8;
+        var cur=th.getAttribute('aria-sort');
+        var asc=cur==='none'?!numeric:cur==='descending';
+        Array.prototype.forEach.call(head.cells,function(h){if(h.hasAttribute('aria-sort'))h.setAttribute('aria-sort','none')});
+        th.setAttribute('aria-sort',asc?'ascending':'descending');
+        function key(g){var v=cellValue(g[0].cells[col]);return numeric&&typeof v!=='number'?null:v}
+        bodies.forEach(function(b){       // 多個 tbody（逆轟策略每種標籤一個）各自排
+          groups(b,head).sort(function(a,c2){
+            var x=key(a),y=key(c2);
+            if(x===null&&y===null)return 0;if(x===null)return 1;if(y===null)return -1;
+            var c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'zh-TW');
+            return asc?c:-c;
+          }).forEach(function(g){g.forEach(function(tr){b.appendChild(tr)})});
+        });
+      });
+    });
+  }
+  function scan(root){(root.tagName==='TABLE'?[root]:Array.prototype.slice.call(root.querySelectorAll?root.querySelectorAll('table'):[])).forEach(enhance)}
+  function start(){
+    scan(document);
+    new MutationObserver(function(ms){ms.forEach(function(m){Array.prototype.forEach.call(m.addedNodes,function(n){if(n.nodeType===1)scan(n)})})})
+      .observe(document.body,{childList:true,subtree:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+"""
+
 
 # 頁首切頁按鈕：(檔名, 顯示名稱)。順序與名稱跟 index.html 的導覽一致。
 NAV_PAGES = (
@@ -104,5 +201,5 @@ def render_topbar(title: str, active_href: str, data_date=None, data_mode: str =
         f"{date_part}"
         f'<nav class="ui-nav" aria-label="主要功能">{links}</nav>'
         "</div></header>"
-        f"<script>{_STICKY_TOP_JS}</script>"
+        f"<script>{_STICKY_TOP_JS}{SORTABLE_TABLE_JS}</script>"
     )

@@ -107,3 +107,8 @@ def test_sortable_cell_values_parse_like_the_pages():
               + "console.log(JSON.stringify(cases.map(function(c){return cellValue({dataset:{},textContent:c})})));")
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert dict(zip(cases, json.loads(out))) == cases
+
+
+def test_sort_button_does_not_force_nowrap():
+    """表頭按鈕跟著 th 換行；nowrap 會在手機上把逆轟策略主表從 366 撐到 411 px（Debugger 2026-12-03）。"""
+    assert ".ui-sort{all:unset;cursor:pointer;white-space:inherit}" in SHARED_CSS

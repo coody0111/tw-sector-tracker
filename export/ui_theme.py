@@ -45,7 +45,7 @@ button,input,select{font-family:inherit}
 }
 @media(prefers-reduced-motion:reduce){.ui-nav-link{transition:none}}
 /* 全站表格自動排序（SORTABLE_TABLE_JS）：表頭變成按鈕，排序方向顯示在後面 */
-.ui-sort{all:unset;cursor:pointer;white-space:nowrap}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
+.ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
 th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
 th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
 """

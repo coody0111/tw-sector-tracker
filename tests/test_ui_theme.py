@@ -60,3 +60,50 @@ def test_topbar_is_border_box_on_every_page():
     """沒有全域 box-sizing reset 的頁面（report／weekly）按鈕會從 32px 變 44px、頁首 72px（2026-11-30 Cody）。
     頁首自己帶 border-box，不靠各頁的 reset。"""
     assert ".ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}" in SHARED_CSS
+
+
+# ── 全站表格自動排序（2026-12-03 Cody：「只要有欄位都要做好排序」，選「所有表格」）──────────────
+# 要關掉某張表的排序：加 data-nosort，並在這裡登記理由。沒登記就加 data-nosort → 測試會擋。
+NOSORT_ALLOWED: dict = {}
+
+PAGE_GENERATORS = ("index_generator", "chips_generator", "patterns_generator", "momentum_generator",
+                   "recommend_generator", "watchlist_generator", "report_generator", "weekly_chips_generator")
+
+
+def test_every_page_loads_sortable_tables_via_topbar():
+    """每一頁都用 render_topbar，而它會帶上 SORTABLE_TABLE_JS——新頁面只要用共用頁首就自動有排序。"""
+    import importlib
+    import inspect
+    from export.ui_theme import SORTABLE_TABLE_JS
+    assert SORTABLE_TABLE_JS in render_topbar("x", "index.html", "2026-12-03")
+    for name in PAGE_GENERATORS:
+        src = inspect.getsource(importlib.import_module(f"export.{name}"))
+        assert "render_topbar(" in src, f"{name} 沒用共用頁首，表格不會自動排序"
+
+
+def test_nosort_only_with_registered_reason():
+    from pathlib import Path
+    used = sorted({p.name for p in Path("export").glob("*.py") if "data-nosort" in p.read_text(encoding="utf-8")
+                   and p.name != "ui_theme.py"})
+    assert used == sorted(NOSORT_ALLOWED), f"data-nosort 要登記在 NOSORT_ALLOWED（寫理由）：{used}"
+
+
+def test_sortable_cell_values_parse_like_the_pages():
+    """數字欄要讀得懂頁面上的格式；族群名稱、股號＋名稱、日期是文字（用 node 跑真的 JS）。"""
+    import json
+    import shutil
+    import subprocess
+    import pytest
+    from export.ui_theme import SORTABLE_TABLE_JS
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    body = SORTABLE_TABLE_JS[SORTABLE_TABLE_JS.index("function cellValue(td){"):SORTABLE_TABLE_JS.index("function headerRow")]
+    cases = {"+3.2%": 3.2, "−1,234 張": -1234, "1.2 億": 1.2e8, "—": None, "持平": 0, "▲14": 14, "▼3": -3,
+             "#5": 5, "0.07（A）": 0.07, "+1.18 pp": 1.18, "+0.80R": 0.8, "10.5 萬張": 105000,
+             "PCB 18 檔": "pcb 18 檔", "6925 意藍": "6925 意藍", "11-30 第 3 天": "11-30 第 3 天", "12/02": "12/02"}
+    script = ("var EMPTY=/^[\s—─\-–]*$/;" + body
+              + f"var cases={json.dumps(list(cases), ensure_ascii=False)};"
+              + "console.log(JSON.stringify(cases.map(function(c){return cellValue({dataset:{},textContent:c})})));")
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert dict(zip(cases, json.loads(out))) == cases

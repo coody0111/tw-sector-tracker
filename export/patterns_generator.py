@@ -274,7 +274,11 @@ def _meta_hits_section(results: list[dict]) -> str:
         panels.append(
             f"<div id='mh-{mid}' style='display:none;background:#080B12;border:1px solid #293346;"
             f"border-radius:6px;padding:10px 14px;margin-top:6px;margin-bottom:4px'>"
-            f"<table style='width:100%;border-collapse:collapse'>{''.join(rows)}</table>"
+            # 表頭讓全站自動排序（ui_theme.SORTABLE_TABLE_JS）點得到；原本沒有表頭，排不了（2026-12-03）
+            f"<table style='width:100%;border-collapse:collapse'><thead><tr style='color:#98A0B4;font-size:.7rem;text-align:left'>"
+            f"<th style='padding:2px 8px 4px 0;font-weight:600'>代號</th><th style='padding:2px 8px 4px;font-weight:600'>名稱</th>"
+            f"<th style='padding:2px 8px 4px;font-weight:600'>收盤</th><th style='padding:2px 8px 4px;font-weight:600'>漲跌</th>"
+            f"<th style='padding:2px 0 4px;font-weight:600'>形態</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
             f"</div>"
         )
 

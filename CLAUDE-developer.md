@@ -167,6 +167,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 
 - **開發功能前先 brainstorming**：新增/調整功能邏輯之前，先用 `mattpocock-skills:grilling` ＋ `mattpocock-skills:domain-modeling` 兩個 skill 釐清需求跟設計（過程中也會順便維護 `docs/CONTEXT.md`/ADR），不要直接動手寫 code。
   - 內容等同 `/grill-with-docs`，但那個標了 `disable-model-invocation`、只能你手動打；**直接點名這兩個底層 skill，Claude 才能自動觸發**，不用等你下指令。
+- **表格一律可排序**（2026-12-03 Cody）：用共用頁首（`render_topbar`）的頁面，所有 `<table>` 自動可點欄位排序（`ui_theme.SORTABLE_TABLE_JS`，有 `<thead>` 或第一列全是 `<th>` 就行）。不要排序要加 `data-nosort` 並登記在 `tests/test_ui_theme.py::NOSORT_ALLOWED`，測試會擋。
 - **UI 設計要用 UI Pro Max**：畫面/視覺相關的設計（配色、排版、元件風格）要用 `ui-ux-pro-max` skill，不要憑感覺套版。
 
 ---

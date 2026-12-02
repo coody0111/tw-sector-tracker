@@ -7425,3 +7425,29 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 12/03 盤中就會用到；發佈後我看 run.log 的「沿用今天前一輪的報價」。
+
+## [2026-12-03] 全站表格自動排序（Cody：「只要有欄位都要做好排序」→ 選所有表格）
+
+### 改了什麼
+- `export/ui_theme.py`：`SORTABLE_TABLE_JS`，`render_topbar()` 的 script 帶上（8 個頁面都用共用頁首）。DOMContentLoaded＋MutationObserver：
+  之後 JS 產生的表（個股卡片、側欄、個股籌碼頁）也處理。表頭＝`<thead>` 最後一列，或第一列全是 `<th>`；colspan>1 的表頭不綁。
+  - 已有自己排序的表（th 裡有 button／aria-sort／data-sort）跳過：籌碼分析頁、族群漲幅表、個股列表、個股籌碼頁、推薦頁的 sortable 表。
+  - `cellValue`：data-sort-value／data-v 優先；`—─-`空白＝null 排最後；數字前只允許 `# $ ▲▼△▽↑↓`（▼▽↓ 轉負）、後面只能接單位（% 張 元 檔 倍 天 週 日 萬 億 R pp x）或括號；
+    其他（「PCB 18 檔」「6925 意藍」「11-30 第 3 天」「12/02」）當文字。「持平」＝0。萬／億換算。
+  - 一欄八成以上是數字才算數字欄：第一次點由高到低，文字由小到大；同欄再點反向。
+  - 多個 tbody 各自排（逆轟策略每種標籤一個 tbody）；明細列（被上一列 aria-controls 指到、或整列只有一格跨欄）跟著上一列走（熱度表、推薦族群表）。
+- `export/patterns_generator.py`：形態清單 10 張表原本沒表頭，補 `代號／名稱／收盤／漲跌／形態`。
+- 測試（強制）：`test_every_page_loads_sortable_tables_via_topbar`（8 個產生器都用 render_topbar）、`test_nosort_only_with_registered_reason`（data-nosort 要登記 NOSORT_ALLOWED）、
+  `test_sortable_cell_values_parse_like_the_pages`（node 跑真的 cellValue，16 種格式）、`test_stock_lists_have_headers_for_sorting`；watchlist 測試比對頁首 script 字串更新。
+- `CLAUDE-developer.md` 設計原則加一條。已 grep tests/。dev 全套 1135 passed, 1 skipped。
+- 我用 master 各頁複本注入新 script、無頭 Chrome 逐欄點過（weekly 9、report 3、recommend 14＋3 custom、index 11＋1 custom）：數字欄由高到低、文字欄排對。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 用 dev 產生器（scratch）產各頁，實際點幾張表：族群頁熱度表（展開明細列跟著走）、逆轟策略（切換標籤後排序）、形態掃描清單、每週籌碼、個股推薦
+- [ ] 已有自己排序的表沒有被綁兩次（籌碼分析頁每欄點一次只排一次）
+- [ ] 族群頁打開族群側欄、個股卡片（基本面季表）、chips.html#stock= 頁：新產生的表也能排序
+- [ ] 手機寬度表頭按鈕沒有把表撐寬
+
+### 特別注意
+- 排名欄（#）是數字，第一次點會由大到小，這是統一規則。

@@ -7396,3 +7396,32 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 🟡2（開盤後看補抓 log）我發佈後會看。
+
+## [2026-12-03] 盤中沿用前一輪報價（Cody 選 2）
+
+### 為什麼
+- 12/02 mis 失敗 201 批（逾時 99、非 JSON 79），很多輪只抓到 75～400 檔；補抓只觸發 6 次（第一輪多半 > 120 秒）。
+  分布跟 11/25、11/26（舊程式）幾乎一樣 → 是來源不穩，不是 12/02 的改動造成。
+- 更根本：盤中每輪 `writer.write_daily_prices` **覆蓋**今天的行情檔，前一輪抓到的也被洗掉 → 族群卡片整群消失；
+  11/30、12/01 收盤沒跑時最後一輪只剩 954 檔也是這個原因。
+
+### 改了什麼
+- `main._carry_forward_quotes(prices_df, saved_csv)`：今天的行情檔存在時，這輪沒抓到的股票沿用檔裡那列（time 是當時的報價時間）；
+  這輪整個空的就整份沿用。回傳 (合併後, {stock_id: time})。
+- `run()`：只有 `realtime and prices_are_new` 才合併，在寫檔前；之後的族群績效、DB、頁面都吃合併後的。**收盤不合併**（要真的收盤價，抓不完整讓 healthcheck 95% 抓到）。
+- `index_generator.generate(..., stale_quotes=)` → `_mark_stale_cards`：族群裡有沿用報價的股票，卡片加虛線標籤「HH:MM 報價」（最早那檔），title 寫幾檔。
+- 測試：test_carry_forward_keeps_previous_round_quotes、test_carry_forward_whole_round_failed、test_carry_forward_noop_without_saved_file、
+  test_run_carries_forward_only_in_realtime、test_stale_quotes_mark_sector_card。已 grep tests/。dev 全套 1131 passed。
+
+### 資料來源相關
+- 只合併同一天、同一來源（mis 即時）的前一輪報價；不碰官方收盤、不跨日。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] scratch 模擬：拿 master 今天（或某天）的 daily_prices CSV 當前一輪，餵一份只有 300 檔的這輪 → 合併後檔數、沿用的 time、change_pct 不被改
+- [ ] 休市日／盤前（quote_day ≠ trade_date，prices_are_new False）不合併
+- [ ] 收盤模式不合併；收盤抓不完整時 healthcheck 仍會報「只抓到一部分」
+- [ ] 族群頁：有沿用的族群卡片標籤、沒沿用的沒有；族群漲幅表與 Top 10 今日漲跌不再缺族群
+
+### 特別注意
+- 12/03 盤中就會用到；發佈後我看 run.log 的「沿用今天前一輪的報價」。

@@ -2093,3 +2093,21 @@ def test_sector_returns_table_includes_sectors_without_today_card(tmp_path):
     assert "-0.40%" in row_z
     z_cell = table.split('data-meta-name="族群Z"')[0].rsplit("<td>", 1)[1] + table.split('data-meta-name="族群Z"')[1]
     assert "今日無行情" in z_cell and 'onclick="selectGroup' not in row_z.split("</td>")[0]
+
+
+def test_stale_quotes_mark_sector_card(tmp_path):
+    """沿用前一輪報價的族群卡片標「HH:MM 報價」（2026-12-03 Cody）。"""
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": n, "avg_change_pct": 1.0, "up_count": 1, "down_count": 0, "flat_count": 0}
+                 for n in ("AI伺服器", "網通設備")]
+    universe_df = pd.DataFrame([{"stock_id": "2382", "stock_name": "廣達", "meta_sector": "AI伺服器"},
+                                {"stock_id": "3231", "stock_name": "緯創", "meta_sector": "AI伺服器"},
+                                {"stock_id": "2345", "stock_name": "智邦", "meta_sector": "網通設備"}])
+    prices_df = pd.DataFrame([{"stock_id": s, "close": 100.0, "change_pct": 1.0} for s in ("2382", "3231", "2345")])
+    generate(date(2026, 12, 3), meta_perf, universe_df, {}, {}, prices_df, {}, data_mode="intraday",
+             stale_quotes={"2382": "10:10:00", "3231": "10:00:12"}, output_path=str(output_path))
+    grid = output_path.read_text(encoding="utf-8").split('id="heatgrid"')[1].split('id="filterEmpty"')[0]
+    ai = grid.split('data-meta-name="AI伺服器"')[1].split("</article>")[0]
+    net = grid.split('data-meta-name="網通設備"')[1].split("</article>")[0]
+    assert "10:00 報價" in ai and "沒抓到 2 檔" in ai
+    assert "報價</span>" not in net

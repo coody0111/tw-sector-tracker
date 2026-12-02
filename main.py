@@ -52,6 +52,30 @@ def _prev_trading_day(d: date) -> date:
     return d
 
 
+def _carry_forward_quotes(prices_df: pd.DataFrame, saved_csv: Path) -> tuple[pd.DataFrame, dict]:
+    """盤中：這輪即時行情沒抓到、但今天前幾輪抓過的股票，沿用前一輪的報價（time 欄留當時的報價時間）。
+    回傳 (合併後的行情, {stock_id: 報價時間})。2026-12-03 Cody 選「沿用上一輪」：mis 不穩的日子（12/02 失敗 201 批）
+    每輪只抓到幾十到幾百檔，而且每輪都會覆蓋今天的行情檔，前一輪抓到的也被洗掉，族群卡片整群消失。
+    只用在盤中；收盤要的是真正的收盤價，抓不完整就讓 healthcheck 抓到、用官方回補。"""
+    if not saved_csv.exists():
+        return prices_df, {}
+    try:
+        prev = pd.read_csv(saved_csv, dtype={"stock_id": str})
+    except Exception as exc:
+        logger.warning("讀今天前一輪行情失敗，這輪不沿用: %s", exc)
+        return prices_df, {}
+    if prices_df is None or prices_df.empty:              # 這輪整個沒抓到：整份沿用
+        prices_df = prev.iloc[0:0]
+    missing = prev[~prev["stock_id"].isin(set(prices_df["stock_id"]))]
+    if missing.empty:
+        return prices_df, {}
+    carried = {sid: str(t) for sid, t in zip(missing["stock_id"], missing.get("time", pd.Series([""] * len(missing))))}
+    merged = pd.concat([prices_df, missing[[c for c in prices_df.columns if c in missing.columns]]], ignore_index=True)
+    logger.info("即時行情：這輪沒抓到 %d 檔，沿用今天前一輪的報價（最早 %s）", len(missing),
+                min((t for t in carried.values() if t and t != "nan"), default="?"))
+    return merged, carried
+
+
 def _quote_trade_date(prices_df) -> date | None:
     """行情資料自己標的交易日（realtime 的 quote_date 欄，YYYYMMDD），取最多股票的那個日期。
     沒有這欄（官方收盤 API）或解析不了就回 None，交給既有的 2330 探測防呆。"""
@@ -1327,6 +1351,10 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         elif prev_csv.exists():
             logger.warning("探測股 2330 不在本次抓到的行情裡（可能 TWSE 抓取失敗或不完整），跳過『市場尚未更新』防呆檢查")
 
+    stale_quotes: dict = {}
+    if realtime and prices_are_new:
+        prices_df, stale_quotes = _carry_forward_quotes(
+            prices_df, Path(f"data/daily_prices/{trade_date.isoformat()}.csv"))
     if prices_are_new and prices_df is not None and not prices_df.empty:
         writer.write_daily_prices(prices_df, trade_date)
         logger.info("Daily prices written.")
@@ -1580,6 +1608,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
 
         if universe_df is not None:
             generate_index_html(trade_date, meta_perf, universe_df,
+                                 stale_quotes=stale_quotes,
                                  meta_signals=meta_signals,
                                  meta_chips=meta_chips,
                                  prices_df=prices_df if prices_df is not None else pd.DataFrame(),

@@ -826,3 +826,39 @@ def test_publish_recommend_rebuilds_chips_page_only_when_chips_data_changed(monk
     m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload())          # JSON 沒變（同一批資料）
     m.publish_recommend()
     assert not [c for c in calls if isinstance(c, tuple) and c[0] in ("chips_page", "push")]
+
+
+def _quotes(ids, time="10:20:00"):
+    import pandas as pd
+    return pd.DataFrame({"stock_id": ids, "close": [100.0] * len(ids), "change_pct": [1.0] * len(ids),
+                         "time": [time] * len(ids), "quote_date": ["20261203"] * len(ids)})
+
+
+def test_carry_forward_keeps_previous_round_quotes(tmp_path):
+    """盤中這輪沒抓到的股票沿用今天前一輪報價（2026-12-03 Cody）：12/02 每輪只抓到幾十到幾百檔、又每輪覆蓋行情檔。"""
+    saved = tmp_path / "2026-12-03.csv"
+    _quotes(["2382", "3231", "2330"], time="10:10:00").to_csv(saved, index=False)
+    merged, carried = main._carry_forward_quotes(_quotes(["2330"]), saved)
+    assert sorted(merged["stock_id"]) == ["2330", "2382", "3231"]
+    assert carried == {"2382": "10:10:00", "3231": "10:10:00"}
+    assert merged.set_index("stock_id").loc["2330", "time"] == "10:20:00"      # 這輪有抓到的用新的
+
+
+def test_carry_forward_whole_round_failed(tmp_path):
+    saved = tmp_path / "2026-12-03.csv"
+    _quotes(["2382", "2330"], time="10:10:00").to_csv(saved, index=False)
+    import pandas as pd
+    merged, carried = main._carry_forward_quotes(pd.DataFrame(), saved)
+    assert sorted(merged["stock_id"]) == ["2330", "2382"] and len(carried) == 2
+
+
+def test_carry_forward_noop_without_saved_file(tmp_path):
+    df = _quotes(["2330"])
+    merged, carried = main._carry_forward_quotes(df, tmp_path / "none.csv")
+    assert merged is df and carried == {}
+
+
+def test_run_carries_forward_only_in_realtime():
+    import re
+    src = inspect.getsource(run)
+    assert re.search(r"if realtime and prices_are_new:\s*prices_df, stale_quotes = _carry_forward_quotes\(", src)

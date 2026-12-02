@@ -1151,6 +1151,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .ht-rank-delta{font-size:.6rem;font-weight:700}
 .ht-rank-delta.up{color:var(--up)}
 .signal-chip.heat{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.signal-chip.stale{border-style:dashed;color:var(--ink-3)}
 .ht-rank-delta.down{color:var(--down)}
 .history-wrap{margin-top:16px}
 .history-summary{font-family:var(--serif);font-size:.92rem;color:var(--ink);margin-bottom:10px;
@@ -1364,6 +1365,23 @@ def _sector_returns_html(cards: List[Dict[str, Any]], cum_data: Optional[List[Di
   </section>"""
 
 
+def _mark_stale_cards(cards: List[Dict[str, Any]], universe_df, stale_quotes: Optional[Dict[str, str]]) -> None:
+    """盤中這輪沒抓到、沿用前一輪報價的股票（main._carry_forward_quotes）：族群卡片標「HH:MM 報價」（最早那檔的時間）。"""
+    if not stale_quotes or universe_df is None or universe_df.empty:
+        return
+    sector_of = dict(zip(universe_df["stock_id"].astype(str), universe_df["meta_sector"]))
+    times: Dict[str, List[str]] = {}
+    for sid, t in stale_quotes.items():
+        meta = sector_of.get(str(sid))
+        if isinstance(meta, str) and meta:
+            times.setdefault(meta, []).append(str(t)[:5] if t and str(t) != "nan" else "")
+    for card in cards:
+        ts = times.get(card["meta_name"])
+        if ts:
+            card["stale_n"] = len(ts)
+            card["stale_time"] = min((t for t in ts if t), default="")
+
+
 def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
     tiles = []
     for card in cards:
@@ -1397,6 +1415,10 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
 
         safe_name = _esc(card["meta_name"])
         pct_color = "var(--up)" if card["pct"] >= 0 else "var(--down)"
+        if card.get("stale_n"):
+            when = card.get("stale_time") or "前一輪"
+            temp_html += (f'<span class="signal-chip stale" title="這輪即時行情沒抓到 {card["stale_n"]} 檔，'
+                          f'沿用今天 {_esc(when)} 的報價">{_esc(when)} 報價</span>')
         attrs = _filter_attrs(card, card.get("research_bucket", ""))
         tiles.append(
             f'<article class="heat-tile" data-meta-name="{safe_name}" {attrs} '
@@ -1479,6 +1501,7 @@ def generate(
     fundamentals_df: Optional[pd.DataFrame] = None,
     data_mode: str = "close",
     generated_at: Optional[datetime] = None,
+    stale_quotes: Optional[Dict[str, str]] = None,
     update_error: Optional[str] = None,
     output_path: str = "docs/index.html",
     heat: Optional[Dict[str, Any]] = None,
@@ -1513,6 +1536,7 @@ def generate(
     updated_time = generated_at.strftime("%H:%M")
 
     cards = build_heatgrid_cards(meta_perf, meta_signals, meta_chips, heatgrid_windows, cum_data)
+    _mark_stale_cards(cards, universe_df, stale_quotes)
     # 族群熱度（recommend/sector_heat.py，最近一次 20:00 資料到齊時算的）：預設依熱度排序（2026-10-27 Cody）
     heat_scores = {s["sector"]: s["score"] for s in (heat or {}).get("sectors") or []}
     heat_date = (heat or {}).get("date") or ""

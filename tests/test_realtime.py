@@ -158,8 +158,44 @@ def test_failed_batch_recovered_in_second_pass():
                                + [MagicMock(), ok])                                   # 重新暖身、補抓第 1 批成功
     ids = [f"{i:04d}" for i in range(80)] + ["2317"]
     with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
-        df = fetch_realtime_prices(ids)
+        df = fetch_realtime_prices(ids, slot=0)
     assert sorted(df["stock_id"]) == ["2317", "2330"]
+
+
+def test_batch_order_rotates_so_every_batch_leaves_the_failing_slots():
+    """12/02～12/03 送出順序最前 3 批、最後 3 批幾乎輪輪失敗：每輪換起點，連續幾輪內每一批都要輪到中間（2026-12-03）。"""
+    from scrapers.realtime import _batch_order
+    for total in (1, 2, 13, 14):
+        for slot in range(5):
+            assert sorted(_batch_order(total, slot)) == list(range(1, total + 1))
+    assert _batch_order(14, 0)[0] == 1
+    starts = {_batch_order(14, s)[0] for s in range(14)}
+    assert starts == set(range(1, 15))                                  # 14 輪走過每個起點
+    bad = lambda order: set(order[:3]) | set(order[-3:])                # 會失敗的送出位置
+    for b in range(1, 15):                                              # 每一批連續 3 輪內至少一次在中間
+        assert any(b not in bad(_batch_order(14, s)) for s in range(3)), b
+
+
+def test_fetch_follows_rotated_order_and_stamps_fetched_at():
+    """送批次照 _batch_order；每列帶 fetched_at（實際抓的時間），time 照樣是 mis 的最後成交時間。"""
+    import json as _json
+    sent = []
+
+    def fake_get(url, params=None, **kw):
+        resp = MagicMock()
+        if params:
+            sid = params["ex_ch"].split("|")[0][4:-3]
+            sent.append(sid)
+            resp.json.return_value = {"msgArray": [{**_item(sid), "t": "09:08:47"}]}
+        return resp
+    session = MagicMock()
+    session.get.side_effect = fake_get
+    ids = [f"{i:04d}" for i in range(80 * 3)]                           # 3 批：0000、0080、0160 開頭
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
+        df = fetch_realtime_prices(ids, slot=1)
+    assert sent == ["0160", "0000", "0080"]                             # 3 批步長 2：起點第 3 批
+    row = df.iloc[0]
+    assert row["time"] == "09:08:47" and len(row["fetched_at"]) == 8 and row["fetched_at"] != row["time"]
 
 
 def test_warm_up_retries_once():

@@ -18,7 +18,9 @@
   ex — 掛牌市場 tse / otc
 """
 import logging
+import math
 import time
+from datetime import datetime
 from typing import List
 
 import pandas as pd
@@ -132,8 +134,10 @@ def _get_batch(session, ex_ch: str, bi: int, total: int, retry: bool = True):
             time.sleep(wait)
 
 
-def _parse_batch(data: dict, rows: list) -> None:
-    """一批回應裡的每檔股票解析成 rows 的一列（同一批同一檔只取第一筆）。"""
+def _parse_batch(data: dict, rows: list, fetched_at: str = "") -> None:
+    """一批回應裡的每檔股票解析成 rows 的一列（同一批同一檔只取第一筆）。
+    fetched_at＝這批實際抓到的時間（HH:MM:SS）。time 欄是 mis 的 t＝最後成交時間，冷門股會比抓的時間早很多，
+    沿用前一輪報價時要標「哪一輪抓的」得用 fetched_at（2026-12-03 Debugger 🟡1）。"""
     seen = set()
     for item in data.get("msgArray", []):
         sid = item.get("c", "").strip()
@@ -178,6 +182,7 @@ def _parse_batch(data: dict, rows: list) -> None:
             # 報價所屬交易日（YYYYMMDD）。休市日 API 仍回最近交易日的報價，
             # main.py 用它擋掉「把前一交易日複本寫成休市日」（2026-10-22 bug-reports）
             "quote_date": item.get("d", ""),
+            "fetched_at": fetched_at,
         })
 
 
@@ -198,12 +203,29 @@ def _warm_up(session) -> None:
                 time.sleep(1)
 
 
-def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
+ROUND_SEC = 600   # 盤中排程每 10 分鐘一輪；每輪換一個起點（_batch_order）
+
+
+def _batch_order(total: int, slot: int) -> List[int]:
+    """這一輪送批次的順序（1-based 批號）。2026-12-03 run.log：失敗的是「送出順序」固定的位置——
+    最前面 2～3 批（回應不是 JSON）跟最後 2～3 批（逾時），中間幾批多半成功；12/02 整個早上第 1、2 批幾乎輪輪失敗，
+    那 160 檔一直沒報價，連「沿用前一輪」都沒得沿用。每輪把起點往後挪約半圈（步長跟批數互質，輪流走過每個起點），
+    固定會失敗的位置每輪落在不同股票上，兩三輪內幾乎每檔都抓到過一次。"""
+    if total <= 1:
+        return list(range(1, total + 1))
+    step = next((s for s in range(total // 2 + 1, total) if math.gcd(s, total) == 1), 1)
+    start = (slot * step) % total
+    return [(start + k) % total + 1 for k in range(total)]
+
+
+def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.DataFrame:
     """
     批次查詢即時行情，回傳 DataFrame 欄位：
-      stock_id, close, change, change_pct, volume, open, high, low, time, quote_date
+      stock_id, close, change, change_pct, volume, open, high, low, time, quote_date, fetched_at
     第一輪失敗的批次在最後重新暖身再補抓一次：股票池前 80 檔是 AI伺服器／IC封裝／AI晶片，
     第 1 批一失敗這幾個族群就整個從族群頁消失（2026-12-02）。
+    slot：第幾輪（預設用現在時間 ÷ 10 分鐘），決定送批次的起點，見 _batch_order。批號（log 裡的「第 N 批」）
+    一律指股票池裡的第 N 段，不是送出順序。
     """
     session = requests.Session()
     _warm_up(session)
@@ -212,9 +234,11 @@ def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
     total_batches = (len(stock_ids) + _BATCH - 1) // _BATCH
     started = time.monotonic()
     failed = []
+    if slot is None:
+        slot = int(time.time() // ROUND_SEC)
 
-    for bi, i in enumerate(range(0, len(stock_ids), _BATCH), 1):
-        batch = stock_ids[i:i + _BATCH]
+    for n, bi in enumerate(_batch_order(total_batches, slot), 1):
+        batch = stock_ids[(bi - 1) * _BATCH:bi * _BATCH]
         # 每支股票帶兩個前綴，讓 API 自行對應正確市場
         ex_ch = "|".join(f"tse_{sid}.tw|otc_{sid}.tw" for sid in batch)
 
@@ -223,9 +247,9 @@ def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
         if data is None:
             failed.append((bi, ex_ch))
         else:
-            _parse_batch(data, rows)
+            _parse_batch(data, rows, datetime.now().strftime("%H:%M:%S"))
 
-        if bi < total_batches:
+        if n < total_batches:
             time.sleep(0.3)
 
     if failed and time.monotonic() - started < SECOND_PASS_BUDGET_SEC:
@@ -238,7 +262,7 @@ def fetch_realtime_prices(stock_ids: List[str]) -> pd.DataFrame:
                 break
             data = _get_batch(session, ex_ch, bi, total_batches, retry=False)
             if data is not None:
-                _parse_batch(data, rows)
+                _parse_batch(data, rows, datetime.now().strftime("%H:%M:%S"))
                 recovered += 1
         logger.info("即時行情：第一輪失敗 %d 批，補抓成功 %d 批（%s）", len(failed), recovered,
                     "、".join(str(bi) for bi, _ in failed))

@@ -844,6 +844,19 @@ def test_carry_forward_keeps_previous_round_quotes(tmp_path):
     assert merged.set_index("stock_id").loc["2330", "time"] == "10:20:00"      # 這輪有抓到的用新的
 
 
+def test_carry_forward_label_uses_fetch_time_not_last_trade(tmp_path):
+    """time 是 mis 最後成交時間：冷門股 09:22 抓到、最後成交 09:08，標籤要是 09:22（2026-12-03 Debugger 🟡1）。
+    舊檔沒有 fetched_at 或空白退回 time。"""
+    import pandas as pd
+    saved = tmp_path / "2026-12-03.csv"
+    prev = _quotes(["6542", "2382", "2330"], time="09:08:47")
+    prev["fetched_at"] = ["09:21:58", None, "09:21:00"]
+    prev.to_csv(saved, index=False)
+    merged, carried = main._carry_forward_quotes(_quotes(["2330"]), saved)
+    assert carried == {"6542": "09:21:58", "2382": "09:08:47"}
+    assert merged.set_index("stock_id").loc["6542", "time"] == "09:08:47"   # time 欄照留最後成交時間
+
+
 def test_carry_forward_whole_round_failed(tmp_path):
     saved = tmp_path / "2026-12-03.csv"
     _quotes(["2382", "2330"], time="10:10:00").to_csv(saved, index=False)

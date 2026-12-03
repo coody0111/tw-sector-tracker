@@ -1905,8 +1905,9 @@ def test_generate_desktop_information_order_and_removed_visible_copy(tmp_path):
 
     html = output_path.read_text(encoding="utf-8")
     assert html.index("大盤現況") < html.index('id="heatgrid"') < html.index('id="sector-recap-title"')
-    # 2026-12-02：巨量換手拿掉，Top 10 下面改放族群漲幅表
-    assert html.index('id="heatgrid"') < html.index('id="sector-returns-title"') < html.index('id="sector-recap-title"')
+    # 2026-12-03：族群漲幅併進最上方的熱度表（重複的不要再造），不再有獨立的族群漲幅表
+    assert html.index('id="heat-title"') < html.index('id="heatgrid"') < html.index('id="sector-recap-title"')
+    assert 'id="returnsTable"' not in html and 'id="sector-returns-title"' not in html
     assert 'id="vol-turnover-title"' not in html
     assert 'id="themeToggle"' not in html
     assert 'class="tier-legend"' not in html
@@ -2052,8 +2053,13 @@ def test_index_uses_shared_topbar_and_search_below(tmp_path):
     assert html.index("</header>") < html.index('id="stock-search"') < html.index('class="market-section"')
 
 
-def test_sector_returns_table_lists_all_sectors_sorted_by_5d(tmp_path):
-    """族群漲幅表：全部族群、今日／3／5／7／14／21 日、預設依 5 日由高到低、資料不足顯示「—」（2026-12-02 Cody）。"""
+def _merged_table(html: str) -> str:
+    return html.split('class="hx-table"')[1].split("</table>")[0]
+
+
+def test_heat_table_has_all_sectors_and_returns_sorted_by_5d_without_heat(tmp_path):
+    """族群熱度與漲幅一張表（2026-12-03 Cody「重複的東西不要再造」）：全部族群、今日／3／5／7／14／21 日等權；
+    沒有熱度資料時依 5 日排；資料不足顯示「—」。"""
     output_path = tmp_path / "index.html"
     meta_perf = [{"meta_name": n, "avg_change_pct": p, "up_count": 1, "down_count": 0, "flat_count": 0}
                  for n, p in (("族群A", 1.0), ("族群B", -0.5), ("族群C", 0.2))]
@@ -2067,20 +2073,18 @@ def test_sector_returns_table_lists_all_sectors_sorted_by_5d(tmp_path):
     generate(date(2026, 12, 2), meta_perf, universe_df, {}, {}, prices_df, {}, cum_data=cum_data,
              data_mode="intraday", output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
-    table = html.split('id="returnsTable"')[1].split("</table>")[0]
-    for label in ("今日", "3 日", "5 日", "7 日", "14 日", "21 日"):
-        assert f">{label}</button>" in table
+    table = _merged_table(html)
+    for label in ("今日", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
+        assert f">{label}</th>" in table, label
     names = [table.index(f'data-meta-name="{n}"') for n in ("族群B", "族群A", "族群C")]
-    assert names == sorted(names)                                      # 5 日：B 9 > A 3 > C -2
-    assert 'aria-sort="descending"><button type="button" onclick="sortReturns(this.parentElement,&#39;cum5&#39;)"' in table
+    assert names == sorted(names)                                      # 沒熱度：5 日 B 9 > A 3 > C -2
     row_b = table.split('data-meta-name="族群B"')[1].split("</tr>")[0]
-    assert row_b.count(">—</td>") == 2                                 # 14、21 日資料不足
-    assert "等權 · 盤中，未收盤確認" in html and "function sortReturns" in html
-    assert "巨量換手" not in html
+    assert row_b.count('<td class="r tabular"><span class="muted">—</span></td>') == 2   # 14、21 日資料不足
+    assert "漲幅盤中，未收盤確認" in html
 
 
-def test_sector_returns_table_includes_sectors_without_today_card(tmp_path):
-    """今天卡片沒有的族群（cum_data 有）也要列，今日欄用 cum1（Debugger 2026-12-02：45 vs 47）。"""
+def test_heat_table_includes_sectors_without_today_card(tmp_path):
+    """今天卡片沒有的族群（cum_data 有）也要列，今日欄用 cum1，名稱不能點（Debugger 2026-12-02）。"""
     output_path = tmp_path / "index.html"
     meta_perf = [{"meta_name": "族群A", "avg_change_pct": 1.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
     universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
@@ -2088,11 +2092,41 @@ def test_sector_returns_table_includes_sectors_without_today_card(tmp_path):
     cum_data = [{"meta_name": "族群A", "cum1": 1.0, "cum3": 1, "cum5": 1, "cum7": 1, "cum14": 1, "cum21": 1},
                 {"meta_name": "族群Z", "cum1": -0.4, "cum3": 2, "cum5": 2, "cum7": 2, "cum14": 2, "cum21": 2}]
     generate(date(2026, 12, 2), meta_perf, universe_df, {}, {}, prices_df, {}, cum_data=cum_data, output_path=str(output_path))
-    table = output_path.read_text(encoding="utf-8").split('id="returnsTable"')[1].split("</table>")[0]
+    table = _merged_table(output_path.read_text(encoding="utf-8"))
     row_z = table.split('data-meta-name="族群Z"')[1].split("</tr>")[0]
-    assert "-0.40%" in row_z
-    z_cell = table.split('data-meta-name="族群Z"')[0].rsplit("<td>", 1)[1] + table.split('data-meta-name="族群Z"')[1]
-    assert "今日無行情" in z_cell and 'onclick="selectGroup' not in row_z.split("</td>")[0]
+    assert "−0.40%" in row_z and "今日無行情" in row_z
+    assert 'onclick="selectGroup' not in table.split('data-meta-name="族群Z"')[0].rsplit("<tr>", 1)[1]
+
+
+# 同一頁同名欄位（同一個指標出現兩次）要登記理由；「族群」「#」這類識別欄不算指標。
+DUPLICATE_COLUMNS_ALLOWED = {"#", "族群", "股票", "名稱", "代號"}
+
+
+def test_index_has_no_duplicate_metric_columns(tmp_path):
+    """重複的東西不要再造（2026-12-03 Cody）：族群頁每張表的欄位名稱不能在另一張表再出現一次。
+    要新增同名欄位，先想能不能擴充既有的表；真的要兩份，登記到 DUPLICATE_COLUMNS_ALLOWED 並寫理由。"""
+    import re as _re
+    output_path = tmp_path / "index.html"
+    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 1.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+    cum_data = [{"meta_name": "族群A", "cum1": 1.0, "cum3": 1, "cum5": 1, "cum7": 1, "cum14": 1, "cum21": 1}]
+    heat = {"date": "2026-12-02", "sectors": [{"sector": "族群A", "rank": 1, "prev_rank": 2, "score": 90.0, "n": 6,
+             "ret5": 1, "ret21": 2, "inst_ratio": 0.3, "inst_breadth": 50, "above_ma20": 60, "limit_up": 0,
+             "foreign_chg": 0.1, "big_chg": 0.2, "status": "上攻中"}], "heating": [], "cooling": []}
+    market_regime = {"tier": "小漲", "taiex_change_pct": 0.8, "up_count": 700, "total": 1000, "breadth_ratio": 0.7,
+                     "heavyweight_avg_pct": 1.0, "broad_avg_pct": 0.6, "is_concentrated": False, "divergence": 0.4}
+    generate(date(2026, 12, 2), meta_perf, universe_df, {}, {}, prices_df, {}, cum_data=cum_data, heat=heat,
+             market_regime=market_regime, output_path=str(output_path))
+    main = output_path.read_text(encoding="utf-8").split("<main")[1].split("</main>")[0]
+    seen: dict = {}
+    for i, table in enumerate(_re.findall(r"<table\b.*?</table>", main, _re.S)):
+        head = table.split("</thead>")[0] if "</thead>" in table else table.split("</tr>")[0]
+        for label in {_re.sub(r"<[^>]+>", "", h).strip() for h in _re.findall(r"<th[^>]*>(.*?)</th>", head, _re.S)}:
+            if label and label not in DUPLICATE_COLUMNS_ALLOWED:
+                seen.setdefault(label, set()).add(i)
+    dup = {k: v for k, v in seen.items() if len(v) > 1}
+    assert not dup, f"族群頁同一個欄位出現在多張表：{dup}"
 
 
 def test_stale_quotes_mark_sector_card(tmp_path):

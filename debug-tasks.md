@@ -7465,3 +7465,57 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+## [2026-12-03] 族群熱度與漲幅合併（Cody：重複的東西不要再造）
+
+### 改了什麼（Cody 選 A）
+- `export/heat_section.py`：`render_section(heat, returns, is_intraday)` 變成「族群熱度與漲幅」全部族群一張表：
+  `# 族群 熱度 名次變化 今日 3 5 7 14 21 日 法人買超占比 買超家數 站上MA20 漲停 外資變化 大戶週增 狀態`。
+  - 熱度欄來自 heat["sectors"]（全部 28 個，不只 top 10）；漲幅欄一律等權（calc_cumulative_meta）。熱度原本的 5／21 日欄（流動性＋還原價）拿掉。
+  - 預設依熱度名次排，沒熱度的族群排後面（依 5 日）；排序交給全站自動排序。
+  - 展開成員（hx-toggle／hx-members／_JS）拿掉：跟點族群名稱開的側欄重複；名稱改按鈕開側欄，今天沒行情的不能點＋「今日無行情」。
+  - `returns_rows(today_pct, cum_data)`、`RETURN_COLUMNS`、格子上色從 index_generator 搬過來（只有一份）。
+  - 熱度欄位缺（舊資料／測試只有 sector、score）時名次依分數補、其他顯示「—」。
+- `export/index_generator.py`：刪 `_sector_returns_html`、`_RETURNS_CSS`、`sortReturns`、`RETURN_COLUMNS`、`_return_cell_style`；熱度區塊帶 `returns_rows(卡片今日, cum_data)`。
+- `main.py`：推薦發布局部更新熱度區時帶漲幅：`_sector_returns_for_patch()`（cum1 當今日）；算不出來漲幅欄「—」。
+- 強制：`test_index_has_no_duplicate_metric_columns`——族群頁每張表的欄位名稱不能出現在另一張表（識別欄 #／族群／股票／名稱／代號除外，例外要登記理由）。
+- 測試改寫：heat_page 5 支、index 版面順序＋兩支漲幅表測試改成合併表。CONTEXT.md 用語更新。已 grep tests/。dev 全套 1138 passed。
+- 我用 master 資料（12/02 熱度＋漲幅）產頁截圖看過：47 族群、28 個有熱度。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] scratch 產頁（master DB 唯讀）：表上 47 個族群、有熱度的依名次、無熱度的在後；各欄點排序；點名稱開側欄
+- [ ] `patch_index`（推薦發布路徑）在 scratch 的 index 複本上跑：表換成新資料、漲幅欄有值；`_sector_returns_for_patch` 失敗時不壞頁
+- [ ] 族群頁上不再有兩個「5 日」「21 日」
+- [ ] 手機寬度表格在框內捲動
+
+### 特別注意
+- 族群 Top 10 卡片保留（視覺版），預設也是依熱度排——Cody 選 A 時說保留卡片。
+
+## [2026-12-03] 即時行情批次輪流起點＋沿用標籤改用抓取時間
+
+### 改了什麼
+- 異動檔案：scrapers/realtime.py, main.py, tests/test_realtime.py, tests/test_main.py
+- 背景（12/03 開盤檢查，master logs/run.log）：09:03～09:32 每輪只抓到 55／331／419／437 檔（共 1041），
+  失敗的是「送出順序」固定位置：第 1、2（常加 3）批回應不是 JSON（重試 2 次也一樣），第 11～13 批逾時，中間多半成功；
+  12/02 整天到 13:30 前也是這樣。第 1、2 批那 160 檔整個早上沒報價，「沿用前一輪」也沒得沿用。
+- A. `realtime._batch_order(total, slot)`：每輪換送批次的起點，步長取「≥ 半圈、跟批數互質」（14 批＝9），
+  14 輪走過每個起點；任一批連續 3 輪內至少一次落在中間位置（測試擋）。`slot` 預設＝現在時間 ÷ 600 秒。
+  log 的「第 N 批」仍是股票池第 N 段（不是送出順序），之後看 log 可以分辨「位置」還是「內容」造成失敗。
+- B. 每列多 `fetched_at`（那批實際抓到的 HH:MM:SS）。`main._carry_forward_quotes` 的標籤時間改用 fetched_at，
+  舊檔沒有或空白才退回 time（Debugger 🟡1 成立：time 是 mis 最後成交時間，例：6542 隆中 09:22 那輪抓到、最後成交 09:08，
+  卡片標「09:08 報價」）。time 欄照留。CSV 多一欄不影響匯入：`import_csv_prices` 只挑固定欄位。
+
+### 資料來源相關（如有異動）
+- 上市資料（TWSE）／上櫃（TPEx）：盤中即時行情（mis）只改送出順序與多一欄，抓的內容、解析不變；收盤流程不受影響。
+
+### 請 Debugger 驗證
+- [ ] _batch_order：每個 total 都是 1..total 的排列；14 批連續 3 輪內每批都輪到中間；slot=0 跟舊順序一樣
+- [ ] 補抓（second pass）、重試預算、220 秒上限沒被輪流起點影響
+- [ ] 沿用標籤用 fetched_at；舊檔／空白退回 time；index 卡片「HH:MM 報價」顯示的是抓取時間
+- [ ] fetched_at 欄寫進 data/daily_prices CSV 後，import_csv_prices／reimport 不受影響（只讀檢查，別寫 master DB）
+- [ ] pytest：Developer 在 bash 跑 1141 passed, 1 skipped（PowerShell 下 test_scheduled_runner 一支因 cp950 解碼失敗，跟這次無關）
+
+### 特別注意
+- dev 上也包含尚未發佈的「族群熱度與漲幅合併」（dfcdd152，已驗、🟡 待 Cody 決定「N 檔」標示）。
+- 明天開盤前幾輪可看 run.log 的失敗批號是否每輪不同（輪流生效）、每輪寫進 CSV 的檔數是否明顯高於今天。

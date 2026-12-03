@@ -53,8 +53,10 @@ def _prev_trading_day(d: date) -> date:
 
 
 def _carry_forward_quotes(prices_df: pd.DataFrame, saved_csv: Path) -> tuple[pd.DataFrame, dict]:
-    """盤中：這輪即時行情沒抓到、但今天前幾輪抓過的股票，沿用前一輪的報價（time 欄留當時的報價時間）。
-    回傳 (合併後的行情, {stock_id: 報價時間})。2026-12-03 Cody 選「沿用上一輪」：mis 不穩的日子（12/02 失敗 201 批）
+    """盤中：這輪即時行情沒抓到、但今天前幾輪抓過的股票，沿用前一輪的報價（time、fetched_at 欄留當時的值）。
+    回傳 (合併後的行情, {stock_id: 那筆報價是幾點抓的})。用 fetched_at 不用 time：time 是 mis 的最後成交時間，
+    冷門股 09:22 抓到、最後一筆 09:08 成交，卡片會標成「09:08 報價」像是舊了 14 分鐘（2026-12-03 Debugger 🟡1）。
+    舊行情檔沒有 fetched_at（或空白）才退回 time。2026-12-03 Cody 選「沿用上一輪」：mis 不穩的日子（12/02 失敗 201 批）
     每輪只抓到幾十到幾百檔，而且每輪都會覆蓋今天的行情檔，前一輪抓到的也被洗掉，族群卡片整群消失。
     只用在盤中；收盤要的是真正的收盤價，抓不完整就讓 healthcheck 抓到、用官方回補。"""
     if not saved_csv.exists():
@@ -69,7 +71,10 @@ def _carry_forward_quotes(prices_df: pd.DataFrame, saved_csv: Path) -> tuple[pd.
     missing = prev[~prev["stock_id"].isin(set(prices_df["stock_id"]))]
     if missing.empty:
         return prices_df, {}
-    carried = {sid: str(t) for sid, t in zip(missing["stock_id"], missing.get("time", pd.Series([""] * len(missing))))}
+    def _when(col):
+        return missing[col].astype(str).where(missing[col].notna(), "") if col in missing.columns else pd.Series([""] * len(missing), index=missing.index)
+    fetched, traded = _when("fetched_at"), _when("time")
+    carried = {sid: (f if f and f != "nan" else t) for sid, f, t in zip(missing["stock_id"], fetched, traded)}
     merged = pd.concat([prices_df, missing[[c for c in prices_df.columns if c in missing.columns]]], ignore_index=True)
     logger.info("即時行情：這輪沒抓到 %d 檔，沿用今天前一輪的報價（最早 %s）", len(missing),
                 min((t for t in carried.values() if t and t != "nan"), default="?"))

@@ -237,7 +237,10 @@ def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.D
     if slot is None:
         slot = int(time.time() // ROUND_SEC)
 
-    for n, bi in enumerate(_batch_order(total_batches, slot), 1):
+    order = _batch_order(total_batches, slot)
+    # 每輪記送出順序：看失敗是跟著「送出位置」還是跟著「那段股票」走（Debugger 2026-12-03 🟡1）
+    logger.info("即時行情：slot %d，送出順序 %s", slot, "、".join(map(str, order)))
+    for n, bi in enumerate(order, 1):
         batch = stock_ids[(bi - 1) * _BATCH:bi * _BATCH]
         # 每支股票帶兩個前綴，讓 API 自行對應正確市場
         ex_ch = "|".join(f"tse_{sid}.tw|otc_{sid}.tw" for sid in batch)

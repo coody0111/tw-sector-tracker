@@ -7465,3 +7465,29 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+## [2026-12-03] 族群熱度與漲幅合併（Cody：重複的東西不要再造）
+
+### 改了什麼（Cody 選 A）
+- `export/heat_section.py`：`render_section(heat, returns, is_intraday)` 變成「族群熱度與漲幅」全部族群一張表：
+  `# 族群 熱度 名次變化 今日 3 5 7 14 21 日 法人買超占比 買超家數 站上MA20 漲停 外資變化 大戶週增 狀態`。
+  - 熱度欄來自 heat["sectors"]（全部 28 個，不只 top 10）；漲幅欄一律等權（calc_cumulative_meta）。熱度原本的 5／21 日欄（流動性＋還原價）拿掉。
+  - 預設依熱度名次排，沒熱度的族群排後面（依 5 日）；排序交給全站自動排序。
+  - 展開成員（hx-toggle／hx-members／_JS）拿掉：跟點族群名稱開的側欄重複；名稱改按鈕開側欄，今天沒行情的不能點＋「今日無行情」。
+  - `returns_rows(today_pct, cum_data)`、`RETURN_COLUMNS`、格子上色從 index_generator 搬過來（只有一份）。
+  - 熱度欄位缺（舊資料／測試只有 sector、score）時名次依分數補、其他顯示「—」。
+- `export/index_generator.py`：刪 `_sector_returns_html`、`_RETURNS_CSS`、`sortReturns`、`RETURN_COLUMNS`、`_return_cell_style`；熱度區塊帶 `returns_rows(卡片今日, cum_data)`。
+- `main.py`：推薦發布局部更新熱度區時帶漲幅：`_sector_returns_for_patch()`（cum1 當今日）；算不出來漲幅欄「—」。
+- 強制：`test_index_has_no_duplicate_metric_columns`——族群頁每張表的欄位名稱不能出現在另一張表（識別欄 #／族群／股票／名稱／代號除外，例外要登記理由）。
+- 測試改寫：heat_page 5 支、index 版面順序＋兩支漲幅表測試改成合併表。CONTEXT.md 用語更新。已 grep tests/。dev 全套 1138 passed。
+- 我用 master 資料（12/02 熱度＋漲幅）產頁截圖看過：47 族群、28 個有熱度。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] scratch 產頁（master DB 唯讀）：表上 47 個族群、有熱度的依名次、無熱度的在後；各欄點排序；點名稱開側欄
+- [ ] `patch_index`（推薦發布路徑）在 scratch 的 index 複本上跑：表換成新資料、漲幅欄有值；`_sector_returns_for_patch` 失敗時不壞頁
+- [ ] 族群頁上不再有兩個「5 日」「21 日」
+- [ ] 手機寬度表格在框內捲動
+
+### 特別注意
+- 族群 Top 10 卡片保留（視覺版），預設也是依熱度排——Cody 選 A 時說保留卡片。

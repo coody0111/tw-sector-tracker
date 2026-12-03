@@ -3,7 +3,10 @@
 輸入是 recommend.sector_heat.sector_heat 的結果（推薦 payload 的 "heat"）。留下熱度排行表（可展開成員）與進榜／掉出；
 原熱度頁的前 3 名卡片跟排行表前 3 列重複，拿掉。「轉熱／退燒」改叫「進榜／掉出」，免得跟方塊上依 5 日報酬算的「增溫／退燒」混在一起。
 樣式用 index 自己的 token（--up、--panel…），class 一律 hx- 開頭，不跟 index 既有樣式衝突。
-推薦發布（20:00 後）只重寫標記之間這一段（patch_index），不重產整個 index。"""
+推薦發布（20:00 後）只重寫標記之間這一段（patch_index），不重產整個 index。
+2026-12-03 Cody「重複的東西不要再造」：原本下方另有一張「族群漲幅」表（今日／3／5／7／14／21 日），跟這張的 5／21 日重疊、
+算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
+展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
 from html import escape
 from pathlib import Path
 
@@ -23,28 +26,13 @@ HEAT_SECTION_CSS = r"""
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
 .hx-score{color:var(--accent);font-weight:700}
-.hx-toggle{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0;background:none;border:0;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
-.hx-toggle::before{content:"▸";color:var(--ink-3);transition:transform .15s}
-.hx-toggle[aria-expanded="true"]::before{transform:rotate(90deg)}
-.hx-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
+button.hx-name:hover,button.hx-name:focus-visible{color:var(--accent);text-decoration:underline}
+.hx-name.off{cursor:default;color:var(--ink-2)}.hx-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}
 .hx-pull{color:var(--accent)}
-.hx-members>td{padding:0 10px 10px 34px;background:var(--panel-2)}
-.hx-mini{border-collapse:collapse;font-size:.78rem}
-.hx-mini th,.hx-mini td{padding:5px 12px 5px 0;background:none;border-bottom:1px solid var(--border)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
-@media(max-width:768px){.hx{padding:0 4px 8px}.hx-toggle{min-height:44px}}
-@media(prefers-reduced-motion:reduce){.hx-toggle::before{transition:none}}
+@media(max-width:768px){.hx{padding:0 4px 8px}}
 """
-
-_JS = """<script>
-document.querySelectorAll(".hx-toggle").forEach(function(b){
-  b.addEventListener("click",function(){
-    var open=b.getAttribute("aria-expanded")==="true", row=document.getElementById(b.getAttribute("aria-controls"));
-    b.setAttribute("aria-expanded",open?"false":"true"); if(row){row.hidden=open}
-  });
-});
-</script>"""
-
 
 def _e(v) -> str:
     return escape("" if v is None else str(v))
@@ -79,29 +67,57 @@ def _status(s: str) -> str:
     return f'<span class="hx-pull">{_e(s)}</span>' if s == "拉回中" else f'<span class="muted">{_e(s)}</span>'
 
 
-def _members(members: list) -> str:
-    rows = "".join(
-        f'<tr><td class="tabular">{m["rank"]}</td><td>{_e(m["stock_id"])} {_e(m["stock_name"])}</td>'
-        f'<td class="r tabular">{m["close"]:,.2f}</td><td class="r tabular">{_signed(m["ret21"])}</td>'
-        f'<td class="r tabular">{m["net5_lots"]:,}</td></tr>' for m in members)
-    return ('<table class="hx-mini"><thead><tr><th>#</th><th>股票</th><th class="r">收盤</th><th class="r">21 日</th>'
-            f'<th class="r">法人 5 日（張）</th></tr></thead><tbody>{rows}</tbody></table>')
+RETURN_COLUMNS = (("pct", "今日"), ("cum3", "3 日"), ("cum5", "5 日"), ("cum7", "7 日"), ("cum14", "14 日"), ("cum21", "21 日"))
 
 
-def _row(i: int, s: dict) -> str:
-    mid = f"hx-m-{i}"
-    return (
-        f'<tr><td class="tabular">{s["rank"]}</td>'
-        f'<td><button type="button" class="hx-toggle" aria-expanded="false" aria-controls="{mid}">{_e(s["sector"])}'
-        f' <span class="muted">{s["n"]} 檔</span></button></td>'
-        f'<td class="r tabular hx-score">{s["score"]:.0f}</td><td class="r">{_change(s)}</td>'
-        f'<td class="r tabular">{_signed(s["ret5"])}</td><td class="r tabular">{_signed(s["ret21"])}</td>'
-        f'<td class="r tabular">{_signed(s["inst_ratio"], "%", 2)}</td><td class="r tabular">{_ratio(s["inst_breadth"])}</td>'
-        f'<td class="r tabular">{_ratio(s["above_ma20"])}</td><td class="r tabular">{s["limit_up"]}</td>'
-        f'<td class="r tabular">{_signed(s["foreign_chg"], " pp", 2)}</td><td class="r tabular">{_signed(s["big_chg"], " pp", 2)}</td>'
-        f'<td>{_status(s["status"])}</td></tr>'
-        f'<tr id="{mid}" class="hx-members" hidden><td colspan="13">{_members(s.get("members") or [])}</td></tr>'
-    )
+def returns_rows(today_pct: dict, cum_data: list | None) -> list:
+    """族群漲幅列：{meta_name, pct, cum3…cum21, clickable}。today_pct＝族群卡片的今日漲跌（盤中即時），
+    卡片沒有的族群（今天沒行情）用 cum1、而且點了打不開側欄（clickable False）。"""
+    cum = {r["meta_name"]: r for r in (cum_data or [])}
+    names = list(today_pct) + [n for n in cum if n not in today_pct]
+    return [{"meta_name": n, "pct": today_pct.get(n, cum.get(n, {}).get("cum1")), "clickable": n in today_pct,
+             **{k: cum.get(n, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
+
+
+def _cell_style(v, scale: float) -> str:
+    """漲幅格子紅漲綠跌、越深越強；scale＝這一欄絕對值的 90 百分位（一兩個極端值不會把其他格洗淡）。"""
+    if v is None:
+        return ""
+    a = 0.06 + 0.42 * min(abs(v) / scale, 1) if scale else 0.06
+    rgb = "230,67,47" if v > 0 else "55,178,92" if v < 0 else "152,160,180"
+    return f' style="background:rgba({rgb},{a:.2f})"'
+
+
+def _pct2(v) -> str:
+    return '<span class="muted">—</span>' if v is None else f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):.2f}%"
+
+
+def _name_cell(name: str, n, clickable: bool) -> str:
+    count = f' <span class="muted">{n} 檔</span>' if n else ""
+    if clickable:
+        return (f'<button type="button" class="hx-name" data-meta-name="{_e(name)}" '
+                f'onclick="selectGroup(this.dataset.metaName)">{_e(name)}{count}</button>')
+    return (f'<span class="hx-name off" data-meta-name="{_e(name)}" title="今天沒有行情，族群詳情暫時打不開">'
+            f'{_e(name)}<small>今日無行情</small></span>')
+
+
+def _row(name: str, h: dict | None, r: dict | None, scales: dict) -> str:
+    r = r or {}
+    na = '<td class="r muted">—</td>'
+    heat_cells = (f'<td class="r tabular hx-score">{h["score"]:.0f}</td><td class="r">{_change(h)}</td>'
+                  if h and h.get("score") is not None else na * 2)
+    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), scales[k])}>{_pct2(r.get(k))}</td>'
+                        for k, _ in RETURN_COLUMNS)
+    chip_cells = (
+        f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td><td class="r tabular">{_ratio(h.get("inst_breadth"))}</td>'
+        f'<td class="r tabular">{_ratio(h.get("above_ma20"))}</td><td class="r tabular">{_e(h.get("limit_up", "—"))}</td>'
+        f'<td class="r tabular">{_signed(h.get("foreign_chg"), " pp", 2)}</td>'
+        f'<td class="r tabular">{_signed(h.get("big_chg"), " pp", 2)}</td><td>{_status(h.get("status") or "—")}</td>'
+        if h else na * 6 + '<td class="muted">—</td>')
+    rank = h["rank"] if h else "—"
+    clickable = r.get("clickable", True)
+    return (f'<tr><td class="tabular">{rank}</td><td>{_name_cell(name, h.get("n") if h else None, clickable)}</td>'
+            f'{heat_cells}{ret_cells}{chip_cells}</tr>')
 
 
 def _movers(heat: dict) -> str:
@@ -112,36 +128,50 @@ def _movers(heat: dict) -> str:
     return f'<div class="hx-movers"><span>跟 {since} 比，進榜：{entered}</span><span>掉出：{left}</span></div>'
 
 
-def render_section(heat: dict | None) -> str:
-    """index 最上方的熱度區（含標記與展開用的 script）；沒有熱度資料時顯示空狀態。"""
+def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False) -> str:
+    """族群熱度與漲幅（全部族群一張表）＋進榜／掉出。預設依熱度名次排，沒有熱度的族群排最後（依 5 日）。"""
     heat = heat or {}
-    top = heat.get("top") or []
+    sectors = heat.get("sectors") or heat.get("top") or []
+    # 舊資料／測試只有 sector、score：名次缺就依分數補，其他欄位缺就顯示「—」
+    ranked = sorted(sectors, key=lambda x: -(x.get("score") or 0))
+    by_heat = {x["sector"]: {"rank": i, **x} for i, x in enumerate(ranked, 1)}
+    by_ret = {r["meta_name"]: r for r in (returns or [])}
+    names = sorted(set(by_heat) | set(by_ret),
+                   key=lambda n: (by_heat[n]["rank"] if n in by_heat else 10_000,
+                                  -(by_ret.get(n, {}).get("cum5") or -999)))
     d = heat.get("date") or ""
-    when = f"{d[5:7]}/{d[8:10]} 收盤資料" if d else ""
+    when = (f"熱度 {d[5:7]}/{d[8:10]} 收盤資料" if d else "熱度還沒算") + (" · 漲幅盤中，未收盤確認" if is_intraday else "")
     head = ('<div class="section-head compact"><div><span class="eyebrow">SECTOR HEAT</span>'
-            f'<h2 id="heat-title">族群熱度 前 {len(top)}</h2></div><span class="count">{when}</span></div>')
-    if not top:
+            f'<h2 id="heat-title">族群熱度與漲幅</h2></div><span class="count">{len(names)} 個族群 · {when}</span></div>')
+    if not names:
         body = '<div class="hx-empty">還沒有熱度資料（每晚籌碼到齊後產生）。</div>'
     else:
+        scales = {}
+        for k, _ in RETURN_COLUMNS:
+            vals = sorted(abs(v) for v in (by_ret.get(n, {}).get(k) for n in names) if v is not None)
+            scales[k] = vals[int(len(vals) * 0.9)] if vals else 0
+        ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
         body = (
-            '<p class="hx-note">熱度＝近 21 日漲幅與法人買超占比的百分位平均（0～100）。回測：熱度前 20% 的族群之後 20 天平均 +5.6%'
-            '（全部族群 +4.0%）。外資變化、大戶週增只顯示、不計入熱度。5 日、21 日只算有流動性的成分股（族群至少 5 檔）、用還原價、晚上 20:00 算一次，所以跟下方族群漲幅表的數字會不同。點族群名稱展開成員。</p>'
-            + _movers(heat)
+            '<p class="hx-note">熱度＝近 21 日漲幅與法人買超占比的百分位平均（0～100），只算有流動性的成分股（族群至少 5 檔）、用還原價，'
+            '晚上籌碼到齊後算一次；回測：熱度前 20% 的族群之後 20 天平均 +5.6%（全部族群 +4.0%）。'
+            '今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。外資變化、大戶週增只顯示、不計入熱度。'
+            '點欄位排序，點族群名稱看成員。</p>'
+            + (_movers(heat) if sectors else "")
             + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th><th class="r">熱度</th>'
-            '<th class="r">名次變化</th><th class="r">5 日</th><th class="r">21 日</th>'
+            f'<th class="r">名次變化</th>{ret_head}'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th><th class="r">買超家數</th>'
             '<th class="r">站上 MA20</th><th class="r">漲停</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
-            f'<tbody>{"".join(_row(i, s) for i, s in enumerate(top))}</tbody></table></div>'
+            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), scales) for n in names)}</tbody></table></div>'
         )
-    return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section>{_JS}{END}'
+    return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section>{END}'
 
 
 SHELL = '<div class="page-shell">'
 
 
-def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
+def patch_index(heat: dict | None, path: str = "docs/index.html", returns: list | None = None) -> bool:
     """推薦發布時只換掉 index 裡標記之間的熱度區。整合前產的舊頁面沒有標記：在 page-shell 開頭插入（連同樣式），
     等下次重產 index 就換成正式版。檔案不在、也找不到 page-shell 就不動，回傳 False。"""
     p = Path(path)
@@ -150,9 +180,9 @@ def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
     html = p.read_text(encoding="utf-8")
     i, j = html.find(START), html.find(END)
     if 0 <= i < j:
-        html = html[:i] + render_section(heat) + html[j + len(END):]
+        html = html[:i] + render_section(heat, returns) + html[j + len(END):]
     elif SHELL in html:
-        html = html.replace(SHELL, f"{SHELL}<style>{HEAT_SECTION_CSS}</style>{render_section(heat)}", 1)
+        html = html.replace(SHELL, f"{SHELL}<style>{HEAT_SECTION_CSS}</style>{render_section(heat, returns)}", 1)
     else:
         return False
     p.write_text(html, encoding="utf-8")

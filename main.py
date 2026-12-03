@@ -647,6 +647,18 @@ def _price_health_warning(health: dict) -> str:
     return "行情資料" + "；".join(parts) + "，近N日指標會不準或顯示無資料，需回補"
 
 
+def _sector_returns_for_patch() -> list | None:
+    """推薦發布局部更新族群頁熱度區時，表上的等權漲幅（今日用收盤的 cum1）。算不出來回 None（漲幅欄顯示「—」）。"""
+    from export.heat_section import returns_rows
+    try:
+        universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
+        cum = calc_cumulative_meta(universe_df)
+        return returns_rows({r["meta_name"]: r["cum1"] for r in cum if r.get("cum1") is not None}, cum)
+    except Exception as exc:
+        logger.warning("族群漲幅計算失敗，熱度區漲幅欄這次空白: %s", exc)
+        return None
+
+
 def _latest_heat() -> dict | None:
     """最近一次推薦發布時算的族群熱度（族群績效頁預設依它排序；收盤 15:00 時是前一個訊號日的）。"""
     try:
@@ -823,7 +835,7 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     generate_recommend_html(payload)
     if payload.get("heat"):
         generate_heat_html(payload["heat"])                 # 舊網址 heat.html 只剩轉址
-        patch_index_heat(payload["heat"])                   # 族群績效頁最上方的熱度區（2026-11-02 整合），跟推薦同一份資料
+        patch_index_heat(payload["heat"], returns=_sector_returns_for_patch())   # 族群績效頁最上方的熱度與漲幅表（同一份熱度資料）
     payload["report"] = _build_report(payload)
     logger.info("個股推薦 %s 發布（%s）：新訊號 %d 檔、有效中 %d、失效 %d；比前一版多 %s、撤回 %s",
                 day, "第一次" if first else "資料更新", sum(g["count"] for g in payload["new"]),

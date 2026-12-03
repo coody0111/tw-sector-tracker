@@ -176,7 +176,7 @@ def test_batch_order_rotates_so_every_batch_leaves_the_failing_slots():
         assert any(b not in bad(_batch_order(14, s)) for s in range(3)), b
 
 
-def test_fetch_follows_rotated_order_and_stamps_fetched_at():
+def test_fetch_follows_rotated_order_and_stamps_fetched_at(caplog):
     """送批次照 _batch_order；每列帶 fetched_at（實際抓的時間），time 照樣是 mis 的最後成交時間。"""
     import json as _json
     sent = []
@@ -191,9 +191,11 @@ def test_fetch_follows_rotated_order_and_stamps_fetched_at():
     session = MagicMock()
     session.get.side_effect = fake_get
     ids = [f"{i:04d}" for i in range(80 * 3)]                           # 3 批：0000、0080、0160 開頭
-    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"), \
+         caplog.at_level("INFO", logger="scrapers.realtime"):
         df = fetch_realtime_prices(ids, slot=1)
     assert sent == ["0160", "0000", "0080"]                             # 3 批步長 2：起點第 3 批
+    assert "slot 1，送出順序 3、1、2" in caplog.text
     row = df.iloc[0]
     assert row["time"] == "09:08:47" and len(row["fetched_at"]) == 8 and row["fetched_at"] != row["time"]
 

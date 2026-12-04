@@ -61,6 +61,9 @@ tw-sector-tracker-debug/
 - [ ] 錯誤有被 catch 並記錄到 logs/
 - [ ] config.py 的改動影響範圍是否清楚
 - [ ] 數值轉換、型別處理（str→float）有無潛在風險
+- [ ] **改到頁面外觀／共用頁首時，驗收看 master `docs/` 全部實際頁面（含 `reports/`、`weekly/` 歷史存檔、每週才產的頁）**，
+      不是只看產生器輸出：`python scripts/healthcheck.py --data-dir <master>\data` 的「頁首版本」要 ✅（2026-12-05 Cody：
+      12/01 修好頁首，每週籌碼頁跟存檔沒重產，雙方都沒驗到）。Developer 的方法學見 CLAUDE-developer.md「🧰 Harness 方法學」。
 
 ---
 

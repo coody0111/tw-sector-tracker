@@ -8611,3 +8611,38 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務
+
+## [2026-12-05] 報告 - 頁首版本：不會重產的頁面自動換新＋healthcheck 擋
+
+驗 0f77a293（交接 d0e1a2cd）。整份 master docs/ 複製到 scratch 兩份（原樣／換新），用 http.server 開實際頁面比對；master docs、master DB 都沒碰。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- **healthcheck 對現在的 master docs 是 ⚠️ 37 頁，不是交接寫的 27 頁**：master 還是舊 code，10 個「已是新樣式」的頁也還沒有 `data-ui`，所以全部算舊版。
+  發佈後跑一次 `refresh_page_shell.py` 就全清（複本實測換好 37／失敗 0），只是發佈當下那次 healthcheck 會多列 10 頁，別嚇到。
+- **舊存檔換新後多了自動排序**：舊頁首的 script 沒有 SORTABLE_TABLE_JS，換新後 weekly 存檔 9 張表、11 月 reports 存檔 2～3 張表都可以排序（實測正常）。
+  其中每週籌碼的左右兩欄並排表（「融資增加｜融資減少」、「族群增加最多｜族群減少最多」）每列左右兩邊沒有關係，點任一欄排序，另一半會跟著被打亂。
+  這是 12/03 全站排序就有的行為，新產的 weekly.html 也一樣；要不要對這兩張表加 `data-nosort`，請 Cody 決定。
+- 之後只要改到共用樣式、頁首 script 或導覽，每次推網頁都會重寫全部約 40 頁（存檔也算），git 會多一點 diff，量不大。
+
+### ✅ 驗證通過
+- **逐頁 diff（37 頁全部）**：原頁把舊共用樣式（git 歷史第 1、3、4 版，各 8／2／27 頁）跟 `<header>…</script>` 挖掉，換新後的頁把新 SHARED_CSS 跟頁首挖掉，兩邊剩下的內容**逐字相同**；
+  頁名、日期那格、所在頁（active）都照原頁保留；每頁剛好一個頁首，`data-ui` 是目前的版本。
+- **實際頁面（Chrome，原樣 vs 換新）**，14 頁 × 1280／390／320：
+  - weekly.html、weekly/2026-10-30、weekly/2026-11-13、reports/2026-11-02、reports/2026-11-05：頁首 73→53px（1280）、143→131px（窄螢幕），導覽按鈕 44→32px，跟 index／chips 一致。
+  - 其他頁（index、chips、report、momentum、recommend、watchlist、patterns、reports/12-01、12-03）頁首高度不變，可排序的表數量不變。
+  - 沒有任何頁變寬（scrollWidth 等於視窗寬），沒有 JS 錯誤。
+- **日期選單**：weekly/2026-11-13 選 11-27、reports/2026-11-05 選 12-03，都跳到正確頁。存檔的導覽連結靠 `<base href="../">` 指回根目錄，都正確。
+- **排序**：換新後的存檔點表頭，數字欄第一次點是由高到低。
+- **healthcheck**：原樣複本是 ⚠️（列出頁面＋下一步指令），換新複本是 ✅。
+- **_push_html**：reports／weekly 原本就整個資料夾 git add，換新的存檔會一起推上去，不會留在 master 工作區變髒。
+- **pytest**：1147 passed、1 skipped。跑完 debug 的 `git status` 乾淨（docs 沒被改），master docs 也沒變動。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（發佈後在 master 跑一次 `python scripts/refresh_page_shell.py`；🟡 並排表排序請 Cody 決定）

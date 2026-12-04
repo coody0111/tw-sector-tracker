@@ -172,6 +172,35 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 
 ---
 
+## 🧰 Harness 方法學（Lauren Tan：能強制的就不要用講的）
+
+2026-11-25 Cody 導入；2026-12-05 Cody 嚴正要求「錯誤的執行不要一直再犯」（12/01 修好頁首，每週籌碼頁跟 26 份歷史存檔
+不會重產，一直是舊的，Cody 點進去又看到跑掉）。
+
+**鐵律**
+1. **每次失敗先補「會自動擋」的東西，再修這一次**：測試、git hook、healthcheck、上線前檢查。只在文件多寫一句不算修好。
+   補了什麼寫進下面的表。
+2. **修之前先盤點「同一個問題還會出現在哪」**：同類頁面、**已經產好不會重產的檔案（歷史存檔、每週才產的頁）**、
+   另一個流程（盤中／收盤／推薦發布）、另一台電腦。交接單「改了什麼」要寫盤點結果。
+3. **驗收看上線的實際產出，不是只看產生器輸出或單元測試**：master `docs/` 的實際檔案、真的 DB、`logs/run.log`。
+   改頁面外觀時，對 master `docs/` 底下全部頁面（含 `reports/`、`weekly/` 存檔）跑 `python scripts/healthcheck.py`，
+   「頁首版本」要 ✅；發佈後回報 Cody 前再看一次。
+4. **Cody 指出的問題就是 harness 漏洞**：回答「為什麼沒擋到」，並把答案變成第 1 點的強制項。
+
+**失敗 → 強制對照表**（新的一律 append）
+
+| 日期 | 失敗 | 現在誰擋 |
+|---|---|---|
+| 11-25 | Pages 設定一直是 legacy，內部文件上網；歷史切換 404 | `scripts/check_pages_site.py`（Pages 部署前） |
+| 11-26 | 交接檔被 prepend、master 被直接改程式、dev 被 push | `scripts/git_guard.py`（git hook） |
+| 11-26 | FinMind／yfinance 混進每日流程 | `tests/test_data_source_boundary.py` |
+| 12-01 | 改了字串，舊測試寫死舊字串，被 Debugger 退件兩次 | 交接前全套 pytest（「完成任務後」第 0 步） |
+| 12-03 | 族群漲幅表跟熱度表重複（同一指標兩種算法） | `tests/test_index_generator.py::test_index_has_no_duplicate_metric_columns` |
+| 12-03 | 有欄位的表不能排序 | `tests/test_ui_theme.py`（`NOSORT_ALLOWED`） |
+| 12-05 | 頁首修好了，但不會重產的頁（每週籌碼、歷史存檔）一直是舊的 | 頁首版本 `<header data-ui>`＋每次推網頁前 `page_shell.refresh_pages()` 換新＋`healthcheck.py`「頁首版本」 |
+
+---
+
 ## 🚑 資料跑掉時（近N日漲跌幅離譜／`daily_prices` 空了）
 
 **症狀**：個股「近5日」漲跌幅明顯不合理（2026-08-28 金居 8358 顯示 +100%，實際是近一個月

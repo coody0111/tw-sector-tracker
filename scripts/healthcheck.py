@@ -5,6 +5,7 @@
 - 籌碼：三大法人／融資／外資持股，上市上櫃各自落後 > 1 個交易日（當天的晚上才公布）
 - 集保：落後 > 14 天；月營收：落後 > 2 個月，或 2 個月且已過 12 號
 - 董監持股：該到齊的月份（過 15 號是上個月）要有股票池 90% 以上
+- 頁首版本：docs/ 底下（含 reports／weekly 歷史存檔）每一頁的共用頁首都是目前版本（2026-12-05）
 
 用法（dev 資料夾沒有 data/，用 --data-dir 指 master 的）：
     python scripts/healthcheck.py
@@ -120,6 +121,20 @@ def check_insider(con, today: date, universe_ids: set) -> dict:
     return _result("董監持股", "ok", f"{month:%Y-%m} 有 {len(have)} 檔")
 
 
+def check_page_shell(docs: Path) -> dict:
+    """已經上線的頁面頁首是不是最新版：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的（2026-12-05 Cody）。
+    驗收要看實際檔案，不是只看產生器測試。"""
+    from export.page_shell import stale_pages
+    if not Path(docs).exists():
+        return _result("頁首版本", "ok", f"找不到 {docs}，略過")
+    stale = stale_pages(docs)
+    if stale:
+        names = "、".join(str(p.relative_to(docs)) for p in stale[:5]) + ("…" if len(stale) > 5 else "")
+        return _result("頁首版本", "warn", f"{len(stale)} 頁頁首不是最新版：{names}",
+                       "python scripts/refresh_page_shell.py（只換頁首與共用樣式，內容不動）")
+    return _result("頁首版本", "ok", "全部頁面都是最新版")
+
+
 def load_ids_by_market(universe_path: Path) -> dict:
     df = pd.read_csv(universe_path, dtype={"stock_id": str}, encoding="utf-8-sig")
     return {ex: set(g["stock_id"]) for ex, g in df.groupby("exchange")}
@@ -138,6 +153,7 @@ def run(data_dir: Path, now: datetime, universe_path: Path = ROOT / "data" / "st
             check_monthly(con, today, "月營收", "monthly_revenue", "revenue_month",
                           "python main.py --update-fundamentals"),
             check_insider(con, today, set().union(*ids_by_market.values())),
+            check_page_shell(data_dir.parent / "docs"),
         ]
     finally:
         con.close()

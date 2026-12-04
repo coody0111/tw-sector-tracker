@@ -2045,7 +2045,7 @@ def test_index_uses_shared_topbar_and_search_below(tmp_path):
     generate(date(2026, 11, 30), meta_perf, universe_df, {}, {}, prices_df, {}, output_path=str(output_path))
 
     html = output_path.read_text(encoding="utf-8")
-    assert '<header class="ui-topbar">' in html and '<header class="topbar">' not in html
+    assert '<header class="ui-topbar" data-ui=' in html and '<header class="topbar">' not in html
     hrefs = [h for h, _ in NAV_PAGES]
     nav = html.split('class="ui-nav"')[1].split("</nav>")[0]
     assert [nav.index(f'href="{h}"') for h in hrefs] == sorted(nav.index(f'href="{h}"') for h in hrefs)

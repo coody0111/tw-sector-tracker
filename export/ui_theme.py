@@ -1,9 +1,13 @@
 """Shared visual language for the static research pages."""
 
+import hashlib
 from datetime import date, datetime
 from html import escape as _html_escape
 
-SHARED_CSS = r"""
+# 共用樣式前後的標記：export/page_shell.py 靠它把已經產好的頁面（歷史存檔、每週才重產的頁）換成最新樣式。
+CSS_START, CSS_END = "/*ui-shell*/", "/*/ui-shell*/"
+
+SHARED_CSS = CSS_START + r"""
 :root{--ui-bg:#080B12;--ui-panel:#0F1420;--ui-panel-2:#161D2C;--ui-border:#293346;--ui-border-strong:#37435C;--ui-ink:#DADFE8;--ui-ink-2:#98A0B4;--ui-ink-3:#636B80;--ui-up:#E6432F;--ui-down:#37B25C;--ui-accent:#F0BB55;--ui-radius:6px}
 .ui-page-summary{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}.ui-summary-item{min-width:124px;padding:9px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}.ui-summary-label{display:block;color:var(--ui-ink-3);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase}.ui-summary-value{display:block;margin-top:2px;color:var(--ui-ink);font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums}.ui-summary-note{display:block;color:var(--ui-ink-2);font-size:.68rem}
 .ui-event-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2);font-size:.68rem;font-weight:700;white-space:nowrap}.ui-event-badge[data-direction="up"]{color:var(--ui-up);border-color:rgba(230,67,47,.48);background:rgba(230,67,47,.10)}.ui-event-badge[data-direction="down"]{color:var(--ui-down);border-color:rgba(55,178,92,.48);background:rgba(55,178,92,.10)}.ui-event-badge[data-confidence="draft"]{border-style:dashed;color:var(--ui-ink-3);background:transparent}
@@ -48,7 +52,7 @@ button,input,select{font-family:inherit}
 .ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
 th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
 th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
-"""
+""" + CSS_END
 
 # 全站表格自動排序（2026-12-03 Cody：「只要有欄位都要做好排序」，選「所有表格」）。
 # render_topbar() 會把這段帶進每一頁：頁面載入後、以及之後用 JS 產生的表（個股卡片、側欄、個股籌碼頁）都自動處理。
@@ -180,26 +184,37 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
     return f"{d.isoformat()}（週{_WEEKDAYS[d.weekday()]}）{note}｜更新 {t}"
 
 
-def render_topbar(title: str, active_href: str, data_date=None, data_mode: str = "close",
-                  generated_at: datetime | None = None, note: str = "") -> str:
-    """統一頁首：頁名 h1、右上資料狀態（第一行「收盤快照／盤中資料」、第二行「日期（週幾）時間」，跟 index.html 一樣）、切頁按鈕。
-    note 接在第二行後面（例：逆轟頁指數日期跟行情不同天時）；呼叫端要先跳脫。2026-10-26 Cody：各頁日期文字要統一。"""
+# 頁首版本＝共用樣式＋頁首 script＋導覽的雜湊，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
+# 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁
+# （2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的）。
+UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + SORTABLE_TABLE_JS + repr(NAV_PAGES)).encode("utf-8")).hexdigest()[:10]
+
+
+def topbar_html(title_html: str, active_href: str, date_html: str) -> str:
+    """頁首本體：title_html、date_html 是已經跳脫好的 HTML（page_shell 從舊頁面原樣搬過來也走這裡）。"""
     links = "".join(
         f'<a class="ui-nav-link active" href="{href}" aria-current="page">{label}</a>'
         if href == active_href
         else f'<a class="ui-nav-link" href="{href}">{label}</a>'
         for href, label in NAV_PAGES
     )
+    return (
+        f'<header class="ui-topbar" data-ui="{UI_VERSION}"><div class="ui-topbar-inner">'
+        f'<div class="ui-brand"><span class="ui-kicker">TW SECTOR TRACKER</span><h1 class="ui-title">{title_html}</h1></div>'
+        f"{date_html}"
+        f'<nav class="ui-nav" aria-label="主要功能">{links}</nav>'
+        "</div></header>"
+        f"<script>{_STICKY_TOP_JS}{SORTABLE_TABLE_JS}</script>"
+    )
+
+
+def render_topbar(title: str, active_href: str, data_date=None, data_mode: str = "close",
+                  generated_at: datetime | None = None, note: str = "") -> str:
+    """統一頁首：頁名 h1、右上資料狀態（第一行「收盤快照／盤中資料」、第二行「日期（週幾）時間」，跟 index.html 一樣）、切頁按鈕。
+    note 接在第二行後面（例：逆轟頁指數日期跟行情不同天時）；呼叫端要先跳脫。2026-10-26 Cody：各頁日期文字要統一。"""
     if data_date:
         date_part = (f'<div class="ui-date"><strong>{MODE_LABELS.get(data_mode, MODE_LABELS["close"])}</strong>'
                      f'<span>{format_data_date(data_date, generated_at, note)}</span></div>')
     else:
         date_part = '<div class="ui-date"></div>'
-    return (
-        '<header class="ui-topbar"><div class="ui-topbar-inner">'
-        f'<div class="ui-brand"><span class="ui-kicker">TW SECTOR TRACKER</span><h1 class="ui-title">{_html_escape(title)}</h1></div>'
-        f"{date_part}"
-        f'<nav class="ui-nav" aria-label="主要功能">{links}</nav>'
-        "</div></header>"
-        f"<script>{_STICKY_TOP_JS}{SORTABLE_TABLE_JS}</script>"
-    )
+    return topbar_html(_html_escape(title), active_href, date_part)

@@ -15,3 +15,6 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     import export.stock_chips_data as stock_chips_data
     monkeypatch.setattr(stock_chips_data, "DB_PATH", str(tmp_path / "no_screener.db"))
     monkeypatch.setattr(stock_chips_data, "OUT_DIR", tmp_path / "stocks")
+    # 頁首換新（_push_html 會呼叫）：不能改到工作目錄的 docs/（2026-12-05）
+    import export.page_shell as page_shell
+    monkeypatch.setattr(page_shell, "DOCS_DIR", tmp_path / "docs")

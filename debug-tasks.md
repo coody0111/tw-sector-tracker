@@ -7537,3 +7537,43 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 🟡2（slot 跳格最壞連 4 輪落在失敗位置）目前排程準時，先不處理；明天看 log 再說。
+
+## [2026-12-05] 頁首版本：不會重產的頁面（每週籌碼、歷史存檔）自動換新＋healthcheck 擋
+
+### 改了什麼
+- 異動檔案：export/ui_theme.py, export/page_shell.py（新）, scripts/refresh_page_shell.py（新）, scripts/healthcheck.py,
+  main.py, tests/conftest.py, tests/test_page_shell.py（新）, tests/test_healthcheck_page_shell.py（新）,
+  tests/test_index_generator.py, CLAUDE-developer.md, CLAUDE-debugger.md
+- 起因：Cody 12/05「點到每週籌碼上面的 bar 大小跑了」。12/01 的頁首修正（76b6c9c5，SHARED_CSS 加 border-box）
+  只會進「之後重產」的頁；weekly.html 是 11/28 產的（一週產一次）、docs/reports 12/01 以前 21 份、docs/weekly 5 份
+  存檔產完就不動 → 頁首 72px（其他頁 52px）。當時雙方都只驗產生器輸出。
+- 盤點（同一問題還在哪）：master docs 有共用頁首的 37 頁中 27 頁是舊版（weekly.html＋26 份存檔）。heat.html、
+  index-preview.html 沒用共用頁首、導覽也沒連，不在範圍。
+- 做法：
+  - ui_theme：SHARED_CSS 前後加 `/*ui-shell*/`～`/*/ui-shell*/` 標記；`UI_VERSION`＝共用樣式＋頁首 script＋導覽的 sha1 前 10 碼，
+    寫在 `<header class="ui-topbar" data-ui="…">`；拆出 `topbar_html()`（render_topbar 共用）。
+  - page_shell：`refresh_shell()` 把標記之間換成目前樣式、頁首照原頁的頁名／日期／所在頁重產（內容一字不動）；
+    沒標記的舊頁要帶歷史樣式（legacy_css）完全相同才換，認不出就回 None 不亂改。`refresh_pages()` 掃 docs/*.html、
+    reports/、weekly/，版本不對的換新。
+  - main._push_html：每次 git add 前呼叫 refresh_pages()（失敗只記 log 不擋推送）。
+  - scripts/refresh_page_shell.py：一次性用 git 歷史每一版 ui_theme 的 SHARED_CSS 換掉沒標記的舊頁（`--dry-run`、`--docs`）。
+  - healthcheck 新增「頁首版本」：docs 底下有頁首不是最新版 → ⚠️ 列出頁面＋下一步。
+  - conftest：page_shell.DOCS_DIR 改到 tmp（_push_html 測試不能改到工作目錄 docs/）。
+  - CLAUDE-developer.md 新增「🧰 Harness 方法學」（鐵律＋失敗→強制對照表）；CLAUDE-debugger.md review 清單加「驗收看 master docs 全部實際頁面」。
+- Developer 已在 scratchpad 複製一份 master docs 試跑 refresh_page_shell.py：換好 37 頁、0 頁失敗；截圖 weekly/2026-11-13、
+  reports/2026-11-05 頁首 52px 跟其他頁一致。
+- 發佈後要在 master 跑一次 `python scripts/refresh_page_shell.py`（只寫 docs/，Cody 已同意「A：舊存檔一次性換頁首」），
+  下一輪排程推網頁會帶上去。
+
+### 資料來源相關（如有異動）
+- 無（只動頁面外觀與推網頁前步驟）
+
+### 請 Debugger 驗證
+- [ ] 複製一份 master docs/ 跑 `python scripts/refresh_page_shell.py --docs <複本>`：全部換好，逐頁 diff 只動 <style> 共用樣式段與 <header>…</script>
+- [ ] 換完的 weekly.html、weekly/*、reports/* 頁首高度跟 index/chips 一致（1280 與窄螢幕），日期選單、表格排序正常
+- [ ] healthcheck 對 master docs 現在是 ⚠️ 27 頁；對換好的複本是 ✅
+- [ ] _push_html 測試不會改到 dev 的 docs/（跑完 pytest `git status -s docs` 乾淨）
+- [ ] pytest：Developer bash 跑 1147 passed, 1 skipped
+
+### 特別注意
+- 今晚 20:35 每週籌碼會產 12/04 那份，weekly.html 自己會是新版；舊存檔要靠 refresh_page_shell.py。

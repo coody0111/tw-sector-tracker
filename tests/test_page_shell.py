@@ -1,0 +1,59 @@
+"""頁首換新（2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔沒重產，一直是舊的）。"""
+from pathlib import Path
+
+from export.page_shell import page_version, refresh_pages, refresh_shell, stale_pages
+from export.ui_theme import CSS_END, CSS_START, SHARED_CSS, UI_VERSION, render_topbar
+
+OLD_CSS = ":root{--ui-bg:#080B12}\n.ui-topbar{padding:0}"
+OLD_HEADER = ('<header class="ui-topbar"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-kicker">TW SECTOR TRACKER</span>'
+              '<h1 class="ui-title">每週籌碼</h1></div><div class="ui-date"><strong>收盤快照</strong><span>2026-11-27（週五）｜更新 11/28 20:35</span></div>'
+              '<nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link active" href="weekly.html" aria-current="page">每週籌碼</a></nav>'
+              '</div></header><script>(function(){})();</script>')
+BODY = "<main><p>大戶增加 507 檔</p><script>var keep=1;</script></main>"
+
+
+def _page(css: str, header: str) -> str:
+    return f"<html><head><style>{css}.page{{color:red}}</style></head><body>{header}{BODY}</body></html>"
+
+
+def test_topbar_carries_version_and_css_has_markers():
+    assert f'data-ui="{UI_VERSION}"' in render_topbar("每週籌碼", "weekly.html", "2026-11-27")
+    assert SHARED_CSS.startswith(CSS_START) and SHARED_CSS.endswith(CSS_END)
+
+
+def test_legacy_page_gets_new_shell_and_keeps_content():
+    """沒有標記的舊頁：用歷史版本樣式比對後整段換掉；頁名、日期、所在頁照原頁，內容不動。"""
+    new = refresh_shell(_page(OLD_CSS, OLD_HEADER), legacy_css=(OLD_CSS,))
+    assert new is not None and page_version(new) == UI_VERSION
+    assert SHARED_CSS in new and OLD_CSS not in new and ".page{color:red}" in new
+    assert "<h1 class=\"ui-title\">每週籌碼</h1>" in new and "更新 11/28 20:35" in new
+    assert 'class="ui-nav-link active" href="weekly.html"' in new and 'href="index.html"' in new
+    assert new.endswith(f"{BODY}</body></html>") and refresh_shell(new) == new      # 再換一次不變
+
+
+def test_marked_page_refreshes_without_history_and_unknown_css_is_reported():
+    marked = _page(CSS_START + "old" + CSS_END, OLD_HEADER)
+    assert SHARED_CSS in refresh_shell(marked)
+    assert refresh_shell(_page(OLD_CSS, OLD_HEADER)) is None                    # 認不出舊樣式：不亂改
+    assert refresh_shell("<html><body>no header</body></html>", (OLD_CSS,)) is None
+
+
+def test_refresh_pages_covers_archives_and_reports_failures(tmp_path: Path):
+    docs = tmp_path / "docs"
+    (docs / "weekly").mkdir(parents=True)
+    (docs / "reports").mkdir()
+    (docs / "weekly.html").write_text(_page(CSS_START + "x" + CSS_END, OLD_HEADER), encoding="utf-8")
+    (docs / "weekly" / "2026-11-27.html").write_text(_page(OLD_CSS, OLD_HEADER), encoding="utf-8")
+    (docs / "reports" / "2026-11-02.html").write_text(_page(":root{--other}", OLD_HEADER), encoding="utf-8")
+    (docs / "heat.html").write_text("<html>沒有共用頁首</html>", encoding="utf-8")
+    assert len(stale_pages(docs)) == 3
+    done, failed = refresh_pages(docs, (OLD_CSS,))
+    assert len(done) == 2 and [p.name for p in failed] == ["2026-11-02.html"]
+    assert [p.name for p in stale_pages(docs)] == ["2026-11-02.html"]
+
+
+def test_push_html_refreshes_shell_before_git_add():
+    import inspect
+    import main
+    src = inspect.getsource(main._push_html)
+    assert src.index("refresh_pages()") < src.index('subprocess.run(["git", "add"]')

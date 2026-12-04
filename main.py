@@ -340,6 +340,14 @@ def _push_html(trade_date: date, failures: list | None = None) -> bool:
             failures.append(reason)
     try:
         import os
+        # 推之前把頁首不是最新版的頁面（每週籌碼、歷史存檔）換新；失敗只記 log，不擋推送（2026-12-05 Cody）
+        try:
+            from export.page_shell import refresh_pages
+            refreshed, _ = refresh_pages()
+            if refreshed:
+                logger.info("頁首換新 %d 頁", len(refreshed))
+        except Exception as exc:
+            logger.warning("頁首換新失敗：%s", exc)
         files_to_add = ["docs/index.html", "docs/chips.html"]
         if os.path.exists("docs/patterns.html"):
             files_to_add.append("docs/patterns.html")

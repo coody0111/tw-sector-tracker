@@ -7577,3 +7577,24 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 今晚 20:35 每週籌碼會產 12/04 那份，weekly.html 自己會是新版；舊存檔要靠 refresh_page_shell.py。
+
+## [2026-12-05] 每週籌碼左右並排表不給排序
+
+### 改了什麼
+- 異動檔案：export/weekly_chips_generator.py, tests/test_ui_theme.py, tests/test_weekly_chips.py
+- 邏輯說明：Debugger 12/05 🟡2，Cody 選 A。`_pairs`（融資增加｜減少、族群大戶增加｜減少）的表加 `data-nosort`，
+  登記在 NOSORT_ALLOWED；其他表照常可排序（新測試擋）。
+- 盤點（方法學第 2 條）：已產好的 weekly.html＋docs/weekly 5 份存檔不會重產、也不是頁首範圍，page_shell 換不到。
+  一次性補丁 /c/Users/Cody/AppData/Local/Temp/claude/C--Users-Cody-Desktop-tw-sector-tracker/06d7c00d-a583-4af1-8566-6c87188b0911/scratchpad/patch_weekly_nosort.py（只在表頭剛好「X｜增減｜Y｜增減」的 `<table>` 加 data-nosort）。
+  Developer 在複本試跑：6 頁各 2 張；去掉 data-nosort 後跟原檔逐字相同。發佈後在 master docs 跑一次。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] 並排表點表頭不會排序、其他表照常；JS 無錯誤
+- [ ] 在 master docs 複本跑補丁：只多 data-nosort，其他逐字相同
+- [ ] pytest：Developer bash 跑 1148 passed, 1 skipped
+
+### 特別注意
+- 無

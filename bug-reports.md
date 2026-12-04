@@ -8646,3 +8646,32 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（發佈後在 master 跑一次 `python scripts/refresh_page_shell.py`；🟡 並排表排序請 Cody 決定）
+
+## [2026-12-05] 報告 - 每週籌碼左右並排表不給排序
+
+驗 6e10bde9（交接 44c6b8f9）。補丁腳本只在 master docs 的複本上跑；master docs 現在已經是 b88df34e 換好頁首的版本（data-ui 跟 debug 的 UI_VERSION 相同）。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 補丁腳本放在 Developer session 的 scratchpad（Temp 資料夾，重開機或清理就會不見），發佈後要盡快在 master 跑。不然就把它放進 scripts/。
+
+### ✅ 驗證通過
+- **產生器**：`_pairs` 只有兩個呼叫點（族群大戶增加｜減少、融資增加｜減少），都會加 `data-nosort`，其他表不受影響。這次沒動 SORTABLE_TABLE_JS／共用樣式，UI_VERSION 不變，不會觸發全站頁首重寫。
+- **補丁（複製 master 的 weekly.html＋weekly/ 5 份）**：
+  - 6 頁各 2 張。把 `<table data-nosort>` 改回 `<table>` 後，跟原檔逐字相同。
+  - 在 12/05 頁首換新前的舊複本上跑，結果一樣（也是各 2 張、其餘逐字相同）。
+  - 補完再跑 `refresh_page_shell.py`，data-nosort 還在。
+- **實際頁面（Chrome 1280；weekly.html、10-30、11-13、11-27）**：
+  - 兩張並排表沒有排序按鈕，點表頭不會改變順序。
+  - 其他 7 張表都可以排序，點數字欄第一次是由高到低。
+  - 沒有 JS 錯誤。
+- **pytest**：1148 passed、1 skipped，debug 工作區乾淨。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（發佈後在 master docs 跑一次補丁）

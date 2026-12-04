@@ -64,7 +64,10 @@ def test_topbar_is_border_box_on_every_page():
 
 # ── 全站表格自動排序（2026-12-03 Cody：「只要有欄位都要做好排序」，選「所有表格」）──────────────
 # 要關掉某張表的排序：加 data-nosort，並在這裡登記理由。沒登記就加 data-nosort → 測試會擋。
-NOSORT_ALLOWED: dict = {}
+NOSORT_ALLOWED: dict = {
+    # 左右並排的「增加｜減少」對照表（融資、族群大戶）：一列是兩份名單各一名，點排序會打亂另一半（2026-12-05 Cody 選 A）
+    "weekly_chips_generator.py": "左右並排對照表",
+}
 
 PAGE_GENERATORS = ("index_generator", "chips_generator", "patterns_generator", "momentum_generator",
                    "recommend_generator", "watchlist_generator", "report_generator", "weekly_chips_generator")

@@ -78,6 +78,16 @@ def test_page_escapes_and_marks_estimate():
     assert "<b>台積電" not in html and "這是估計值" in html and "−92,241" in html and "櫃買" in html
 
 
+def test_side_by_side_tables_are_not_sortable():
+    """「增加｜減少」左右並排表一列是兩份名單各一名，不給排序；其他表照常可排序（2026-12-05 Cody 選 A）。"""
+    import re
+    html = render(_weekly(), ["2026-10-30"])
+    tables = re.findall(r"<table[^>]*>.*?</table>", html, re.S)
+    paired = [t for t in tables if "增減</th><th" in t and t.count(">增減</th>") == 2]
+    assert paired and all(t.startswith("<table data-nosort>") for t in paired)
+    assert all(t.startswith("<table>") for t in tables if t not in paired)
+
+
 def test_page_without_futures_or_danger():
     w = _weekly(futures=None)
     w["maintenance"] = {**w["maintenance"], "danger": []}

@@ -15,10 +15,10 @@ def _signed(v, fmt: str = "+.2f", suffix: str = "") -> str:
     return f'<td class="r {_dir(v)}">{format(v, fmt).replace("-", "−")}{suffix}</td>'
 
 
-def _table(head: list, rows: list, left: int = 1) -> str:
+def _table(head: list, rows: list, left: int = 1, nosort: bool = False) -> str:
     th = "".join(("<th>" if i < left else '<th class="r">') + f"{_e(h)}</th>" for i, h in enumerate(head))
     body = "".join(f"<tr>{r}</tr>" for r in rows)
-    return f'<div class="tw"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+    return f'<div class="tw"><table{" data-nosort" if nosort else ""}><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
 def _market(w: dict) -> str:
@@ -71,7 +71,8 @@ def _pairs(left_title: str, left: list, right_title: str, right: list, key: str,
     for i in range(max(len(left), len(right))):
         cell = lambda xs, name: (f'<th>{_e(xs[i][name])}</th>{_signed(xs[i][key], fmt)}' if i < len(xs) else '<th></th><td></td>')
         rows.append(cell(left, _name(left)) + cell(right, _name(right)))
-    return _table([left_title, "增減", right_title, "增減"], rows)
+    # 左右兩半是兩份各自的名單，整列排序會把另一半打亂（2026-12-05 Debugger 🟡，Cody 選不排序）
+    return _table([left_title, "增減", right_title, "增減"], rows, nosort=True)
 
 
 def _name(xs: list) -> str:

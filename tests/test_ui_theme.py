@@ -61,6 +61,69 @@ events.click(); events.focusout({relatedTarget:{}}); assert.equal(menu.hidden,tr
     subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True)
 
 
+def test_every_page_has_header_search():
+    for href, _ in NAV_PAGES:
+        header = topbar_html("t", href, "").split('</header>', 1)[0]
+        assert '<input class="ui-search"' in header
+        assert 'aria-label="搜尋股票代號或名稱"' in header
+
+
+def _run_header_search(root, scenario):
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    script = topbar_html("t", "index.html", "", root=root).split('<script>', 1)[1].split('</script>', 1)[0]
+    harness = r"""
+const assert=require('node:assert/strict');
+const listeners={}; let requests=[]; let mode='ok';
+function element(){return {hidden:true, children:[], attributes:{},
+  setAttribute(key,value){this.attributes[key]=value;},
+  removeAttribute(key){delete this.attributes[key];},
+  replaceChildren(...children){this.children=children;}, addEventListener(key,cb){listeners[key]=cb;},
+  scrollIntoView(){}};}
+const input=element(), results=element(), status=element();
+input.value='';
+const root={dataset:{root:process.argv[1]},querySelector(q){return {
+  '.ui-search':input, '.ui-search-results':results, '.ui-search-status':status}[q];},addEventListener(){}};
+const document={querySelector:q=>q==='.ui-search-box'?root:null,createElement:element,
+  addEventListener(){}, readyState:'loading', activeElement:input};
+const window={}, location={href:''};
+const data={'PCB':[{stock_id:'6108',name:'競國'}], 'LED':[{stock_id:'6108',name:'競國'},
+  {stock_id:'2466',name:'冠西電'}, {stock_id:'9999',name:'<img src=x onerror=alert(1)>'}]};
+global.fetch=async url=>{requests.push(url); if(mode==='reject')throw Error('offline');
+  return {ok:mode==='ok',json:async()=>data};};
+function key(value){listeners.keydown({key:value,preventDefault(){}});}
+async function type(value){input.value=value; await listeners.input();}
+""" + script + "\n(async()=>{" + scenario + "\n})().catch(error=>{console.error(error);process.exitCode=1;});"
+    subprocess.run([node, "-e", harness, root], check=True, capture_output=True, text=True)
+
+
+def test_search_matches_code_and_name():
+    for root in ("", "../"):
+        _run_header_search(root, r"""
+assert.equal(requests.length,0);
+await listeners.focus();
+await type('61'); assert.deepEqual(results.children.map(link=>link.textContent),['6108 競國']);
+await type('冠西'); assert.deepEqual(results.children.map(link=>link.textContent),['2466 冠西電']);
+key('Enter'); assert.equal(location.href,root.dataset.root+'chips.html#stock=2466');
+assert.deepEqual(requests,[root.dataset.root+'stocks/_sectors.json']);
+await type('9999'); assert.equal(results.children[0].textContent,'9999 <img src=x onerror=alert(1)>');
+""")
+
+
+def test_search_handles_missing_index():
+    for mode in ("reject", "404", "ok"):
+        _run_header_search("", f"""mode={mode!r};
+await listeners.focus(); await type('查無資料');
+assert.equal(status.textContent,mode==='ok'?'找不到符合的股票':'搜尋資料尚未產生');
+key('Enter'); assert.equal(location.href,'');
+""")
+
+
 def test_topbar_matches_index_layout():
     """2026-10-26 Cody：各分頁頁首照族群績效（index.html）：TW SECTOR TRACKER 小字＋頁名、日期靠右、導覽。"""
     html = render_topbar("個股推薦", "recommend.html", "2026-10-22", generated_at=datetime(2026, 10, 22, 15, 1))

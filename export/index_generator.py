@@ -28,11 +28,6 @@ from export.heat_section import HEAT_SECTION_CSS, render_section as render_heat_
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
-# 2026-11-30 Cody 選 A：族群頁改用跟其他頁一樣的共用頁首（一行、按鈕順序一致），搜尋框移到頁首下方、內容最上面。
-_INDEX_SEARCH_CSS = (".index-search{margin:0 0 16px}.index-search .search-wrap{max-width:420px}"
-                     ".index-search .stock-search{min-height:40px;font-size:.86rem}"
-                     "@media (max-width:520px){.index-search .search-wrap{max-width:none}.index-search .stock-search{min-height:44px}}")
-
 _TIER_LABEL ={"super": "超強", "strong": "強", "mid": "整理", "weak": "弱", "superweak": "超弱"}
 
 # 動能五級/溫度變化門檻：視覺spec定的經驗法則草案，沒有回測驗證（見 Global Constraints）。
@@ -980,17 +975,6 @@ a{color:inherit}
 .topbar .kicker{font-size:.62rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
 .topbar .updated{font-size:.72rem;color:var(--ink-3);margin-left:auto;font-family:var(--mono)}
 .topbar button{font-family:var(--mono);font-size:.68rem;background:var(--panel-2);border:1px solid var(--border);color:var(--ink-2);padding:5px 12px;border-radius:4px;cursor:pointer}
-.search-wrap{position:relative;flex:1;min-width:160px;max-width:320px}
-.stock-search{width:100%;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--ink);font-family:var(--sans);font-size:.8rem;outline:none}
-.stock-search:focus{border-color:var(--border-2)}
-.search-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--panel-2);border:1px solid var(--border-2);border-radius:6px;box-shadow:var(--shadow-2);z-index:50;max-height:360px;overflow-y:auto}
-.search-item{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:.8rem}
-.search-item:hover{background:var(--panel-3)}
-.search-item .si-id{font-family:var(--mono);color:var(--ink-3);font-size:.72rem;flex-shrink:0}
-.search-item .si-meta-icon{color:var(--accent)}
-.search-item .si-name{font-family:var(--serif);font-weight:600;color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-item .si-meta{color:var(--ink-3);font-size:.7rem;flex-shrink:0}
-.search-item .si-pct{font-family:var(--mono);font-weight:700;flex-shrink:0}
 .nav-links{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .nav-link{display:inline-flex;align-items:center;min-height:32px;font-family:var(--sans);font-size:.78rem;font-weight:600;padding:5px 14px;border-radius:6px;border:1px solid var(--border);color:var(--ink-2);text-decoration:none;transition:color .15s,border-color .15s,background .15s}
 .nav-link:hover{border-color:var(--ink-2);color:var(--ink)}
@@ -1516,14 +1500,6 @@ def generate(
         }
     card_meta_js = json.dumps(card_meta, ensure_ascii=False).replace("</", "<\\/")
 
-    stock_index = [
-        {"id": s["stock_id"], "name": s["stock_name"], "meta": meta_name, "pct": s["change_pct"] or 0.0}
-        for meta_name, stocks in stock_detail.items() for s in stocks if not s["no_data"]
-    ]
-    meta_index = [{"name": c["meta_name"], "pct": c["pct"]} for c in cards]
-    stock_index_js = json.dumps(stock_index, ensure_ascii=False).replace("</", "<\\/")
-    meta_index_js = json.dumps(meta_index, ensure_ascii=False).replace("</", "<\\/")
-
     ranking_mode_html = ""
     if is_intraday:
         ranking_mode_html = """
@@ -1545,7 +1521,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{_INDEX_SEARCH_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1553,13 +1529,6 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  <div class="index-search" role="search">
-    <div class="search-wrap">
-      <input id="stock-search" class="stock-search" placeholder="搜尋股票代號 / 名稱 / 族群…"
-        aria-label="搜尋股票代號、名稱或族群" oninput="searchStocks(this.value)" onblur="setTimeout(hideSearch,200)" autocomplete="off">
-      <div id="search-dropdown" class="search-dropdown" hidden></div>
-    </div>
-  </div>
   {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data), is_intraday)}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
@@ -1628,8 +1597,6 @@ def generate(
 <script>
 const STOCKS = {stock_detail_js};
 const CARD_META = {card_meta_js};
-const STOCK_INDEX = {stock_index_js};
-const META_INDEX = {meta_index_js};
 const DATA_MODE = '{"intraday" if is_intraday else "close"}';
 const SECTOR_VIEW_KEY = 'tw-sector-index-view-v2';   // v2：預設排序改熱度，舊的「今日漲跌」記憶不沿用
 const DEFAULT_SECTOR_VIEW = {{
@@ -2496,46 +2463,6 @@ function closeSectorDrawer() {{
   _drawerReturnFocus = null;
 }}
 
-/* ── 個股/族群搜尋 ── */
-function searchStocks(q) {{
-  const dd = document.getElementById('search-dropdown');
-  q = q.trim();
-  if (!q) {{ dd.hidden = true; return; }}
-
-  const stockMatches = STOCK_INDEX.filter(s => s.id.startsWith(q) || s.name.includes(q)).slice(0, 6);
-  const metaMatches = META_INDEX.filter(m => m.name.includes(q)).slice(0, 5);
-  if (!stockMatches.length && !metaMatches.length) {{ dd.hidden = true; return; }}
-
-  const stockHtml = stockMatches.map(s => {{
-    const col = s.pct > 0 ? 'var(--up)' : (s.pct < 0 ? 'var(--down)' : 'var(--ink-3)');
-    const sign = s.pct >= 0 ? '+' : '';
-    return `<div class="search-item" data-stock-id="${{escAttr(s.id)}}" onmousedown="selectSearchStock(this.dataset.stockId)">`
-      + `<span class="si-id">${{escHtml(s.id)}}</span><span class="si-name">${{escHtml(s.name)}}</span>`
-      + `<span class="si-meta">${{escHtml(s.meta)}}</span>`
-      + `<span class="si-pct" style="color:${{col}}">${{sign}}${{s.pct.toFixed(2)}}%</span></div>`;
-  }}).join('');
-  const metaHtml = metaMatches.map(m => {{
-    const col = m.pct > 0 ? 'var(--up)' : (m.pct < 0 ? 'var(--down)' : 'var(--ink-3)');
-    const sign = m.pct >= 0 ? '+' : '';
-    return `<div class="search-item" data-meta-name="${{escAttr(m.name)}}" onmousedown="selectSearchMeta(this.dataset.metaName)">`
-      + `<span class="si-id si-meta-icon">族群</span><span class="si-name">${{escHtml(m.name)}}</span>`
-      + `<span class="si-pct" style="color:${{col}}">${{sign}}${{m.pct.toFixed(2)}}%</span></div>`;
-  }}).join('');
-  dd.innerHTML = stockHtml + metaHtml;
-  dd.hidden = false;
-}}
-function hideSearch() {{ document.getElementById('search-dropdown').hidden = true; }}
-function selectSearchMeta(name) {{
-  document.getElementById('search-dropdown').hidden = true;
-  document.getElementById('stock-search').value = '';
-  selectGroup(name);
-}}
-function selectSearchStock(sid) {{
-  document.getElementById('search-dropdown').hidden = true;
-  document.getElementById('stock-search').value = '';
-  const entry = STOCK_INDEX.find(s => s.id === sid);
-  if (entry) selectGroup(entry.meta);
-}}
 
 // chips.html的外資/投信連買族群連結會產生 index.html#meta=族群名（見
 // export/chips_generator.py），舊版html_generator.py靠這段IIFE在載入時自動展開對應面板，
@@ -2546,7 +2473,7 @@ function selectSearchStock(sid) {{
   syncSectorControls();
   applySectorView();
   document.addEventListener('keydown', event => {{
-    if (event.key !== 'Escape' || document.getElementById('stockCardBackdrop')) return;
+    if (event.defaultPrevented || event.key !== 'Escape' || document.getElementById('stockCardBackdrop')) return;
     if (document.getElementById('sectorDrawer').classList.contains('open')) closeSectorDrawer();
   }});
   const h = decodeURIComponent(location.hash);

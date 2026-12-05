@@ -71,4 +71,16 @@ def test_refresh_pages_installs_new_nav_on_archives(tmp_path):
         html = path.read_text()
         assert page_version(html) == UI_VERSION
         assert 'class="ui-tools-menu"' in html
+        assert 'data-root="../"' in html
+        assert f'href="../{active}" aria-current="page"' in html
         assert BODY in html
+
+
+def test_refresh_archive_respects_existing_html_base(tmp_path):
+    archive = tmp_path / "weekly" / "2026-11-06.html"
+    archive.parent.mkdir()
+    archive.write_text(_page(CSS_START + "x" + CSS_END, OLD_HEADER).replace('<head>', '<head><base href="../">'))
+    assert refresh_pages(tmp_path) == ([archive], [])
+    html = archive.read_text()
+    assert '<base href="../">' in html and 'data-root=""' in html
+    assert 'href="weekly.html" aria-current="page"' in html

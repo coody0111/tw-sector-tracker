@@ -39,6 +39,15 @@ button,input,select{font-family:inherit}
 .ui-tools-menu{position:absolute;z-index:2;inset-block-start:100%;inset-inline-end:0;min-width:150px;padding:4px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);box-shadow:0 8px 24px #0006}
 .ui-tools-menu a{display:flex;align-items:center;min-height:44px;padding:4px 10px;color:var(--ui-ink-2);text-decoration:none;white-space:nowrap}
 .ui-tools-menu a[aria-current="page"]{background:var(--ui-panel-2);color:var(--ui-ink);font-weight:700}
+.ui-search-box{position:relative;flex:1 1 180px;max-width:248px;min-width:0;margin-left:auto}
+.ui-search{width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);color:var(--ui-ink);font:inherit}
+.ui-search::placeholder{color:var(--ui-ink-2)}
+.ui-search:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:1px}
+.ui-search-results,.ui-search-status{position:absolute;z-index:2;inset-block-start:100%;inset-inline:0;margin:4px 0 0;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);box-shadow:0 8px 24px #0006}
+.ui-search-results{max-height:min(360px,52vh);overflow:auto;padding:4px}
+.ui-search-status{padding:10px 12px;color:var(--ui-ink-2)}
+.ui-search-results a{display:flex;align-items:center;min-height:44px;padding:4px 8px;color:var(--ui-ink);text-decoration:none;overflow-wrap:anywhere}
+.ui-search-results a:hover,.ui-search-results a[aria-selected="true"]{background:var(--ui-panel-2);text-decoration:underline}
 .ui-main{max-width:var(--ui-max);margin:0 auto;padding:20px var(--ui-gutter) 80px}
 .ui-sticky-tabs{position:sticky;top:var(--ui-sticky-top);z-index:15;background:var(--ui-bg)}
 @media(max-width:1180px){:root{--ui-gutter:18px}}
@@ -49,6 +58,7 @@ button,input,select{font-family:inherit}
   .ui-date{margin-left:0;align-items:flex-start}
   .ui-nav{width:100%;margin-left:0}
   .ui-nav-link,.ui-tools-btn{padding-inline:7px}
+  .ui-search-box{flex-basis:100%;max-width:none;margin-left:0}
 }
 @media(max-width:340px){.ui-tools-menu{inset-inline-start:0;inset-inline-end:auto}}
 @media(prefers-reduced-motion:reduce){.ui-nav-link{transition:none}}
@@ -192,6 +202,94 @@ _TOOLS_MENU_JS = r"""
 })();
 """
 
+_HEADER_SEARCH_JS = r"""
+(function(){
+  const box = document.querySelector('.ui-search-box');
+  if (!box) return;
+  const input = box.querySelector('.ui-search');
+  const results = box.querySelector('.ui-search-results');
+  const status = box.querySelector('.ui-search-status');
+  const root = box.dataset.root;
+  let request, options = [], active = -1;
+  function readIndex() {
+    if (!request) request = fetch(root + 'stocks/_sectors.json').then(response => {
+      if (!response.ok) throw Error('stock index unavailable');
+      return response.json();
+    }).then(data => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      const stocks = new Map();
+      for (const members of Object.values(data)) {
+        if (!Array.isArray(members)) continue;
+        for (const stock of members) {
+          if (stock && typeof stock.stock_id === 'string' && stock.stock_id &&
+              typeof stock.name === 'string' && !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, stock);
+        }
+      }
+      return [...stocks.values()];
+    }).catch(() => null);
+    return request;
+  }
+  function close() {
+    results.hidden = status.hidden = true;
+    results.replaceChildren();
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    options = [];
+    active = -1;
+  }
+  async function update() {
+    const stocks = await readIndex();
+    if (document.activeElement !== input) return;
+    const query = input.value.trim().toLocaleLowerCase('zh-TW');
+    close();
+    const matches = query && stocks ? stocks.filter(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 8) : [];
+    if (!matches.length) {
+      if (stocks === null || query) {
+        status.textContent = stocks === null ? '搜尋資料尚未產生' : '找不到符合的股票';
+        status.hidden = false;
+      }
+      return;
+    }
+    options = matches.map((stock, index) => {
+      const link = document.createElement('a');
+      link.href = root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id);
+      link.textContent = stock.stock_id + ' ' + stock.name;
+      link.id = 'ui-stock-option-' + index;
+      link.tabIndex = -1;
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
+      return link;
+    });
+    results.replaceChildren(...options);
+    results.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  input.addEventListener('focus', update);
+  input.addEventListener('input', update);
+  box.addEventListener('focusout', event => { if (!box.contains(event.relatedTarget)) close(); });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape' && (!results.hidden || !status.hidden)) {
+      event.preventDefault();
+      close();
+    } else if (options.length && event.key === 'Enter') {
+      event.preventDefault();
+      location.href = options[Math.max(0, active)].href;
+    } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      if (active >= 0) options[active].setAttribute('aria-selected', 'false');
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      active = active < 0 && step < 0 ? options.length - 1 : (active + step + options.length) % options.length;
+      const selected = options[active];
+      selected.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', selected.id);
+      selected.scrollIntoView({block:'nearest'});
+    }
+  });
+})();
+"""
+
 
 # 量頁首實際高度寫進 --ui-sticky-top；頁首不固定（手機版）時寫 0，頁內分頁籤就黏在最上面。
 _STICKY_TOP_JS = (
@@ -220,21 +318,22 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
 # 頁首版本＝共用樣式＋頁首 script＋導覽的雜湊，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
 # 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁
 # （2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的）。
-UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + SORTABLE_TABLE_JS
+UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + _HEADER_SEARCH_JS + SORTABLE_TABLE_JS
                            + repr((NAV_MAIN, NAV_TOOLS))).encode("utf-8")).hexdigest()[:10]
 
 
-def topbar_html(title_html: str, active_href: str, date_html: str) -> str:
+def topbar_html(title_html: str, active_href: str, date_html: str, root: str = "") -> str:
     """頁首本體：title_html、date_html 是已經跳脫好的 HTML（page_shell 從舊頁面原樣搬過來也走這裡）。"""
+    link_root = _html_escape(root)
     links = "".join(
-        f'<a class="ui-nav-link active" href="{href}" aria-current="page">{label}</a>'
+        f'<a class="ui-nav-link active" href="{link_root}{href}" aria-current="page">{label}</a>'
         if href == active_href
-        else f'<a class="ui-nav-link" href="{href}">{label}</a>'
+        else f'<a class="ui-nav-link" href="{link_root}{href}">{label}</a>'
         for href, label in NAV_MAIN
     )
     tool_links = "".join(
-        f'<a role="menuitem" href="{href}" aria-current="page">{label}</a>'
-        if href == active_href else f'<a role="menuitem" href="{href}">{label}</a>'
+        f'<a role="menuitem" href="{link_root}{href}" aria-current="page">{label}</a>'
+        if href == active_href else f'<a role="menuitem" href="{link_root}{href}">{label}</a>'
         for href, label in NAV_TOOLS
     )
     tool_active = " active" if any(href == active_href for href, _ in NAV_TOOLS) else ""
@@ -245,9 +344,14 @@ def topbar_html(title_html: str, active_href: str, date_html: str) -> str:
         f'<button type="button" class="ui-tools-btn{tool_active}" aria-haspopup="true" aria-expanded="false" '
         'aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button>'
         f'<div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具">{tool_links}</div></div></nav>'
+        f'<div class="ui-search-box" role="search" data-root="{link_root}">'
+        '<input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" '
+        'aria-label="搜尋股票代號或名稱" placeholder="搜尋股票代號或名稱" aria-controls="ui-search-results" autocomplete="off">'
+        '<div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="股票搜尋結果" hidden></div>'
+        '<p class="ui-search-status" role="status" hidden></p></div>'
         f"{date_html}"
         "</div></header>"
-        f"<script>{_STICKY_TOP_JS}{_TOOLS_MENU_JS}{SORTABLE_TABLE_JS}</script>"
+        f"<script>{_STICKY_TOP_JS}{_TOOLS_MENU_JS}{_HEADER_SEARCH_JS}{SORTABLE_TABLE_JS}</script>"
     )
 
 

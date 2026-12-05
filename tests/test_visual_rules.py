@@ -60,3 +60,26 @@ def test_heat_cell_tint_formula():
 
 def test_numbers_are_tabular():
     assert 'table,.num{font-variant-numeric:tabular-nums}' in SHARED_CSS
+
+
+def test_heat_text_contrast_at_maximum_tint(homepage):
+    def rgb(value):
+        return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
+
+    def blend(first, second, ratio):
+        return [left * ratio + right * (1 - ratio) for left, right in zip(first, second)]
+
+    def luminance(color):
+        srgb = [channel / 255 for channel in color]
+        linear = [value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4 for value in srgb]
+        return sum(value * weight for value, weight in zip(linear, (.2126, .7152, .0722)))
+
+    palette = {key: rgb(value) for key, value in re.findall(r'--ui-(surface|text|up|down):#([\da-f]{6})', SHARED_CSS)}
+    tint = float(re.search(r',([\d.]+)\)"', _cell_style(99, 4)).group(1))
+    rules = {selector: rule for selectors, rule in _rules(homepage) for selector in selectors}
+    gain_rule = rules.get('.hx-table td[style] .up', '')
+    mix = re.search(r'color-mix\(in srgb,var\(--up\) (\d+)%,var\(--ui-text\)\)', gain_rule)
+    gain = blend(palette['up'], palette['text'], int(mix.group(1)) / 100) if mix else palette['up']
+    for direction, foreground in (('up', gain), ('down', palette['down'])):
+        background = blend(palette[direction], palette['surface'], tint)
+        assert (luminance(foreground) + .05) / (luminance(background) + .05) >= 4.5

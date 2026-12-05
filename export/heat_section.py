@@ -16,20 +16,20 @@ HEAT_SECTION_CSS = r"""
 .hx{margin:0 0 8px;padding:0 16px 8px}
 .hx .section-head{padding:18px 0 6px;align-items:flex-end}
 .hx .up{color:var(--up)}.hx .down{color:var(--down)}.hx .muted{color:var(--ink-3)}
-.hx-note{margin:0 0 10px;color:var(--ink-2);font-size:.76rem;line-height:1.55}
+.hx-note{margin:0 0 10px;color:var(--ink-2);font-size:.78125rem;line-height:1.55}
 .hx-movers{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 10px;font-size:.8rem;color:var(--ink-2)}
 .hx-movers b{color:var(--ink);font-weight:650}
-.hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:6px}
-.hx-table{width:100%;border-collapse:collapse;font-size:.82rem;white-space:nowrap}
+.hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+.hx-table{width:100%;border-collapse:collapse;font-size:.875rem;white-space:nowrap}
 .hx-table th{position:sticky;top:0;padding:8px 10px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
 .hx-table td{padding:7px 10px;border-bottom:1px solid var(--border)}
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
-.hx-score{color:var(--accent);font-weight:700}
+.hx-score{color:var(--ui-accent);font-weight:700}
 .hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
-button.hx-name:hover,button.hx-name:focus-visible{color:var(--accent);text-decoration:underline}
+button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decoration:underline}
 .hx-name.off{cursor:default;color:var(--ink-2)}.hx-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}
-.hx-pull{color:var(--accent)}
+.hx-pull{color:var(--ink-2)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
 @media(max-width:768px){.hx{padding:0 4px 8px}}
 """
@@ -68,6 +68,7 @@ def _status(s: str) -> str:
 
 
 RETURN_COLUMNS = (("pct", "今日"), ("cum3", "3 日"), ("cum5", "5 日"), ("cum7", "7 日"), ("cum14", "14 日"), ("cum21", "21 日"))
+HEAT_TINT_CAPS = {"pct": 4, "cum3": 7, "cum5": 9, "cum7": 11, "cum14": 15, "cum21": 18}
 
 
 def returns_rows(today_pct: dict, cum_data: list | None) -> list:
@@ -79,17 +80,13 @@ def returns_rows(today_pct: dict, cum_data: list | None) -> list:
              **{k: cum.get(n, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
 
 
-def _cell_style(v, scale: float) -> str:
-    """漲幅格子紅漲綠跌、越深越強；scale＝這一欄絕對值的 90 百分位（一兩個極端值不會把其他格洗淡）。"""
-    if v is None:
+def _cell_style(v, cap: float) -> str:
+    """固定欄位上限讓不同日期的相同漲幅使用相同底色。"""
+    if v is None or v == 0:
         return ""
-    a = 0.06 + 0.42 * min(abs(v) / scale, 1) if scale else 0.06
-    rgb = "230,67,47" if v > 0 else "55,178,92" if v < 0 else "152,160,180"
+    a = 0.03 + 0.22 * min(abs(v) / cap, 1)
+    rgb = "255,90,95" if v > 0 else "34,197,94"
     return f' style="background:rgba({rgb},{a:.2f})"'
-
-
-def _pct2(v) -> str:
-    return '<span class="muted">—</span>' if v is None else f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):.2f}%"
 
 
 def _name_cell(name: str, n, clickable: bool) -> str:
@@ -101,12 +98,12 @@ def _name_cell(name: str, n, clickable: bool) -> str:
             f'{_e(name)}<small>今日無行情</small></span>')
 
 
-def _row(name: str, h: dict | None, r: dict | None, scales: dict) -> str:
+def _row(name: str, h: dict | None, r: dict | None) -> str:
     r = r or {}
     na = '<td class="r muted">—</td>'
     heat_cells = (f'<td class="r tabular hx-score">{h["score"]:.0f}</td><td class="r">{_change(h)}</td>'
                   if h and h.get("score") is not None else na * 2)
-    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), scales[k])}>{_pct2(r.get(k))}</td>'
+    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
                         for k, _ in RETURN_COLUMNS)
     chip_cells = (
         f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td><td class="r tabular">{_ratio(h.get("inst_breadth"))}</td>'
@@ -141,15 +138,11 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
                                   -(by_ret.get(n, {}).get("cum5") or -999)))
     d = heat.get("date") or ""
     when = (f"熱度 {d[5:7]}/{d[8:10]} 收盤資料" if d else "熱度還沒算") + (" · 漲幅盤中，未收盤確認" if is_intraday else "")
-    head = ('<div class="section-head compact"><div><span class="eyebrow">SECTOR HEAT</span>'
+    head = ('<div class="section-head compact"><div>'
             f'<h2 id="heat-title">族群熱度與漲幅</h2></div><span class="count">{len(names)} 個族群 · {when}</span></div>')
     if not names:
         body = '<div class="hx-empty">還沒有熱度資料（每晚籌碼到齊後產生）。</div>'
     else:
-        scales = {}
-        for k, _ in RETURN_COLUMNS:
-            vals = sorted(abs(v) for v in (by_ret.get(n, {}).get(k) for n in names) if v is not None)
-            scales[k] = vals[int(len(vals) * 0.9)] if vals else 0
         ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
         body = (
             '<p class="hx-note">熱度＝近 21 日漲幅與法人買超占比的百分位平均（0～100），只算有流動性的成分股（族群至少 5 檔）、用還原價，'
@@ -163,7 +156,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
             '<th class="r">站上 MA20</th><th class="r">漲停</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
-            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), scales) for n in names)}</tbody></table></div>'
+            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n)) for n in names)}</tbody></table></div>'
         )
     return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section>{END}'
 

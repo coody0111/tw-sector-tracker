@@ -1,6 +1,6 @@
 import pandas as pd
 
-from export.index_generator import classify_tier, classify_temp, heat_bg, build_stock_detail_data
+from export.index_generator import classify_tier, classify_temp, build_stock_detail_data
 
 
 def test_classify_tier_superweak_when_streak_very_negative():
@@ -57,20 +57,6 @@ def test_classify_temp_hot_and_cold_thresholds():
     assert classify_temp(4.9) is None  # 未達門檻
     assert classify_temp(-4.9) is None
     assert classify_temp(None) is None
-
-
-def test_heat_bg_uses_fixed_absolute_pct_bands_symmetrically():
-    assert "var(--up) 18%" in heat_bg(0.5)
-    assert "var(--up) 30%" in heat_bg(1.0)
-    assert "var(--up) 46%" in heat_bg(2.0)
-    assert "var(--up) 62%" in heat_bg(4.0)
-    assert "var(--down) 30%" in heat_bg(-1.0)
-    assert "var(--down) 62%" in heat_bg(-8.0)
-
-
-def test_heat_bg_is_independent_of_daily_market_max_for_cross_day_consistency():
-    assert heat_bg(1.5, max_abs_pct=2.0) == heat_bg(1.5, max_abs_pct=10.0)
-    assert "var(--up) 18%" in heat_bg(0.0, max_abs_pct=0.0)
 
 
 from export.index_generator import find_turning_points, find_anomaly_cards, find_rank_crossings
@@ -401,7 +387,6 @@ def test_build_heatgrid_cards_ranks_by_avg_change_pct_and_includes_all_fields():
     assert a["foreign_streak"] == 3 and a["trust_streak"] == 0
     assert a["last_week_pct"] == 1.0 and a["this_week_pct"] == 6.0
     assert a["accel"] == 5.0
-    assert "color-mix" in a["heat_bg"]
 
     b = cards[1]
     assert b["pct"] == -3.0
@@ -414,7 +399,6 @@ def test_build_heatgrid_cards_ranks_by_avg_change_pct_and_includes_all_fields():
     assert b["foreign_streak"] == -1 and b["trust_streak"] == 2
     assert b["last_week_pct"] == -1.0 and b["this_week_pct"] == -3.5
     assert b["accel"] == -2.5
-    assert "color-mix" in b["heat_bg"]
 
 
 def test_build_heatgrid_cards_handles_missing_signals_gracefully():
@@ -437,7 +421,6 @@ def test_build_heatgrid_cards_handles_missing_signals_gracefully():
     assert card["accel"] is None
     assert card["cum3"] is None and card["cum5"] is None and card["cum7"] is None
     assert card["rank_delta"] is None
-    assert "color-mix" in card["heat_bg"]  # 就算完全沒有enrichment資料，heat_bg仍要能算(靠pct本身)
 
 
 def test_build_heatgrid_cards_attaches_cum_badges_and_rank_delta():
@@ -1967,7 +1950,7 @@ def test_generate_defaults_to_heat_sort_with_heat_chip(tmp_path):
     generate(date(2026, 10, 28), _sample_meta_perf(), _sample_universe_df(), {}, {}, _sample_prices_df(), {},
              output_path=str(output_path), heat=heat)
     html = output_path.read_text(encoding="utf-8")
-    assert 'data-heat="87.5"' in html and "熱度 88" in html
+    assert 'data-heat="87.5"' in html and '熱度 <span class="hx-score">88</span>' in html
     assert '<option value="heat">熱度（10/27）</option>' in html
     assert "sort:'heat'" in html and "tw-sector-index-view-v2" in html
 

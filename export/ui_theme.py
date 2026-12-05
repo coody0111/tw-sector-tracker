@@ -8,25 +8,34 @@ from html import escape as _html_escape
 CSS_START, CSS_END = "/*ui-shell*/", "/*/ui-shell*/"
 
 SHARED_CSS = CSS_START + r"""
-:root{--ui-bg:#080B12;--ui-panel:#0F1420;--ui-panel-2:#161D2C;--ui-border:#293346;--ui-border-strong:#37435C;--ui-ink:#DADFE8;--ui-ink-2:#98A0B4;--ui-ink-3:#636B80;--ui-up:#E6432F;--ui-down:#37B25C;--ui-accent:#F0BB55;--ui-radius:6px}
+:root{
+  --ui-bg:#0b0f14;--ui-surface:#11161d;--ui-surface-2:#161c24;--ui-line:#222b36;
+  --ui-text:#e7ecf2;--ui-muted:#8a96a3;--ui-faint:#5d6875;
+  --ui-accent:#f0b429;--ui-up:#ff5a5f;--ui-down:#22c55e;--ui-radius:8px;
+  --ui-panel:var(--ui-surface);--ui-panel-2:var(--ui-surface-2);--ui-border:var(--ui-line);
+  --ui-border-strong:color-mix(in srgb,var(--ui-line) 75%,var(--ui-muted));
+  --ui-ink:var(--ui-text);--ui-ink-2:var(--ui-muted);--ui-ink-3:var(--ui-muted);
+}
+table,.num{font-variant-numeric:tabular-nums}
+.btn-primary{--ui-button-bg:var(--ui-accent);--ui-button-border:var(--ui-accent);--ui-button-text:var(--ui-bg);background:var(--ui-button-bg);border-color:var(--ui-button-border);color:var(--ui-button-text)}
 .ui-page-summary{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}.ui-summary-item{min-width:124px;padding:9px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}.ui-summary-label{display:block;color:var(--ui-ink-3);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase}.ui-summary-value{display:block;margin-top:2px;color:var(--ui-ink);font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums}.ui-summary-note{display:block;color:var(--ui-ink-2);font-size:.68rem}
-.ui-event-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2);font-size:.68rem;font-weight:700;white-space:nowrap}.ui-event-badge[data-direction="up"]{color:var(--ui-up);border-color:rgba(230,67,47,.48);background:rgba(230,67,47,.10)}.ui-event-badge[data-direction="down"]{color:var(--ui-down);border-color:rgba(55,178,92,.48);background:rgba(55,178,92,.10)}.ui-event-badge[data-confidence="draft"]{border-style:dashed;color:var(--ui-ink-3);background:transparent}
+.ui-event-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2);font-size:.68rem;font-weight:700;white-space:nowrap}.ui-event-badge[data-confidence="draft"]{border-style:dashed;color:var(--ui-ink-3);background:transparent}
 .ui-empty{padding:16px 12px;border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius);color:var(--ui-ink-2);font-size:.76rem;text-align:center}.ui-empty strong{display:block;color:var(--ui-ink);margin-bottom:3px}.ui-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.ui-compact-card{display:grid;gap:5px;min-width:0;padding:11px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);transition:border-color .15s,background .15s,transform .15s}.ui-compact-card:hover{border-color:var(--ui-border-strong);background:var(--ui-panel-2);transform:translateY(-1px)}.ui-card-head{display:flex;align-items:baseline;gap:7px;min-width:0}.ui-card-name{overflow:hidden;color:var(--ui-ink);font-size:.86rem;font-weight:750;text-overflow:ellipsis;white-space:nowrap}.ui-card-id{color:var(--ui-ink-3);font-size:.68rem;font-variant-numeric:tabular-nums}.ui-card-meta{overflow:hidden;color:var(--ui-ink-2);font-size:.7rem;text-overflow:ellipsis;white-space:nowrap}.ui-card-stats{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;color:var(--ui-ink-2);font-size:.72rem;font-variant-numeric:tabular-nums}.ui-card-detail{margin-top:3px;padding-top:7px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem}
 @media(max-width:640px){.ui-summary-item{flex:1 1 100px;min-width:0}.ui-card-grid{grid-template-columns:1fr}.ui-compact-card{padding:9px 10px}.ui-compact-card:hover{transform:none}}@media(prefers-reduced-motion:reduce){.ui-compact-card{transition:none}.ui-compact-card:hover{transform:none}}
 """ + r"""
 /* 頁內 sticky 元素須讓出頁首實際高度，由頁首的 ResizeObserver 更新。 */
-:root{--ui-sans:"Public Sans",-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
+:root{--ui-sans:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
 body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;line-height:1.55}
 button,input,select{font-family:inherit}
 /* 頁首一律 border-box：沒有全域 reset 的頁面（report／weekly）按鈕會變 44px、頁首 72px（2026-11-30 Cody「每一個點進去都怪怪的」） */
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
-.ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:rgba(8,11,18,.94);backdrop-filter:blur(12px)}
+.ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
 .ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
 .ui-brand{min-width:0;line-height:1.3}
 .ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
 .ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
 .ui-date{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-left:auto;font-family:var(--ui-mono);line-height:1.2;font-variant-numeric:tabular-nums}
-.ui-date strong{color:var(--ui-accent);font-size:.68rem;font-weight:700}
+.ui-date strong{color:var(--ui-text);font-size:.75rem;font-weight:700}
 .ui-date span{color:var(--ui-ink-3);font-size:.64rem}
 .ui-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .ui-nav-link,.ui-tools-btn{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ui-ink-2);font:700 .9375rem/1.3 var(--ui-sans);text-decoration:none;white-space:nowrap}
@@ -65,7 +74,7 @@ button,input,select{font-family:inherit}
 /* 全站表格自動排序（SORTABLE_TABLE_JS）：表頭變成按鈕，排序方向顯示在後面 */
 .ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
 th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
-th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
 """ + CSS_END
 
 # 全站表格自動排序（2026-12-03 Cody：「只要有欄位都要做好排序」，選「所有表格」）。

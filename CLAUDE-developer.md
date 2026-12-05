@@ -220,6 +220,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-03 | 族群漲幅表跟熱度表重複（同一指標兩種算法） | `tests/test_index_generator.py::test_index_has_no_duplicate_metric_columns` |
 | 12-03 | 有欄位的表不能排序 | `tests/test_ui_theme.py`（`NOSORT_ALLOWED`） |
 | 12-05 | 頁首修好了，但不會重產的頁（每週籌碼、歷史存檔）一直是舊的 | 頁首版本 `<header data-ui>`＋每次推網頁前 `page_shell.refresh_pages()` 換新＋`healthcheck.py`「頁首版本」 |
+| 12-05 | Mac 上 githooks 沒有執行權限，守門程式默默沒跑；加權限後內建 Python 3.9 又讀不懂型別註記 | `tests/test_git_guard.py`（hook 權限 100755、3.9 可解析） |
 
 ---
 

@@ -1379,6 +1379,10 @@ def generate(
     heat_date = (heat or {}).get("date") or ""
     for c in cards:
         c["heat_score"] = heat_scores.get(c["meta_name"])
+    quote_members = universe_df[universe_df["stock_id"].isin(prices_df["stock_id"])] if (
+        prices_df is not None and "stock_id" in prices_df and {"stock_id", "meta_sector"} <= set(universe_df.columns)
+    ) else None
+    member_counts = quote_members.groupby("meta_sector")["stock_id"].nunique().to_dict() if quote_members is not None else {}
     anomaly_cards = find_anomaly_cards(meta_perf, meta_signals, heatgrid_windows)
     research_buckets = build_research_buckets(cards, anomaly_cards, rank_history)
     bucket_by_name = {
@@ -1459,7 +1463,7 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data), is_intraday)}
+  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts), is_intraday)}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
   </section>

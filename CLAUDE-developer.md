@@ -7,6 +7,22 @@
 
 ---
 
+## 筆電工具分工：Claude Code 規劃，Codex 實作與驗證
+
+本節僅適用於筆電的 `laptop`（Developer）與 `laptop-debug`（Debugger）工作流程；桌電 `master`／`debug` 維持既有規則，不因共用或同步本文件而套用本節分工。先確認本機與分支；無法確認時先問 Cody，不切換分支來套用規則。
+
+筆電由 Claude Code 負責需求與規劃，Codex 擔任 Developer，另一個獨立 Codex 對話在 debug worktree 擔任 Debugger；兩個 Codex 不共用對話，不以 Developer 自驗取代獨立驗證。各工具共用對應角色的規則與交接文件。
+
+1. **Claude Code 定義需求與規劃**：訪談 Cody、釐清目標與非目標、功能與 UI 行為、資料口徑、邊界案例及驗收條件；維護 `docs/superpowers/specs/` 的需求規格、`docs/superpowers/plans/` 的實作計畫，以及必要的領域詞彙／ADR。
+2. **Cody 確認後才交接實作**：Claude Code 的交接需列出 spec／plan 路徑、已確認範圍、待決問題及驗收方式，記錄 Cody 的實際確認狀態。文件存在、原型驗過或代理說「通過」，都不等於需求已獲核准。
+3. **Codex 依核准規格實作**：先讀對應 spec／plan 與確認紀錄，再修改程式、補測試、修 bug、更新進度及技術交接。範圍內的程式組織與實作細節可自行處理，不必把每個 coding 步驟重新送規劃。
+4. **需求缺口交回 Claude Code**：新增需求、變更功能／UI 行為、資料定義、策略門檻、範圍或驗收條件時，Codex 整理問題、技術限制與選項，請 Claude Code 補定義並由 Cody 確認；不自行訪談定案、補造產品規格或把假設當核准。可先處理不依賴該決策的已核准工作。
+5. **Codex Debugger 獨立驗證**：Codex Developer 完成後依既有筆電交接流程主動通知另一個 Codex Debugger，按核准規格驗證並回報；缺陷交回 Developer 修復後再複驗。功能通過、部署核准與 git 操作授權分開判斷。
+
+若 Cody 在 Codex 對話提出「制定需求／規劃」，Codex 應說明交由 Claude Code 並整理交接問題；沒有可用傳訊介面時明示尚未送出，不假稱已交接。既有文件可作規劃輸入，但不因這次分工調整而自動標成「Claude Code 已確認」。
+
+---
+
 ## 專案結構
 
 ```
@@ -144,6 +160,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    - 有 🔴 → 修 → 照上面流程再交一次。
    - 全部 ✅ → 照下面「發佈到 master」→ 告訴 Cody 結果（改了什麼、驗了什麼）。
    - 🟡 裡需要 Cody 做決定的設計取捨 → **停下來問 Cody**，不要自己拍板。
+     筆電的需求／設計取捨依「筆電工具分工」：交由 Claude Code 補定義或更新 spec／plan，再由 Cody 確認；一般執行授權仍直接詢問 Cody。桌電維持原流程。
 3. 同一個問題來回 3 輪還沒過 → 停下來找 Cody。
 
 **發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
@@ -169,6 +186,11 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
   - 內容等同 `/grill-with-docs`，但那個標了 `disable-model-invocation`、只能你手動打；**直接點名這兩個底層 skill，Claude 才能自動觸發**，不用等你下指令。
 - **表格一律可排序**（2026-12-03 Cody）：用共用頁首（`render_topbar`）的頁面，所有 `<table>` 自動可點欄位排序（`ui_theme.SORTABLE_TABLE_JS`，有 `<thead>` 或第一列全是 `<th>` 就行）。不要排序要加 `data-nosort` 並登記在 `tests/test_ui_theme.py::NOSORT_ALLOWED`，測試會擋。
 - **UI 設計要用 UI Pro Max**：畫面/視覺相關的設計（配色、排版、元件風格）要用 `ui-ux-pro-max` skill，不要憑感覺套版。
+
+**筆電（依「筆電工具分工」，上面兩條桌電規則在筆電改成這樣）**
+- **Claude Code 規劃前先 brainstorming**：使用 `grilling` ＋ `domain-modeling` 技能釐清需求與設計，將已確認內容寫入 spec／plan 及必要的 `docs/CONTEXT.md`／ADR。
+- **Codex 開發前讀核准文件**：依上方工具分工執行；規劃缺漏就回報 Claude Code，不在實作階段自行重定需求。
+- **UI 工作**：Claude Code 制定設計，Codex 落實與檢查已核准設計（有 UI Pro Max 就用；技能建議不取代需求核准，也不授權擴張改版範圍）。
 
 ---
 
@@ -385,8 +407,12 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
 （輔助：`Get-ScheduledTask -TaskName "TW-Sector-*"` 查得到排程的是桌電。兩台都有 debug worktree，別只看有沒有。）
 
 ### 在筆電
+筆電的 debug worktree 資料夾名稱可能不是 `../tw-sector-tracker-debug`（目前是 `../tw-sector-tracker-debug-worktree`）：
+先用 `git worktree list --porcelain` 找 `branch refs/heads/laptop-debug` 對應的路徑，設成 shell 變數 `DEBUG_WORKTREE`，
+下面寫 `../tw-sector-tracker-debug` 的地方在筆電一律換成 `"$DEBUG_WORKTREE"`。
+
 1. 開工（照順序）：`git fetch` → `git checkout laptop` → `git merge laptop-debug`（先收筆電 Debugger 還沒合進來的報告）
-   → `git merge origin/master`（跟上桌電）→ `git -C ../tw-sector-tracker-debug merge --ff-only laptop`
+   → `git merge origin/master`（跟上桌電）→ `git -C "$DEBUG_WORKTREE" merge --ff-only laptop`
    → `cp CLAUDE-developer.md CLAUDE.md`。第一次用見最下面「筆電第一次設定」。
 2. 只在 `laptop` 分支改、commit；**不要動 master、不要 push master**。
 3. 不要跑會 push 的 `python main.py`（筆電 `data/` 是另一份，推上去會蓋掉桌電的網頁）；要看效果用 `--no-push`。
@@ -397,6 +423,8 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
    - `git -C ../tw-sector-tracker-debug merge --ff-only laptop`（筆電的 Debugger 跟的是 **laptop**，不是 master）
    - `ListAgents` 找 `tw-sector-tracker-debug` 開頭的**本機** session（Remote Control 連著時別選到桌電的）→ `SendMessage`：
      「請驗 debug-tasks.md 最下面的『筆電：任務名稱』，commit `<hash>`，laptop-debug 已 merge laptop」
+   - **在 Codex**：用 `codex agents` 找既有對話，以 `codex queue --thread '<Debugger 對話 UUID>' --message '<交接內容>'` 通知，
+     訊息附上 Developer 對話 UUID（`CODEX_THREAD_ID`）供回覆。實際送出才算「已交接」，失敗就明確回報「尚未通知」與原因；寫進文件不等於通知成功。
    - 收到回報：`git merge laptop-debug`（只有 `bug-reports.md`）→ `git -C ../tw-sector-tracker-debug merge --ff-only laptop`
    - 🔴 → 在 laptop 修，再交一次；同一個問題 3 輪沒過就找 Cody。
 7. **全部 ✅ 才** `git push origin laptop`（`laptop-debug` 永遠不 push），告訴 Cody
@@ -441,3 +469,5 @@ git config core.hooksPath githooks          # git hook（見「工作流自檢�
 ```
 筆電的 Debugger 分支叫 `laptop-debug`，跟桌電的 `debug` 分開，**永遠不 push**。
 然後開兩個 Claude Code：一個在 `tw-sector-tracker`（Developer）、一個在 `tw-sector-tracker-debug`（Debugger）。
+**筆電目前的配置**（依「筆電工具分工」）：需求與規劃由 Claude Code 負責；實作在 `tw-sector-tracker` 開 Codex（Developer），
+驗證在 debug worktree 開另一個 Codex（Debugger）對話。桌電維持原配置。

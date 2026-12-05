@@ -39,7 +39,7 @@ def refresh_shell(html: str, legacy_css: tuple = ()) -> str | None:
         html = html.replace(old, SHARED_CSS, 1)
     header = _HEADER.search(html).group(0)
     title = re.search(r'<h1 class="ui-title">(.*?)</h1>', header, re.S)
-    active = re.search(r'class="ui-nav-link active" href="([^"]+)"', header)
+    active = re.search(r'<a (?:class="ui-nav-link active"|role="menuitem") href="([^"]+)" aria-current="page"', header)
     date = re.search(r'<div class="ui-date">.*?</div>', header, re.S)
     new = topbar_html(title.group(1) if title else "", active.group(1) if active else "",
                       date.group(0) if date else '<div class="ui-date"></div>')

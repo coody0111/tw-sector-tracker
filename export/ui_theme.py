@@ -14,39 +14,43 @@ SHARED_CSS = CSS_START + r"""
 .ui-empty{padding:16px 12px;border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius);color:var(--ui-ink-2);font-size:.76rem;text-align:center}.ui-empty strong{display:block;color:var(--ui-ink);margin-bottom:3px}.ui-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.ui-compact-card{display:grid;gap:5px;min-width:0;padding:11px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);transition:border-color .15s,background .15s,transform .15s}.ui-compact-card:hover{border-color:var(--ui-border-strong);background:var(--ui-panel-2);transform:translateY(-1px)}.ui-card-head{display:flex;align-items:baseline;gap:7px;min-width:0}.ui-card-name{overflow:hidden;color:var(--ui-ink);font-size:.86rem;font-weight:750;text-overflow:ellipsis;white-space:nowrap}.ui-card-id{color:var(--ui-ink-3);font-size:.68rem;font-variant-numeric:tabular-nums}.ui-card-meta{overflow:hidden;color:var(--ui-ink-2);font-size:.7rem;text-overflow:ellipsis;white-space:nowrap}.ui-card-stats{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;color:var(--ui-ink-2);font-size:.72rem;font-variant-numeric:tabular-nums}.ui-card-detail{margin-top:3px;padding-top:7px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem}
 @media(max-width:640px){.ui-summary-item{flex:1 1 100px;min-width:0}.ui-card-grid{grid-template-columns:1fr}.ui-compact-card{padding:9px 10px}.ui-compact-card:hover{transform:none}}@media(prefers-reduced-motion:reduce){.ui-compact-card{transition:none}.ui-compact-card:hover{transform:none}}
 """ + r"""
-/* 頁面骨架（2026-10-21 統一）：頁首、頁名、左右留白、內容寬度、字型。各頁 CSS 不要再自訂 body / 頁首。
-   2026-10-26 Cody：「這幾個分頁都要整合成一樣的吧 參照族群績效」→ 頁首照 index.html：左邊 TW SECTOR TRACKER 小字＋襯線頁名、
-   資料日期靠右、導覽在最右；頁首撐滿寬度、內容寬 1560、左右留白 26（index_generator.py 的 .topbar／.page-shell）。 */
-/* --ui-sticky-top：頁內 sticky 元素（分頁籤、工具列）要讓出的高度＝頁首實際高度；render_topbar() 附的 script 會依實際量到的值覆寫（頁首折行時會超過 52px）。 */
-:root{--ui-sans:"Public Sans",-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:52px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
+/* 頁內 sticky 元素須讓出頁首實際高度，由頁首的 ResizeObserver 更新。 */
+:root{--ui-sans:"Public Sans",-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
 body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;line-height:1.55}
 button,input,select{font-family:inherit}
 /* 頁首一律 border-box：沒有全域 reset 的頁面（report／weekly）按鈕會變 44px、頁首 72px（2026-11-30 Cody「每一個點進去都怪怪的」） */
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
 .ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:rgba(8,11,18,.94);backdrop-filter:blur(12px)}
-.ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;min-height:var(--ui-topbar-h);padding:10px 0}
-.ui-brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
-.ui-kicker{color:var(--ui-accent);font-size:.62rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
-.ui-title{margin:0;color:var(--ui-ink);font-family:var(--ui-serif);font-size:1.08rem;font-weight:600;letter-spacing:.01em;line-height:1.3}
+.ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
+.ui-brand{min-width:0;line-height:1.3}
+.ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
+.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
 .ui-date{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-left:auto;font-family:var(--ui-mono);line-height:1.2;font-variant-numeric:tabular-nums}
 .ui-date strong{color:var(--ui-accent);font-size:.68rem;font-weight:700}
 .ui-date span{color:var(--ui-ink-3);font-size:.64rem}
-.ui-nav{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.ui-nav-link{display:inline-flex;align-items:center;min-height:32px;padding:5px 14px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);color:var(--ui-ink-2);font-family:var(--ui-sans);font-size:.78rem;font-weight:600;text-decoration:none;transition:color .15s,border-color .15s,background .15s}
-.ui-nav-link:hover{color:var(--ui-ink);border-color:var(--ui-border-strong);background:var(--ui-panel)}
-.ui-nav-link.active{color:var(--ui-ink);border-color:var(--ui-accent);background:var(--ui-panel-2)}
-.ui-nav-link:focus-visible{outline:3px solid var(--ui-accent);outline-offset:2px}
+.ui-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.ui-nav-link,.ui-tools-btn{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ui-ink-2);font:700 .9375rem/1.3 var(--ui-sans);text-decoration:none;white-space:nowrap}
+.ui-nav-link:hover,.ui-tools-btn:hover,.ui-tools-menu a:hover{color:var(--ui-ink);background:var(--ui-panel-2)}
+.ui-nav-link.active{color:var(--ui-ink);border-bottom-color:var(--ui-accent)}
+.ui-tools-btn.active{color:var(--ui-ink);border-bottom-color:var(--ui-accent)}
+.ui-nav-link:focus-visible,.ui-tools-btn:focus-visible,.ui-tools-menu a:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
+.ui-tools{position:relative;min-width:0}
+.ui-tools-btn{gap:5px;cursor:pointer}
+.ui-tools-menu{position:absolute;z-index:2;inset-block-start:100%;inset-inline-end:0;min-width:150px;padding:4px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);box-shadow:0 8px 24px #0006}
+.ui-tools-menu a{display:flex;align-items:center;min-height:44px;padding:4px 10px;color:var(--ui-ink-2);text-decoration:none;white-space:nowrap}
+.ui-tools-menu a[aria-current="page"]{background:var(--ui-panel-2);color:var(--ui-ink);font-weight:700}
 .ui-main{max-width:var(--ui-max);margin:0 auto;padding:20px var(--ui-gutter) 80px}
 .ui-sticky-tabs{position:sticky;top:var(--ui-sticky-top);z-index:15;background:var(--ui-bg)}
 @media(max-width:1180px){:root{--ui-gutter:18px}}
-@media(max-width:760px){
+@media(max-width:767px){
   :root{--ui-gutter:12px;--ui-sticky-top:0px}
   .ui-topbar{position:static}
-  .ui-topbar-inner{padding:12px 0}
+  .ui-topbar-inner{padding:8px 0}
   .ui-date{margin-left:0;align-items:flex-start}
-  .ui-nav{order:3;width:100%;margin-left:0;overflow-x:auto}
-  .ui-nav-link{min-height:44px;padding:5px 12px}
+  .ui-nav{width:100%;margin-left:0}
+  .ui-nav-link,.ui-tools-btn{padding-inline:7px}
 }
+@media(max-width:340px){.ui-tools-menu{inset-inline-start:0;inset-inline-end:auto}}
 @media(prefers-reduced-motion:reduce){.ui-nav-link{transition:none}}
 /* 全站表格自動排序（SORTABLE_TABLE_JS）：表頭變成按鈕，排序方向顯示在後面 */
 .ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
@@ -147,17 +151,46 @@ SORTABLE_TABLE_JS = r"""
 """
 
 
-# 頁首切頁按鈕：(檔名, 顯示名稱)。順序與名稱跟 index.html 的導覽一致。
-NAV_PAGES = (
+NAV_MAIN = (
+    ("index.html", "族群與資金"),
+    ("patterns.html", "形態掃描"),
+    ("watchlist.html", "我的研究"),
+)
+NAV_TOOLS = (
     ("report.html", "每日報告"),
     ("weekly.html", "每週籌碼"),
-    ("index.html", "族群績效"),
-    ("chips.html", "籌碼分析"),
-    ("patterns.html", "形態掃描"),
-    ("momentum.html", "逆轟策略"),
     ("recommend.html", "個股推薦"),
-    ("watchlist.html", "自選股"),
+    ("momentum.html", "逆轟策略"),
+    ("chips.html", "完整籌碼表"),
 )
+NAV_PAGES = NAV_MAIN + NAV_TOOLS
+
+_TOOLS_MENU_JS = r"""
+(function(){
+  const tools = document.querySelector('.ui-tools');
+  if (!tools) return;
+  const button = tools.querySelector('.ui-tools-btn');
+  const menu = tools.querySelector('.ui-tools-menu');
+  function setOpen(open, restoreFocus = false) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (restoreFocus) button.focus();
+  }
+  button.addEventListener('click', () => setOpen(menu.hidden));
+  tools.addEventListener('keydown', event => {
+    if (!menu.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false, true);
+    }
+  });
+  tools.addEventListener('focusout', event => {
+    if (!menu.hidden && event.relatedTarget && !tools.contains(event.relatedTarget)) setOpen(false, true);
+  });
+  document.addEventListener('click', event => {
+    if (!menu.hidden && !tools.contains(event.target)) setOpen(false, true);
+  });
+})();
+"""
 
 
 # 量頁首實際高度寫進 --ui-sticky-top；頁首不固定（手機版）時寫 0，頁內分頁籤就黏在最上面。
@@ -187,7 +220,8 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
 # 頁首版本＝共用樣式＋頁首 script＋導覽的雜湊，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
 # 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁
 # （2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的）。
-UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + SORTABLE_TABLE_JS + repr(NAV_PAGES)).encode("utf-8")).hexdigest()[:10]
+UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + SORTABLE_TABLE_JS
+                           + repr((NAV_MAIN, NAV_TOOLS))).encode("utf-8")).hexdigest()[:10]
 
 
 def topbar_html(title_html: str, active_href: str, date_html: str) -> str:
@@ -196,15 +230,24 @@ def topbar_html(title_html: str, active_href: str, date_html: str) -> str:
         f'<a class="ui-nav-link active" href="{href}" aria-current="page">{label}</a>'
         if href == active_href
         else f'<a class="ui-nav-link" href="{href}">{label}</a>'
-        for href, label in NAV_PAGES
+        for href, label in NAV_MAIN
     )
+    tool_links = "".join(
+        f'<a role="menuitem" href="{href}" aria-current="page">{label}</a>'
+        if href == active_href else f'<a role="menuitem" href="{href}">{label}</a>'
+        for href, label in NAV_TOOLS
+    )
+    tool_active = " active" if any(href == active_href for href, _ in NAV_TOOLS) else ""
     return (
         f'<header class="ui-topbar" data-ui="{UI_VERSION}"><div class="ui-topbar-inner">'
-        f'<div class="ui-brand"><span class="ui-kicker">TW SECTOR TRACKER</span><h1 class="ui-title">{title_html}</h1></div>'
+        f'<div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">{title_html}</h1></div>'
+        f'<nav class="ui-nav" aria-label="主要功能">{links}<div class="ui-tools">'
+        f'<button type="button" class="ui-tools-btn{tool_active}" aria-haspopup="true" aria-expanded="false" '
+        'aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button>'
+        f'<div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具">{tool_links}</div></div></nav>'
         f"{date_html}"
-        f'<nav class="ui-nav" aria-label="主要功能">{links}</nav>'
         "</div></header>"
-        f"<script>{_STICKY_TOP_JS}{SORTABLE_TABLE_JS}</script>"
+        f"<script>{_STICKY_TOP_JS}{_TOOLS_MENU_JS}{SORTABLE_TABLE_JS}</script>"
     )
 
 

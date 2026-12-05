@@ -27,7 +27,7 @@ def test_legacy_page_gets_new_shell_and_keeps_content():
     assert new is not None and page_version(new) == UI_VERSION
     assert SHARED_CSS in new and OLD_CSS not in new and ".page{color:red}" in new
     assert "<h1 class=\"ui-title\">每週籌碼</h1>" in new and "更新 11/28 20:35" in new
-    assert 'class="ui-nav-link active" href="weekly.html"' in new and 'href="index.html"' in new
+    assert 'role="menuitem" href="weekly.html" aria-current="page"' in new and 'href="index.html"' in new
     assert new.endswith(f"{BODY}</body></html>") and refresh_shell(new) == new      # 再換一次不變
 
 
@@ -57,3 +57,18 @@ def test_push_html_refreshes_shell_before_git_add():
     import main
     src = inspect.getsource(main._push_html)
     assert src.index("refresh_pages()") < src.index('subprocess.run(["git", "add"]')
+
+
+def test_refresh_pages_installs_new_nav_on_archives(tmp_path):
+    files = [("reports/2026-11-02.html", "report.html"), ("weekly/2026-11-06.html", "weekly.html")]
+    for suffix, active in files:
+        path = tmp_path / suffix
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_page(CSS_START + "x" + CSS_END, OLD_HEADER.replace("weekly.html", active)))
+    done, failed = refresh_pages(tmp_path)
+    assert done == [tmp_path / suffix for suffix, _ in files] and not failed
+    for path, (_, active) in zip(done, files):
+        html = path.read_text()
+        assert page_version(html) == UI_VERSION
+        assert 'class="ui-tools-menu"' in html
+        assert BODY in html

@@ -1,20 +1,76 @@
 from datetime import date, datetime
+import re
 
 import pandas as pd
 
-from export.ui_theme import NAV_PAGES, SHARED_CSS, render_topbar
+from export.ui_theme import NAV_PAGES, SHARED_CSS, render_topbar, topbar_html
+
+
+def test_nav_has_three_main_and_tools_menu():
+    html = topbar_html("t", "index.html", "")
+    nav = html.split('<nav class="ui-nav"', 1)[1].split('</nav>', 1)[0]
+    assert re.findall(r'<a class="ui-nav-link[^\"]*" href="([^\"]+)"[^>]*>([^<]+)</a>', nav) == [
+        ("index.html", "族群與資金"), ("patterns.html", "形態掃描"), ("watchlist.html", "我的研究"),
+    ]
+    assert re.findall(r'<a role="menuitem" href="([^\"]+)"[^>]*>([^<]+)</a>', nav) == [
+        ("report.html", "每日報告"), ("weekly.html", "每週籌碼"), ("recommend.html", "個股推薦"),
+        ("momentum.html", "逆轟策略"), ("chips.html", "完整籌碼表"),
+    ]
+    assert 'class="ui-tools-menu" role="menu" hidden' in nav
+
+
+def test_tools_page_marks_tools_button_active():
+    html = topbar_html("t", "chips.html", "")
+    assert 'class="ui-tools-btn active"' in html
+    assert 'role="menuitem" href="chips.html" aria-current="page"' in html
+    assert 'class="ui-nav-link active"' not in html
+
+
+def test_tools_menu_keyboard_contract():
+    import shutil
+    import subprocess
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    html = topbar_html("t", "chips.html", "")
+    script = html.split('<script>', 1)[1].split('</script>', 1)[0]
+    harness = r"""
+const assert = require('node:assert/strict');
+const events = {};
+const menu = {hidden:true};
+const first = {};
+const button = {expanded:'false', addEventListener:(key, cb)=>events[key]=cb,
+  setAttribute:(key, value)=>button.expanded=value,
+  focus:()=>document.activeElement=button};
+const tools = {querySelector:q=>q==='.ui-tools-btn'?button:menu,
+  contains:target=>[button, menu, first].includes(target), addEventListener:(key, cb)=>events[key]=cb};
+const document = {querySelector:q=>q==='.ui-tools'?tools:null,
+  addEventListener:(key, cb)=>events['doc-'+key]=cb, readyState:'loading'};
+const window = {};
+""" + script + r"""
+events.click(); assert.equal(button.expanded,'true'); assert.equal(menu.hidden,false);
+document.activeElement=first;
+events.keydown({key:'Escape',preventDefault(){}});
+assert.equal(button.expanded,'false'); assert.equal(menu.hidden,true); assert.equal(document.activeElement,button);
+events.click(); events['doc-click']({target:first}); assert.equal(menu.hidden,false);
+events['doc-click']({target:{}}); assert.equal(menu.hidden,true);
+events.click(); events.focusout({relatedTarget:{}}); assert.equal(menu.hidden,true);
+"""
+    subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True)
 
 
 def test_topbar_matches_index_layout():
     """2026-10-26 Cody：各分頁頁首照族群績效（index.html）：TW SECTOR TRACKER 小字＋頁名、日期靠右、導覽。"""
     html = render_topbar("個股推薦", "recommend.html", "2026-10-22", generated_at=datetime(2026, 10, 22, 15, 1))
-    assert '<span class="ui-kicker">TW SECTOR TRACKER</span><h1 class="ui-title">個股推薦</h1>' in html
-    assert html.index('class="ui-date"') < html.index('class="ui-nav"')
+    assert '<span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">個股推薦</h1>' in html
+    assert html.index('class="ui-date"') > html.index('class="ui-nav"')
     # 右上跟 index.html 同格式：第一行狀態、第二行日期（週幾）時間
     assert '<div class="ui-date"><strong>收盤快照</strong><span>2026-10-22（週四）｜更新 10/22 15:01</span></div>' in html
     for href, label in NAV_PAGES:
         assert f'href="{href}"' in html and label in html
-    assert "margin-left:auto" in SHARED_CSS.split(".ui-date{", 1)[1].split("}", 1)[0] and "--ui-serif" in SHARED_CSS   # 日期靠右
+    assert "margin-left:auto" in SHARED_CSS.split(".ui-date{", 1)[1].split("}", 1)[0]
 
 
 def test_watchlist_uses_shared_topbar_with_all_pages(tmp_path):
@@ -24,12 +80,12 @@ def test_watchlist_uses_shared_topbar_with_all_pages(tmp_path):
              pd.DataFrame(), output_path=str(out))
     html = out.read_text(encoding="utf-8")
     assert 'class="ui-topbar"' in html and 'href="watchlist.html" aria-current="page"' in html
-    assert 'href="recommend.html"' in html and ">族群總覽</a>" not in html   # 舊頁首的連結文字；空清單提示裡的「族群總覽」不算
+    assert all(f'href="{href}"' in html for href, _ in NAV_PAGES)
 
 
 def test_topbar_min_height_matches_index():
     """index.html 頁首＝上下 padding 10＋按鈕 32＝52（＋1px 底線）；共用頁首最低高度也要 52，不能比它高（2026-10-26 量到 57 vs 53）。"""
-    assert "--ui-topbar-h:52px" in SHARED_CSS
+    assert "--ui-topbar-h:60px" in SHARED_CSS
 
 
 def test_intraday_label_matches_index():
@@ -53,7 +109,10 @@ def test_index_header_uses_same_update_stamp():
 
 
 def test_heat_page_merged_into_index_not_in_nav():
-    assert "heat.html" not in [h for h, _ in NAV_PAGES]          # 2026-11-02 熱度整合進族群績效
+    assert {href for href, _ in NAV_PAGES} == {
+        "index.html", "patterns.html", "watchlist.html", "report.html", "weekly.html", "recommend.html",
+        "momentum.html", "chips.html",
+    }
 
 
 def test_topbar_is_border_box_on_every_page():

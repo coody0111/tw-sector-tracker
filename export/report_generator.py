@@ -141,7 +141,7 @@ def _sectors(rows: list) -> str:
         f'<td class="r {_dir(s.get("inst_ratio"))}">{_num(s.get("inst_ratio"), "+.2f", "%")}</td><td>{_e(s["status"])}</td>'
         f'<td class="lead">{_e("、".join(x["stock_name"] for x in s.get("leaders") or []))}</td></tr>' for s in rows)
     return (f'{head}<div class="tw"><table><thead><tr><th class="r">#</th><th>族群</th><th class="r">熱度</th>'
-            '<th class="r">21 日</th><th class="r">法人買超占比</th><th>狀態</th><th>帶頭</th></tr></thead>'
+            '<th class="r">21 日中位數</th><th class="r">法人買超占比</th><th>狀態</th><th>帶頭</th></tr></thead>'
             f'<tbody>{body}</tbody></table></div><p class="note">全部族群見<a href="index.html#heat">族群績效 →</a></p></section>')
 
 

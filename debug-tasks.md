@@ -7940,3 +7940,50 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 請 Debugger 驗證
 - [ ] 展開全部 N 週按鈕 computed style 跟改之前一樣
 - [ ] pytest：Developer bash 跑 1230 passed, 1 skipped
+
+## [2026-12-06] 熱度改用 v2 主流分數
+
+### 改了什麼
+- commit：c9cad0a5
+- 異動檔案：recommend/sector_heat.py, scripts/bt_sector_heat_v2.py, export/heat_section.py, export/report_generator.py, notifications/stock_lookup.py,
+  recommend/telegram_format.py, docs/CONTEXT.md, tests/test_recommend_sector_heat.py, tests/test_heat_page.py, tests/test_recommend_telegram.py
+- Cody 12/06：「換吧 我要換 v1 熱度是錯誤」。
+- `sector_heat._day_table` 改成 v2（spec 2026-12-05-site-redesign §5.2，權重 Cody Q29 b 25／25／50；門檻用回測 IC 最高的 3,000 萬）：
+  - 成員＝`sector_heat_v2._member_returns(..., 21, HEAT_MIN_TURNOVER=3e7)`：前 20 日（不含當天）平均成交值 ≥ 3,000 萬、21 日還原報酬完整；族群 ≥ 5 檔。法人占比缺（市值不完整）不算分（同回測）。
+  - 分數＝`_weigh_scores`（中位數、上漲家數比例、法人買超占比的百分位加權）。`ret21` 改成成員 21 日中位數（跟分數同一個數），新增 `up_ratio21`。
+  - 顯示欄（買超家數、站上 MA20、漲停、外資變化、大戶週增、狀態、ret5）改用同一批成員算。
+  - `_members`（展開、帶頭 3 檔）用同一個 3,000 萬門檻。
+  - v1 改名 `_day_table_v1`，只給 `bt_sector_heat_v2.py` 對照（回測腳本改 import）。
+  - REQUIRED 多 `volume`（v2 門檻要成交量）。
+- 文字：族群頁說明與提示、每日報告「21 日中位數」、Telegram／/heat「21日中位」、回測數字改 v2（前 20% +3.8%、全部 +1.4%）。CONTEXT.md 主流分數改成已採用。
+- 盤點（同一個熱度還有誰在用）：payload `heat` 欄位名稱不變 → 族群頁熱度表、首頁 tile 排序（index_generator heat_scores）、每日報告熱度前 5、Telegram、/heat、
+  本週籌碼的族群大戶增減（main._build_weekly 讀 heat.sectors 的 big_chg，成員變多，數字會跟著變）。沒有別的地方用 v1 分數做決策。
+- 上線時機：熱度在推薦發布時算；12/04 已發布過不重算，12/07（一）晚上第一次用 v2。
+
+### 實際產出（master 真 DB 唯讀，跟 recommend/daily.py 同一條特徵路徑；只寫 job tmp）
+- 全套 pytest：1230 passed, 1 skipped。
+- `sector_heat(features, 2026-12-04)`：15.4 秒、34 個族群有分數（v1 是 28 個），比較日 11-27。
+  ```
+  1 資安 100.0 6/9 中位 +29.38% 上漲 100% 法人 1.60 上攻中 帶頭 中華資安、安碁資訊、零壹
+  2 PCB 91.2 21/31 中位 +3.39% 上漲 61.9% 法人 0.48 拉回中
+  3 測試介面 89.7 6/6 中位 +6.74% 上漲 66.7%
+  4 雲端/系統整合 88.2 24/41 中位 +20.45% 上漲 87.5%
+  5 網通設備 85.3 15/44 中位 +7.94% 上漲 80%
+  LED：第 17、48.5、中位 −14.21%、上漲 27.3%（v1 是第 1、98）
+  進榜：資安、雲端/系統整合、網通設備、AI晶片、工業電腦、銅箔基板；掉出：太陽能 #1→#18、電子製造服務、連接器、功率半導體、LED、被動元件
+  ```
+- Telegram 族群前 5：「1. 資安 熱度100 21日中位+29.4% 法人+1.60% 上攻中」…
+- 熱度表 HTML 截圖：job tmp `heat_v2_section.png`（34 族群、名次變化、提示文字正常）。
+
+### 資料來源相關
+- 沒有新來源；成交量用既有 daily_prices.volume（上市 TWSE、上櫃 TPEx 每日流程）。
+
+### 請 Debugger 驗證
+- [ ] 用 master 真 DB 算 12/04 熱度：分數＝v2 回測腳本 `mainstream_scores(…, 3e7)` 同一天的分數（逐族群一致）
+- [ ] 成員清單、n／n_all、帶頭 3 檔跟 3,000 萬門檻一致；LED 不再被單一股拉高
+- [ ] 族群頁、每日報告、Telegram、/heat 文字都改成中位數，沒有殘留 v1 說明（+5.6%、IC 0.127）
+- [ ] 本週籌碼族群大戶增減照常產生
+- [ ] pytest：Developer bash 跑 1230 passed, 1 skipped
+
+### 特別注意
+- 剛轉強標記這次沒有上（只換主流分數）。

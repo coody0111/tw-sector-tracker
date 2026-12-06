@@ -263,7 +263,7 @@ def _cmd_heat(p: dict) -> str:
     top = ((p.get("heat") or {}).get("top") or [])[:5]
     if not top:
         return "還沒有熱度資料。"
-    body = _table([("#", 2, True), ("族群", 14, False), ("熱度", 4, True), ("21日", 7, True), ("狀態", 6, False)],
+    body = _table([("#", 2, True), ("族群", 14, False), ("熱度", 4, True), ("21日中位", 7, True), ("狀態", 6, False)],
                   [[(str(s["rank"]), 2, True), (_name(s["sector"], 14), 14, False), (f"{s['score']:.0f}", 4, True),
                     (_pct(s.get("ret21")), 7, True), (s["status"], 6, False)] for s in top])
     return f"<b>族群熱度前 5</b>\n{body}\n{SITE_URL}index.html#heat"

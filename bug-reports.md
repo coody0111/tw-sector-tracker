@@ -8675,3 +8675,55 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（發佈後在 master docs 跑一次補丁）
+
+## [2026-12-05] 筆電：整站改版第 1 期 H1（Task 1～4）獨立驗證
+
+**H1 通過，未發現阻擋缺陷。首頁預覽留給 Cody 確認，Task 5 待看版。** 受驗為已快轉的 `laptop-debug`、HEAD `c7519616`，依 `debug-tasks.md:7602`、2026-12-05 新 spec §3～4 和計畫 Task 1～4／Review Focus 1～4。這份報告適用新整站改版。
+
+- **共用頁首。** 從八個產生器及新舊存檔 fixture 得到 15 個頁面，Chrome 在 1440／1024／390px 共 45 組檢查三主入口、五工具的名稱、順序、八舊目的地及唯一 active 項。頁首 `data-ui` 均為 `7f842c676e`。主導覽、工具與搜尋至少 44px；開選單前後頁首高度一致，桌面 sticky 偏移等於高度，390px 為非 sticky。工具在三寬度實際點選、Enter／Space 開、Tab 走完五項、Esc／點外／Tab 離開關閉且焦點回按鈕，下一次 Tab 可到搜尋。焦點框可見。45 組頁面與 8772 的盤後／盤中首頁均無頁面級水平溢位。
+- **搜尋與舊入口。** 以暫存 DuckDB 加測試股票清單產生真正的個股籌碼 JSON。聚焦才讀取索引，代號前綴去重，ArrowDown、Escape、Enter 運作，股票名稱點選可從有 base 的每日存檔與無 base 的每週存檔導至根目錄 `chips.html#stock=`，兩個代號都實際呈現個股內容。找不到、真 404、瀏覽器阻擋請求都得對應提示，無 JS 例外，熱度列仍在。舊 `#tab-margin` 與首頁 `#meta=LED`、族群頁內篩選、側欄 Escape 通過。
+- **存檔與各頁既有功能。** 用基線 `970ffc72` 頁首建立六張舊存檔與舊 weekly.html，實際 `refresh_pages(tmp)` 更新七張、零失敗／殘舊，第二次執行不寫入。只移除共用 CSS 區塊和頁首做差，比對其餘 HTML 完全一致。既有 `<base href="../">` 原樣保留，無 base 控制使用 `../`；每日／每週目前頁和一般存檔可以透過日期選單真的翻到另一檔。瀏覽器驗首頁今日及熱度排序（缺值最後）、每日報告熱度、每週收盤、籌碼自訂股價、逆轟今日抗跌差；每週兩張並排表無排序控制。另驗形態掃描既有入口、個股推薦區塊、自選載入及移除。
+- **色階、對比及熱度口徑。** 47 族群、六個固定欄位，三寬度各 282 格，涵蓋零、正負半上限、超上限。以 Chromium 實際前景和合成背景算 sRGB 對比，最小 **4.576:1**。相同報酬 fixture 在三個 viewport 色階一致，正負使用對應底色和透明度，卡片中性、表格數字等寬、首頁沒有四種英文裝飾小標，窄版只在熱度表內水平捲動。LED 顯示 6／24，Tab 聚焦分數有 2px 框與可讀提示，取實際熱度報酬 +12.56%（12/03）。4 檔流動性／總共 8 檔的族群只顯示「8 檔」，分數 — 且無提示。抽看 390px 真實截圖確認提示完整可讀。
+- **v1 獨立對照。** 用同一份合成行情比較 `970ffc72` 的熱度模組與本版，11/18～12/03 的 12 個交易日每日各 46 個有分族群。僅排除新增 `n_all`、`member_counts` 後，既有欄位、逐列值、分數、成員與清單順序完全一致。
+- **執行結果。** 獨立 pytest 15 個相關檔案 **318 passed／0 failed／0 skipped／1 deselected**，Node 實跑。主動排除排程送達流程測試。第一次跑測試時籌碼產生器讀取本地 tracked 股票池 CSV 的交易所對照，另以含兩檔測試股票的暫存 CSV 接管 14 次讀取完整重跑，結果同為 318 passed。一則舊 Node harness 的 Python 跳脫 SyntaxWarning。瀏覽器補驗已依籌碼頁原本使用的自訂排序控制重跑，最終 **68／68 項、0 Runtime 例外**。記錄 `/private/tmp/h1-independent-fixture-pytest-20261205.log`、`/private/tmp/h1-independent-20261205-expanded/browser-results.json`；獨立建置腳本 `/private/tmp/h1-build-independent-20261205.py`，fixture 服務與隔離瀏覽器已關閉。
+- **Cody 首頁預覽。** [盤後首頁](http://127.0.0.1:8772/index.html)、[盤中首頁](http://127.0.0.1:8772/intraday.html) 維持原 8772 服務，PID 18414。Developer 圖片位於 `/private/tmp/tw-redesign-h1-20261205.Nq2QidHq/`，三寬度獨立鍵盤提示圖位於 `/private/tmp/h1-independent-20261205-expanded/`。
+- **未驗範圍。** 正式 DB、正式產頁、桌電 master 已發佈頁與 healthcheck、正式排程／Telegram、外部網路資源、原生行動裝置及跨瀏覽器。Task 5 外觀套版與後續熱度 v2 未開始驗。Developer 全套 1163＋1 skipped 屬 Developer 結果。本輪只有暫存產物與此報告追加，沒有 git 寫入或 push。
+- **交接。** 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a24637-8340-7241-afc7-50893b2f60d4`。
+
+## [2026-12-05] 筆電：Git hook 防回歸獨立驗證（b77414a0）
+
+**通過，未發現阻擋缺陷。** 依 Developer `debug-tasks.md:7614` 驗證 `b77414a0de54f24ee166b6ddf51d107851fcc449`。提交僅新增 `tests/test_git_guard.py` 的兩項測試與 `CLAUDE-developer.md` 的強制對照表一列。既有 H1 報告保留。
+
+- Developer Git 索引與提交樹的 `githooks/pre-commit`、`githooks/pre-push` 都是 `100755`，索引階段為 0。唯讀提取該提交的五個相關檔案至獨立暫存 repo，逐檔確認 Git blob 與模式。原封執行 `tests/test_git_guard.py`（含既有整合測試），**18 passed**。
+- 模式負向驗證只在暫存索引把兩支 hook 改成 `100644`。模式測試如預期失敗，Python 3.9 AST／future import 測試仍通過。
+- 還原索引模式後，只在暫存副本移除 `from __future__ import annotations`。Python 3.9 文法的 AST 解析仍成功，新增測試按預期在 future import 的斷言處失敗，模式測試仍通過。實際 `/usr/bin/python3`（3.9.6）執行暫存守門程式的 `pre-push`，空輸入在拿掉 import 時拋出 union 型別的 `TypeError`、exit 1，原版與復原後均 exit 0。
+- 復原後再跑整支測試檔，**18 passed**，暫存索引模式均回到 `100755`，工作檔和索引一致。重現腳本 `/private/tmp/check-git-guard-b77414a0.py`，日誌 `/private/tmp/git-guard-b77414a0-zw0odomu/`。
+- 核對 Developer 強制對照表第 223 行，正確記載 hook 權限與 Python 3.9 型別註記兩種回歸，指向新增測試所在檔案。Developer 本地 `CLAUDE.md`、工作區範本與提交中的範本經 `cmp` 逐位元一致。
+- Git 測試寫入僅發生在獨立暫存 repo。本輪驗證範圍是該測試檔及 Python 3.9 守門程式 smoke test，Developer 全套 1,165 通過／1 Windows-only skip 屬其交接結果。未同步／合併兩個工作區，未執行正式流程或 push。
+- 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a2463e-704a-79e0-9c92-45f590aa04eb`。
+
+## [2026-12-06] 筆電報告 - H3 熱度 v2 與唯讀回測
+
+依 Developer `debug-tasks.md:7625` 驗證 Task 6 `2cbe6a74`、Task 7 `7da87f96`。受驗五個 Python 檔與提交一致，規格 §5.4 檔案的 SHA-256 為 `b41c0578bef0cc45ad1f21a1a3ffda89e929a3cfaeaf6c1c762c3f6fe424247a`，符合交接。
+
+### 🔴 數據問題（需立刻修）
+
+- 此輪未發現。
+
+### 🔴 程式問題（需立刻修）
+
+- 此輪未發現。
+
+### ✅ 驗證通過
+
+- **測試結果。** 兩個 H3 測試檔及既有 v1 熱度、資料載入與特徵定向回歸共 **39 項通過**。更新後的獨立 fixture 共 **9 項通過**，兩批皆無失敗或跳過。獨立首跑有兩案卡在 fixture 建表，原因是用了 SQL 保留字 `foreign` 當 DataFrame 名稱。修正後一度遇到 macOS 桌面存取拒絕，本次成功跑完。定向紀錄 `/private/tmp/h3-ship-suite-20261206.log`，獨立測試 `/private/tmp/h3-independent-20261206/test_h3_contract.py`。
+- **主流與剛轉強。** 驗證訊號日成交值暴增不影響前 20 個市場交易日的流動性門檻，對照 1 億／5,000 萬／3,000 萬切點、缺交易日或缺基準價的排除、至少五檔、中位數與還原價日報酬 ±11% 截斷。剛轉強三條件各自能擋下觸發。九種主流權重與門檻交叉用手算對照，十二種剛轉強組合以實際分數、名次、廣度、量比、觸發樣本、超額報酬與勝率核對。
+- **回測口徑。** 核對原始收盤價全成分等權包含低流動性成員，自 t+1 起算且缺日不跨接，5／10／20 日前瞻及樣本尾端正確。排除視窗只刪除 41 個訊號日，留存訊號的分數與前瞻一致。逐日 IC +1／−0.8 平均 +0.1，並核對全族群平均、分年、三期勝率與 v2 採用容差邊界。
+- **實際 CLI 與 DuckDB。** 暫存資料使用兩期公布股數，首期公布前的市值留缺；v1／v2 同步排除當日市值不完整的族群。除權 fixture 同時驗出訊號用還原報酬及前瞻用原始收盤。直接與經符號連結寫進 `docs/` 均被阻擋，非 Markdown 輸出亦被拒絕。成功輸出含完整與排除視窗兩段，暫存 DB／CSV 逐位元不變。另以實際 DuckDB 寫入者持鎖測試，CLI 報錯且無輸出，追蹤只有一次 `read_only=True` 連線。
+
+### 結論
+
+- [x] H3 Task 6／7 的筆電獨立驗證通過，可交桌電進行 Task 8 真實回測。
+- **未驗範圍。** 正式 DB、正式回測結果、正式產頁與桌電發佈流程。不據此判定是否採用 v2。H1 首頁看版仍待 Cody 確認。本輪沿用唯讀驗證交接，未合併工作區，也未執行正式排程、Telegram 或 push。
+- **交接。** 已排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a24a19-b86a-7012-9bd8-857ed53e6223`。
+- **接續補記。** 再次確認本對話已能讀寫桌面，五個受驗 Python 檔仍符合 `7da87f96`，規格 SHA-256 亦一致。原封重跑已有的九項獨立 fixture，**9 passed／0 failed／0 skipped**，包含真實 DuckDB 鎖、經符號連結的 docs 阻擋、兩期股數與除權價口徑、十二組剛轉強統計。新的完整測試輸出在 `/private/tmp/h3-independent-20261206/source-thread-confirm.log`。這是同一批九項複核，不另計總數。桌面外待補紀錄已由本節結果取代。

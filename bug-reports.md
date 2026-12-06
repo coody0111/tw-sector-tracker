@@ -8950,3 +8950,33 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；可發佈。兩個搜尋框留給 Cody 決定；發佈後首頁本體要等下一次排程重產才換色階／熱度欄）
+
+## [2026-12-06] 報告 - 全站只留頁首一個搜尋框（頁首搜尋加族群）（5bf37e5f／交接 4d6ffb30）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：首頁關掉族群抽屜後，用頁首搜尋再點**同一個族群**，抽屜打不開。
+  位置：export/index_generator.py `openFromHash`＋`window.addEventListener('hashchange', …)`（約 2409～2414 行）；`closeSectorDrawer` 沒清掉 `#meta=`。
+  重現方式：index.html 頁首搜尋「PCB」→ 點「PCB（族群）」→ 抽屜開、hash `#meta=PCB` → Esc 關抽屜（hash 還是 `#meta=PCB`）→ 再搜「PCB」點同一筆 → hash 沒變、不觸發 hashchange、抽屜不開，頁面沒有任何反應。改搜別的族群（記憶體）就正常。
+  說明：從別頁帶 `index.html#meta=X` 進來、看完關掉、之後又想看 X，也會遇到。修法例：關抽屜時用 `history.replaceState` 清掉 hash，或頁首搜尋點到當頁同 hash 時直接呼叫開族群；補一個「關掉再搜同族群」的測試。
+
+### 🟡 建議改善
+- chips.html 個股頁本體還有「查其他個股」輸入框（`export/stock_chips_view.py` 第 229 行 `skvInput`，type="text"），跟頁首搜尋功能重複；`test_no_page_level_search_boxes` 只抓 type="search" 那幾個，抓不到它。Cody 說「留一個就好」，這個要不要拿掉**請 Cody 決定**。
+- 線上現況：master 20:00 那輪（週日、沒新行情）只換頁首 38 頁、沒重產首頁本體，所以線上 index.html 目前仍有舊的「搜尋股票代號 / 名稱 / 族群」框和「族群名稱」框（另外 chips／patterns 也還有舊框），要等下一個交易日排程重產才會只剩頁首一個。交接已寫明，這裡提醒週一晚上看實際頁面。
+- 鍵盤：只有 1 筆結果時連按兩次 ↓ 停在第 1 筆（不循環），可接受。
+
+### ✅ 驗證通過
+- **模擬方式**：master docs 複本（scratch）→ sync_weekly_links → refresh_pages 38 頁、0 失敗、stale 0（UI_VERSION bc780e397b）；index／chips／patterns 本體套上這次 diff 的同等改動（各處 assert 剛好比中 1 次）。注意 index 本體是 master 現有舊版（20:00 沒重產），所以 index 只用來驗 hashchange 與篩選。
+- **頁首搜尋**（index、chips、patterns、reports/2026-12-04、weekly/2026-11-27，真的 stocks/_sectors.json）：「PCB」→ PCB（族群）`index.html#meta=PCB`；「2345」→ 2345 智邦 `chips.html#stock=2345`；「記憶」→ 記憶體（族群）；「網通」→ 網通設備（族群）在前、8071 能率網通在後；「zzzz」→「找不到符合的股票或族群」。存檔頁的連結經 root 解析後都指到網站根目錄，正確。
+- 鍵盤：↓ 設 aria-activedescendant、Esc 關閉結果、↓＋Enter 跳到 `chips.html#stock=2345`。
+- _sectors.json 47 個族群在首頁都有對應的 heat-tile，搜尋到的族群都打得開（不會點了沒反應）。
+- 從 chips.html 點「網通設備（族群）」→ index.html#meta=網通設備，抽屜開；在首頁搜另一個族群（記憶體）→ hashchange 開抽屜正常。
+- 舊 localStorage `tw-sector-index-view-v2` 塞 name="PCB" 後重整：可見族群 10＝預設 10，舊名稱不再篩選。
+- 篩選照常：首頁 bucketFilter 10→8；chips 上市／上櫃 67／38／29、沒有 #stock-search；patterns 全部 5、上櫃 2、沒有 #s-search。pageerror 0。
+- pytest（Windows）：1227 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：首頁關抽屜後搜同族群打不開；「查其他個股」框去留請 Cody 決定）
+- [ ] 可以繼續下一個任務

@@ -19,3 +19,6 @@ CLAUDE.md
 
 # 因子研究的產出（可重跑產生，不進 git）
 research/output/
+
+# Cody 的網頁參考圖（本機用，不進 git）
+web_reference/

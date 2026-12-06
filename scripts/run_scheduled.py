@@ -7,6 +7,7 @@ Usage:
     python scripts/run_scheduled.py intraday
     python scripts/run_scheduled.py close
     python scripts/run_scheduled.py preopen      # 每天 20:00＋平日 08:00：資料到齊才發布個股推薦（main.py --publish-recommend）
+    python scripts/run_scheduled.py morning      # 交易日 08:00：開盤前訊息（夜盤＋美股＋台積電 ADR），不跑 main.py
     python scripts/run_scheduled.py test-notify
 """
 import hashlib
@@ -346,7 +347,42 @@ def send_weekly_message(summary: dict, site_url: str) -> None:
         logger.warning("每週籌碼報告通知未成功送出，下次排程重發")
 
 
-_MODE_LABELS = {"intraday": "盤中監控", "close": "收盤更新", "preopen": "推薦發布"}
+_MODE_LABELS = {"intraday": "盤中監控", "close": "收盤更新", "preopen": "推薦發布", "morning": "開盤前"}
+
+_MORNING_SENT_PATH = _PROJECT_ROOT / "logs" / "morning_sent"
+_MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤，開盤前訊息就沒用了
+
+
+def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
+    """開盤前訊息（2026-12-06 Cody）：交易日、09:00 前、今天還沒發過才發；發送成功才記錄，失敗下次排程重發。"""
+    from notifications.morning_brief import build_morning_brief, compose_morning_message, tw_close
+    from scrapers.taifex import fetch_night_session
+    from scrapers.us_market import fetch_quotes
+
+    today = now.date()
+    if not is_trading_day(today) or now.time() > _MORNING_LATEST:
+        logger.info("開盤前訊息：非交易日或已過 09:00，跳過")
+        return 0
+    try:
+        if sent_path.read_text().strip() == today.isoformat():
+            logger.info("開盤前訊息：今天已發過")
+            return 0
+    except OSError:
+        pass
+    brief = build_morning_brief(today, fetch_night_session, fetch_quotes,
+                                lambda: tw_close(db_path=str(_PROJECT_ROOT / "data" / "screener.db")))
+    try:
+        sent = send_telegram_message(compose_morning_message(brief))
+    except TelegramConfigError as exc:
+        logger.error("Telegram 設定缺失，無法通知：%s", exc)
+        return 1
+    if not sent:
+        logger.warning("開盤前訊息未成功送出")
+        return 1
+    sent_path.write_text(today.isoformat())
+    logger.info("開盤前訊息已發送（夜盤%s、美股 %d 檔）", "有" if brief.get("night") else "無",
+                sum(1 for q in (brief.get("us") or {}).values() if q))
+    return 0
 
 
 def compose_failure_message(mode: str, error: str, duration_seconds: float) -> str:
@@ -425,10 +461,12 @@ def _notify_if_lock_stuck(mode: str, lock: ExecutionLock,
 
 
 def main() -> int:
-    if len(sys.argv) < 2 or sys.argv[1] not in ("intraday", "close", "preopen", "test-notify"):
-        print("Usage: python scripts/run_scheduled.py {intraday|close|preopen|test-notify}")
+    if len(sys.argv) < 2 or sys.argv[1] not in ("intraday", "close", "preopen", "morning", "test-notify"):
+        print("Usage: python scripts/run_scheduled.py {intraday|close|preopen|morning|test-notify}")
         return 1
     mode = sys.argv[1]
+    if mode == "morning":  # 不跑 main.py、不寫 DB，不用搶執行鎖
+        return run_morning(datetime.now(), _MORNING_SENT_PATH)
 
     if mode == "test-notify":
         try:

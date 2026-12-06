@@ -7650,3 +7650,54 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 -
+
+## [2026-12-06] Telegram 改版第 2 批：交易日 08:00 開盤前訊息（夜盤＋美股＋台積電 ADR）
+
+### 改了什麼
+- 異動檔案：scrapers/taifex.py, scrapers/us_market.py（新）, notifications/morning_brief.py（新）, scripts/run_scheduled.py,
+  scripts/install_scheduler.ps1, docs/scheduler.md, tests/test_morning_brief.py（新）, tests/test_data_source_boundary.py,
+  tests/fixtures/taifex_night_20261207.html、taifex_night_empty.html（新，真實頁面裁切）
+- commit a731a2ea
+- 邏輯說明（Cody 12/06 定案，見 memory project_telegram_redesign）：
+  - `run_scheduled.py morning`：不跑 main.py、不寫 DB、不搶執行鎖。非交易日、已過 09:00（睡過頭補跑）、`logs/morning_sent` 是今天 → 不做事。
+    發送成功才寫 `logs/morning_sent`，失敗下次重發。
+  - 夜盤：期交所網站 futDailyMarketReport（POST marketCode=1, commodity_id=TX, queryDate=今天）。夜盤歸下一個交易日：
+    查 12/07 拿到 12/04 15:00～12/05 05:00；漲跌是對前一個日盤結算價（實測 +16 ← 40698-40682，12/04 日盤結算 40682 對得上）。
+    查無資料（週末、連假）回 None → 只發美股；網站抓不到 → 「台指期夜盤：期交所資料未取得」。
+  - 美股：Yahoo chart API（requests），^SOX、^IXIC、^GSPC、TSM、TWD=X；漲跌幅＝最後兩根日 K 收盤。
+    全部失敗「美股資料未取得」，單一檔失敗「XX：未取得」，日期跟其他檔不同會標日期。
+  - ADR 折溢價：TSM × 匯率（Yahoo 最新報價 regularMarketPrice）÷ 5 對 DB 2330 最新收盤（唯讀；被寫入中每 20 秒重試，3 次）。
+- 實際產出（12/06 用真的期交所／Yahoo／master DB 組一次，沒發 Telegram）：
+  ```
+  台股開盤前｜12/7（一）
+
+  台指期夜盤（12/4 15:00～隔天 05:00，近月 202612）
+  收盤 40,698，比日盤結算 +16 點，+0.04%
+  最高 41,176／最低 40,368，成交量 49,789 口
+
+  美股（美東 12/4 收盤）
+  費半 9,362.48（-6.40%）
+  那斯達克 24,186.78（-2.37%）
+  S&P 500 7,297.07（-1.47%）
+  台積電 ADR 358.41 美元（-4.69%）
+  ADR 換算每股 2,368 元，比台股 2330 收盤 2,260 元（12/4）溢價 4.8%（匯率 33.04）
+  ```
+- 盤點（同一問題還在哪）：既有 preopen 平日 08:00 是推薦發布，會跑 main.py 50 分鐘，不能拿來發這則；另開 TW-Sector-Morning。
+  Yahoo 原本全專案沒用到；邊界測試新增 Yahoo 只准 us_market.py、us_market 任何字串不准是 .TW／.TWO。
+
+### 資料來源相關（如有異動）
+- 上市資料（TWSE）：2330 收盤讀 DB（每日流程寫入的官方價），不抓 Yahoo 台股。
+- 上櫃資料（TPEx）：無。
+- 新外部來源：期交所網站（夜盤）、Yahoo（美股／ADR／匯率，Cody 同意的例外，只在 us_market.py）。
+
+### 請 Debugger 驗證
+- [ ] `parse_night_report` 對真實頁面正確（可自己 POST 查 2026/12/07、2026/12/04 對照期交所網頁），近月、漲跌對日盤結算
+- [ ] 美股數字對照 Yahoo／其他來源（12/04 費半 -6.40%？），ADR 換算公式 ×匯率÷5
+- [ ] 邊界測試：在別的檔案寫 finance.yahoo.com 或在 us_market 加 2330.TW 會擋
+- [ ] morning 模式：非交易日／09:00 後／已發過不發；送失敗不寫 morning_sent；不跑 main.py
+- [ ] install_scheduler.ps1、docs §10.2b 的 Register-ScheduledTask 指令語法（不要真的註冊）
+- [ ] pytest：Developer bash 跑 1173 passed, 1 skipped
+
+### 特別注意
+- 發佈後 Cody 要在系統管理員 PowerShell 跑 docs/scheduler.md §10.2b 那行新增 08:00 工作（我會給他）。
+- 第 3 批（週籌碼併進週五報告）接著做，會另外交接。

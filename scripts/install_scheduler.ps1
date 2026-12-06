@@ -99,6 +99,22 @@ Register-ScheduledTask -TaskName "TW-Sector-Preopen" `
     -Description "台股個股推薦發布（籌碼／集保到齊才發），每天 20:00、22:00、23:30、23:45＋週一至週五 08:00 執行" -Force
 
 Write-Host "已建立 TW-Sector-Preopen"
+
+# ── 開盤前訊息（2026-12-06 加）──────────────────────────────
+# 交易日 08:00 發台指期夜盤＋美股＋台積電 ADR 折溢價。不跑 main.py、不寫 DB、幾秒就跑完；
+# 非交易日、已過 09:00（睡過頭補跑）、今天已發過，本身不做事。
+$MorningAction = New-ScheduledTaskAction -Execute $PythonwPath `
+    -Argument "`"$RunnerPath`" morning" -WorkingDirectory $ProjectRoot
+$MorningTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:00"
+$MorningSettings = New-ScheduledTaskSettingsSet `
+    -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+
+Register-ScheduledTask -TaskName "TW-Sector-Morning" `
+    -Action $MorningAction -Trigger $MorningTrigger -Settings $MorningSettings `
+    -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00 執行" -Force
+
+Write-Host "已建立 TW-Sector-Morning"
 Write-Host ""
 Write-Host "驗收步驟（docs/scheduler.md §11.2）："
 Write-Host "  1. python scripts/run_scheduled.py test-notify   （手機應收到測試訊息）"

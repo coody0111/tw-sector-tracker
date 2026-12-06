@@ -8716,3 +8716,33 @@ Developer 轉述：這次修改 Cody 已同意。DB 用 2026-11-10 22:00 的正�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🟡 第一項請 Cody 決定；17:00 法人到齊情形下週一實跑確認）
+
+## [2026-12-06] 報告 - Telegram 第 1 批補：盤中「只抓到一部分：今天」不通知
+
+驗 b499dfab（交接 327ed621）。從 master DB（read_only）抓 10/01～12/04 的 daily_prices 進記憶體 DuckDB，刪掉部分列重現各種情況，跑真的 `check_price_continuity` → `_drop_today_partial` → `_price_health_warning`。master 沒有任何寫入。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無
+
+### ✅ 驗證通過
+- **型別**：master daily_prices.date 是 DATE，partial 裡是 `datetime.date`，跟 `date.today()` 比得起來（不會因為 Timestamp 跟 date 比較永遠不相等而濾不掉）。
+- **重播 12/02～12/04 早上**（今天只留 317／55／337 檔）：體檢 ok=False，只有今天 partial → 盤中不進 warnings（None）。
+- **同時有別的問題照發，訊息不含今天**：
+  - 今天 partial＋12/01 也只有 300 檔 → 「只抓到一部分：12/01」，沒有 12/04。
+  - 今天 partial＋刪掉 11/27 → 「缺 …11/27」，沒有 12/04。
+  - 今天一筆都沒有 → 「落後 1 個交易日」照報。
+- **收盤模式照舊**：同樣「今天 partial＋缺 11/27」，訊息兩個都列（「缺 …11/27；只抓到一部分：12/04」）。
+- log 照寫完整的體檢訊息（`logger.warning(_health["message"])` 沒動）。
+- `_INTRADAY_POLL_END` 註解已更新。
+- **pytest**：1153 passed、1 skipped，debug 工作區乾淨。
+- 備註：debug 資料夾沒有交易日曆，預設 `calendar_status` 會退回「隔超過 5 天才算缺」的舊規則，所以缺一天的情況是帶明確日曆跑的。這是驗證環境的限制，不是程式問題。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務

@@ -23,5 +23,5 @@ research/output/
 # Cody 的網頁參考圖（本機用，不進 git）
 web_reference/
 
-# skill 自己的資料表（不是 DB），不受最上面 data/ 規則影響
-!.claude/skills/*/data/
+# ui-ux-pro-max 的資料表（不是 DB），不受最上面 data/ 規則影響；只放行這一個 skill（Debugger 12/07 🟡）
+!.claude/skills/ui-ux-pro-max/data/

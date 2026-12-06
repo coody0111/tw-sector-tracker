@@ -9145,3 +9145,25 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；.gitignore 例外建議收窄）
+
+## [2026-12-07] 報告 - skill 進 git 🟡 修正：.gitignore 收窄、SKILL.md 路徑（0cdb1295、d2f4c9c4／交接 37ffad07）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 發佈時要注意：master 資料夾那份未追蹤的 ui-ux-pro-max 是**舊的 SKILL.md**（還是 python3 skills/… 路徑），跟 dev 已經不一樣了。照交接先移走再 merge，用 git 版本即可，不要拿舊資料夾蓋回去。
+- 小事：ui-ux-pro-max/data/ 底下若放 .db 仍會被追蹤（例外是整個資料夾放行）。目前只有 24 個 CSV，可接受。
+
+### ✅ 驗證通過
+- `git check-ignore`：.claude/skills/other/data/secret.db、.claude/skills/kell-cycle-strategy/data/x.csv 都 ignored（其他 skill 的 data/ 不再放行）；ui-ux-pro-max/data/colors.csv、data/stacks/vue.csv 可追蹤；data/screener.db、.env 仍 ignored。`git ls-files .claude/skills/ui-ux-pro-max/data` 仍是 24 個 CSV。
+- SKILL.md：12 處都改成 `python .claude/skills/ui-ux-pro-max/scripts/search.py`，沒有殘留 `skills/ui-ux-pro-max` 舊路徑（只剩安裝 Python 的說明裡的 python3，正常）。
+- 照 SKILL.md 抄出所有不帶 `--persist`、沒有 `<佔位>` 的 7 條指令，在 repo 根目錄逐條執行：全部 rc=0、各輸出 36～50 行；跑完工作區沒有多出檔案。
+- pytest（Windows）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0）

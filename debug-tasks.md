@@ -7768,3 +7768,34 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 第一個真正用到新流程的是 12/11（五）的報告（週六晚上發）；部署後第一次推薦發布會補舊報告連結並推上網。
 - Cody 要跑的排程指令（發佈後給）：TW-Sector-Morning 新增（08:00／08:15／08:30）；TW-Sector-DailyClose 改 17:00（第 1 批）。
+
+## [2026-12-06] 第 3 批 🟡 修正：最新週報連結、補發標題
+
+### 改了什麼
+- 異動檔案：main.py, recommend/report.py, recommend/telegram_format.py, tests/test_weekly_chips.py, tests/test_main.py
+- commit：7700e443
+- 🟡(1) 週一～四「最新週報 →」改用 `main._latest_weekly_date(day)`：data/weekly_chips.json 的日期（真的做出本週籌碼的報告日、不晚於 day），
+  不再用 payload.shareholder_date（集保資料日不是交易日，例如 2026-02-13，會連到不存在的 reports/2026-02-13.html）。讀不到就不放連結。
+- 🟡(2) 補發那則標題改成「12/04 本週籌碼：融資維持率（估）…」，不再標題一行、下一行又「本週籌碼：」。
+- 🟡(3) git_guard 只比對字串：維持提醒性質，不改（要真的驗產出得靠 Debugger）。
+- 盤點：集保資料日不是交易日那週，本週籌碼本身也做不出來（inputs_ready 查那天的行情，舊版單獨週報頁一樣），這是舊有限制、這次沒變；
+  連結改用實際有的報告日，至少不會 404。
+- 實際產出（master 真資料，只讀）：
+  ```
+  12/04 本週籌碼：融資維持率（估）180.1%，低於 130% 有 0 檔
+  大戶增加 573 檔、減少 344 檔｜台指期外資淨空 103,586 口｜融資增加 79,218 張
+
+  報告：https://coody0111.github.io/tw-sector-tracker/reports/2026-12-04.html#weekly
+  ```
+  `_latest_weekly_date(2026-12-07)` → 2026-12-04（master data/weekly_chips.json）。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] 最新週報連結：集保資料日非交易日的情境連到實際存在的報告；沒有 weekly_chips.json 時不放連結
+- [ ] 補發訊息標題不重複
+- [ ] pytest：Developer bash 跑 1187 passed, 1 skipped
+
+### 特別注意
+- 驗過就跟第 3 批一起發佈。

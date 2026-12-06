@@ -127,6 +127,38 @@ python main.py --publish-recommend --summary-json logs/latest_summary.json
 - D 已用完整資料發布過、沒有新資料 → 什麼都不做
 - 不看交易日；逾時上限 50 分鐘
 
+### 2.2c 開盤前訊息 `morning`（2026-12-06 加）
+
+執行時間：**週一至週五 08:00**（工作名稱 `TW-Sector-Morning`）；非交易日、已過 09:00（睡過頭補跑）、今天已發過（`logs/morning_sent`）就不做事。
+不跑 main.py、不寫 DB、不搶執行鎖。
+
+內容（`notifications/morning_brief.py`）：
+
+- 台指期夜盤：期交所網站「盤後交易時段行情表」（`scrapers.taifex.fetch_night_session`）近月 TX 的收盤、
+  比前一個日盤結算價的漲跌點數與 %、最高最低、成交量。夜盤歸在下一個交易日：週一 08:00 查週一，拿到週五 15:00～週六 05:00。
+  期交所 OpenAPI 要到隔天傍晚才有夜盤，所以用網站。前一天沒有夜盤（連假後）就只發美股；網站抓不到寫「期交所資料未取得」。
+- 美股：費半、那斯達克、S&P 500、台積電 ADR 的收盤與漲跌幅，Yahoo 行情網址（`scrapers/us_market.py`，用 requests，不用 yfinance）。
+  只准抓美股／ADR／匯率，`tests/test_data_source_boundary.py` 會擋 Yahoo 出現在別的檔案、或 us_market 出現 .TW／.TWO。
+  全部抓不到寫「美股資料未取得」，單一檔抓不到寫「XX：未取得」。
+- ADR 折溢價：TSM × 美元兌台幣（Yahoo 最新報價）÷ 5 對 DB 裡 2330 最新收盤。DB 被推薦發布寫入中就每 20 秒重試，3 次都不行寫「未取得」。
+
+範例：
+
+```text
+台股開盤前｜12/7（一）
+
+台指期夜盤（12/4 15:00～隔天 05:00，近月 202612）
+收盤 40,698，比日盤結算 +16 點，+0.04%
+最高 41,176／最低 40,368，成交量 49,789 口
+
+美股（美東 12/4 收盤）
+費半 9,362.48（-6.40%）
+那斯達克 24,186.78（-2.37%）
+S&P 500 7,297.07（-1.47%）
+台積電 ADR 358.41 美元（-4.69%）
+ADR 換算每股 2,368 元，比台股 2330 收盤 2,260 元（12/4）溢價 4.8%（匯率 33.04）
+```
+
 ### 2.3 通知測試 `test-notify`
 
 ```powershell
@@ -504,6 +536,15 @@ Set-ScheduledTask -TaskName "TW-Sector-DailyClose" -Trigger (New-ScheduledTaskTr
 
 ⚠️ `close` 模式沒有「今天已經跑過」的防重複機制，只要成功執行就會無條件送一次收盤通知——
 目前不能單純多加幾個 15:00 之後的 close 觸發當保險，會變成重複收到收盤摘要。
+
+### 10.2b 開盤前訊息工作（2026-12-06 加）
+
+```text
+觸發：週一至週五 08:00
+已經裝好排程的電腦新增這個工作（系統管理員 PowerShell）：
+$P = 'C:\Users\Cody\Desktop\tw-sector-tracker'
+Register-ScheduledTask -TaskName "TW-Sector-Morning" -Action (New-ScheduledTaskAction -Execute (Join-Path (Split-Path (Get-Command python).Source) pythonw.exe) -Argument "`"$P\scripts\run_scheduled.py`" morning" -WorkingDirectory $P) -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:00") -Settings (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 10)) -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00 執行"
+```
 
 ### 10.3 執行限制
 

@@ -22,6 +22,11 @@ SOURCE_STRINGS = ("finmindtrade.com",)
 BACKFILL_ENTRYPOINTS = {"backfill_twse", "backfill_yf", "_full_rebuild"}
 
 SOURCE_ALLOWED_FILES = {"scrapers/backfill.py"}
+
+# Yahoo 行情網址（2026-12-06 Cody 同意的例外）：只准在 scrapers/us_market.py 抓美股指數、ADR、匯率，
+# 給 08:00 開盤前訊息；台股代號（.TW／.TWO）不准出現在那支檔。
+YAHOO_STRINGS = ("finance.yahoo.com",)
+YAHOO_ALLOWED_FILES = {"scrapers/us_market.py"}
 SOURCE_ALLOWED_DEFS = {"scrapers/chips.py": {"FINMIND_TOKEN"}}  # token 從 .env 讀，定義在這
 
 
@@ -49,7 +54,7 @@ def _names(node):
         for a in node.names:
             yield from a.name.split(".")
     elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-        for s in SOURCE_STRINGS:
+        for s in SOURCE_STRINGS + YAHOO_STRINGS:
             if s in node.value:
                 yield s
 
@@ -72,7 +77,10 @@ def _violations():
     bad = []
     for rel, tree in _py_files():
         for line, name, where, is_import in _refs(tree):
-            if name in SOURCE_NAMES or name in SOURCE_STRINGS:
+            if name in YAHOO_STRINGS:
+                if rel not in YAHOO_ALLOWED_FILES:
+                    bad.append(f"{rel}:{line} 用到 Yahoo 行情（只准 scrapers/us_market.py 抓美股／ADR）")
+            elif name in SOURCE_NAMES or name in SOURCE_STRINGS:
                 if rel in SOURCE_ALLOWED_FILES or name in SOURCE_ALLOWED_DEFS.get(rel, set()):
                     continue
                 # main.py 頂層只准 import scrapers.backfill 的函式；頂層 import yfinance 等於每日流程也拿得到 yf
@@ -113,3 +121,22 @@ def test_boundary_detects_violations(tmp_path, monkeypatch):
     assert "main.py:5 每日流程呼叫回補入口 backfill_yf（在 run_daily）" in bad
     assert "main.py:9 用到回補來源 yfinance（在 <module>）" in bad
     assert len(bad) == 4  # backfill_yf 裡的 import、__main__ 的呼叫都是允許的
+
+
+def test_boundary_detects_yahoo_outside_us_market(tmp_path, monkeypatch):
+    (tmp_path / "scrapers").mkdir()
+    (tmp_path / "scrapers" / "twse.py").write_text("U = 'https://query1.finance.yahoo.com/v8/finance/chart/2330.TW'\n",
+                                                  encoding="utf-8")
+    (tmp_path / "scrapers" / "us_market.py").write_text("U = 'https://query1.finance.yahoo.com/v8'\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    assert _violations() == ["scrapers/twse.py:1 用到 Yahoo 行情（只准 scrapers/us_market.py 抓美股／ADR）"]
+
+
+def test_us_market_has_no_taiwan_symbols():
+    """us_market 只准美股／ADR／匯率：檔案裡任何字串都不能是台股代號（.TW／.TWO）。"""
+    tree = ast.parse((ROOT / "scrapers" / "us_market.py").read_text(encoding="utf-8"))
+    bad = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+           and n.value.upper().rstrip().endswith((".TW", ".TWO"))]
+    assert not bad, f"scrapers/us_market.py 出現台股代號 {bad}；台股走 TWSE／TPEx 官方"
+    from scrapers.us_market import ALLOWED_SYMBOLS
+    assert not [s for s in ALLOWED_SYMBOLS if s.upper().endswith((".TW", ".TWO"))]

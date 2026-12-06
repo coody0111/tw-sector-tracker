@@ -8922,3 +8922,31 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 - **未驗範圍。** 正式 DB、正式回測結果、正式產頁與桌電發佈流程。不據此判定是否採用 v2。H1 首頁看版仍待 Cody 確認。本輪沿用唯讀驗證交接，未合併工作區，也未執行正式排程、Telegram 或 push。
 - **交接。** 已排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a24a19-b86a-7012-9bd8-857ed53e6223`。
 - **接續補記。** 再次確認本對話已能讀寫桌面，五個受驗 Python 檔仍符合 `7da87f96`，規格 SHA-256 亦一致。原封重跑已有的九項獨立 fixture，**9 passed／0 failed／0 skipped**，包含真實 DuckDB 鎖、經符號連結的 docs 阻擋、兩期股數與除權價口徑、十二組剛轉強統計。新的完整測試輸出在 `/private/tmp/h3-independent-20261206/source-thread-confirm.log`。這是同一批九項複核，不另計總數。桌面外待補紀錄已由本節結果取代。
+
+## [2026-12-06] 報告 - 桌電收筆電：整站改版第 1 期＋熱度 v2（merge origin/laptop，444d1eda／交接 f1265266）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 舊版週報存檔（weekly/2026-11-27.html 等）換新頁首後，導覽沒有任何一項是 active（三主入口、工具鈕都不亮），因為每週籌碼已從導覽拿掉。不影響連結，只是使用者看不出自己在哪一區；要不要讓工具鈕亮或維持不亮，小事，可不改。
+- 兩個搜尋框（交接單已列，**請 Cody 決定**）：不只首頁（頁首搜尋＋原本族群搜尋，index.html 有 2 個 search input），chips.html 個股頁也有頁首搜尋＋「查其他個股」兩個框，一起決定比較好。
+- `heat.html`、`index-preview.html`（master docs 既有頁）沒有共用頁首，`stale_pages` 不會列它們；不是這次造成，記錄一下。
+
+### ✅ 驗證通過
+- **發佈模擬（scratch clone，不碰 repo）**：master 20b09bbf `merge --no-ff dev` 乾淨無衝突；合併後 docs/ 跟 master 比只多 `docs/CONTEXT.md` +14 行，其餘 1000＋個 docs 檔（reports／weekly／stocks）**不會被筆電那份較舊的 docs 蓋回去**。
+- **合併衝突解法**：`NAV_MAIN`＝族群與資金／形態掃描／我的研究，`NAV_TOOLS`＝每日報告／個股推薦／逆轟策略／完整籌碼表，共 7 個目的地、沒有 weekly.html；`UI_VERSION` 含 `repr((NAV_MAIN, NAV_TOOLS))`，導覽一改版本就換。
+- **master docs 複本**（scratch，排除 superpowers）：stale 39 → `sync_weekly_links` 7 頁（latest 2026-12-04）→ `refresh_pages` 38 頁、0 失敗 → stale 0；第二次 refresh 0、sync 0（冪等）；healthcheck「頁首版本」✅「全部頁面都是最新版」；38 頁版本全是 4d22425f10，沒頁首的只有 weekly.html（轉址）、heat.html、index-preview.html。全站沒有任何頁面連到 weekly.html。
+- 照 pages.yml 組 _site 跑 `check_pages_site.py`：✅ 1087 個檔案（跟 Developer 的 1086 差 1，是 master docs 比 dev 複本多一個檔）。
+- **Chrome 1440／390**：index、patterns、watchlist、report、recommend、momentum、chips、reports/2026-12-04、reports/2026-11-27、weekly/2026-11-27 共 10 頁 × 2 寬度：主導覽 3 項＋工具 4 項都對；active 正確（主入口亮對應項，工具類頁面工具鈕亮）；頁首所有連結 200；scrollWidth＝視窗寬，無橫向溢出；pageerror 0、4xx 0。工具選單點開 aria-expanded=true、Esc 關閉。頁首搜尋「2345」→「2345 智邦」→ 點下去到 `chips.html#stock=2345`，個股頁正常顯示。
+- **Windows pytest**：全套 1225 passed, 1 skipped（同 Developer）；筆電新加的 test_visual_rules／test_heat_page／test_bt_sector_heat_v2／test_sector_heat_v2＋改過的 test_ui_theme／test_page_shell／test_git_guard 單獨跑 83 passed（cp950 編碼問題已修好）。
+- **範圍**：merge 相對 dev 的非 docs 改動只有 export/（heat_section、index_generator、page_shell、stock_chips_view、ui_theme）、recommend/（data、sector_heat、sector_heat_v2）、scripts/（bt_sector_heat_v2、git_guard）、githooks 權限（100644→100755）、tests、.gitignore 與交接文件；**沒有碰 .env、data/、config.py、install_*.ps1、.bat、.github/**。docs/*.html 的差異全是筆電從 origin/master 帶來的自動產出，發佈模擬證實不會蓋掉 master 較新的版本。
+- **熱度 v2 唯讀**：`bt_sector_heat_v2.py` 呼叫 `load_panel(..., allow_writable_fallback=False)`，唯讀開不了就直接失敗、不會退回讀寫連線；`load_panel` 預設 True，其他呼叫者行為不變。`sector_heat_v2` 除了回測腳本和測試，沒有任何地方 import，確認沒接到頁面。
+- `sector_heat` 加 `n_all`／`member_counts`（含非流動性成分股的族群檔數），只是多給欄位，原本 `n`、排名計算不變。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；可發佈。兩個搜尋框留給 Cody 決定；發佈後首頁本體要等下一次排程重產才換色階／熱度欄）

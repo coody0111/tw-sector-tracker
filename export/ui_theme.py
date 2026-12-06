@@ -149,8 +149,7 @@ SORTABLE_TABLE_JS = r"""
 
 # 頁首切頁按鈕：(檔名, 顯示名稱)。順序與名稱跟 index.html 的導覽一致。
 NAV_PAGES = (
-    ("report.html", "每日報告"),
-    ("weekly.html", "每週籌碼"),
+    ("report.html", "每日報告"),      # 每週籌碼 2026-12-06 併進週五的每日報告，weekly.html 只剩轉址
     ("index.html", "族群績效"),
     ("chips.html", "籌碼分析"),
     ("patterns.html", "形態掃描"),

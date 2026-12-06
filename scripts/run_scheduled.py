@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 # 模組層級 import：sys.path 已在上面修好，不需要延到 main() 內才 import。
 from notifications.telegram import send_telegram_message, TelegramConfigError  # noqa: E402
 from subproc import run_tree  # noqa: E402
-from recommend.weekly_chips import mark_notified  # noqa: E402
+from recommend.weekly_chips import mark_notified, notified_date  # noqa: E402
 from recommend.telegram_format import (  # noqa: E402
     compose_preopen_message, compose_recommend_message, compose_report_message, compose_weekly_message,
 )
@@ -295,21 +295,32 @@ def compose_close_message(summary: dict, site_url: str) -> str:
 
 
 def send_recommend_message(summary: dict, site_url: str) -> None:
-    """個股推薦表格（規格 E21）＋近 21 天最強族群前 5；新訊號和族群排行都沒有才不發（2026-10-27：沒有新訊號也要看族群摘要）。"""
+    """個股推薦表格（規格 E21）＋近 21 天最強族群前 5；新訊號和族群排行都沒有才不發（2026-10-27：沒有新訊號也要看族群摘要）。
+    每日報告帶了本週籌碼重點、而且送出成功，就記成週報已通知（2026-12-06 Cody：週六兩則合併成一則）。"""
     rec = summary.get("recommend")
     report = (rec or {}).get("report")
     if not rec or not (report or rec.get("new") or (rec.get("leaders") or {}).get("sectors")):
         return
     url = site_url.rstrip("/") + "/recommend.html"
     try:
-        msg = (compose_report_message(report, site_url.rstrip("/") + "/report.html", rec) if report
+        msg = (compose_report_message(report, _report_url(site_url, report["date"]), rec) if report
                else compose_recommend_message(rec, rec.get("taiex_above_ma20"), url))
-        send_telegram_message(msg, parse_mode="HTML")
+        sent = send_telegram_message(msg, parse_mode="HTML")
     except TelegramConfigError:
         raise
     except Exception as exc:
         # 推薦訊息組裝失敗不能讓整個收盤通知變成「執行失敗」，記下來就好
         logger.error("個股推薦訊息組裝或發送失敗：%s", exc)
+        return
+    weekly = (report or {}).get("weekly")
+    if sent and weekly:
+        mark_notified(weekly["date"])
+        logger.info("本週籌碼 %s 跟每日報告一起通知", weekly["date"])
+
+
+def _report_url(site_url: str, day: str) -> str:
+    """固定連到那一天的報告：週五報告週六晚上才發，report.html 下一個交易日就換掉了。"""
+    return f"{site_url.rstrip('/')}/reports/{day}.html"
 
 
 def send_preopen_message(summary: dict, site_url: str) -> None:
@@ -336,11 +347,13 @@ def send_preopen_message(summary: dict, site_url: str) -> None:
 
 
 def send_weekly_message(summary: dict, site_url: str) -> None:
-    """每週籌碼報告：還沒通知過的資料日才有 weekly_chips；發送成功才記錄，失敗下次排程重發。"""
+    """本週籌碼補發：週五報告那則沒帶到（報告先發、行情或融資後來才到齊）才會走到這裡；
+    發送成功才記錄，失敗下次排程重發。同一輪週五報告那則已經帶了（send_recommend_message 記過）就不發。"""
     weekly = summary.get("weekly_chips")
-    if not weekly:
+    if not weekly or notified_date() == weekly["date"]:
         return
-    if send_telegram_message(compose_weekly_message(weekly, site_url.rstrip("/") + "/weekly.html"), parse_mode="HTML"):
+    url = _report_url(site_url, weekly["date"]) + "#weekly"
+    if send_telegram_message(compose_weekly_message(weekly, url), parse_mode="HTML"):
         mark_notified(weekly["date"])
         logger.info("每週籌碼報告：%s 已通知", weekly["date"])
     else:
@@ -354,7 +367,8 @@ _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤
 
 
 def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
-    """開盤前訊息（2026-12-06 Cody）：交易日、09:00 前、今天還沒發過才發；發送成功才記錄，失敗下次排程重發。"""
+    """開盤前訊息（2026-12-06 Cody）：交易日、09:00 前、今天還沒發過才發；發送成功才記錄，
+    失敗由排程 08:15、08:30 的觸發重試（scripts/install_scheduler.ps1）。"""
     from notifications.morning_brief import build_morning_brief, compose_morning_message, tw_close
     from scrapers.taifex import fetch_night_session
     from scrapers.us_market import fetch_quotes

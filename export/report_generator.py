@@ -1,6 +1,7 @@
 """每日報告頁 docs/report.html（永遠最新）＋ docs/reports/YYYY-MM-DD.html（歷史，全部保留）。
 規格 docs/superpowers/specs/2026-11-01-daily-report.md，設計稿 docs/superpowers/mockups/daily-report.html。
-歷史頁用 <base href="../"> 共用同一份 HTML，頁首導覽和日期選單的相對路徑都以 docs/ 為準。"""
+歷史頁用 <base href="../"> 共用同一份 HTML，頁首導覽和日期選單的相對路徑都以 docs/ 為準。
+2026-12-06 Cody：每週籌碼併進來——集保資料日那份多「本週籌碼」段落、其他天最下面連到最新週報；大盤段落加櫃買與本週、距季線。"""
 import json
 from datetime import date
 from pathlib import Path
@@ -27,6 +28,7 @@ PAGE_CSS = """
 .points{margin:0;padding:0;list-style:none;display:grid;gap:9px;max-width:68ch}.points li{padding-left:13px;border-left:2px solid var(--ui-border-strong);font-variant-numeric:tabular-nums}
 .up{color:var(--ui-up)}.down{color:var(--ui-down)}
 .rp a{color:var(--ui-accent)}
+.rp .tw+.stats{margin-top:18px}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 22px}.stat span{display:block;color:var(--ui-ink-2);font-size:.76rem}.stat b{display:block;font-size:1.35rem;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}.stat b i{font-style:normal}.stat em{font-style:normal;font-size:.76rem;color:var(--ui-ink-2)}
 .sum{display:flex;flex-wrap:wrap;gap:6px 26px;margin-bottom:16px;font-variant-numeric:tabular-nums}.sum b{font-size:1.05rem}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
@@ -76,15 +78,23 @@ def _margin_stat(r: dict | None) -> str:
     return _stat("融資維持率", _num(r["all"], ".1f", "%"), note)       # 不套紅綠：紅綠在這裡是漲跌，不是好壞
 
 
-def _market(m: dict) -> str:
+def _weekly_gen():
+    import export.weekly_chips_generator as wg   # 它 import 這支的 _dir，放模組層會循環 import
+    return wg
+
+
+def _market(m: dict, indices: list | None = None) -> str:
     chg, pct, gap = m.get("taiex_change"), m.get("taiex_change_pct"), m.get("taiex_ma20_gap")
     move = "—" if chg is None or pct is None else f"{chg:+,.2f}（{pct:+.2f}%）"
     above, fail = m.get("above_ma20_pct"), m.get("fail_rate")
     gap_pct = None if gap is None else gap * 100
     side = "—" if gap is None else ("在 20 日線上" if gap >= 0 else "在 20 日線下")
     limits = f'<i class="up">{m.get("limit_up", 0)}</i> / <i class="down">{m.get("limit_down", 0)}</i>'
-    return ('<section aria-labelledby="rp-m"><h2 id="rp-m">大盤</h2><div class="stats">'
-            + _stat("加權收盤", _num(m.get("taiex_close"), ",.2f"), move, _dir(chg))
+    # 有加權／櫃買表就不再放「加權收盤」格子（同一個數字不放兩次，2026-12-03 Cody）
+    table = _weekly_gen().index_table(indices) if indices else ""
+    close = "" if table else _stat("加權收盤", _num(m.get("taiex_close"), ",.2f"), move, _dir(chg))
+    return ('<section aria-labelledby="rp-m"><h2 id="rp-m">大盤</h2>' + table + '<div class="stats">'
+            + close
             + _stat("對 20 日線", _num(gap_pct, "+.1f", "%"), side, _dir(gap))
             + _stat("站上 20 日線", _num(None if above is None else above * 100, ".1f", "%"), "股票池")
             + _stat("突破失敗率", _num(None if fail is None else fail * 100, ".0f", "%"), f"近 {m.get('fail_n', 0)} 筆")
@@ -117,7 +127,8 @@ def _chips(c: dict | None, big: dict | None) -> str:
             f'<span>融資 <b>{margin_text}</b></span></div>'
             f'<div class="cols"><div><h3>買超最多的族群（億）</h3>{_bars(c["buy"], top)}</div>'
             f'<div><h3>賣超最多的族群（億）</h3>{_bars(c["sell"], top)}</div></div>'
-            f'<p class="note">股票池合計，約 1,036 檔，不是全市場官方總額。族群金額為外資＋投信。</p>{_big(big)}</section>')
+            f'<p class="note">股票池合計，約 1,036 檔，不是全市場官方總額。族群金額為外資＋投信。'
+            f'個股法人與融資見<a href="chips.html">籌碼分析 →</a></p>{_big(big)}</section>')
 
 
 def _sectors(rows: list) -> str:
@@ -131,7 +142,7 @@ def _sectors(rows: list) -> str:
         f'<td class="lead">{_e("、".join(x["stock_name"] for x in s.get("leaders") or []))}</td></tr>' for s in rows)
     return (f'{head}<div class="tw"><table><thead><tr><th class="r">#</th><th>族群</th><th class="r">熱度</th>'
             '<th class="r">21 日</th><th class="r">法人買超占比</th><th>狀態</th><th>帶頭</th></tr></thead>'
-            f'<tbody>{body}</tbody></table></div></section>')
+            f'<tbody>{body}</tbody></table></div><p class="note">全部族群見<a href="index.html#heat">族群績效 →</a></p></section>')
 
 
 def _new_table(cards: list) -> str:
@@ -195,7 +206,23 @@ if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){{var s
 </script>"""
 
 
-def render(report: dict, dates: list, base: str = "") -> str:
+def _weekly(report: dict, legacy: bool) -> str:
+    """集保資料日：本週籌碼段落（舊版週報那幾週只放連結）；其他天：最新週報連結放最下面（見 render）。"""
+    wg = _weekly_gen()
+    if report.get("weekly"):
+        return wg.weekly_section(report["weekly"])
+    return wg.legacy_section(report["date"]) if legacy else ""
+
+
+def _latest_weekly(report: dict, legacy: bool) -> str:
+    day = report.get("latest_weekly")
+    if report.get("weekly") or legacy or not day or day >= report["date"]:
+        return ""
+    return _weekly_gen().latest_line(day)
+
+
+def render(report: dict, dates: list, base: str = "", legacy_weekly: bool = False) -> str:
+    """legacy_weekly：這天有舊版每週籌碼頁（docs/weekly/<日期>.html）。"""
     d = report["date"]
     base_tag = f'<base href="{base}">' if base else ""
     options = "".join(f'<option value="{x}"{" selected" if x == d else ""}>{_label(x)}</option>' for x in dates)
@@ -206,8 +233,11 @@ def render(report: dict, dates: list, base: str = "") -> str:
         f'<style>{SHARED_CSS}{PAGE_CSS}</style></head><body>{render_topbar("每日報告", "report.html", d)}'
         '<main class="ui-main"><div class="rp"><label class="rp-picker" for="rp-day">報告日期'
         f'<select id="rp-day">{options}</select></label>'
-        f'{_head(report)}{_market(report["market"])}{_chips(report["chips"], report.get("big_holders"))}'
-        f'{_sectors(report["sectors"])}{_recommend(report)}{_watch(report["watch"])}</div></main>'
+        f'{_head(report)}{_market(report["market"], report.get("indices"))}'
+        # 有本週籌碼段落就不再放籌碼段落裡那行族群大戶摘要（同一份資料，段落裡有完整表）
+        f'{_chips(report["chips"], None if report.get("weekly") else report.get("big_holders"))}'
+        f'{_sectors(report["sectors"])}{_recommend(report)}{_weekly(report, legacy_weekly)}{_watch(report["watch"])}'
+        f'{_latest_weekly(report, legacy_weekly)}</div></main>'
         f'{_script(d, dates)}</body></html>')
 
 
@@ -217,6 +247,7 @@ def generate(report: dict, output_path: str = "docs/report.html", archive_dir: s
     folder.mkdir(parents=True, exist_ok=True)
     d = report["date"]
     dates = sorted({p.stem for p in folder.glob("*.html")} | {d}, reverse=True)
-    (folder / f"{d}.html").write_text(render(report, dates, base="../"), encoding="utf-8")
+    legacy = (folder.parent / "weekly" / f"{d}.html").exists()
+    (folder / f"{d}.html").write_text(render(report, dates, base="../", legacy_weekly=legacy), encoding="utf-8")
     (folder / "index.json").write_text(json.dumps(dates), encoding="utf-8")
-    Path(output_path).write_text(render(report, dates), encoding="utf-8")
+    Path(output_path).write_text(render(report, dates, legacy_weekly=legacy), encoding="utf-8")

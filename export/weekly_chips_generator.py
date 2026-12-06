@@ -1,12 +1,18 @@
-"""每週籌碼報告頁 docs/weekly.html（永遠最新）＋ docs/weekly/YYYY-MM-DD.html（歷史，全部保留）。
-版面沿用每日報告（export/report_generator.py），歷史頁一樣用 <base href="../">。"""
-import json
+"""每日報告的「本週籌碼」段落（集保資料日那份報告才有）＋舊版每週籌碼頁的連結維護。
+
+2026-12-06 Cody：每週籌碼不再單獨出頁，併進週五（集保資料日）的每日報告。
+- docs/weekly/*.html 舊版週報（2026-10-30～12-04）原封不動；對應那天的每日報告放「當週籌碼（舊版）→」。
+  那幾份報告已經產好、不會重產，由 sync_weekly_links() 每次推薦發布時補上（冪等）。
+- docs/weekly.html 改成轉到最新一份週報所在的每日報告（reports/<日期>.html#weekly）。
+"""
+import re
 from pathlib import Path
 
 from export.recommend_generator import _e
-from export.report_generator import PAGE_CSS, _dir, _label
-from export.ui_theme import SHARED_CSS, render_topbar
+from export.report_generator import _dir
 from recommend.weekly_chips import DANGER, WATCH
+
+SECTION_ID = "weekly"         # 報告裡本週籌碼段落的錨點；週一～四的「最新週報 →」連到這裡
 
 
 def _signed(v, fmt: str = "+.2f", suffix: str = "") -> str:
@@ -21,24 +27,24 @@ def _table(head: list, rows: list, left: int = 1, nosort: bool = False) -> str:
     return f'<div class="tw"><table{" data-nosort" if nosort else ""}><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def _market(w: dict) -> str:
+def index_table(indices: list) -> str:
+    """加權、櫃買：收盤、當日、本週（對上週最後收盤）、距季線（60 日線）。每日報告的大盤段落用。"""
     rows = [f'<th>{_e(r["name"])}</th><td class="r">{r["close"]:,.2f}</td>{_signed(r["day_pct"], suffix="%")}'
-            f'{_signed(r["week_pct"], suffix="%")}{_signed(r["ma60_pct"], suffix="%")}' for r in w["indices"]]
-    table = _table(["指數", "收盤", "當日", "本週", "距季線"], rows) if rows else '<div class="empty">指數資料未到。</div>'
-    return f'<section aria-labelledby="w-m"><h2 id="w-m">大盤與櫃買</h2>{table}</section>'
+            f'{_signed(r["week_pct"], suffix="%")}{_signed(r["ma60_pct"], suffix="%")}' for r in indices]
+    return _table(["指數", "收盤", "當日", "本週", "距季線"], rows) if rows else '<div class="empty">指數資料未到。</div>'
 
 
 def _futures(w: dict) -> str:
     f = w["futures"]
-    head = '<section aria-labelledby="w-f"><h2 id="w-f">台指期</h2>'
+    head = '<h3 class="sub">台指期</h3>'
     if not f:
-        return head + '<div class="empty">台指期資料未到。</div></section>'
+        return head + '<div class="empty">台指期資料未到。</div>'
     change = "" if w["futures_oi_change"] is None else f'，比上週 {w["futures_oi_change"]:+,} 口'.replace("-", "−")
     rows = [f'<th>{name}</th>{_signed(int(f[key]), "+,d")}' for name, key in
             (("外資及陸資", "foreign_net"), ("投信", "trust_net"), ("自營商", "dealer_net"))]
     return (f'{head}<p class="lead">{_e(f["contract"])} 一般盤收 {int(f["close"]):,}，漲跌 {int(f["change"]):+,}，'
             f'成交 {int(f["volume"]):,} 口，未平倉 {int(f["open_interest"]):,} 口。</p>'
-            f'{_table(["三大法人", "未平倉淨額（口）"], rows)}<p class="note">外資淨額{_e(change)}。</p></section>')
+            f'{_table(["三大法人", "未平倉淨額（口）"], rows)}<p class="note">外資淨額{_e(change)}。</p>')
 
 
 def _ratio_rows(rows: list) -> list:
@@ -49,15 +55,15 @@ def _ratio_rows(rows: list) -> list:
 def _maintenance(m: dict) -> str:
     pct = lambda v: "—" if v is None else f"{v:.1f}%"
     head = ["股票", "融資張數", "收盤", "20 日均價", "維持率（估）"]
-    danger = (_table(head, _ratio_rows(m["danger"])) if m["danger"] else '<div class="empty">沒有低於 130% 的股票。</div>')
     scopes = [f'<th>{n}</th><td class="r">{pct(m[k])}</td>' for n, k in (("全部", "all"), ("上市", "twse"), ("上櫃", "tpex"))]
-    return (f'<section aria-labelledby="w-r"><h2 id="w-r">融資維持率（估）</h2>'
-            f'{_table(["範圍", "維持率（估）"], scopes)}'
-            f'<p class="note">{m["n"]} 檔有融資的股票，用融資市值加權；{m["below_watch"]} 檔低於 {WATCH}%，{m["below_danger"]} 檔低於 {DANGER}%。</p>'
-            f'<h3 class="sub">融資市值最大 10 檔</h3>{_table(head, _ratio_rows(m["largest"]))}'
-            f'<h3 class="sub">低於 {DANGER}%</h3>{danger}'
-            '<p class="note">這是估計值，只適合看相對風險，不是真實維持率。官方沒有公布這個數字；公式假設融資成本等於 20 日均價，'
-            '成本較低的舊融資實際上會比這裡安全。近 20 日有除權息的股票也會偏低。</p></section>')
+    lowest = m.get("lowest") or []
+    return (f'<h3 class="sub">融資維持率（估）</h3>{_table(["範圍", "維持率（估）"], scopes)}'
+            f'<p class="note">{m["n"]} 檔有融資的股票，用融資市值加權；{m["below_watch"]} 檔低於 {WATCH}%，'
+            f'{m["below_danger"]} 檔低於 {DANGER}%。</p>'
+            f'<h3 class="sub">維持率最低 {len(lowest)} 檔</h3>'
+            + (_table(head, _ratio_rows(lowest)) if lowest else '<div class="empty">沒有融資資料。</div>')
+            + '<p class="note">這是估計值，只適合看相對風險，不是真實維持率。官方沒有公布這個數字；公式假設融資成本等於 20 日均價，'
+            '成本較低的舊融資實際上會比這裡安全。近 20 日有除權息的股票也會偏低。</p>')
 
 
 def _holders(title: str, rows: list) -> str:
@@ -80,55 +86,72 @@ def _name(xs: list) -> str:
 
 
 def _big(w: dict) -> str:
-    sectors = _pairs("族群增加最多", w["sectors_up"], "族群減少最多", w["sectors_down"], "big_chg", "+.2f") if w["sectors_up"] or w["sectors_down"] else ""
-    return (f'<section aria-labelledby="w-b"><h2 id="w-b">大戶增減</h2><p class="note">大戶是持股 400 張以上，增減單位是百分點；'
-            f'連續週數為正代表連增，為負代表連減。</p>{_holders("增加最多 10 檔", w["holders_up"])}{_holders("減少最多 10 檔", w["holders_down"])}'
-            f'{"<h3 class=sub>族群</h3>" + sectors if sectors else ""}</section>')
+    sectors = (_pairs("族群增加最多", w["sectors_up"], "族群減少最多", w["sectors_down"], "big_chg", "+.2f")
+               if w["sectors_up"] or w["sectors_down"] else "")
+    return (f'<h3 class="sub">大戶增減</h3><p class="note">大戶是持股 400 張以上，增減單位是百分點；'
+            f'連續週數為正代表連增，為負代表連減。</p>{_holders("增加最多 10 檔", w["holders_up"])}'
+            f'{_holders("減少最多 10 檔", w["holders_down"])}{"<h3 class=sub>族群大戶增減</h3>" + sectors if sectors else ""}')
 
 
 def _margin(w: dict) -> str:
     verb = "增加" if w["margin_total"] >= 0 else "減少"
-    return (f'<section aria-labelledby="w-g"><h2 id="w-g">融資增減</h2><p class="lead">股票池本週{verb} {abs(w["margin_total"]):,} 張。</p>'
-            f'{_pairs("融資增加", w["margin_up"], "融資減少", w["margin_down"], "chg", "+,d")}</section>')
+    return (f'<h3 class="sub">本週融資增減</h3><p class="lead">股票池本週{verb} {abs(w["margin_total"]):,} 張。</p>'
+            f'{_pairs("融資增加", w["margin_up"], "融資減少", w["margin_down"], "chg", "+,d")}')
 
 
-def _script(day: str, dates: list) -> str:
-    return f"""<script>
-(function(){{
-var sel=document.getElementById('w-day'),cur={json.dumps(day)},wd='日一二三四五六';
-function fill(list){{sel.textContent='';list.forEach(function(d){{var o=document.createElement('option');o.value=d;o.textContent=d+'（週'+wd[new Date(d+'T00:00:00').getDay()]+'）';o.selected=d===cur;sel.appendChild(o)}})}}
-fill({json.dumps(dates)});
-fetch('weekly/index.json').then(function(r){{return r.ok?r.json():null}}).then(function(l){{if(l&&l.length)fill(l)}}).catch(function(){{}});
-sel.addEventListener('change',function(){{location.href='weekly/'+sel.value+'.html'}});
-}})();
-</script>"""
-
-
-def render(w: dict, dates: list, base: str = "") -> str:
-    d = w["date"]
-    base_tag = f'<base href="{base}">' if base else ""
-    options = "".join(f'<option value="{x}"{" selected" if x == d else ""}>{_label(x)}</option>' for x in dates)
+def weekly_section(w: dict) -> str:
+    """集保資料日那份每日報告的「本週籌碼」段落（指數放在大盤段落，這裡不重複）。"""
     points = "".join(f"<li>{_e(p)}</li>" for p in w["points"])
-    return (
-        '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
-        f'<meta name="viewport" content="width=device-width, initial-scale=1">{base_tag}<title>每週籌碼 {d}</title>'
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">'
-        f'<style>{SHARED_CSS}{PAGE_CSS}</style></head><body>{render_topbar("每週籌碼", "weekly.html", d)}'
-        '<main class="ui-main"><div class="rp"><label class="rp-picker" for="w-day">報告日期'
-        f'<select id="w-day">{options}</select></label>'
-        f'<section aria-labelledby="w-t"><h2 id="w-t" class="rp-h1">本週籌碼報告</h2><ul class="points">{points}</ul></section>'
-        f'{_market(w)}{_futures(w)}{_maintenance(w["maintenance"])}{_big(w)}{_margin(w)}'
-        '<p class="note">指數與融資從本週一起算，大戶是集保資料日對上一個資料日。'
-        '融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。排行沒有過濾流動性，'
-        '小型股可能因為總股數少而變動較大。本報告只描述籌碼變化，沒有回測過是否能當買賣依據。</p>'
-        f'</div></main>{_script(d, dates)}</body></html>')
+    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼</h2>'
+            f'<ul class="points">{points}</ul>{_futures(w)}{_maintenance(w["maintenance"])}{_big(w)}{_margin(w)}'
+            '<p class="note">指數與融資從本週一起算，大戶是集保資料日對上一個資料日。'
+            '融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。排行沒有過濾流動性，'
+            '小型股可能因為總股數少而變動較大。本段只描述籌碼變化，沒有回測過是否能當買賣依據。</p></section>')
 
 
-def generate(w: dict, output_path: str = "docs/weekly.html", archive_dir: str = "docs/weekly") -> None:
-    folder = Path(archive_dir)
-    folder.mkdir(parents=True, exist_ok=True)
-    d = w["date"]
-    dates = sorted({p.stem for p in folder.glob("*.html")} | {d}, reverse=True)
-    (folder / f"{d}.html").write_text(render(w, dates, base="../"), encoding="utf-8")
-    (folder / "index.json").write_text(json.dumps(dates), encoding="utf-8")
-    Path(output_path).write_text(render(w, dates), encoding="utf-8")
+def legacy_section(day: str) -> str:
+    """舊版週報（單獨一頁）那幾週：報告裡只放連結。"""
+    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼</h2>'
+            f'<p><a href="weekly/{day}.html">當週籌碼（舊版）→</a></p></section>')
+
+
+def latest_line(day: str) -> str:
+    """週一～四的報告最下面：連到最新一份週報所在的報告。"""
+    return (f'<p class="note" id="latest-weekly">最新週報：'
+            f'<a href="reports/{day}.html#{SECTION_ID}">{int(day[5:7])}/{int(day[8:10])} →</a></p>')
+
+
+_WATCH_SECTION = '<section aria-labelledby="rp-w">'   # 明日觀察；本週籌碼段落插在它前面，跟 report_generator.render 的順序一樣
+_REPORT_DATE = re.compile(r"<title>每日報告 (\d{4}-\d{2}-\d{2})</title>")
+
+
+def redirect_html(day: str) -> str:
+    url = f"reports/{day}.html#{SECTION_ID}"
+    return ('<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0; url={url}"><title>每週籌碼</title></head>'
+            f'<body><p>每週籌碼已併進每日報告：<a href="{url}">{day} 每日報告</a></p></body></html>')
+
+
+def sync_weekly_links(docs: Path, latest: str | None = None) -> list[Path]:
+    """舊版週報那幾天的每日報告補「當週籌碼（舊版）→」；weekly.html 轉到最新週報。冪等，回傳改了哪些檔。
+    latest＝新版最新週報的資料日（data/weekly_chips.json），跟舊版週報日期取較新的。"""
+    docs = Path(docs)
+    legacy = sorted(p.stem for p in (docs / "weekly").glob("*.html"))
+    changed = []
+    for page in [docs / "report.html", *sorted((docs / "reports").glob("*.html"))]:
+        if not page.exists():
+            continue
+        html = page.read_text(encoding="utf-8")
+        m = _REPORT_DATE.search(html)
+        if not m or m[1] not in legacy or f'id="{SECTION_ID}"' in html or _WATCH_SECTION not in html:
+            continue
+        page.write_text(html.replace(_WATCH_SECTION, legacy_section(m[1]) + _WATCH_SECTION, 1), encoding="utf-8")
+        changed.append(page)
+    newest = max([d for d in (*legacy, latest) if d], default=None)
+    if newest:
+        target = docs / "weekly.html"
+        html = redirect_html(newest)
+        if not target.exists() or target.read_text(encoding="utf-8") != html:
+            target.write_text(html, encoding="utf-8")
+            changed.append(target)
+    return changed

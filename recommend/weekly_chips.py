@@ -1,5 +1,6 @@
 """每週籌碼報告資料（規格 docs/superpowers/specs/2026-11-01-weekly-chips.md）。
 集保資料日 D 到齊後產一次：指數、台指期、融資維持率(估)的大盤與個股、大戶與融資增減。
+2026-12-06 Cody：不再單獨出頁，併進集保資料日那份每日報告的「本週籌碼」段落（export/weekly_chips_generator.weekly_section）。
 融資維持率是估計值（docs/adr/0002-margin-maintenance-ratio-is-an-estimate.md），融資與大戶都是股票池合計。"""
 import json
 from datetime import date, timedelta
@@ -12,7 +13,6 @@ from recommend.data import DB_PATH, UNIVERSE_PATH
 from screener.data_integrity import market_day_complete
 
 FUTURES_PATH = Path("data/futures_daily.csv")
-ARCHIVE_DIR = Path("docs/weekly")
 WEEKLY_PATH = Path("data/weekly_chips.json")          # 最新一份報告，通知失敗時下次排程直接重發
 NOTIFIED_PATH = Path("data/weekly_notified.txt")      # 已成功通知的資料日；只有排程發送成功才寫
 TOP_HOLDERS = 10
@@ -44,6 +44,10 @@ def load_weekly(day: str, path: Path = WEEKLY_PATH) -> dict | None:
         return None
     weekly = json.loads(path.read_text(encoding="utf-8"))
     return weekly if weekly.get("date") == day else None
+
+
+def latest_weekly(path: Path = WEEKLY_PATH) -> dict | None:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def save_futures_snapshot(row: dict, path: Path = FUTURES_PATH) -> None:
@@ -117,6 +121,7 @@ def maintenance(df: pd.DataFrame) -> dict:
     return {"all": pooled(x), "twse": pooled(x[x["exchange"] == "TWSE"]), "tpex": pooled(x[x["exchange"] == "TPEx"]),
             "n": len(x), "below_watch": int((x["ratio"] < WATCH).sum()), "below_danger": int((x["ratio"] < DANGER).sum()),
             "danger": x[x["ratio"] < DANGER].sort_values("ratio")[cols].to_dict("records"),
+            "lowest": x.nsmallest(TOP_HOLDERS, "ratio")[cols].to_dict("records"),
             "largest": x.nlargest(TOP_HOLDERS, "value")[cols].to_dict("records")}
 
 
@@ -133,6 +138,20 @@ def _points(w: dict) -> list:
     points.append(f"融資本週{verb} {abs(w['margin_total']):,} 張" + (f"，大盤融資維持率（估）{ratio:.1f}%。" if ratio else "。"))
     points.append(f"融資維持率（估）低於 {DANGER}% 有 {w['maintenance']['below_danger']} 檔。")
     return points
+
+
+def highlights(w: dict) -> list:
+    """週五報告 Telegram 最後加的本週籌碼重點（2026-12-06 Cody：週六兩則合併成一則）。"""
+    m = w["maintenance"]
+    ratio = "—" if m.get("all") is None else f"{m['all']:.1f}%"
+    first = f"本週籌碼：融資維持率（估）{ratio}，低於 {DANGER}% 有 {m['below_danger']} 檔"
+    second = [f"大戶增加 {w['holders_up_n']} 檔、減少 {w['holders_down_n']} 檔"]
+    f = w.get("futures")
+    if f:
+        second.append(f"台指期外資淨{'多' if f['foreign_net'] >= 0 else '空'} {abs(int(f['foreign_net'])):,} 口")
+    verb = "增加" if w["margin_total"] >= 0 else "減少"
+    second.append(f"融資{verb} {abs(w['margin_total']):,} 張")
+    return [first, "｜".join(second)]
 
 
 def build_weekly(day: str, indices: list, futures: dict | None, futures_prev: dict | None, sectors: list,

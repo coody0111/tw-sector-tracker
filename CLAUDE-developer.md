@@ -186,6 +186,9 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    改頁面外觀時，對 master `docs/` 底下全部頁面（含 `reports/`、`weekly/` 存檔）跑 `python scripts/healthcheck.py`，
    「頁首版本」要 ✅；發佈後回報 Cody 前再看一次。
 4. **Cody 指出的問題就是 harness 漏洞**：回答「為什麼沒擋到」，並把答案變成第 1 點的強制項。
+5. **交接前用真資料組一次實際產出**（2026-12-06）：Telegram 訊息、頁面都用 master 的真 DB／真網站產一次
+   （只讀；寫到 scratchpad，不寫 master），貼進交接單「實際產出」。git hook 會擋沒寫的交接。
+6. **東西沒用，先提「修好」的方案，不要先提拿掉**（2026-12-06 Cody：「為啥要停發 而不是去修好他」）。
 
 **失敗 → 強制對照表**（新的一律 append）
 
@@ -198,6 +201,10 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-03 | 族群漲幅表跟熱度表重複（同一指標兩種算法） | `tests/test_index_generator.py::test_index_has_no_duplicate_metric_columns` |
 | 12-03 | 有欄位的表不能排序 | `tests/test_ui_theme.py`（`NOSORT_ALLOWED`） |
 | 12-05 | 頁首修好了，但不會重產的頁（每週籌碼、歷史存檔）一直是舊的 | 頁首版本 `<header data-ui>`＋每次推網頁前 `page_shell.refresh_pages()` 換新＋`healthcheck.py`「頁首版本」 |
+| 12-06 | 收盤摘要單元測試全過，真資料一跑：ETF 沒名字、成交值少乘 1000、倍數用詞錯 | 鐵律 5＋`scripts/git_guard.py` 擋沒寫「實際產出」的交接 |
+| 12-06 | 新外部來源（Yahoo 美股）可能被拿去抓台股，跟官方來源混用 | `tests/test_data_source_boundary.py`：Yahoo 只准 `scrapers/us_market.py`，該檔不准有 .TW／.TWO |
+| 12-06 | 每週籌碼併進週五報告：已經產好的舊週五報告不會重產，連不到舊週報 | `weekly_chips_generator.sync_weekly_links()` 每次推薦發布冪等補連結＋測試 |
+| 12-06 | 集保資料日的報告先發、融資晚到，本週籌碼永遠沒進報告 | `main._weekly_done()`：沒有本週籌碼就不算發布完成，下次排程重跑＋Telegram 補發重點 |
 
 ---
 
@@ -273,7 +280,9 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 ## 📋 每週籌碼報告（2026-11-01 Cody 要求）
 
 每週集保更新後（週五資料，通常週六晚上公布）就要出籌碼報告給 Cody，讓他週末能看。不用等他問。
-已自動化：`main._publish_weekly_chips`，頁面 `docs/weekly.html`，Telegram 同步通知。規格見 `docs/superpowers/specs/2026-11-01-weekly-chips.md`。
+已自動化。**2026-12-06 起併進集保資料日（通常週五）那份每日報告的「本週籌碼」段落**（`main._build_weekly` →
+`export/weekly_chips_generator.weekly_section`），Telegram 跟那則每日報告合併成一則（最後加 2 行重點）；週一～四報告最下面連最新週報。
+`docs/weekly.html` 只剩轉址，`docs/weekly/` 舊版 6 份原封不動，由 `sync_weekly_links()` 在對應的報告補連結。規格見 `docs/superpowers/specs/2026-11-01-weekly-chips.md`。
 內容：加權、櫃買、台指期與三大法人台指期未平倉；融資維持率(估)的大盤與個股；大戶增加／減少最多各 10 檔、族群大戶增減、融資增減。
 融資維持率一律標明是估計值。報告要用 `shareholder` 最新資料日，先確認資料已到才出。
 

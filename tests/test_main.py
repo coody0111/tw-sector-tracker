@@ -585,7 +585,11 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
     monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
-    monkeypatch.setattr(m, "_publish_weekly_chips", lambda push, failures=None: None)
+    monkeypatch.setattr(m, "_sync_weekly", lambda push, failures=None: None)
+    monkeypatch.setattr(m, "_save_futures_snapshot", lambda: None)
+    monkeypatch.setattr(m, "_index_rows", lambda d: [])
+    monkeypatch.setattr(m, "_build_weekly", lambda d, p, final=False: None)
+    monkeypatch.setattr(m, "_latest_weekly_date", lambda d: None)
     monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: False)
     monkeypatch.setattr(m, "_rebuild_chips_page", lambda day: calls.append(("chips_page", day.isoformat())) or True)
     monkeypatch.setattr(pub, "latest_price_date", lambda: date.fromisoformat(day))
@@ -667,7 +671,7 @@ def test_publish_reports_push_failure_for_telegram(monkeypatch, tmp_path):
     m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(trade_date="2026-10-22"))
     _fake_run_daily(monkeypatch, days, prev_cards)
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: failures.append("逾時") or False)
-    monkeypatch.setattr(m, "_publish_weekly_chips",
+    monkeypatch.setattr(m, "_sync_weekly",
                         lambda push, failures=None: failures.append("週報逾時") or None)
     out = m.publish_recommend(summary_path=str(tmp_path / "s.json"))
     assert out["git_pushed"] is False and out["push_failed"] == "逾時、週報逾時"

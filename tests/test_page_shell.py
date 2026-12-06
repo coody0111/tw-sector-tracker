@@ -27,7 +27,8 @@ def test_legacy_page_gets_new_shell_and_keeps_content():
     assert new is not None and page_version(new) == UI_VERSION
     assert SHARED_CSS in new and OLD_CSS not in new and ".page{color:red}" in new
     assert "<h1 class=\"ui-title\">每週籌碼</h1>" in new and "更新 11/28 20:35" in new
-    assert 'class="ui-nav-link active" href="weekly.html"' in new and 'href="index.html"' in new
+    # 每週籌碼 2026-12-06 併進每日報告、導覽拿掉：舊週報頁換新後導覽也沒有它，其他頁照常
+    assert 'href="weekly.html"' not in new and 'href="index.html"' in new and 'href="report.html"' in new
     assert new.endswith(f"{BODY}</body></html>") and refresh_shell(new) == new      # 再換一次不變
 
 

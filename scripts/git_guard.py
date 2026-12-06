@@ -7,6 +7,8 @@ githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
      發佈用的 `git merge dev` 不經過 pre-commit，不受影響。
   3. debug-tasks.md、bug-reports.md 只能往最下面加（09/02：交接插到最上面，好幾天沒人驗）。
      合併中（MERGE_HEAD）不檢查：兩邊各自 append，合起來本來就不是單純接在後面。
+  4. debug-tasks.md 新加的交接要有「實際產出」（2026-12-06：收盤摘要單元測試全過，用真 DB 組一次才看到 ETF 沒名字、
+     成交值少乘 1000、倍數用詞錯）。只改文件／流程的交接寫「實際產出：無（只改文件）」。
 - pre-push：dev、debug、laptop-debug 不能 push（未驗證的程式不進 public repo）。
 
 安裝（每台電腦一次，三個 worktree 共用）：git config core.hooksPath githooks
@@ -48,6 +50,18 @@ def is_append_only(old: str | None, new: str | None) -> bool:
     return new.replace("\r\n", "\n").startswith(old.replace("\r\n", "\n"))
 
 
+LIVE_OUTPUT = "實際產出"
+
+
+def handoffs_missing_live_output(old: str | None, new: str | None) -> list[str]:
+    """debug-tasks.md 這次新加的交接（`## [` 開頭的段落）裡沒寫「實際產出」的標題。"""
+    if new is None:
+        return []
+    added = new.replace("\r\n", "\n")[len((old or "").replace("\r\n", "\n")):]
+    sections = [s for s in ("\n" + added).split("\n## [")[1:]]
+    return ["## [" + s.splitlines()[0] for s in sections if LIVE_OUTPUT not in s]
+
+
 def pushed_protected_branches(stdin_lines: list[str]) -> list[str]:
     # pre-push 的 stdin 每行：<local ref> <local sha> <remote ref> <remote sha>
     # 兩邊都看：`push origin debug:master` 是把沒驗過的 debug 推進 master，一樣要擋
@@ -85,6 +99,10 @@ def pre_commit() -> int:
             if name in paths and not is_append_only(_show(f"HEAD:{name}"), _show(f":{name}")):
                 errors.append(f"❌ {name} 只能往檔案最下面加，這次改到了既有內容（或刪掉了檔案）。")
                 errors.append(f"   → `git diff --cached {name}` 看改了哪裡，把新段落移到最後面。")
+        if "debug-tasks.md" in paths and (bad := handoffs_missing_live_output(_show("HEAD:debug-tasks.md"),
+                                                                             _show(":debug-tasks.md"))):
+            errors.append("❌ 交接沒寫「實際產出」：" + "、".join(bad))
+            errors.append("   → 用 master 真的 DB／網站跑一次，把實際的訊息或頁面重點貼進交接（只改文件就寫「實際產出：無（只改文件）」）。")
     if errors:
         print("\n".join(errors + [BYPASS_HINT]))
         return 1

@@ -111,7 +111,10 @@ python main.py --summary-json logs/latest_summary.json
 python main.py --publish-recommend --summary-json logs/latest_summary.json
 ```
 
-每次跑完還會存台指期到 `data/futures_daily.csv`，並檢查每週籌碼報告：集保新資料日還沒出過報告、行情與融資都到了，就產 `docs/weekly.html` 並發 Telegram，同一資料日只發一次。
+每次跑都先存台指期到 `data/futures_daily.csv`。2026-12-06 起每週籌碼併進每日報告：訊號日 D 是集保資料日時，
+行情與融資都到齊就做「本週籌碼」放進 D 的報告，Telegram 那則每日報告最後加 2 行重點（一則就好）；沒到齊就不算發布完成，
+下次排程重跑補上，補上後 Telegram 只發一則短的本週籌碼重點。同一資料日只通知一次（`data/weekly_notified.txt`）。
+`docs/weekly.html` 轉到最新週報所在的報告；舊版 `docs/weekly/*.html` 不動，對應那天的報告自動補「當週籌碼（舊版）→」。
 
 為什麼（2026-10-27 Cody：「時間一定要對齊」）：回測用訊號日 D 當天的三大法人／外資持股與含 D 的最近一份集保；
 收盤 15:00 這些都還沒公布（10/27 T86、MI_QFIIS 都回「沒有資料」），15:00 出推薦等於用前一天的籌碼（回測少 16% 訊號）。
@@ -129,7 +132,7 @@ python main.py --publish-recommend --summary-json logs/latest_summary.json
 
 ### 2.2c 開盤前訊息 `morning`（2026-12-06 加）
 
-執行時間：**週一至週五 08:00**（工作名稱 `TW-Sector-Morning`）；非交易日、已過 09:00（睡過頭補跑）、今天已發過（`logs/morning_sent`）就不做事。
+執行時間：**週一至週五 08:00，08:15、08:30 是送失敗的重試**（工作名稱 `TW-Sector-Morning`）；非交易日、已過 09:00（睡過頭補跑）、今天已發過（`logs/morning_sent`）就不做事。
 不跑 main.py、不寫 DB、不搶執行鎖。
 
 內容（`notifications/morning_brief.py`）：
@@ -543,7 +546,7 @@ Set-ScheduledTask -TaskName "TW-Sector-DailyClose" -Trigger (New-ScheduledTaskTr
 觸發：週一至週五 08:00
 已經裝好排程的電腦新增這個工作（系統管理員 PowerShell）：
 $P = 'C:\Users\Cody\Desktop\tw-sector-tracker'
-Register-ScheduledTask -TaskName "TW-Sector-Morning" -Action (New-ScheduledTaskAction -Execute (Join-Path (Split-Path (Get-Command python).Source) pythonw.exe) -Argument "`"$P\scripts\run_scheduled.py`" morning" -WorkingDirectory $P) -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:00") -Settings (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 10)) -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00 執行"
+Register-ScheduledTask -TaskName "TW-Sector-Morning" -Action (New-ScheduledTaskAction -Execute (Join-Path (Split-Path (Get-Command python).Source) pythonw.exe) -Argument "`"$P\scripts\run_scheduled.py`" morning" -WorkingDirectory $P) -Trigger @("08:00","08:15","08:30" | ForEach-Object { New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At $_ }) -Settings (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 10)) -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00（08:15、08:30 失敗重試）" -Force
 ```
 
 ### 10.3 執行限制

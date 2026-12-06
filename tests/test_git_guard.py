@@ -3,7 +3,8 @@ import subprocess
 import pytest
 
 from scripts.git_guard import (
-    forbidden_paths, is_append_only, master_non_docs, pre_commit, pre_push, pushed_protected_branches,
+    forbidden_paths, handoffs_missing_live_output, is_append_only, master_non_docs, pre_commit, pre_push,
+    pushed_protected_branches,
 )
 
 
@@ -75,8 +76,23 @@ def _stage(repo, name, text):
 
 
 def test_pre_commit_allows_append(repo):
-    _stage(repo, "debug-tasks.md", "## [1] 舊交接\n\n## [2] 新交接\n")
+    _stage(repo, "debug-tasks.md", "## [1] 舊交接\n\n## [2] 新交接\n- 實際產出：無（只改文件）\n")
     assert pre_commit() == 0
+
+
+def test_handoffs_missing_live_output():
+    old = "## [1] 舊交接\n"
+    assert handoffs_missing_live_output(old, old + "\n## [2] 新交接\n### 改了什麼\n") == ["## [2] 新交接"]
+    assert handoffs_missing_live_output(old, old + "\n## [2] 新交接\n- 實際產出（真 DB）：...\n") == []
+    assert handoffs_missing_live_output(old, old + "補一行\n") == []          # 沒有新交接標題不管
+    assert handoffs_missing_live_output(None, "## [1] a\n") == ["## [1] a"]
+
+
+def test_pre_commit_blocks_handoff_without_live_output(repo, capsys):
+    """2026-12-06：單元測試全過、用真資料組一次才看到三個錯；交接一定要附實際產出。"""
+    _stage(repo, "debug-tasks.md", "## [1] 舊交接\n\n## [2] 新交接\n### 改了什麼\n")
+    assert pre_commit() == 1
+    assert "交接沒寫「實際產出」：## [2] 新交接" in capsys.readouterr().out
 
 
 def test_pre_commit_blocks_prepend(repo, capsys):

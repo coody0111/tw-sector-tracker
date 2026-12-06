@@ -7701,3 +7701,70 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 發佈後 Cody 要在系統管理員 PowerShell 跑 docs/scheduler.md §10.2b 那行新增 08:00 工作（我會給他）。
 - 第 3 批（週籌碼併進週五報告）接著做，會另外交接。
+
+## [2026-12-06] Telegram 改版第 3 批：每週籌碼併進週五報告＋週六一則通知（含第 2 批 🟡 重試、harness 補強）
+
+### 改了什麼
+- 異動檔案：main.py, recommend/report.py, recommend/weekly_chips.py, recommend/telegram_format.py, export/report_generator.py,
+  export/weekly_chips_generator.py（改寫）, export/ui_theme.py, scripts/run_scheduled.py, scripts/install_scheduler.ps1,
+  scripts/git_guard.py, docs/scheduler.md, CLAUDE-developer.md,
+  tests/test_weekly_chips.py（改寫）, tests/test_main.py, tests/test_page_shell.py, tests/test_ui_theme.py, tests/test_git_guard.py
+- commit：482ab8ab
+- 邏輯說明（Cody 12/06 定案）：
+  - **週五（集保資料日）報告多「本週籌碼」段落**（`id="weekly"`，在明日觀察前）：台指期與三大法人未平倉、融資維持率（估）全部／上市／上櫃、
+    低於 150%／130% 檔數、維持率最低 10 檔（取代原本「融資市值最大 10 檔」）、大戶增減各 10 檔、族群大戶增減、本週融資增減。
+    有這段時，籌碼段落那行「本週大戶持股比例增減」摘要不放（重複）。
+  - **每天的大盤段落**多一張表：加權、櫃買 × 收盤／當日／本週／距季線；有表時拿掉「加權收盤」格子（同數字不放兩次），抓不到指數保留格子。
+  - **週一～四報告**最下面「最新週報：M/D →」連 `reports/<集保資料日>.html#weekly`。
+  - 族群買超段落加「籌碼分析 →」（chips.html）、熱度前 5 加「族群績效 →」（index.html#heat）。
+  - **導覽列拿掉每週籌碼**；`docs/weekly.html` 改成轉址到最新週報所在報告。UI_VERSION 變了，下次推網頁 `refresh_pages()` 會換全部頁首（含存檔）。
+  - **舊版週報（docs/weekly/ 10/30～12/04 共 6 份）原封不動**；對應的已產好報告（11/06、11/13、11/20、11/27、12/04＋report.html）
+    由 `sync_weekly_links()` 每次推薦發布冪等補「當週籌碼（舊版）→」（10/30 沒有報告，不補）。
+  - **發布流程**：publish_recommend 先存台指期；訊號日是集保資料日、行情與融資到齊 → `_build_weekly` 做本週籌碼並存 data/weekly_chips.json；
+    payload 記 `weekly_date`。集保資料日但本週籌碼沒做出來 → `_weekly_done` 判定沒發布完成，下次排程重跑。
+    12/06 以前的舊 payload（沒有 weekly_date）不重跑（12/04 不會在部署當晚整個重跑）。
+  - **Telegram**：週五報告那則最後加 2 行重點（例：「本週籌碼：融資維持率（估）180.1%，低於 130% 有 0 檔」「大戶增加 573 檔、減少 344 檔｜台指期外資淨空 103,586 口｜融資增加 79,218 張」），
+    送成功就記 weekly_notified；報告連結改成固定的 `reports/<日期>.html`（週五報告週六才發，report.html 週一就換掉）。
+    報告先發、本週籌碼後補 → 只補發一則短的「本週籌碼」重點（連到 #weekly）。不再有獨立的每週籌碼訊息。
+  - **第 2 批 🟡（送失敗當天不重發）**：TW-Sector-Morning 加 08:15、08:30 觸發（已發過自動跳過），docstring／docs 措辭改清楚。
+  - **Harness（Lauren Tan）**：CLAUDE-developer.md 鐵律加 5（交接前用真資料組實際產出）、6（先提修好不先提拿掉）；對照表加 4 列；
+    `git_guard.py` pre-commit 擋 debug-tasks.md 新交接沒寫「實際產出」。
+- 交接前另用 code-reviewer agent 複驗（無 CRITICAL／HIGH），已修 3 項：報告頁產生失敗時 `_weekly_done` 也算沒完成（不然補發連到 404）；
+  本週籌碼重跑在過了發布期限（past_deadline）後停止；指數沒抓到先不做本週籌碼、過期限才照做（不然那週指數永遠空）。各補測試。
+- 盤點（同一問題還在哪）：
+  - 不會重產的頁：舊週五報告（sync_weekly_links 補）、舊週報頁（頁首由 refresh_pages 換、導覽不再有每週籌碼）、weekly.html（轉址）。
+    週一～四的舊報告沒有「最新週報」那行（新功能，不回補）。
+  - 另一個流程：收盤 17:00 不產報告，不受影響；pages.yml 照樣 cp docs/weekly；check_pages_site 對 scratch 複本 0 個斷連結。
+- 實際產出（12/06 用 master 真 DB／payload／docs 複本，只寫 scratchpad；腳本 scratchpad/b3_live.py）：
+  - 12/04 本週籌碼重算跟線上 data/weekly_chips.json 一致：大戶 +573／−344、融資 +79,218 張、外資台指期未平倉週變化 +3,917、維持率 180.07%。
+    維持率最低 10 檔 4977 眾達-KY 140.7%、3040 遠見 144.9% …
+  - 指數表：加權 40,963.46 −2.57%、本週 +4.21%、距季線 −8.41%；櫃買 317.90 −2.16%、本週 +11.24%、距季線 −13.50%。
+  - Telegram（週五報告＋重點）：
+    ```
+    12/04 每日報告（大盤偏多）
+    加權在季線下（低 8.4%），暫停新倉。
+    …
+    本週籌碼：融資維持率（估）180.1%，低於 130% 有 0 檔
+    大戶增加 573 檔、減少 344 檔｜台指期外資淨空 103,586 口｜融資增加 79,218 張
+
+    報告：https://coody0111.github.io/tw-sector-tracker/reports/2026-12-04.html
+    ```
+  - master docs 複本跑 sync_weekly_links：改 report.html＋reports/11-06、11-13、11-20、11-27、12-04＋weekly.html；再跑一次 0 個。
+  - 截圖（1280／390）：scratchpad/b3_out/shot_desk.png、shot_phone.png、shot_mon.png、shot_legacy.png。
+
+### 資料來源相關（如有異動）
+- 上市（TWSE）／上櫃（TPEx）：沒有新來源。指數用既有 fetch_taiex_history／fetch_tpex_index_history（官方），本週籌碼用既有 DB 表。
+
+### 請 Debugger 驗證
+- [ ] 用 master 真資料產 12/04 週五報告（含本週籌碼）、週一報告（最新週報連結），數字跟線上舊週報 docs/weekly/2026-12-04.html 一致
+- [ ] master docs 複本跑 `sync_weekly_links`：只動該動的頁、冪等；weekly.html 轉址正確；check_pages_site 無斷連結
+- [ ] 發布流程：集保資料日融資晚到 → 重跑補上、Telegram 只補一則；已通知過不重發；舊 payload 不重跑；週一～四不受影響
+- [ ] Telegram：週六晚上只收一則（報告＋2 行重點），連結 reports/<日期>.html
+- [ ] 導覽列沒有每週籌碼；refresh_pages 換新後舊週報頁、存檔頁首正常（healthcheck「頁首版本」）
+- [ ] git_guard：沒寫「實際產出」的新交接會被擋；merge 中不擋；這份交接能 commit
+- [ ] install_scheduler.ps1 解析 0 錯誤；docs §10.2b 指令三個觸發
+- [ ] pytest：Developer bash 跑 1186 passed, 1 skipped
+
+### 特別注意
+- 第一個真正用到新流程的是 12/11（五）的報告（週六晚上發）；部署後第一次推薦發布會補舊報告連結並推上網。
+- Cody 要跑的排程指令（發佈後給）：TW-Sector-Morning 新增（08:00／08:15／08:30）；TW-Sector-DailyClose 改 17:00（第 1 批）。

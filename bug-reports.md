@@ -9005,3 +9005,23 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [x] 需要修改後再確認（🔴 1：`.skv-more` 按鈕樣式被 CSS 順序蓋掉，變成黃底主要鈕）
 - [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：「展開全部 N 週」按鈕樣式（單一搜尋框第 2 輪 🔴）（4df18c11／交接 9aec9fa1）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無新增。（線上 index／chips／patterns 本體要等下一個交易日排程重產，照前兩份報告。）
+
+### ✅ 驗證通過
+- diff 只有把 `.skv-more` 基本規則移回透明灰框覆寫規則前面（stock_chips_view.py 內容其餘不變），加 `test_skv_more_button_keeps_outline_style` 檢查兩條規則的順序。STOCK_VIEW_JS 跟 1016720c 完全相同。
+- master docs 複本 chips.html 換上新 STOCK_VIEW_CSS，Chrome 開 #stock=2345：「展開全部 26 週」computed style＝背景 rgba(0,0,0,0)、文字 rgb(138,150,163)、邊框 1px、高 36px、字重 800，跟拿掉搜尋框之前（5bf37e5f 的 CSS）**逐項一樣**；#stock-view 仍 0 個 input；pageerror 0。
+- pytest（Windows）：1230 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；「全站只留頁首一個搜尋框」三輪改動全部通過，可發佈）

@@ -42,7 +42,7 @@ def adj_multiplier(px: pd.DataFrame, factors: pd.DataFrame) -> pd.Series:
 
 
 def load_panel(db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH, start: str | None = None,
-               events_path: str | None = None) -> pd.DataFrame:
+               events_path: str | None = None, *, allow_writable_fallback: bool = True) -> pd.DataFrame:
     """行情＋法人＋外資持股＋集保（asof，含資料日當天）＋股票池。
     big_date 是對到的那份集保資料日；total_shares 在集保資料之前用該股最早一筆往回補（規格 §3）。"""
     where = "WHERE date >= ?" if start else ""
@@ -50,6 +50,8 @@ def load_panel(db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH, start
     try:
         con = duckdb.connect(db_path, read_only=True)
     except duckdb.ConnectionException:
+        if not allow_writable_fallback:
+            raise
         # 同一個程序已有讀寫連線時不能再開唯讀（DuckDB 限制），改用一般連線；這裡只做 SELECT
         con = duckdb.connect(db_path)
     try:

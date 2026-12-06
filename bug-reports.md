@@ -9078,3 +9078,23 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [x] 需要修改後再確認（🔴 1：測試斷言被註解吃掉，改一行）
 - [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：/熱度 斷言被註解吃掉（0d1e5530／交接 f9143175）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- `test_no_vacuous_asserts.py` 用相對路徑 `Path("tests")`：在 tests/ 資料夾裡跑（`cd tests; pytest test_no_vacuous_asserts.py`）會 glob 不到任何檔、直接通過——實測放一個 `assert "planted"` 的檔，從 repo 根目錄跑 1 failed、從 tests/ 跑 1 passed。平常都從根目錄跑所以現在沒事，改成 `Path(__file__).parent` 就不靠 cwd；也可以順手 assert 掃到的檔案數 > 0，免得哪天自己變成永遠通過。
+
+### ✅ 驗證通過
+- tests/test_stock_lookup.py:90 現在是 `assert "… +5.0% 上攻中" in handle("/熱度", …)  # 註解`。突變：期望值改成 +5.1% 的暫存副本跑 test_commands → 1 failed，確定真的在比對 /熱度 輸出。
+- `test_no_assert_on_bare_constant` 突變：暫存測試檔放 `assert x == 1`、`assert x, "msg"`、`assert "planted"   # in something`、`assert 1` → 只抓到第 5、6 行（兩個常數），正常斷言不誤擋。暫存檔都已刪除，工作區乾淨。
+- pytest（Windows，根目錄）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；熱度 v2 系列全部通過，可發佈）

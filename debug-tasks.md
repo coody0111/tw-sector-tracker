@@ -8032,3 +8032,20 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - [ ] test_stock_lookup.py:90 斷言真的有比對 /熱度 輸出（改壞期望值會失敗）
 - [ ] test_no_vacuous_asserts 會擋 assert 常數、不誤擋正常斷言
 - [ ] pytest：Developer bash 跑 1232 passed, 1 skipped
+
+## [2026-12-06] 掃描型測試不靠目前資料夾（斷言修正 🟡）
+
+### 改了什麼
+- commit：d97df842
+- 異動檔案：tests/test_no_vacuous_asserts.py, tests/test_ui_theme.py
+- test_no_vacuous_asserts 改用 `Path(__file__).resolve().parent`，並 assert 掃到 > 50 個測試檔。
+- 盤點同一問題：test_ui_theme.py 有 3 處 `Path("export")`（兩個搜尋框測試、NOSORT 測試）→ 改用 `EXPORT_DIR`（以 __file__ 定位），兩個搜尋框測試加 assert 掃到 > 10 個檔。
+
+### 實際產出
+- 全套 pytest（repo 根目錄）：1232 passed, 1 skipped。
+- 在 tests/ 資料夾裡跑 test_no_vacuous_asserts.py＋test_ui_theme.py：24 passed。
+- 在 tests/ 放一個 `assert "planted"` 的檔，從 tests/ 裡跑 → 1 failed（抓得到），刪掉後通過。
+
+### 請 Debugger 驗證
+- [ ] 從 tests/ 裡跑也抓得到壞檔；搜尋框測試在 tests/ 裡跑也真的有掃 export/
+- [ ] pytest：Developer bash 跑 1232 passed, 1 skipped

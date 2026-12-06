@@ -228,6 +228,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-06 | 每週籌碼併進週五報告：已經產好的舊週五報告不會重產，連不到舊週報 | `weekly_chips_generator.sync_weekly_links()` 每次推薦發布冪等補連結＋測試 |
 | 12-06 | 集保資料日的報告先發、融資晚到，本週籌碼永遠沒進報告 | `main._weekly_done()`：沒有本週籌碼就不算發布完成，下次排程重跑＋Telegram 補發重點 |
 | 12-05 | Mac 上 githooks 沒有執行權限，守門程式默默沒跑；加權限後內建 Python 3.9 又讀不懂型別註記 | `tests/test_git_guard.py`（hook 權限 100755、3.9 可解析） |
+| 12-06 | 改測試期望值時把註解插在 assert 中間，`in handle(...)` 被吃掉，只剩 assert 非空字串、永遠通過 | `tests/test_no_vacuous_asserts.py`（assert 常數就擋） |
 
 ---
 

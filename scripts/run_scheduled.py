@@ -51,9 +51,9 @@ from recommend.telegram_format import (  # noqa: E402
 
 _MARKET_OPEN = dt_time(9, 0)
 _MARKET_CLOSE = dt_time(13, 30)  # TWSE 正式收盤時間，僅供參考語意，不直接拿來判斷排程窗口
-# 2026-09-07 需求：13:30 收盤後到 15:00 收盤摘要之間原本完全沒有監控動作，改成盤中排程
-# 一路輪詢到 15:00（intraday模式本身冪等、當天沒有新訊號時is_market_hours()通過但實際
-# 資料不變，should_notify_intraday()看signal hash沒變就不會重複通知，多跑幾次無副作用）。
+# 2026-09-07 需求：13:30 收盤後原本完全沒有監控動作，改成盤中排程一路輪詢到 15:00
+# （intraday模式本身冪等，should_notify_intraday()看資料異常沒變就不會重複通知，多跑幾次無副作用）。
+# 收盤摘要 2026-12-06 起改 17:00（等三大法人公布），15:00～17:00 沒有排程在跑。
 _INTRADAY_POLL_END = dt_time(15, 0)
 
 

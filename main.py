@@ -644,6 +644,15 @@ def _update_fundamentals() -> None:
 RECOMMEND_PAYLOAD_PATH = Path("data/recommend_payload.json")
 
 
+def _drop_today_partial(health: dict, today: date) -> dict | None:
+    """盤中今天還在交易、本來就還沒抓齊：「只抓到一部分：今天」不進通知（2026-12-06 Cody；
+    12/02～12/04 每天早上前幾輪都有，會變成每個交易日早上一則盤中異常）。其他問題都沒有就回 None。"""
+    partial = [(d, n) for d, n in health.get("partial") or [] if d != today]
+    if not (health.get("gaps") or health.get("stale") or partial or not health.get("latest")):
+        return None
+    return {**health, "partial": partial}
+
+
 def _price_health_warning(health: dict) -> str:
     """行情體檢結果 → Telegram 警告一句（缺哪幾天、落後幾天、哪幾天只抓到一部分）。"""
     parts = []
@@ -1453,7 +1462,9 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.info(_health["message"])
         else:
             logger.warning(_health["message"])
-            _run_warnings.append(_price_health_warning(_health))
+            _notify_health = _drop_today_partial(_health, date.today()) if realtime else _health
+            if _notify_health:
+                _run_warnings.append(_price_health_warning(_notify_health))
     except Exception as exc:
         logger.warning("行情連續性體檢失敗（不影響本次產出）：%s", exc)
 

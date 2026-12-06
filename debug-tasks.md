@@ -8068,3 +8068,21 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - [ ] skill 檔案齊全（跟 master 資料夾那份一致，不含 __pycache__），沒有機敏資訊
 - [ ] .gitignore 例外沒有讓專案 data/、DB、logs 被追蹤
 - [ ] pytest：Developer bash 跑 1232 passed, 1 skipped
+
+## [2026-12-07] skill 進 git 🟡 修正：.gitignore 收窄、SKILL.md 路徑
+
+### 改了什麼
+- commit：0cdb1295（.gitignore）、d2f4c9c4（SKILL.md）
+- 異動檔案：.gitignore, .claude/skills/ui-ux-pro-max/SKILL.md
+- .gitignore 例外從 `!.claude/skills/*/data/` 收窄成 `!.claude/skills/ui-ux-pro-max/data/`。
+- SKILL.md 12 處 `python3 skills/ui-ux-pro-max/…` 改成 `python .claude/skills/ui-ux-pro-max/…`（Windows 是 python；路徑以 repo 根目錄為準）。
+- 🟡 `--persist` 會在目前資料夾建 design-system/：不改 skill 程式；專案沒有在用 --persist，記在這裡。
+
+### 實際產出
+- 放一個 `.claude/skills/other/data/secret.db` → `git check-ignore` 命中（忽略）；ui-ux-pro-max/data/colors.csv 不忽略；data/screener.db 仍忽略（測完已刪暫存檔）。
+- 在 repo 根目錄照 SKILL.md 新路徑跑 `python .claude/skills/ui-ux-pro-max/scripts/search.py "line chart" --domain chart` → Found: 3 results。
+- 全套 pytest：1232 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 別的 skill 的 data/ 不會被追蹤；ui-ux-pro-max 的 24 個 CSV 仍追蹤
+- [ ] SKILL.md 指令照抄能跑

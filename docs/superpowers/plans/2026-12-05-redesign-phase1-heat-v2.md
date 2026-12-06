@@ -134,7 +134,9 @@ H1／H2 與 H3 可以交錯進行；同一時間只交一件給 Debugger。
 - [x] `debug-tasks.md` append「`## [YYYY-MM-DD] 筆電：改版第 1 期 H1 共用頁首＋首頁外觀`」，請 Debugger 驗：Global Constraints 每條、Review Focus 1～4、舊網址與錨點、全站表格排序沒壞、熱度數字沒變（改前改後同 fixture 比對）。
 - [ ] Debugger ✅ 後**停**：把預覽連結交 Cody（Q16）。Cody 確認外觀才做 Task 5；Cody 要改的地方屬於設計變更 → 回報 Claude Code 更新 spec。
 
-2026-12-05 Developer 完成 Task 1～4。全套 pytest 1,163 項通過，跳過一項僅限 Windows 的探活測試。H1 獨立驗證與 Cody 看版待完成。
+2026-12-05 H1 在 `c7519616` 通過獨立驗證。Developer 全套 pytest 1,163 項通過，跳過一項僅限 Windows 的探活測試。Debugger 相關測試 318 項通過，Chromium 68 項通過，詳見筆電 Debugger 的 `bug-reports.md:8679`。Cody 看版是 Task 5 的開始條件。
+
+[盤後首頁](http://127.0.0.1:8772/index.html) · [盤中首頁](http://127.0.0.1:8772/intraday.html)
 
 ### Task 5：其他頁與存檔套新外觀（Cody 確認 H1 後才做）
 
@@ -167,14 +169,14 @@ H1／H2 與 H3 可以交錯進行；同一時間只交一件給 Debugger。
   - `mainstream_scores(f: pd.DataFrame, days: list, i: int, min_turnover: float, weights: tuple[float, float, float] = (0.25, 0.25, 0.5)) -> pd.DataFrame`：欄位 `sector, n, n_all, med21, up_ratio21, inst_ratio, score`；`med21`＝成員 21 日還原報酬（單日 ±11% 截斷）的中位數；`up_ratio21`＝成員 21 日報酬 > 0 的比例；`inst_ratio` 同現行；`score`＝三項在全族群百分位（`rank(pct=True)`）依 `weights`（中位數、上漲比例、法人）加權 ×100。預設 25/25/50（Q29 b）。成員 < 5 檔的族群不出現。
   - `ignition_flags(f, days, i, min_turnover, rank_jump=10, up_ratio=0.6, vol_boost=0.3) -> pd.DataFrame`：欄位 `sector, rank5_now, rank5_prev, up_ratio5, vol_ratio, flag: bool`；`rank5` 用成員 5 日報酬中位數在全族群的名次（1＝最高），`prev` 是 5 個交易日前同算法；`vol_ratio`＝近 5 日成員成交值合計 ÷（前 20 日、不含近 5 日的日平均 ×5）− 1；三條件全成立 `flag=True`。
 
-- [ ] **Step 1：失敗測試**
+- [x] **Step 1：失敗測試**
   - `test_median_not_pulled_by_one_outlier`：5 檔成員 21 日報酬 +83%、−5%、−6%、−7%、−8% → `med21` 是 −6%（±0.5pp 容差，因單日 11% 截斷）、`up_ratio21==0.2`。
   - `test_liquidity_threshold_changes_membership`：同 fixture 用 1e8 有 5 檔、3e7 有 8 檔。
   - `test_sector_below_min_members_absent`：4 檔流動性 → 不出現在結果。
   - `test_ignition_requires_all_three`：分別只破一條的三個族群都是 `False`，三條都成立的是 `True`；`rank_jump=5` 時邊界族群（進步 7 名）變 `True`。
   - `test_v2_uses_only_data_up_to_day`：在 `days[i]` 之後塞極端行情，結果不變。
-- [ ] **Step 2～4：** 失敗 → 實作 → `python -m pytest tests/test_sector_heat_v2.py -q` 全過。
-- [ ] **Step 5：Commit**：`feat: 熱度 v2 主流分數與剛轉強標記（未接頁面）`
+- [x] **Step 2～4：** 失敗 → 實作 → `python -m pytest tests/test_sector_heat_v2.py -q` 全過。
+- [x] **Step 5：Commit**：`feat: 熱度 v2 主流分數與剛轉強標記（未接頁面）`
 
 ### Task 7：唯讀回測腳本
 
@@ -185,23 +187,26 @@ H1／H2 與 H3 可以交錯進行；同一時間只交一件給 Debugger。
 **Interfaces:**
 - Consumes: Task 6 全部；現行 v1 用 `recommend.sector_heat._day_table`（只讀它的 `score`）；面板載入沿用 `recommend.data.load_panel` 與 `recommend.features.add_price_features`。
 - CLI：`python scripts/bt_sector_heat_v2.py --data-dir <路徑> --start 2025-01-02 --out <檔案.md>`；DB 一律 `duckdb.connect(..., read_only=True)`；`--out` 若落在 `docs/` 底下就拒絕並結束（exit 2）。
-- Produces: `run_backtest(f: pd.DataFrame, days: list, start: pd.Timestamp, exclude: tuple[pd.Timestamp, int] | None = None) -> dict`，回傳主流分數表（v1；v2 預設 25/25/50 ×三門檻；對照：v2 三項等權、v2 只用中位數＋法人 50/0/50）每列：`ic`, `top20_fwd20`, `all_fwd20`, `spread`, 分年版本；剛轉強每組參數：`count`, `excess_fwd5/10/20`, `win_rate`, 分年。`render_markdown(result: dict) -> str`。
+- Produces: `run_backtest(f: pd.DataFrame, days: list, start: pd.Timestamp, exclude: tuple[pd.Timestamp, int] | None = None) -> dict`。依 spec §5.4 口徑補充，主流分數比較 v1 與九組 v2（三權重 × 三門檻），回傳 `ic`、`top20_fwd20`、`all_fwd20`、`spread` 及分年結果。剛轉強比較十二組（兩個名次門檻 × 兩個上漲比例 × 三個流動性門檻），回傳 `count`、`excess_fwd5/10/20`、各天期 `win_rate` 及分年結果。`render_markdown(result: dict) -> str`。
 - 前瞻報酬：t 日收盤後算分，`fwd20`＝t+1～t+20 個交易日族群等權（全部成分股、原始價日報酬平均連乘，同 spec §5.4）；樣本最後 20 天沒有完整前瞻的不計。`exclude=(2026-11-24, 20)` 版本排除該日前後 20 個交易日。
 - 結論欄依 spec §5.4 採用標準（Q30 b：IC 容差 0.01、前 20% 報酬容差 0.3 個百分點，全期間與分年）自動寫「建議採用／不建議」，報告開頭註明「最後由 Cody 決定」。另加測試 `test_adoption_tolerance`：v2 IC 比 v1 低 0.009 → 建議採用；低 0.011 → 不建議。
 
-- [ ] **Step 1：失敗測試**（小 fixture，人造 3～4 個族群、60 個交易日，存成 tmp DuckDB）
+- [x] **Step 1：失敗測試**（小 fixture，人造 3～4 個族群、60 個交易日，存成 tmp DuckDB）
   - `test_backtest_forward_window_starts_after_day`：把 t 日當天的報酬改成極端值，`fwd20` 不變；改 t+1 會變。
   - `test_ic_sign_on_constructed_data`：人造「分數高的族群之後一定漲多」→ `ic > 0.9`；反過來 → `ic < -0.9`。
   - `test_exclude_window_drops_samples`：開 `exclude` 後樣本數減少恰好 41 天×族群數（範圍內）。
   - `test_refuses_output_under_docs`：`--out docs/x.md` exit code 2，且沒有建立檔案。
   - `test_db_opened_read_only`：用 monkeypatch 攔 `duckdb.connect`，確認 `read_only=True`。
-- [ ] **Step 2～4：** 失敗 → 實作 → `python -m pytest tests/test_bt_sector_heat_v2.py -q` 全過。
-- [ ] **Step 5：Commit**：`feat: 熱度 v2 唯讀回測腳本`
+- [x] **Step 2～4：** 失敗 → 實作 → `python -m pytest tests/test_bt_sector_heat_v2.py -q` 全過。
+- [x] **Step 5：Commit**：`feat: 熱度 v2 唯讀回測腳本`
 
 #### 🔁 交接點 H3
 
-- [ ] 全套 pytest 全過；交 Debugger 驗 Task 6～7（fixture 即可；**筆電驗不到真實數字**，報告要寫明）。
-- [ ] Debugger ✅ → `git push origin laptop`。
+- [x] 全套 pytest 全過；交 Debugger 驗 Task 6～7（fixture 即可；**筆電驗不到真實數字**，報告要寫明）。
+- [x] Debugger 通過獨立驗證。
+- [ ] Cody 確認首頁看版並完成適用的發佈條件後，`git push origin laptop`。
+
+2026-12-06 Task 6／7 已在 `2cbe6a74`／`7da87f96` 實作，採 spec §5.4 口徑補充。Developer 全套 pytest 1,186 項通過，1 項 Windows 專用探活跳過。Debugger 的 39 項定向回歸與 9 項獨立案例均通過，詳見筆電 Debugger 的 `bug-reports.md:8705`。Task 8 使用桌電正式資料，待筆電版本推送後執行。
 
 ### Task 8：桌電跑回測、結果交 Cody（不是程式工作）
 

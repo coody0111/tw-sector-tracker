@@ -46,6 +46,22 @@ def test_score_ranks_hot_sector_first_and_skips_small_sector():
     assert [m["stock_id"] for m in hot["leaders"]] == ["H0", "H1", "H2"] and len(hot["members"]) == 5
 
 
+def test_day_table_reports_all_members():
+    from recommend.sector_heat import _day_table, _prepare
+
+    panel = _panel()
+    extra = [_stock(f"L{index}", "熱族群", [10.0] * 40, liq=False) for index in range(3)]
+    with_extra = pd.concat([panel, *extra], ignore_index=True)
+    original = _day_table(_prepare(panel), list(DAYS), len(DAYS) - 1)
+    table = _day_table(_prepare(with_extra), list(DAYS), len(DAYS) - 1)
+    hot = table[table["sector"] == "熱族群"].iloc[0]
+    assert hot["n"] == 5 and hot["n_all"] == 8
+    pd.testing.assert_frame_equal(original.drop(columns="n_all"), table.drop(columns="n_all"))
+    payload = sector_heat(with_extra, DAYS[-1])
+    assert payload["top"][0]["n_all"] == 8
+    assert payload["member_counts"]["小族群"] == 4
+
+
 def test_heating_and_cooling_compare_with_five_days_ago():
     h = sector_heat(_panel(), DAYS[-1])
     assert h["compare_date"] == DAYS[-6].date().isoformat()

@@ -1,4 +1,6 @@
+import ast
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -6,6 +8,28 @@ from scripts.git_guard import (
     forbidden_paths, handoffs_missing_live_output, is_append_only, master_non_docs, pre_commit, pre_push,
     pushed_protected_branches,
 )
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_hooks_are_executable_in_git():
+    hooks = ("githooks/pre-commit", "githooks/pre-push")
+    listing = subprocess.check_output(["git", "ls-files", "-s", "--", *hooks], cwd=ROOT, text=True)
+    entries = [line.split() for line in listing.splitlines()]
+    assert sorted((path, mode, stage) for mode, _, stage, path in entries) == [
+        (path, "100755", "0") for path in hooks
+    ]
+
+
+def test_git_guard_parses_on_python39():
+    guard = ROOT / "scripts" / "git_guard.py"
+    tree = ast.parse(guard.read_text(encoding="utf-8"), filename=str(guard), feature_version=(3, 9))
+    assert any(
+        isinstance(node, ast.ImportFrom) and node.module == "__future__"
+        and any(imported.name == "annotations" for imported in node.names)
+        for node in tree.body
+    ), "Python 3.9 needs postponed evaluation of union type annotations"
 
 
 def test_forbidden_paths_blocks_env_and_data_but_not_example():

@@ -10,6 +10,8 @@ bug-reports.md 寫下發現＋改法＋驗證結果，不能只改不留紀錄�
 
 ---
 
+**僅限筆電 `laptop`／`laptop-debug`**：Claude Code 定義需求與規劃，Codex Developer 依核准規格實作，另一個 Codex Debugger 在獨立對話與 debug worktree 驗證。需求／規劃交接與確認規則以 `CLAUDE-developer.md` 的「筆電工具分工：Claude Code 規劃，Codex 實作與驗證」為準；規格缺漏或行為取捨回報規劃方與 Cody，不自行補定義，也不把測試通過視為需求或部署核准。桌電 `master`／`debug` 維持既有規則，不因共用或同步本文件而套用筆電分工。
+
 ## 專案結構
 
 ```
@@ -195,13 +197,23 @@ master 與 debug 曾各自長出獨立 commit → 分岔成 Y 形，要手動解
 **先判斷自己在哪台**：`git branch --show-current` 是 `laptop-debug` → 筆電；是 `debug` → 桌電（照上面原本流程）。
 設定方式見 `CLAUDE-developer.md`「💻 筆電開發流程 → 筆電第一次設定」。
 
-筆電上整套流程一樣，只換三個地方：
+筆電上整套流程一樣，只換下面幾個地方：
 1. **跟的是 `laptop`，不是桌電的 `dev`**：開工、收到任務時跑 `git merge --ff-only laptop`（不是 `git merge --ff-only dev`）。
    失敗（not possible to fast-forward）＝Developer 還沒把你上一份報告合回 laptop：**等它合完再跑，不要自己 merge**。
 2. **找筆電的 Developer**：`ListAgents` 找 `tw-sector-tracker-` 開頭、不含 `debug` 的**本機** session（工作目錄
    `../tw-sector-tracker`，`laptop` 分支；Remote Control 連著時別選到桌電的）。驗完回報、在 `laptop-debug` commit `bug-reports.md`，報告標題註明「筆電」：
    `## [YYYY-MM-DD] 筆電報告 - 任務名稱`。
+   在 Codex，核對交接訊息提供的 Developer 對話 UUID，以 `codex queue --thread '<Developer 對話 UUID>' --message '<驗證結論、報告位置與 commit>'` 回覆。
+   找對話可用 `codex agents`；先確認本機 `codex queue --help` 支援此指令。只有訊息成功送出才算已通知，失敗時回報原因。
+   筆電的需求／設計取捨依「筆電工具分工」回報：由 Claude Code 補定義或更新 spec／plan，再由 Cody 確認；一般執行授權仍直接詢問 Cody。
 3. **`laptop-debug` 永遠不 push**；push `laptop` 是筆電 Developer 在你回報全部 ✅ 之後做的事。
+4. **報告寫不進 `bug-reports.md` 時（2026-12-03 補，11/21 的 2b 報告就這樣不見）**：
+   - 不要只把報告存在 `/tmp`、`/private/tmp`，系統會清掉。先把完整報告存到 `~/tw-sector-tracker-pending-reports/<YYYY-MM-DD>-<任務名稱>.md`，
+     這個資料夾在桌面外面，不受桌面權限影響。
+   - 傳給 Developer 的 queue 訊息要附上完整的 🔴／🟡 內容（不能只有摘要），並註明「報告尚未寫進 bug-reports.md，備份在 <路徑>」。
+   - 最後回覆 Cody 時要說清楚：「報告沒寫進 bug-reports.md，原因是 <錯誤訊息>，備份在 <路徑>」。也要告訴他怎麼修，例如 macOS
+     「系統設定 → 隱私權與安全性 → 檔案與檔案夾」要開放 Codex 存取桌面。
+   - 權限恢復後，先把備份 append 到 `bug-reports.md`，再 commit。append 完成之前，這份驗證不算結案。
 
 **筆電驗不到的東西要寫明**：筆電 `data/` 不是正式資料。驗到需要真實 DB 的項目（資料修復、近 N 日數值、
 籌碼到齊判斷、`test_scan_patterns_returns_list` 這類需要 `data/screener.db` 的測試），在報告的 🟡 寫

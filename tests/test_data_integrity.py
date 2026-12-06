@@ -248,3 +248,17 @@ def test_main_runs_chips_freshness():
     import inspect
     import main
     assert "chips_freshness(_con, date.today(), _ids)" in inspect.getsource(main.run)
+
+
+def test_intraday_drops_today_partial_from_notification():
+    """盤中「只抓到一部分：今天」不進通知；其他問題照發（2026-12-06 Cody）。"""
+    import main
+    today = dt.date(2026, 12, 7)
+    only_today = {"latest": today, "gaps": [], "missing": [], "stale": [], "partial": [(today, 300)]}
+    assert main._drop_today_partial(only_today, today) is None
+    older = {**only_today, "partial": [(today, 300), (dt.date(2026, 12, 3), 200)]}
+    assert main._drop_today_partial(older, today)["partial"] == [(dt.date(2026, 12, 3), 200)]
+    stale = {**only_today, "stale": [dt.date(2026, 12, 4)]}
+    assert "落後" in main._price_health_warning(main._drop_today_partial(stale, today))
+    import inspect
+    assert "_drop_today_partial(_health, date.today()) if realtime" in inspect.getsource(main)

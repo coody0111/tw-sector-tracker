@@ -22,9 +22,11 @@ def get_flow_watch(
     - net_buy_lots：今日買超張數（total_net 股數 / 1000）
     - vs_avg20_ratio：今日 total_net 相對「過去 avg_window 個交易日 |total_net| 平均值」
       的倍數，四捨五入到小數 2 位；沒有足夠歷史資料時為 None（不做除以零）
-    - turnover：今日成交值（close × volume，四捨五入到整數），查不到價格資料時為 None
+    - turnover：今日成交值（close × volume × 1000（daily_prices.volume 是張），四捨五入到整數），查不到價格資料時為 None
 
     trade_date 為 None 時使用 institutional 表最新日期。回傳 [] 代表當天沒有買超資料。
+    有給 universe_df 就只排股票池裡的股票：institutional 含 ETF 和沒分族群的股票，
+    2026-12-06 用 12/04 實際資料試，前兩名是主動式 ETF、沒有名稱也沒有成交值。
     """
     con = duckdb.connect(db_path, read_only=True)
     if trade_date is None:
@@ -34,10 +36,13 @@ def get_flow_watch(
         con.close()
         return []
 
+    ids = (universe_df["stock_id"].astype(str).tolist()
+           if universe_df is not None and not universe_df.empty else None)
     today_df = con.execute(
         "SELECT stock_id, total_net FROM institutional "
-        "WHERE date = ? AND total_net > 0 ORDER BY total_net DESC LIMIT ?",
-        [trade_date, top_n],
+        "WHERE date = ? AND total_net > 0 AND (? IS NULL OR list_contains(?, stock_id)) "
+        "ORDER BY total_net DESC LIMIT ?",
+        [trade_date, ids, ids, top_n],
     ).df()
     if today_df.empty:
         con.close()
@@ -82,7 +87,7 @@ def get_flow_watch(
         avg_abs = avg_map.get(sid)
         ratio = round(row.total_net / avg_abs, 2) if avg_abs and avg_abs > 0 else None
         close, volume = price_map.get(sid, (None, None))
-        turnover = round(close * volume) if close is not None and volume is not None else None
+        turnover = round(close * volume * 1000) if close is not None and volume is not None else None
         info = name_map.get(sid, {})
         results.append({
             "stock_id": sid,
@@ -93,3 +98,23 @@ def get_flow_watch(
             "turnover": turnover,
         })
     return results
+
+
+def missing_markets(
+    universe_df: pd.DataFrame | None,
+    db_path: str = "data/screener.db",
+    trade_date: str | None = None,
+) -> list[str]:
+    """trade_date 當天完全沒有三大法人資料的市場（"上市"／"上櫃"）。收盤摘要 17:00 發，
+    TPEx 三大法人沒有日期參數、可能還是前一天，要在訊息寫出來（2026-12-06 Cody）。"""
+    if universe_df is None or universe_df.empty or "exchange" not in universe_df or not trade_date:
+        return []
+    con = duckdb.connect(db_path, read_only=True)
+    try:
+        have = set(con.execute("SELECT DISTINCT stock_id FROM institutional WHERE date = ?",
+                               [trade_date]).df()["stock_id"].astype(str))
+    finally:
+        con.close()
+    labels = {"TWSE": "上市", "TPEx": "上櫃"}
+    return [label for ex, label in labels.items()
+            if not have & set(universe_df.loc[universe_df["exchange"] == ex, "stock_id"].astype(str))]

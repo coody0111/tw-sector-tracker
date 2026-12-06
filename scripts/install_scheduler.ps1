@@ -1,6 +1,6 @@
 ﻿<#
 建立 Windows 工作排程器的兩個排程工作：TW-Sector-Intraday（盤中每10分鐘，2026-11-04 起每輪推上網站）、
-TW-Sector-DailyClose（收盤 15:00）。見 docs/scheduler.md §10。
+TW-Sector-DailyClose（收盤 17:00）。見 docs/scheduler.md §10。
 
 用法：以系統管理員權限開 PowerShell，執行：
     .\scripts\install_scheduler.ps1
@@ -62,14 +62,14 @@ $CloseAction = New-ScheduledTaskAction -Execute $PythonwPath `
     -Argument "`"$RunnerPath`" close" -WorkingDirectory $ProjectRoot
 
 $CloseTrigger = New-ScheduledTaskTrigger -Weekly `
-    -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "15:00"
+    -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "17:00"
 
 $CloseSettings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun
 
 Register-ScheduledTask -TaskName "TW-Sector-DailyClose" `
     -Action $CloseAction -Trigger $CloseTrigger -Settings $CloseSettings `
-    -Description "台股收盤每日更新，週一至週五 15:00 執行" -Force
+    -Description "台股收盤每日更新，週一至週五 17:00 執行（三大法人公布後）" -Force
 
 Write-Host "已建立 TW-Sector-DailyClose"
 

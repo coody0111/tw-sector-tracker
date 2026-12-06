@@ -51,9 +51,9 @@ from recommend.telegram_format import (  # noqa: E402
 
 _MARKET_OPEN = dt_time(9, 0)
 _MARKET_CLOSE = dt_time(13, 30)  # TWSE 正式收盤時間，僅供參考語意，不直接拿來判斷排程窗口
-# 2026-09-07 需求：13:30 收盤後到 15:00 收盤摘要之間原本完全沒有監控動作，改成盤中排程
-# 一路輪詢到 15:00（intraday模式本身冪等、當天沒有新訊號時is_market_hours()通過但實際
-# 資料不變，should_notify_intraday()看signal hash沒變就不會重複通知，多跑幾次無副作用）。
+# 2026-09-07 需求：13:30 收盤後原本完全沒有監控動作，改成盤中排程一路輪詢到 15:00
+# （intraday模式本身冪等，should_notify_intraday()看資料異常沒變就不會重複通知，多跑幾次無副作用）。
+# 收盤摘要 2026-12-06 起改 17:00（等三大法人公布），15:00～17:00 沒有排程在跑。
 _INTRADAY_POLL_END = dt_time(15, 0)
 
 
@@ -216,13 +216,9 @@ def load_summary(path: str) -> dict | None:
 
 
 def compute_signal_hash(summary: dict) -> str:
-    """只 hash 會影響通知內容的欄位（融資警示的股票清單 + 市場狀態），
+    """只 hash 會影響盤中通知內容的欄位（資料異常清單），
     避免 duration_seconds/started_at 這類每次都不同的欄位讓 hash 永遠不一樣。"""
-    alert_ids = sorted(a.get("stock_id", "") for a in summary.get("margin_alerts", []))
-    payload = json.dumps(
-        {"alert_ids": alert_ids, "market_regime": summary.get("market_regime")},
-        sort_keys=True, ensure_ascii=False,
-    )
+    payload = json.dumps(sorted(summary.get("warnings") or []), ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -244,7 +240,8 @@ def save_notification_state(path: str, state: dict) -> None:
 
 
 def should_notify_intraday(summary: dict, prev_state: dict) -> bool:
-    return compute_signal_hash(summary) != prev_state.get("last_signal_hash")
+    """盤中只在有資料異常、而且跟上次通知的不一樣時發（2026-12-06 Cody：融資背離警示回測只有 54%，拿掉）。"""
+    return bool(summary.get("warnings")) and compute_signal_hash(summary) != prev_state.get("last_signal_hash")
 
 
 def _fmt_lots(n: int) -> str:
@@ -252,40 +249,21 @@ def _fmt_lots(n: int) -> str:
 
 
 def compose_intraday_message(summary: dict) -> str:
-    """盤中通知：只帶已驗證的融資背離警示 + 系統健康，絕不帶任何觀察用/評分內容
-    （見 docs/scheduler.md §7.1/§7.4）——就算呼叫端誤傳了含 flow_watch 的完整 summary，
-    這裡也不讀該欄位，保證盤中訊息不會外流未經證實的訊號。"""
+    """盤中通知：只講資料異常（見 docs/scheduler.md §7.1/§7.4），不帶任何行情或觀察用內容。"""
     now_str = datetime.now().strftime("%H:%M")
-    lines = [f"台股盤中更新｜{now_str}", "", f"市場狀態：{summary.get('market_regime_label', '未知')}"]
-    alerts = summary.get("margin_alerts", [])
-    lines.append(f"融資警示（新增）：{len(alerts)} 檔" if alerts else "融資警示：無")
-    for a in alerts[:10]:
-        lines.append("")
-        lines.append(f"{a.get('stock_id', '?')} {a.get('stock_name', '?')}")
-        lines.append(
-            f"融資{a.get('days', '?')}日{a.get('margin_pct', 0.0):+.1f}%、"
-            f"股價{a.get('price_pct', 0.0):+.1f}%（背離）"
-        )
-    lines.append("")
-    warnings = summary.get("warnings", [])
-    lines.append(f"資料異常：{'、'.join(warnings) if warnings else '無'}")
-    return "\n".join(lines)
+    warnings = summary.get("warnings") or []
+    return "\n".join([f"台股盤中資料異常｜{now_str}", "", *warnings])
 
 
 def compose_close_message(summary: dict, site_url: str) -> str:
-    """收盤摘要：融資警示（已驗證）+ 今日籌碼動向（純觀察，非推薦）。
-    籌碼動向區塊必須帶誠實揭露文字，避免被誤讀成推薦訊號（見 docs/scheduler.md §7.6）。"""
+    """收盤摘要（17:00）：今日籌碼動向（三大法人買超前 10，純觀察，非推薦）。
+    籌碼動向區塊必須帶誠實揭露文字，避免被誤讀成推薦訊號（見 docs/scheduler.md §7.6）。
+    2026-12-06 Cody：融資警示拿掉（回測只有 54%）；15:00 法人還沒公布、這段一直是空的，改 17:00 發，
+    哪個市場的法人還沒到就寫出來，不發看不出原因的空訊息。"""
     lines = [
         f"台股收盤摘要｜{summary.get('trade_date', '')}", "",
         f"市場狀態：{summary.get('market_regime_label', '未知')}",
     ]
-    alerts = summary.get("margin_alerts", [])
-    lines.append(f"融資警示：{len(alerts)} 檔" if alerts else "融資警示：無")
-    for a in alerts[:10]:
-        lines.append(
-            f"  {a.get('stock_id', '?')} {a.get('stock_name', '?')} "
-            f"融資{a.get('days', '?')}日{a.get('margin_pct', 0.0):+.1f}%"
-        )
 
     flow = summary.get("flow_watch", [])
     if flow:
@@ -294,13 +272,17 @@ def compose_close_message(summary: dict, site_url: str) -> str:
         for f in flow[:10]:
             ratio = f.get("vs_avg20_ratio")
             turnover = f.get("turnover")
-            ratio_str = f"是近20日均量的{ratio}倍" if ratio is not None else "近期均量資料不足"
+            ratio_str = f"近20日法人平均買賣超的{ratio}倍" if ratio is not None else "近20日法人資料不足"
             turnover_str = f"成交值{turnover / 1e8:.1f}億" if turnover else "成交值資料不足"
             lines.append("")
             lines.append(f"{f.get('stock_id', '?')} {f.get('stock_name', '?')}")
             lines.append(f"買超 {_fmt_lots(f.get('net_buy_lots', 0))}｜{ratio_str}｜{turnover_str}")
         lines.append("")
         lines.append("（僅陳述今日買超事實，不代表預測後續漲跌）")
+    missing = summary.get("flow_watch_missing") or []
+    if missing:
+        lines.append("")
+        lines.append(f"三大法人：{'、'.join(missing)}資料未到，晚上報告會補")
 
     lines.append("")
     lines.append(f"資料完整性：{'正常' if not summary.get('warnings') else '、'.join(summary['warnings'])}")
@@ -527,7 +509,10 @@ def main() -> int:
                         # 「已經通知過」而永久吃掉這個警示，直到訊號本身改變為止（見 finding 4）。
                         logger.warning("Telegram 通知未成功送出，不更新 notification_state，下次會重試")
                 else:
-                    logger.info("盤中訊號與上次相同，不重複通知")
+                    if not summary.get("warnings") and prev_state.get("last_signal_hash") != compute_signal_hash(summary):
+                        # 異常解除就把記錄清掉，同一個異常之後再出現才會再通知
+                        save_notification_state(str(_STATE_PATH), {**prev_state, "last_signal_hash": compute_signal_hash(summary)})
+                    logger.info("盤中沒有新的資料異常，不通知")
             elif mode == "preopen":
                 site_url = os.environ.get("SITE_URL", "https://coody0111.github.io/tw-sector-tracker/")
                 try:

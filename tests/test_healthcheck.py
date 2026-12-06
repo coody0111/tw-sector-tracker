@@ -36,7 +36,7 @@ def _prices(con, days, n=30, skip=()):
 
 
 # 2026-11-26 是週四
-THU_AFTER_CLOSE = datetime(2026, 11, 26, 16, 0)
+THU_AFTER_CLOSE = datetime(2026, 11, 26, 19, 0)  # 收盤排程 17:00 跑完之後（2026-12-06 從 15:00 改）
 THU_MORNING = datetime(2026, 11, 26, 10, 0)
 
 
@@ -72,7 +72,7 @@ def test_prices_many_missing_suggests_yf_with_warning(con):
     assert "20 個月" in r["next_step"]
 
 
-def test_prices_today_not_expected_before_15(con):
+def test_prices_today_not_expected_before_close_run(con):
     _prices(con, _days(date(2026, 11, 25), 40))     # 只到昨天
     assert hc.check_prices(con, THU_MORNING, _weekday)["status"] == "ok"
     assert hc.check_prices(con, THU_AFTER_CLOSE, _weekday)["status"] == "fail"

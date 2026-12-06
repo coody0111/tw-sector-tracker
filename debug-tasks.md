@@ -7598,3 +7598,55 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 無
+
+## [2026-12-06] Telegram：拿掉融資警示、收盤摘要改 17:00
+
+### 改了什麼
+- 異動檔案：scripts/run_scheduled.py, main.py, processors/flow_watch.py, scripts/healthcheck.py, scripts/install_scheduler.ps1,
+  docs/scheduler.md, tests/test_scheduled_runner.py, tests/test_main.py, tests/test_flow_watch.py, tests/test_healthcheck.py
+- 起因：Cody 12/06「telegram 融資那個有夠沒用」。融資背離警示 D+5 避險命中只有 54%，清單多是融資基數小的冷門股
+  （11/28 5475「+2375%」）。Cody 選：拿掉；收盤摘要保留「今日籌碼動向」但改 17:00 發（15:00 法人還沒公布，這段一直是空的）。
+- 邏輯：
+  - 盤中：`compute_signal_hash` 只 hash `warnings`；`should_notify_intraday` 有 warnings 且跟上次不同才發；
+    沒有 warnings 時把 state 的 hash 換成「無異常」，同一個異常之後再出現會再發。訊息只列異常。
+  - 收盤摘要：拿掉融資警示；summary 新增 `flow_watch_missing`（`flow_watch.missing_markets()`：當天完全沒有法人資料的市場），
+    有就寫「三大法人：上櫃資料未到，晚上報告會補」。summary 不再帶 `margin_alerts`（`_build_run_summary` 拿掉 margin_div 參數；
+    get_margin_divergence 本身沒動，型態掃描、籌碼頁照用）。
+  - 用 12/04 真實 DB 組訊息時發現三個以前看不到的問題（15:00 這段一直空的），一起修：
+    1. 法人買超前兩名是主動式 ETF 00991A／00981A，沒名稱沒成交值 → `get_flow_watch` 有 universe 就只排股票池。
+    2. 成交值全是 0.0 億：daily_prices.volume 是張，少乘 1000（recommend/features.py 也是 ×1000）。
+    3. 「是近20日均量的X倍」其實是今天法人買超 ÷ 近 20 日法人買賣超絕對值平均，跟成交量無關 → 改「近20日法人平均買賣超的X倍」。
+  - 排程：install_scheduler.ps1 收盤改 17:00；healthcheck PRICE_READY_HOUR 15→18（收盤那輪才寫當天行情）。
+    **已裝好的排程要 Cody 自己改**（指令在 docs/scheduler.md §10.2），發佈後我會給他。
+- 盤點（同一問題還在哪）：margin_alerts 只有 run_scheduled 讀（grep 過）；收盤摘要以外的通知（推薦、每週籌碼、失敗、推送狀態）沒帶融資警示；
+  網頁籌碼頁的「融資擴張警示」是另一個東西（stock_chips margin_alerts），沒動。
+
+### 資料來源相關（如有異動）
+- 無新來源。flow_watch 只多一個唯讀查詢（institutional 當天有哪些股票）。
+
+### 請 Debugger 驗證
+- [ ] 盤中：有異常才發、同異常不重發、異常解除後再出現會再發；訊息沒有融資／市場狀態
+- [ ] 收盤摘要：沒有融資；法人沒到齊時寫哪個市場沒到；用 master DB 12/04 組一次訊息，股票有名稱、成交值合理（2412 約 32.8 億）、沒有 ETF
+- [ ] healthcheck 18 點前不要求今天行情；install_scheduler.ps1 收盤 17:00
+- [ ] pytest：Developer bash 跑 1152 passed, 1 skipped
+
+### 特別注意
+- 收盤排程改 17:00 後，15:00～17:00 沒有任何排程在跑；17:00 收盤那輪最多 90 分鐘，不會撞到 20:00 推薦發布。
+
+## [2026-12-06] Telegram 第 1 批補：盤中「只抓到一部分：今天」不通知
+
+### 改了什麼
+- 異動檔案：main.py, scripts/run_scheduled.py（註解）, tests/test_data_integrity.py
+- 起因：Debugger 🟡(1)，Cody 選 A。盤中今天還在交易，「只抓到一部分：今天」本來就會有，12/02～12/04 每天早上都有。
+- 邏輯：`main._drop_today_partial(health, today)`：盤中（realtime）把 partial 裡的今天拿掉；其他問題（缺日、落後、別天只抓一部分、完全沒資料）
+  都沒有就不進 warnings。log 照寫完整訊息。收盤模式不過濾（17:00 今天還不完整要報）。
+- 🟡(3) `_INTRADAY_POLL_END` 註解改掉 15:00 收盤摘要的說法。
+- 盤點：行情體檢只有這一處進 warnings；籌碼落後體檢（chips_freshness）看的是落後超過 1 個交易日，盤中不會因為「今天還沒到」報。
+
+### 請 Debugger 驗證
+- [ ] 重播 12/02～12/04 早上：只剩「今天只抓到一部分」時不發；同時有別的問題照發、訊息不含今天
+- [ ] 收盤模式照舊報
+- [ ] pytest：1153 passed, 1 skipped
+
+### 特別注意
+-

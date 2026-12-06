@@ -93,7 +93,7 @@ def test_build_run_summary_close_mode_includes_flow_watch():
         trade_date=date(2026, 8, 26),
         realtime=False,
         market_regime={"tier": "小漲"},
-        margin_div={"bearish": [{"stock_id": "2330", "stock_name": "台積電", "margin_pct": 5.2, "price_pct": -3.1, "days": 10}]},
+        flow_watch_missing=["上櫃"],
         flow_watch=[{"stock_id": "2317", "stock_name": "鴻海", "net_buy_lots": 3200, "vs_avg20_ratio": 3.2, "turnover": 890000000}],
         html_updated=True, git_pushed=True,
         started_at=started, finished_at=finished, warnings=[],
@@ -103,7 +103,8 @@ def test_build_run_summary_close_mode_includes_flow_watch():
     assert summary["trade_date"] == "2026-08-26"
     assert summary["market_regime"] == "小漲"
     assert summary["market_regime_label"] == "小漲"
-    assert summary["margin_alerts"] == [{"stock_id": "2330", "stock_name": "台積電", "margin_pct": 5.2, "price_pct": -3.1, "days": 10}]
+    assert "margin_alerts" not in summary  # 2026-12-06 Cody：融資警示不再進通知
+    assert summary["flow_watch_missing"] == ["上櫃"]
     assert summary["flow_watch"] == [{"stock_id": "2317", "stock_name": "鴻海", "net_buy_lots": 3200, "vs_avg20_ratio": 3.2, "turnover": 890000000}]
     assert summary["html_updated"] is True
     assert summary["git_pushed"] is True
@@ -116,13 +117,13 @@ def test_build_run_summary_intraday_mode_excludes_flow_watch():
     finished = datetime(2026, 8, 26, 10, 31, 25)
     summary = _build_run_summary(
         trade_date=date(2026, 8, 26), realtime=True,
-        market_regime=None, margin_div={}, flow_watch=[],
+        market_regime=None, flow_watch=[],
         html_updated=False, git_pushed=False,
         started_at=started, finished_at=finished, warnings=["TPEx逾時"],
     )
     assert summary["mode"] == "intraday"
     assert "flow_watch" not in summary
-    assert summary["margin_alerts"] == []
+    assert "margin_alerts" not in summary and "flow_watch_missing" not in summary
     assert summary["market_regime"] is None
     assert summary["warnings"] == ["TPEx逾時"]
 
@@ -136,7 +137,7 @@ def test_build_run_summary_intraday_mode_warnings_do_not_auto_include_no_push():
     finished = datetime(2026, 8, 26, 10, 31, 25)
     summary = _build_run_summary(
         trade_date=date(2026, 8, 26), realtime=True,
-        market_regime=None, margin_div={}, flow_watch=[],
+        market_regime=None, flow_watch=[],
         html_updated=False, git_pushed=False,
         started_at=started, finished_at=finished, warnings=[],
     )
@@ -532,7 +533,7 @@ def test_build_run_summary_includes_recommend_only_in_close_mode():
     started = datetime(2026, 10, 22, 15, 0, 0)
     finished = datetime(2026, 10, 22, 15, 5, 0)
     rec = {"trade_date": "2026-10-22", "new": [], "header": {}, "active": [], "invalid": []}
-    common = dict(trade_date=date(2026, 10, 22), market_regime=None, margin_div={}, flow_watch=[],
+    common = dict(trade_date=date(2026, 10, 22), market_regime=None, flow_watch=[],
                   html_updated=True, git_pushed=True, started_at=started, finished_at=finished, warnings=[])
     assert _build_run_summary(realtime=False, recommend=rec, **common)["recommend"]["trade_date"] == "2026-10-22"
     assert "recommend" not in _build_run_summary(realtime=True, recommend=rec, **common)

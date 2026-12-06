@@ -1,7 +1,7 @@
 """資料健康檢查（2026-11-26，harness 第 4 步：給 agent 用的指令，取代 CLAUDE.md「📊 定期確認資料是否正常」的手抄程式）。
 
 只讀 DB（read_only），不抓資料、不寫檔。每項回 ok／warn／fail，有問題時附上「下一步跑什麼」。
-- 行情：缺交易日、只抓到一部分的日子、最新一天落後（15 點前今天的行情還不算該有）
+- 行情：缺交易日、只抓到一部分的日子、最新一天落後（18 點前今天的行情還不算該有）
 - 籌碼：三大法人／融資／外資持股，上市上櫃各自落後 > 1 個交易日（當天的晚上才公布）
 - 集保：落後 > 14 天；月營收：落後 > 2 個月，或 2 個月且已過 12 號
 - 董監持股：該到齊的月份（過 15 號是上個月）要有股票池 90% 以上
@@ -30,7 +30,7 @@ from scrapers.trading_calendar import calendar_status  # noqa: E402
 from screener.data_integrity import check_price_continuity, chips_freshness  # noqa: E402
 from storage.duck import _is_lock_error  # noqa: E402
 
-PRICE_READY_HOUR = 15          # 收盤行情 13:30 後才完整；排程 15:00 那輪才寫進當天
+PRICE_READY_HOUR = 18          # 收盤行情 13:30 後才完整；收盤排程 17:00 那輪才寫進當天（2026-12-06 從 15:00 改）
 SHAREHOLDER_MAX_LAG_DAYS = 14  # 集保每週五資料、週六公布
 MONTHLY_MAX_LAG_MONTHS = 2     # 10 月的資料 12 月 12 號後還沒有就算落後（月營收 10 號前公布）
 MONTHLY_DUE_DAY = 12
@@ -53,7 +53,7 @@ def check_prices(con, now: datetime, is_trading=calendar_status) -> dict:
     as_of = now.date() if now.hour >= PRICE_READY_HOUR else now.date() - timedelta(days=1)
     r = check_price_continuity(con, today=as_of, is_trading=is_trading, partial_ratio=PRICE_PARTIAL_RATIO)
     if r["ok"]:
-        # 日曆還沒收今天（排程整輪沒跑時也不會更新）→ _stale_days 不算今天；平日 15 點後沒行情要提醒
+        # 日曆還沒收今天（排程整輪沒跑時也不會更新）→ _stale_days 不算今天；平日 18 點後沒行情要提醒
         today = now.date()
         if (as_of == today and today.weekday() < 5 and is_trading(today) is None
                 and r["latest"] is not None and r["latest"] < today):

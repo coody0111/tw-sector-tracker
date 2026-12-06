@@ -210,14 +210,16 @@ def test_load_summary_returns_none_when_file_missing(tmp_path):
 
 
 def test_compute_signal_hash_stable_for_same_content():
-    summary = {"margin_alerts": [{"stock_id": "2330"}], "market_regime": "小漲"}
-    assert compute_signal_hash(summary) == compute_signal_hash(dict(summary))
+    summary = {"warnings": ["TPEx逾時", "即時行情抓取失敗"], "market_regime": "小漲"}
+    assert compute_signal_hash(summary) == compute_signal_hash({"warnings": ["即時行情抓取失敗", "TPEx逾時"]})
 
 
-def test_compute_signal_hash_changes_when_alerts_change():
-    a = {"margin_alerts": [{"stock_id": "2330"}], "market_regime": "小漲"}
-    b = {"margin_alerts": [{"stock_id": "2330"}, {"stock_id": "2317"}], "market_regime": "小漲"}
+def test_compute_signal_hash_changes_when_warnings_change():
+    a = {"warnings": ["TPEx逾時"]}
+    b = {"warnings": ["TPEx逾時", "即時行情抓取失敗"]}
     assert compute_signal_hash(a) != compute_signal_hash(b)
+    # 市場狀態、融資這類行情內容不影響盤中通知（2026-12-06 Cody：盤中只在出問題時發）
+    assert compute_signal_hash({"warnings": [], "market_regime": "大漲"}) == compute_signal_hash({"warnings": []})
 
 
 def test_load_notification_state_returns_empty_dict_when_missing_or_corrupted(tmp_path):
@@ -234,31 +236,31 @@ def test_save_and_reload_notification_state_roundtrip(tmp_path):
 
 
 def test_should_notify_intraday_true_when_hash_changed():
-    summary = {"margin_alerts": [{"stock_id": "2330"}], "market_regime": "小漲"}
+    summary = {"warnings": ["TPEx逾時"]}
     prev_state = {"last_signal_hash": "different-hash"}
     assert should_notify_intraday(summary, prev_state) is True
 
 
 def test_should_notify_intraday_false_when_hash_unchanged():
-    summary = {"margin_alerts": [{"stock_id": "2330"}], "market_regime": "小漲"}
+    summary = {"warnings": ["TPEx逾時"]}
     prev_state = {"last_signal_hash": compute_signal_hash(summary)}
     assert should_notify_intraday(summary, prev_state) is False
 
 
-def test_compose_intraday_message_lists_margin_alerts_only():
+def test_should_notify_intraday_false_without_warnings():
+    """沒有資料異常就不發，不管市場狀態怎麼變（2026-12-06 Cody）。"""
+    assert should_notify_intraday({"warnings": [], "market_regime": "大跌"}, {}) is False
+
+
+def test_compose_intraday_message_lists_warnings_only():
     summary = {
         "market_regime_label": "小漲",
-        "margin_alerts": [
-            {"stock_id": "2330", "stock_name": "台積電", "margin_pct": 5.2, "price_pct": -3.1, "days": 10},
-        ],
-        "warnings": [],
+        "margin_alerts": [{"stock_id": "2330", "stock_name": "台積電", "margin_pct": 5.2, "price_pct": -3.1, "days": 10}],
+        "warnings": ["TPEx逾時"],
     }
     msg = compose_intraday_message(summary)
-    assert "融資警示" in msg
-    assert "2330 台積電" in msg
-    assert "+5.2%" in msg
-    assert "-3.1%" in msg
-    assert "背離" in msg
+    assert "資料異常" in msg and "TPEx逾時" in msg
+    assert "融資" not in msg and "2330" not in msg and "小漲" not in msg
     assert "進貨分" not in msg and "score" not in msg  # 盤中不該出現任何評分內容
 
 
@@ -272,6 +274,8 @@ def test_compose_close_message_includes_flow_watch_with_disclosure():
         "html_updated": True, "git_pushed": True,
     }
     msg = compose_close_message(summary, site_url="https://example.com/chips.html")
+    assert "融資" not in msg  # 2026-12-06 Cody：融資警示拿掉
+    assert "未到" not in msg
     assert "今日籌碼動向" in msg
     assert "純觀察" in msg or "非推薦" in msg  # 誠實揭露文字必須存在
     assert "2317 鴻海" in msg
@@ -294,19 +298,17 @@ def test_compose_close_message_tolerates_flow_watch_entry_missing_fields():
     msg = compose_close_message(summary, site_url="https://example.com/chips.html")
     assert "2317" in msg
     assert "0張" in msg  # net_buy_lots 缺漏時的合理預設值
-    assert "近期均量資料不足" in msg
+    assert "近20日法人資料不足" in msg
     assert "成交值資料不足" in msg
 
 
-def test_compose_intraday_message_tolerates_margin_alert_missing_fields():
-    summary = {
-        "market_regime_label": "小漲",
-        "margin_alerts": [{"stock_id": "2330"}],  # 缺 stock_name/margin_pct/price_pct
-        "warnings": [],
-    }
-    msg = compose_intraday_message(summary)
-    assert "2330" in msg
-    assert "背離" in msg
+def test_compose_close_message_says_which_market_institutional_is_missing():
+    """17:00 法人沒到齊：寫出哪個市場沒到，不發一則看不出原因的空訊息（2026-12-06 Cody）。"""
+    summary = {"trade_date": "2026-12-07", "market_regime_label": "小漲", "flow_watch": [],
+               "flow_watch_missing": ["上市", "上櫃"], "git_pushed": True}
+    msg = compose_close_message(summary, site_url="https://example.com/")
+    assert "三大法人：上市、上櫃資料未到，晚上報告會補" in msg
+    assert "今日籌碼動向" not in msg
 
 
 def test_compose_failure_message_includes_error_and_duration():
@@ -377,9 +379,7 @@ def test_main_intraday_does_not_persist_state_when_telegram_send_fails(monkeypat
     summary_path, state_path, lock_path = _patch_paths(monkeypatch, tmp_path)
     summary = {
         "market_regime_label": "小漲", "market_regime": "小漲",
-        "margin_alerts": [{"stock_id": "2330", "stock_name": "台積電",
-                            "margin_pct": 5.2, "price_pct": -3.1, "days": 10}],
-        "warnings": [],
+        "warnings": ["TPEx逾時"],
     }
 
     def fake_run_main_py(mode, path, timeout=900):
@@ -406,7 +406,7 @@ def test_main_intraday_persists_state_when_telegram_send_succeeds(monkeypatch, t
     summary_path, state_path, lock_path = _patch_paths(monkeypatch, tmp_path)
     summary = {
         "market_regime_label": "小漲", "market_regime": "小漲",
-        "margin_alerts": [{"stock_id": "2330"}], "warnings": [],
+        "warnings": ["TPEx逾時"],
     }
 
     def fake_run_main_py(mode, path, timeout=900):
@@ -646,3 +646,25 @@ def test_lock_wait_covers_intraday_timeout():
     """收盤／推薦發布等的時間要比盤中一輪的逾時長，才保證等得到。"""
     assert sr._LOCK_WAIT_SEC["close"] > sr._INTRADAY_TIMEOUT_SEC
     assert sr._LOCK_WAIT_SEC["preopen"] > sr._INTRADAY_TIMEOUT_SEC
+
+
+def test_main_intraday_resets_state_when_warnings_clear(monkeypatch, tmp_path):
+    """異常解除後把記錄清掉，同一個異常之後再出現才會再通知；沒有異常時不發（2026-12-06 Cody）。"""
+    summary_path, state_path, lock_path = _patch_paths(monkeypatch, tmp_path)
+    warned = {"warnings": ["TPEx逾時"]}
+    sr.save_notification_state(str(state_path), {"last_signal_hash": sr.compute_signal_hash(warned)})
+    clean = {"market_regime": "大跌", "warnings": []}
+
+    def fake_run_main_py(mode, path, timeout=900):
+        Path(path).write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+        return {"returncode": 0, "stdout": "", "stderr": ""}
+
+    sent = []
+    monkeypatch.setattr(sr, "run_main_py", fake_run_main_py)
+    monkeypatch.setattr(sr, "send_telegram_message", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(sr, "is_market_hours", lambda now: True)
+    monkeypatch.setattr(sys, "argv", ["run_scheduled.py", "intraday"])
+
+    assert sr.main() == 0
+    assert sent == []
+    assert sr.should_notify_intraday(warned, sr.load_notification_state(str(state_path))) is True

@@ -277,7 +277,6 @@ def _build_run_summary(
     trade_date: date,
     realtime: bool,
     market_regime: dict | None,
-    margin_div: dict,
     flow_watch: list,
     html_updated: bool,
     git_pushed: bool,
@@ -285,6 +284,7 @@ def _build_run_summary(
     finished_at,
     warnings: list,
     recommend: dict | None = None,
+    flow_watch_missing: list | None = None,
 ) -> dict:
     """組出 --summary-json 要寫的執行摘要（見 docs/scheduler.md §6）。純函式、不寫檔，
     方便單元測試。盤中模式（realtime=True）不帶 flow_watch 欄位——那是收盤摘要專屬的
@@ -300,7 +300,6 @@ def _build_run_summary(
         "trade_date": trade_date.isoformat(),
         "market_regime": tier,
         "market_regime_label": tier,
-        "margin_alerts": margin_div.get("bearish", []),
         "warnings": warnings,
         "html_updated": html_updated,
         "git_pushed": git_pushed,
@@ -308,6 +307,7 @@ def _build_run_summary(
     }
     if not realtime:
         summary["flow_watch"] = flow_watch
+        summary["flow_watch_missing"] = flow_watch_missing or []
         if recommend is not None:
             summary["recommend"] = recommend
     return summary
@@ -1255,6 +1255,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     market_regime = None
     margin_div = {}
     flow_watch = []
+    flow_watch_missing: list = []
     chips_html_written = False
     push_succeeded = False
     push_failures: list = []  # _push_html 真的失敗的原因（排程拿去發 Telegram）
@@ -1539,8 +1540,9 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         stock_chips = get_stock_chips_ranking(universe_df) if universe_df is not None else {}
         margin_div = get_margin_divergence(universe_df) if universe_df is not None else {}
         if not realtime and universe_df is not None:
-            from processors.flow_watch import get_flow_watch
+            from processors.flow_watch import get_flow_watch, missing_markets
             flow_watch = get_flow_watch(universe_df, trade_date=trade_date.isoformat())
+            flow_watch_missing = missing_markets(universe_df, trade_date=trade_date.isoformat())
 
         try:
             # universe_df 必須含 exchange 欄位，否則 calc_meta_observation_scores() 內部
@@ -1752,7 +1754,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         _finished_at = _datetime.now()
         summary = _build_run_summary(
             trade_date=trade_date, realtime=realtime,
-            market_regime=market_regime, margin_div=margin_div, flow_watch=flow_watch,
+            market_regime=market_regime, flow_watch=flow_watch, flow_watch_missing=flow_watch_missing,
             recommend=recommend_payload,
             html_updated=bool(chips_html_written),
             git_pushed=push_succeeded,

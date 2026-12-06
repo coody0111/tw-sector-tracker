@@ -69,8 +69,9 @@ NOSORT_ALLOWED: dict = {
     "weekly_chips_generator.py": "左右並排對照表",
 }
 
+# weekly_chips_generator 2026-12-06 起只產每日報告裡的段落，不是獨立頁面
 PAGE_GENERATORS = ("index_generator", "chips_generator", "patterns_generator", "momentum_generator",
-                   "recommend_generator", "watchlist_generator", "report_generator", "weekly_chips_generator")
+                   "recommend_generator", "watchlist_generator", "report_generator")
 
 
 def test_every_page_loads_sortable_tables_via_topbar():

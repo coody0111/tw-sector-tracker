@@ -3,6 +3,7 @@ import unicodedata
 from html import escape
 
 from recommend.market import ma60_note
+from recommend.weekly_chips import highlights
 
 MAX_ROWS = 15
 SHORT_ALERTS = {"族群獨漲": "獨漲"}   # 提醒欄寬 6（「乖離大」）；「族群獨漲」寬 8 會把名稱欄推歪，Telegram 用簡寫
@@ -118,7 +119,8 @@ def compose_recommend_message(payload: dict, taiex_above_ma20: bool | None, site
 
 def compose_report_message(report: dict, site_url: str, payload: dict | None = None) -> str:
     """每日報告通知（2026-11-01）：今日重點＋報告連結，表格都在報告裡。
-    payload：推薦 payload，有一字鎖就在重點後加一行（2026-11-02 Cody）。"""
+    payload：推薦 payload，有一字鎖就在重點後加一行（2026-11-02 Cody）。
+    集保資料日那份帶本週籌碼重點（2026-12-06 Cody：週六晚上兩則合併成一則）。"""
     d = report["date"]
     title = f"{d[5:7]}/{d[8:10]} 每日報告"
     if report.get("tone"):
@@ -127,13 +129,15 @@ def compose_report_message(report: dict, site_url: str, payload: dict | None = N
     if report.get("missing"):
         lines.append(f"暫定：缺{'、'.join(report['missing'])}，資料到齊後更新")
     lock = one_word_line(payload or {})
-    return escape("\n".join(lines + report["points"] + ([lock] if lock else []) + ["", f"報告：{site_url}"]))
+    weekly = highlights(report["weekly"]) if report.get("weekly") else []
+    return escape("\n".join(lines + report["points"] + ([lock] if lock else []) + (["", *weekly] if weekly else [])
+                            + ["", f"報告：{site_url}"]))
 
 
 def compose_weekly_message(weekly: dict, site_url: str) -> str:
-    """每週籌碼報告通知：重點＋連結，表格都在頁面。"""
+    """本週籌碼補發（週五報告那則已經發過、集保或融資後來才到齊時）：重點＋連到那份報告的本週籌碼段落。"""
     d = weekly["date"]
-    return escape("\n".join([f"{d[5:7]}/{d[8:10]} 每週籌碼報告"] + weekly["points"] + ["", f"報告：{site_url}"]))
+    return escape("\n".join([f"{d[5:7]}/{d[8:10]} 本週籌碼", *highlights(weekly), "", f"報告：{site_url}"]))
 
 
 def compose_preopen_message(payload: dict, added: list, withdrawn: list, site_url: str) -> str | None:

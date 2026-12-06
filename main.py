@@ -724,6 +724,7 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     stock_chips_ready = False      # 個股籌碼 JSON 只在當天籌碼到齊（或過了發布期限）才重產，一晚約一次（2026-12-01 Cody：控制 git 增長）
     chips_day = None
     try:
+        _save_futures_snapshot()
         ids = pd.read_csv(UNIVERSE_PATH, dtype=str, encoding="utf-8-sig")["stock_id"].tolist()
         _update_chips_db(date.today(), ids)
         _backfill_shareholder(weeks=2)
@@ -740,13 +741,14 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         elif waiting and same_day and prev.get("missing") == waiting:
             logger.info("個股推薦 %s 已發布暫定版、缺項沒變（%s），跳過", day, "、".join(waiting))
             out["waiting"] = waiting
-        elif not waiting and same_day and prev.get("inputs_complete") and prev.get("shareholder_date") == shareholder_asof(day):
+        elif (not waiting and same_day and prev.get("inputs_complete") and prev.get("shareholder_date") == shareholder_asof(day)
+              and (_weekly_done(prev, day) or past_deadline(datetime.now(), day, is_trading_day))):
             logger.info("個股推薦 %s 已用完整資料發布過、沒有新資料，跳過", day)
         else:
             out = _run_and_publish(day, prev if same_day else None, push, waiting)
     finally:
         weekly_failures: list = []
-        out["weekly_chips"] = _publish_weekly_chips(push, weekly_failures)
+        out["weekly_chips"] = _sync_weekly(push, weekly_failures)
         # 籌碼資料有新的（個股籌碼 JSON 真的重寫了）才重產籌碼分析頁，兩樣一起 push 一次（2026-12-01 Cody）
         if stock_chips_ready and _publish_stock_chips(push=False):
             _rebuild_chips_page(chips_day)
@@ -760,13 +762,9 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
     return out
 
 
-def _publish_weekly_chips(push: bool, push_failures: list | None = None) -> dict | None:
-    """每週籌碼報告（2026-11-01 Cody）：集保新資料日還沒通知過就回傳報告給排程發 Telegram，
-    發送成功才由排程寫 NOTIFIED_PATH（手動跑、逾時、發送失敗都能在下次排程補發）。頁面已產生就不重產。
-    回傳 None 代表這次不用通知；失敗只記 log，不影響推薦發布。"""
-    import export.weekly_chips_generator as page
+def _save_futures_snapshot() -> None:
+    """台指期每天存一筆（OpenAPI 只給最新一天），本週籌碼算未平倉週變化要用；失敗只記 log。"""
     import recommend.weekly_chips as wc
-    import scrapers.taiex as taiex
     import scrapers.taifex as taifex
     try:
         snapshot = taifex.fetch_futures_snapshot()
@@ -774,30 +772,70 @@ def _publish_weekly_chips(push: bool, push_failures: list | None = None) -> dict
             wc.save_futures_snapshot(snapshot, wc.FUTURES_PATH)
     except Exception as exc:
         logger.warning("台指期抓取失敗（下次排程再存）：%s", exc)
+
+
+def _weekly_done(prev: dict, day: date, reports_dir: Path = Path("docs/reports")) -> bool:
+    """集保資料日的報告要有本週籌碼、而且報告頁真的產出來才算發布完成（行情或融資晚到、報告產生失敗時下次排程重跑補上；
+    過了發布期限就不再重跑，見 publish_recommend）。12/06 以前的舊版 payload 沒有 weekly_date 欄位，當時週報是單獨一頁，不重跑。"""
+    if prev.get("shareholder_date") != day.isoformat() or "weekly_date" not in prev:
+        return True
+    return prev.get("weekly_date") == day.isoformat() and (reports_dir / f"{day.isoformat()}.html").exists()
+
+
+def _index_rows(day: date) -> list:
+    """加權、櫃買的當日、本週、距季線（每日報告大盤段落＋本週籌碼共用）；抓不到的那列就不放。"""
+    import recommend.weekly_chips as wc
+    import scrapers.taiex as taiex
+    rows = []
+    for name, fetch in (("加權", fetch_taiex_history), ("櫃買", taiex.fetch_tpex_index_history)):
+        try:
+            row = wc.index_row(name, fetch(day, months=5), day.isoformat())
+        except Exception as exc:
+            logger.warning("%s指數抓取失敗（報告不放這列）：%s", name, exc)
+            row = None
+        if row:
+            rows.append(row)
+    return rows
+
+
+def _build_weekly(day: date, payload: dict, final: bool = False) -> dict | None:
+    """集保資料日的本週籌碼（2026-12-06 Cody：併進那天的每日報告）。行情或融資還沒到齊回 None，下次排程重跑。
+    指數抓不到也先等下次（不然那一週的指數永遠是空的）；final＝過了發布期限，有什麼做什麼。"""
+    import recommend.weekly_chips as wc
+    d = day.isoformat()
     try:
-        day = wc.latest_shareholder_date()
-        if not day or wc.notified_date(wc.NOTIFIED_PATH) == day:
+        if not wc.inputs_ready(d):
+            logger.info("本週籌碼 %s：行情或融資還沒到齊，下次排程再做", d)
             return None
-        saved = wc.load_weekly(day, wc.WEEKLY_PATH)
-        if saved and (wc.ARCHIVE_DIR / f"{day}.html").exists():
-            return saved
-        if not wc.inputs_ready(day):
+        if not payload.get("indices") and not final:
+            logger.info("本週籌碼 %s：指數沒抓到，下次排程再做", d)
             return None
-        d = date.fromisoformat(day)
-        rows = [("加權", fetch_taiex_history(d, months=5)), ("櫃買", taiex.fetch_tpex_index_history(d, months=5))]
-        indices = [r for r in (wc.index_row(name, x, day) for name, x in rows) if r]
-        prev = json.loads(RECOMMEND_PAYLOAD_PATH.read_text(encoding="utf-8")) if RECOMMEND_PAYLOAD_PATH.exists() else {}
-        sectors = (prev.get("heat") or {}).get("sectors") or [] if prev.get("trade_date") == day else []
-        weekly = wc.build_weekly(day, indices, *wc.load_futures_rows(day, wc.FUTURES_PATH), sectors)
-        page.generate(weekly)
+        sectors = (payload.get("heat") or {}).get("sectors") or []
+        weekly = wc.build_weekly(d, payload.get("indices") or [], *wc.load_futures_rows(d, wc.FUTURES_PATH), sectors)
         wc.save_weekly(weekly, wc.WEEKLY_PATH)
-        logger.info("每週籌碼報告 %s 已產生", day)
-        if push:
-            _push_html(d, push_failures)
         return weekly
     except Exception as exc:
-        logger.error("每週籌碼報告產生失敗（下次排程重試）：%s", exc)
+        logger.error("本週籌碼 %s 產生失敗（下次排程重試）：%s", d, exc)
         return None
+
+
+def _sync_weekly(push: bool, push_failures: list | None = None) -> dict | None:
+    """舊版週報那幾天的報告補連結、weekly.html 轉到最新週報（export.weekly_chips_generator.sync_weekly_links）；
+    回傳還沒通知過的最新本週籌碼，給排程補發 Telegram 重點（週五報告那則已經帶了就不會到這裡）。失敗只記 log。"""
+    import export.weekly_chips_generator as wg
+    import recommend.weekly_chips as wc
+    try:
+        weekly = wc.latest_weekly(wc.WEEKLY_PATH)
+        changed = wg.sync_weekly_links(Path("docs"), weekly["date"] if weekly else None)
+        if changed:
+            logger.info("每週籌碼連結更新 %d 頁", len(changed))
+            if push:
+                _push_html(date.today(), push_failures)
+        if weekly and wc.notified_date(wc.NOTIFIED_PATH) != weekly["date"]:
+            return weekly
+    except Exception as exc:
+        logger.error("每週籌碼連結更新失敗：%s", exc)
+    return None
 
 
 def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
@@ -821,11 +859,11 @@ def _new_ids(payload: dict) -> set:
     return {c["stock_id"] for g in payload.get("new") or [] for c in g["cards"]}
 
 
-def _build_report(payload: dict) -> dict | None:
-    """每日報告失敗不能擋住推薦發布：記 log，Telegram 退回舊版推薦訊息。"""
+def _build_report(payload: dict, weekly: dict | None = None) -> dict | None:
+    """每日報告失敗不能擋住推薦發布：記 log，Telegram 退回舊版推薦訊息。weekly＝集保資料日的本週籌碼。"""
     from recommend.report import build_report, chips_summary
     try:
-        report = build_report(payload, chips_summary(payload["trade_date"], payload.get("missing")))
+        report = {**build_report(payload, chips_summary(payload["trade_date"], payload.get("missing"))), "weekly": weekly}
         generate_report_html(report)
         return report
     except Exception as exc:
@@ -847,6 +885,14 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     except Exception as exc:
         logger.warning("大盤融資維持率計算失敗（頁面不顯示）：%s", exc)
         payload["margin_ratio"] = None
+    payload["indices"] = _index_rows(day)
+    if payload.get("shareholder_date") == day.isoformat():
+        from config import is_trading_day
+        from recommend.publish import past_deadline
+        weekly = _build_weekly(day, payload, final=past_deadline(datetime.now(), day, is_trading_day))
+    else:
+        weekly = None
+    payload["weekly_date"] = weekly["date"] if weekly else None
     added = sorted(_new_ids(payload) - _new_ids(prev)) if prev else []
     payload["update_added"] = added
     # 前一版沒有 inputs_complete＝舊流程（收盤 15:00、籌碼晚一天）出的，Cody 沒看過完整版 → 當第一次發完整訊息（2026-10-27）
@@ -858,7 +904,7 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     if payload.get("heat"):
         generate_heat_html(payload["heat"])                 # 舊網址 heat.html 只剩轉址
         patch_index_heat(payload["heat"], returns=_sector_returns_for_patch())   # 族群績效頁最上方的熱度與漲幅表（同一份熱度資料）
-    payload["report"] = _build_report(payload)
+    payload["report"] = _build_report(payload, weekly)
     logger.info("個股推薦 %s 發布（%s）：新訊號 %d 檔、有效中 %d、失效 %d；比前一版多 %s、撤回 %s",
                 day, "第一次" if first else "資料更新", sum(g["count"] for g in payload["new"]),
                 len(payload["active"]), len(payload["invalid"]), added or "無", [w["stock_id"] for w in withdrawn] or "無")

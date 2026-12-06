@@ -103,16 +103,21 @@ Write-Host "已建立 TW-Sector-Preopen"
 # ── 開盤前訊息（2026-12-06 加）──────────────────────────────
 # 交易日 08:00 發台指期夜盤＋美股＋台積電 ADR 折溢價。不跑 main.py、不寫 DB、幾秒就跑完；
 # 非交易日、已過 09:00（睡過頭補跑）、今天已發過，本身不做事。
+# 08:15、08:30 是送失敗的重試（2026-12-06 Debugger 🟡：只有 08:00 一個觸發，送失敗當天就沒了）；已發過會自動跳過。
 $MorningAction = New-ScheduledTaskAction -Execute $PythonwPath `
     -Argument "`"$RunnerPath`" morning" -WorkingDirectory $ProjectRoot
-$MorningTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:00"
+$MorningTrigger = @(
+    (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:00"),
+    (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:15"),
+    (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "08:30")
+)
 $MorningSettings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew -StartWhenAvailable -WakeToRun `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 
 Register-ScheduledTask -TaskName "TW-Sector-Morning" `
     -Action $MorningAction -Trigger $MorningTrigger -Settings $MorningSettings `
-    -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00 執行" -Force
+    -Description "台股開盤前訊息（夜盤＋美股＋台積電 ADR），週一至週五 08:00（08:15、08:30 失敗重試）" -Force
 
 Write-Host "已建立 TW-Sector-Morning"
 Write-Host ""

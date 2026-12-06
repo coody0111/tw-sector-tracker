@@ -7870,3 +7870,73 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 首頁外觀筆電 Debugger 寫「待 Cody 確認看版」；Cody 12/06 說「OK go」視為同意合併，發佈後再給 Cody 看實際首頁。
 - 頁首搜尋框跟首頁原本的族群搜尋框同時存在（兩個搜尋框），是否重複留給 Cody 決定，這次不改。
+
+## [2026-12-06] 全站只留頁首一個搜尋框（頁首搜尋加族群）
+
+### 改了什麼
+- commit：5bf37e5f
+- 異動檔案：export/ui_theme.py, export/index_generator.py, export/chips_generator.py, export/patterns_generator.py, tests/test_ui_theme.py, tests/test_chips_generator.py
+- Cody 12/06：「留一個就好 但搜尋的要在所有的頁面都要有」。
+  - 頁首搜尋（`ui_theme._HEADER_SEARCH_JS`）讀 `stocks/_sectors.json` 的族群名稱：族群在前（最多 3 個，連 `index.html#meta=族群`），股票在後（連 `chips.html#stock=代號`），合計最多 8 筆。placeholder「搜尋股票代號、名稱或族群」。
+  - 拿掉頁面自己的搜尋框：完整籌碼表「搜尋股票」、形態掃描「搜尋股號／名稱／族群」、首頁「族群名稱」。上市／上櫃篩選、研究分類、排序都留著。首頁舊 localStorage 存的族群名稱不再篩選（不然沒有框可以清掉）。
+  - 首頁加 `hashchange`：在首頁用頁首搜尋點族群只改 hash，也要打開族群。
+- 盤點：頁首 JS 改了 → UI_VERSION 變 → `refresh_pages()` 下次推網頁換掉全部頁首（含 reports／weekly 存檔），所以存檔頁也能搜族群。
+  chips／patterns／index 本體要下一輪排程重產才拿掉舊搜尋框。heat.html、weekly.html 是轉址頁不需要；index-preview.html 是 9/01 的舊預覽檔（沒有共用頁首，沒人連），沒動。
+- 新測試：`test_search_finds_sectors_first`（node 實跑）、`test_no_page_level_search_boxes`（export/ 不准再出現頁面搜尋框；舊 html_generator 已不輸出到網站，排除）。
+
+### 實際產出（master docs 複本，只寫 job tmp）
+- 全套 pytest：1227 passed, 1 skipped。
+- 複本 sync＋refresh_pages：38 頁換新、0 失敗。
+- 本機 http server＋Chrome 實際在頁首輸入（真的 stocks/_sectors.json）：
+  - reports/2026-12-04.html（存檔、有 base）：`PCB` → 「PCB（族群）→ index.html#meta=PCB」；`2345` → 「2345 智邦 → chips.html#stock=2345」；`記憶` → 「記憶體（族群）」。
+  - patterns.html：結果同上（頁面本體的舊搜尋框要下一輪重產才會不見）。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 頁首搜尋：族群／股票都找得到、連結對（根目錄頁與 reports、weekly 存檔）；鍵盤上下、Enter、Escape 正常
+- [ ] 在 index.html 用頁首搜尋點族群會打開族群（hashchange）
+- [ ] chips／patterns／index 用真資料產出後沒有頁面搜尋框，上市／上櫃篩選、首頁研究分類與排序照常
+- [ ] pytest：Developer bash 跑 1227 passed, 1 skipped
+
+### 特別注意
+- 這是 UI 改動，沒有動資料流程。
+
+## [2026-12-06] 修正：族群抽屜 hash、個股籌碼頁搜尋框（單一搜尋框 🔴 修正）
+
+### 改了什麼
+- commit：見本段上一個 fix commit（`fix: 關掉族群抽屜清掉 #meta=…`）
+- 異動檔案：export/index_generator.py, export/stock_chips_view.py, tests/test_ui_theme.py
+- 🔴 `closeSectorDrawer()` 關掉時如果 hash 是 `#meta=`，`history.replaceState` 清掉 → 再用頁首搜尋點同一個族群會觸發 hashchange、打開抽屜。
+- 🟡 個股籌碼頁「查其他個股」框：Cody 已定「留一個就好」，拿掉（`_skvSearchForm`、`skvSearch`、`.skv-search` CSS）；`.skv-more` 原本跟它共用樣式，獨立留著。找不到資料時顯示「請用上方搜尋框查其他個股」。
+- 🟡 線上 index／chips／patterns 本體要下一輪排程重產：照舊，不改。
+- 盤點：export/ 裡還有沒有別的搜尋框 → 新測試掃 `type／inputmode=search` 的 input，只剩頁首（html_generator 舊版不輸出，排除）。
+
+### 實際產出（master docs 複本＋真 stocks/*.json，只寫 job tmp）
+- 全套 pytest：1229 passed, 1 skipped。
+- `chips_generator.generate` 產到複本、本機 http server＋Chrome：`#stock=2345` 顯示智邦籌碼頁，頁面上只有頁首搜尋；`#stock=0000` 顯示「找不到「0000」的籌碼資料，請用上方搜尋框查其他個股」。產出 HTML 沒有 skvInput／stock-search。
+- index 抽屜 hash：真資料首頁要排程重產才有新 JS，這次只有原始碼測試；請 Debugger 用產出的 index 實際點一次。
+
+### 請 Debugger 驗證
+- [ ] 首頁：頁首搜尋點族群 → 開抽屜 → 關掉 → 再搜同一族群 → 抽屜打開；網址 hash 關掉後清掉
+- [ ] 個股籌碼頁沒有「查其他個股」框；`.skv-more`（看更多）按鈕樣式不變
+- [ ] pytest：Developer bash 跑 1229 passed, 1 skipped
+
+## [2026-12-06] 修正：「展開全部 N 週」按鈕樣式（單一搜尋框第 2 輪 🔴）
+
+### 改了什麼
+- commit：4df18c11
+- 異動檔案：export/stock_chips_view.py, tests/test_ui_theme.py
+- .skv-more 基本規則（44px、黃底）移回透明灰框覆寫規則前面，順序跟改之前一樣（原本是 .skv-search button,.skv-more 共用規則排在覆寫前）。
+- 新測試 test_skv_more_button_keeps_outline_style：基本規則一定排在覆寫規則前面。
+- 盤點：stock_chips_view 其他規則沒有被搬動（diff 只有拿掉 .skv-search 系列與這一行）。
+
+### 實際產出
+- 全套 pytest：1230 passed, 1 skipped。
+- chips_generator 產到 master docs 複本、本機 http server＋Chrome 開 #stock=2345，讀 computed style：
+  「展開全部 26 週 | rgba(0, 0, 0, 0) | 1px solid | 36px | rgb(138, 150, 163)」＝透明、灰框、36px。
+
+### 請 Debugger 驗證
+- [ ] 展開全部 N 週按鈕 computed style 跟改之前一樣
+- [ ] pytest：Developer bash 跑 1230 passed, 1 skipped

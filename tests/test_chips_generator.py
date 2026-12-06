@@ -84,7 +84,7 @@ def test_generate_includes_responsive_filters_sorting_and_accessible_tabs(tmp_pa
     html = output_path.read_text(encoding="utf-8")
     assert "role=\"tablist\"" in html
     assert "aria-selected=\"false\"" in html
-    assert "id='stock-search'" in html
+    assert "id='stock-search'" not in html and 'class="ui-search"' in html   # 只留頁首搜尋
     assert "table-shell" in html
     assert "sort-button" in html
     assert "查看全部" in html

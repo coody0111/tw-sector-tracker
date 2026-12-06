@@ -8950,3 +8950,78 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；可發佈。兩個搜尋框留給 Cody 決定；發佈後首頁本體要等下一次排程重產才換色階／熱度欄）
+
+## [2026-12-06] 報告 - 全站只留頁首一個搜尋框（頁首搜尋加族群）（5bf37e5f／交接 4d6ffb30）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：首頁關掉族群抽屜後，用頁首搜尋再點**同一個族群**，抽屜打不開。
+  位置：export/index_generator.py `openFromHash`＋`window.addEventListener('hashchange', …)`（約 2409～2414 行）；`closeSectorDrawer` 沒清掉 `#meta=`。
+  重現方式：index.html 頁首搜尋「PCB」→ 點「PCB（族群）」→ 抽屜開、hash `#meta=PCB` → Esc 關抽屜（hash 還是 `#meta=PCB`）→ 再搜「PCB」點同一筆 → hash 沒變、不觸發 hashchange、抽屜不開，頁面沒有任何反應。改搜別的族群（記憶體）就正常。
+  說明：從別頁帶 `index.html#meta=X` 進來、看完關掉、之後又想看 X，也會遇到。修法例：關抽屜時用 `history.replaceState` 清掉 hash，或頁首搜尋點到當頁同 hash 時直接呼叫開族群；補一個「關掉再搜同族群」的測試。
+
+### 🟡 建議改善
+- chips.html 個股頁本體還有「查其他個股」輸入框（`export/stock_chips_view.py` 第 229 行 `skvInput`，type="text"），跟頁首搜尋功能重複；`test_no_page_level_search_boxes` 只抓 type="search" 那幾個，抓不到它。Cody 說「留一個就好」，這個要不要拿掉**請 Cody 決定**。
+- 線上現況：master 20:00 那輪（週日、沒新行情）只換頁首 38 頁、沒重產首頁本體，所以線上 index.html 目前仍有舊的「搜尋股票代號 / 名稱 / 族群」框和「族群名稱」框（另外 chips／patterns 也還有舊框），要等下一個交易日排程重產才會只剩頁首一個。交接已寫明，這裡提醒週一晚上看實際頁面。
+- 鍵盤：只有 1 筆結果時連按兩次 ↓ 停在第 1 筆（不循環），可接受。
+
+### ✅ 驗證通過
+- **模擬方式**：master docs 複本（scratch）→ sync_weekly_links → refresh_pages 38 頁、0 失敗、stale 0（UI_VERSION bc780e397b）；index／chips／patterns 本體套上這次 diff 的同等改動（各處 assert 剛好比中 1 次）。注意 index 本體是 master 現有舊版（20:00 沒重產），所以 index 只用來驗 hashchange 與篩選。
+- **頁首搜尋**（index、chips、patterns、reports/2026-12-04、weekly/2026-11-27，真的 stocks/_sectors.json）：「PCB」→ PCB（族群）`index.html#meta=PCB`；「2345」→ 2345 智邦 `chips.html#stock=2345`；「記憶」→ 記憶體（族群）；「網通」→ 網通設備（族群）在前、8071 能率網通在後；「zzzz」→「找不到符合的股票或族群」。存檔頁的連結經 root 解析後都指到網站根目錄，正確。
+- 鍵盤：↓ 設 aria-activedescendant、Esc 關閉結果、↓＋Enter 跳到 `chips.html#stock=2345`。
+- _sectors.json 47 個族群在首頁都有對應的 heat-tile，搜尋到的族群都打得開（不會點了沒反應）。
+- 從 chips.html 點「網通設備（族群）」→ index.html#meta=網通設備，抽屜開；在首頁搜另一個族群（記憶體）→ hashchange 開抽屜正常。
+- 舊 localStorage `tw-sector-index-view-v2` 塞 name="PCB" 後重整：可見族群 10＝預設 10，舊名稱不再篩選。
+- 篩選照常：首頁 bucketFilter 10→8；chips 上市／上櫃 67／38／29、沒有 #stock-search；patterns 全部 5、上櫃 2、沒有 #s-search。pageerror 0。
+- pytest（Windows）：1227 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：首頁關抽屜後搜同族群打不開；「查其他個股」框去留請 Cody 決定）
+- [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：族群抽屜 hash、個股籌碼頁搜尋框（1016720c／交接 e2c556fe）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：個股籌碼頁「展開全部 N 週」按鈕（`.skv-more`）外觀變了，交接寫「樣式不變」但實際不是。
+  位置：export/stock_chips_view.py 第 192 行新增的 `.skv-more{min-height:44px;…background:var(--ui-accent…);color:#080B12;border:0…}` 排在第 155 行的 `.skv-more{background:transparent;border:1px solid …;color:…;min-height:36px…}` **後面**，CSS 後者覆蓋前者。
+  重現方式：chips.html#stock=2345（26 週）比較新舊 CSS 的 computed style——舊：背景透明、文字 rgb(138,150,163)、1px 邊框、高 36px（灰色外框次要鈕）；新：背景 rgb(240,180,41) 黃色、文字 #080B12、無邊框、高 44px（變成跟主要按鈕一樣的黃底鈕）。截圖兩張對照很明顯。
+  說明：原本是 `.skv-search button,.skv-more{共用}` 在前、`.skv-more{覆寫}` 在後；拆掉 `.skv-search` 時把共用那條搬到後面，順序反了。修法例：第 192 行只留共用裡沒被覆寫的 `padding:0 14px;border-radius:6px;font-weight:800;cursor:pointer`，或把它放回第 155 行之前；可補一個「.skv-more 透明背景」的字串測試。
+
+### 🟡 建議改善
+- 無新增。（線上 index／chips／patterns 本體要等下一個交易日排程重產，照上一份報告。）
+
+### ✅ 驗證通過
+- **上一份 🔴（抽屜 hash）已修好**（master docs 複本的 index.html 套上 closeSectorDrawer 的 replaceState 那行，Chrome 實點）：
+  頁首搜 PCB 點族群 → 抽屜開、`#meta=PCB` → Esc 關、hash 清成空、網址 index.html → 再搜 PCB 點同一筆 → 抽屜打開；抽屜關閉鈕關掉也清 hash、再搜同族群一樣打得開；
+  直接開 `index.html#meta=PCB` 深連結 → 抽屜開 → 關掉 → 搜 PCB → 打得開；點熱力格（LED）開抽屜不會加 hash、Esc 關後 hash 仍空；replaceState 不多塞歷史紀錄（上一頁不會卡在 #meta=）。
+- **「查其他個股」框已拿掉**：STOCK_VIEW_CSS／JS 換新版後，chips.html#stock=2345 的 #stock-view 裡 0 個 input、沒有 skvInput／_skvSearchForm；`#stock=0000`（404）、`#stock=abc`（代號格式不對）都顯示「找不到「…」的籌碼資料，請用上方搜尋框查其他個股」，有麵包屑。export/、tests/ 已無 skvSearch／skvInput 殘留引用（只剩測試裡的禁止清單）。pageerror 0。
+- pytest（Windows）：1229 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：`.skv-more` 按鈕樣式被 CSS 順序蓋掉，變成黃底主要鈕）
+- [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：「展開全部 N 週」按鈕樣式（單一搜尋框第 2 輪 🔴）（4df18c11／交接 9aec9fa1）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無新增。（線上 index／chips／patterns 本體要等下一個交易日排程重產，照前兩份報告。）
+
+### ✅ 驗證通過
+- diff 只有把 `.skv-more` 基本規則移回透明灰框覆寫規則前面（stock_chips_view.py 內容其餘不變），加 `test_skv_more_button_keeps_outline_style` 檢查兩條規則的順序。STOCK_VIEW_JS 跟 1016720c 完全相同。
+- master docs 複本 chips.html 換上新 STOCK_VIEW_CSS，Chrome 開 #stock=2345：「展開全部 26 週」computed style＝背景 rgba(0,0,0,0)、文字 rgb(138,150,163)、邊框 1px、高 36px、字重 800，跟拿掉搜尋框之前（5bf37e5f 的 CSS）**逐項一樣**；#stock-view 仍 0 個 input；pageerror 0。
+- pytest（Windows）：1230 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；「全站只留頁首一個搜尋框」三輪改動全部通過，可發佈）

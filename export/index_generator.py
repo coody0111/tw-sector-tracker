@@ -1481,9 +1481,6 @@ def generate(
           <option value="watch">先觀察</option><option value="avoid">避開</option>
         </select>
       </label>
-      <label class="control-field grow"><span>族群名稱</span>
-        <input id="sectorFilter" type="search" placeholder="輸入族群名稱" oninput="applySectorView()">
-      </label>
       <label class="control-field compact"><span>排序</span>
         <select id="sectorSort" onchange="applySectorView()">
           <option value="heat">熱度{f"（{heat_date[5:7]}/{heat_date[8:10]}）" if heat_date else ""}</option><option value="pct">今日漲跌</option><option value="cum5">近 5 日報酬</option>
@@ -1589,7 +1586,7 @@ function _sortSectorTiles(a, b) {{
 
 function applySectorView() {{
   sectorView.bucket = document.getElementById('bucketFilter').value;
-  sectorView.name = document.getElementById('sectorFilter').value.trim();
+  sectorView.name = '';   // 族群名稱框 12/06 拿掉（全站只留頁首搜尋）；舊 localStorage 存的名稱不再篩選
   sectorView.sort = document.getElementById('sectorSort').value;
   const grid = document.getElementById('heatgrid');
   const tiles = [...grid.querySelectorAll('.heat-tile')].sort(_sortSectorTiles);
@@ -1630,7 +1627,6 @@ function applySectorView() {{
 
 function syncSectorControls() {{
   document.getElementById('bucketFilter').value = sectorView.bucket;
-  document.getElementById('sectorFilter').value = sectorView.name;
   document.getElementById('sectorSort').value = sectorView.sort;
   document.getElementById('tierFilter').value = sectorView.tier;
   document.getElementById('minVolFilter').value = sectorView.minVol;
@@ -2395,6 +2391,8 @@ function closeSectorDrawer() {{
   document.getElementById('drawerContent').replaceChildren();
   if (_drawerReturnFocus && document.contains(_drawerReturnFocus)) _drawerReturnFocus.focus();
   _drawerReturnFocus = null;
+  // 清掉 #meta=：不然再用頁首搜尋點同一個族群，hash 沒變、不會觸發 hashchange，抽屜打不開
+  if (location.hash.startsWith('#meta=')) history.replaceState(null, '', location.pathname + location.search);
 }}
 
 
@@ -2410,8 +2408,12 @@ function closeSectorDrawer() {{
     if (event.defaultPrevented || event.key !== 'Escape' || document.getElementById('stockCardBackdrop')) return;
     if (document.getElementById('sectorDrawer').classList.contains('open')) closeSectorDrawer();
   }});
-  const h = decodeURIComponent(location.hash);
-  if (h.startsWith('#meta=')) selectGroup(h.slice(6));
+  function openFromHash() {{
+    const h = decodeURIComponent(location.hash);
+    if (h.startsWith('#meta=')) selectGroup(h.slice(6));
+  }}
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);   // 在首頁用頁首搜尋點族群只改 hash
 }})();
 </script>
 </body></html>"""

@@ -397,7 +397,7 @@ function applyFilters(btn){
     btn.classList.add('active');
     _exch=btn.dataset.exch;
   }
-  const q=(document.getElementById('s-search').value||'').trim().toLowerCase();
+  const q='';   // 頁面搜尋框 12/06 拿掉（全站只留頁首搜尋）
   document.querySelectorAll('[data-exchange][data-search]').forEach(row=>{
     const exchOk=!_exch||row.dataset.exchange===_exch;
     const srchOk=!q||(row.dataset.search||'').toLowerCase().includes(q);
@@ -489,7 +489,6 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
   <button class="exch-btn active" data-exch="" onclick="applyFilters(this)">全部</button>
   <button class="exch-btn" data-exch="TWSE" onclick="applyFilters(this)">上市</button>
   <button class="exch-btn" data-exch="TPEx" onclick="applyFilters(this)">上櫃</button>
-  <input id="s-search" class="s-search" type="text" placeholder="搜尋股號 / 名稱 / 族群…" oninput="applyFilters()">
 </div>
 {summary}
 <div class="tab-bar ui-sticky-tabs">

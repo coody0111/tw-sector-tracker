@@ -9098,3 +9098,24 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；熱度 v2 系列全部通過，可發佈）
+
+## [2026-12-06] 報告 - 掃描型測試不靠目前資料夾（d97df842／交接 2ccfac77）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無。
+
+### ✅ 驗證通過
+- tests/ 底下已沒有 `Path("tests")`／`Path("export")`／`Path("docs")` 這類靠 cwd 的掃描路徑。
+- 突變（從 tests/ 資料夾裡跑）：放 `tests/_tmp_dbg_vac.py`（`assert "planted"`）＋ `export/_tmp_dbg_box.py`（`<input id="s-search" type="search">`）→ test_no_assert_on_bare_constant、test_no_page_level_search_boxes、test_no_search_type_inputs_outside_header 3 個都 failed；刪掉暫存檔後 24 passed。工作區乾淨。
+- 檔數下限（tests > 50、export > 10）在，路徑錯會直接失敗、不會變成空掃描。
+- pytest（Windows，根目錄）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0）

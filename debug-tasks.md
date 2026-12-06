@@ -7902,3 +7902,23 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 這是 UI 改動，沒有動資料流程。
+
+## [2026-12-06] 修正：族群抽屜 hash、個股籌碼頁搜尋框（單一搜尋框 🔴 修正）
+
+### 改了什麼
+- commit：見本段上一個 fix commit（`fix: 關掉族群抽屜清掉 #meta=…`）
+- 異動檔案：export/index_generator.py, export/stock_chips_view.py, tests/test_ui_theme.py
+- 🔴 `closeSectorDrawer()` 關掉時如果 hash 是 `#meta=`，`history.replaceState` 清掉 → 再用頁首搜尋點同一個族群會觸發 hashchange、打開抽屜。
+- 🟡 個股籌碼頁「查其他個股」框：Cody 已定「留一個就好」，拿掉（`_skvSearchForm`、`skvSearch`、`.skv-search` CSS）；`.skv-more` 原本跟它共用樣式，獨立留著。找不到資料時顯示「請用上方搜尋框查其他個股」。
+- 🟡 線上 index／chips／patterns 本體要下一輪排程重產：照舊，不改。
+- 盤點：export/ 裡還有沒有別的搜尋框 → 新測試掃 `type／inputmode=search` 的 input，只剩頁首（html_generator 舊版不輸出，排除）。
+
+### 實際產出（master docs 複本＋真 stocks/*.json，只寫 job tmp）
+- 全套 pytest：1229 passed, 1 skipped。
+- `chips_generator.generate` 產到複本、本機 http server＋Chrome：`#stock=2345` 顯示智邦籌碼頁，頁面上只有頁首搜尋；`#stock=0000` 顯示「找不到「0000」的籌碼資料，請用上方搜尋框查其他個股」。產出 HTML 沒有 skvInput／stock-search。
+- index 抽屜 hash：真資料首頁要排程重產才有新 JS，這次只有原始碼測試；請 Debugger 用產出的 index 實際點一次。
+
+### 請 Debugger 驗證
+- [ ] 首頁：頁首搜尋點族群 → 開抽屜 → 關掉 → 再搜同一族群 → 抽屜打開；網址 hash 關掉後清掉
+- [ ] 個股籌碼頁沒有「查其他個股」框；`.skv-more`（看更多）按鈕樣式不變
+- [ ] pytest：Developer bash 跑 1229 passed, 1 skipped

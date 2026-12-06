@@ -9053,3 +9053,48 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；12/07（一）晚上第一次用 v2，看實際族群頁與 Telegram）
+
+## [2026-12-06] 報告 - 熱度 v2 🟡 修正：/heat 欄寬、CONTEXT 用詞（23e8b7ce／交接 033b8e6d）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：`test_commands` 的 /熱度 斷言被註解吃掉，變成永遠通過、什麼都沒檢查。
+  位置：tests/test_stock_lookup.py 第 90 行
+  `assert " 1 雲端/系統整合    88    +5.0% 上攻中"   # 21日中位欄寬 8 in handle("/熱度", db, uni, payload)`
+  說明：`#` 之後全是註解，實際執行的是 `assert "非空字串"`，恆真；/熱度 輸出之後怎麼改壞這行都抓不到。
+  重現：把註解移到行尾（`assert "… +5.0% 上攻中" in handle("/熱度", db, uni, payload)  # 21日中位欄寬 8`）放到暫存測試檔跑，14 passed，表示正確寫法本來就會過，只是現在沒在驗。修法就是把註解移到行尾。
+
+### 🟡 建議改善
+- 無。（法人缺的族群不參加排名：Developer 說明合理，接受。）
+
+### ✅ 驗證通過
+- /heat 用 12/04 v2 真實熱度 render：表頭與 5 列「狀態」欄起點都在顯示寬 32，全部對齊；每列總寬 38。
+- `test_table_headers_fit_their_columns`：AST 掃 stock_lookup 所有 `_table` 寫死表頭，顯示寬 ≤ 欄寬，至少 10 個，有效。
+- CONTEXT.md「族群漲幅（等權）」Avoid 改寫成熱度用 3,000 萬成分股 21 日中位數、標「21 日中位數」，跟實際頁面一致。
+- pytest（Windows）：1231 passed, 1 skipped（同 Developer；註：那條失效斷言也算在 passed 裡）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：測試斷言被註解吃掉，改一行）
+- [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：/熱度 斷言被註解吃掉（0d1e5530／交接 f9143175）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- `test_no_vacuous_asserts.py` 用相對路徑 `Path("tests")`：在 tests/ 資料夾裡跑（`cd tests; pytest test_no_vacuous_asserts.py`）會 glob 不到任何檔、直接通過——實測放一個 `assert "planted"` 的檔，從 repo 根目錄跑 1 failed、從 tests/ 跑 1 passed。平常都從根目錄跑所以現在沒事，改成 `Path(__file__).parent` 就不靠 cwd；也可以順手 assert 掃到的檔案數 > 0，免得哪天自己變成永遠通過。
+
+### ✅ 驗證通過
+- tests/test_stock_lookup.py:90 現在是 `assert "… +5.0% 上攻中" in handle("/熱度", …)  # 註解`。突變：期望值改成 +5.1% 的暫存副本跑 test_commands → 1 failed，確定真的在比對 /熱度 輸出。
+- `test_no_assert_on_bare_constant` 突變：暫存測試檔放 `assert x == 1`、`assert x, "msg"`、`assert "planted"   # in something`、`assert 1` → 只抓到第 5、6 行（兩個常數），正常斷言不誤擋。暫存檔都已刪除，工作區乾淨。
+- pytest（Windows，根目錄）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；熱度 v2 系列全部通過，可發佈）

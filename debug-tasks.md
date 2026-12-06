@@ -7987,3 +7987,48 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 剛轉強標記這次沒有上（只換主流分數）。
+
+## [2026-12-06] 熱度 v2 🟡 修正：/heat 欄寬、CONTEXT 用詞
+
+### 改了什麼
+- commit：23e8b7ce
+- 異動檔案：notifications/stock_lookup.py, docs/CONTEXT.md, tests/test_stock_lookup.py
+- /heat「21日中位」表頭寬 8，欄寬 7 → 8（表頭與數字欄都改）。新測試 test_table_headers_fit_their_columns：用 AST 掃 stock_lookup 所有 _table 寫死的表頭，顯示寬度不能超過欄寬（拿掉修正會失敗，已確認）。
+- CONTEXT.md「族群漲幅（等權）」的 Avoid 改寫：熱度用的是 3,000 萬成分股 21 日中位數，只出現在熱度提示、報告、Telegram，標「21 日中位數」。
+- 🟡「先丟法人缺的族群才排百分位、回測一起排」與「回測把沒集保的 total_shares 設 NaN」：線上版本照現在（缺法人占比的族群沒有分數，不參加排名比較合理）；上一則交接「同回測」那句以本段為準。12/04 兩種排法 34 族群一致。
+- 🟡 12/12 本週籌碼族群大戶增減會跟舊版門檻不同：預期內，不改。
+- 盤點：notifications 其他 /指令表頭由新測試一起掃（13 個寫死表頭都在欄寬內）。
+
+### 實際產出
+- 全套 pytest：1231 passed, 1 skipped。
+- 用 master 目前的 payload（還是 12/04 v1 數字，12/07 晚上才換 v2）跑 _cmd_heat：
+  ```
+   # 族群           熱度 21日中位 狀態
+  --------------------------------------
+   1 LED              98   +17.9% 上攻中
+   2 雲端/系統整合    95   +24.5% 上攻中
+  ```
+  狀態欄對齊。
+
+### 請 Debugger 驗證
+- [ ] /heat 表頭與各列對齊
+- [ ] pytest：Developer bash 跑 1231 passed, 1 skipped
+
+## [2026-12-06] 修正：/熱度 斷言被註解吃掉（熱度 v2 🟡 修正第 2 輪 🔴）
+
+### 改了什麼
+- commit：0d1e5530
+- 異動檔案：tests/test_stock_lookup.py, tests/test_no_vacuous_asserts.py（新）, CLAUDE-developer.md
+- test_stock_lookup.py:90 註解移到行尾，斷言恢復 `… in handle("/熱度", …)`。
+- Harness：新測試 `test_no_assert_on_bare_constant` 用 AST 掃 tests/ 全部檔，`assert <非空常數>` 就失敗（把這次的錯放回去會失敗，已確認）。
+  CLAUDE-developer.md 強制對照表加一列。
+- 盤點：新測試掃全部 tests/，目前沒有其他永遠成立的 assert。
+
+### 實際產出
+- 全套 pytest：1232 passed, 1 skipped。
+- 拿掉修正（stash test_stock_lookup.py）跑 test_no_vacuous_asserts.py → 1 failed；放回 → 通過。
+
+### 請 Debugger 驗證
+- [ ] test_stock_lookup.py:90 斷言真的有比對 /熱度 輸出（改壞期望值會失敗）
+- [ ] test_no_vacuous_asserts 會擋 assert 常數、不誤擋正常斷言
+- [ ] pytest：Developer bash 跑 1232 passed, 1 skipped

@@ -87,7 +87,7 @@ def test_commands(tmp_path):
     rec = handle("/推薦", db, uni, payload)
     assert "<pre>股號   名稱       族群" in rec and "新訊號 1｜仍有效 0｜已失效 0" in rec
     assert "3147   大綜     10/06  2  2     204" in handle("一字鎖", db, uni, payload)
-    assert " 1 雲端/系統整合    88   +5.0% 上攻中" in handle("/熱度", db, uni, payload)
+    assert " 1 雲端/系統整合    88    +5.0% 上攻中" in handle("/熱度", db, uni, payload)   # 21日中位欄寬 8
     assert "report.html" in handle("/報告", db, uni, payload) and "weekly.html" in handle("/報告", db, uni, payload)
     assert handle("/start", db, uni, payload) == HELP and handle("  ", db, uni, payload) == HELP
 
@@ -174,3 +174,21 @@ def test_volume_ratio_ignores_suspended_days(tmp_path):
     con.execute("UPDATE daily_prices SET volume = 0 WHERE date = ANY(?)", [days[1:]])
     con.close()
     assert "量比 3.0" in handle("3147", db, uni, payload)
+
+
+def test_table_headers_fit_their_columns():
+    """表頭比欄寬還寬會把後面整欄推歪（2026-12-06 /heat「21日中位」寬 8、欄寬 7，Debugger 🟡）。
+    掃 stock_lookup 裡所有寫死的表頭 (文字, 寬度, 靠右)。"""
+    import ast
+    import inspect
+    import notifications.stock_lookup as sl
+    tree = ast.parse(inspect.getsource(sl))
+    checked = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_table" and isinstance(node.args[0], ast.List):
+            for cell in node.args[0].elts:
+                text, width = cell.elts[0], cell.elts[1]
+                if isinstance(text, ast.Constant) and isinstance(width, ast.Constant):
+                    assert sl._width(text.value) <= width.value, (text.value, width.value)
+                    checked += 1
+    assert checked >= 10

@@ -7922,3 +7922,21 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - [ ] 首頁：頁首搜尋點族群 → 開抽屜 → 關掉 → 再搜同一族群 → 抽屜打開；網址 hash 關掉後清掉
 - [ ] 個股籌碼頁沒有「查其他個股」框；`.skv-more`（看更多）按鈕樣式不變
 - [ ] pytest：Developer bash 跑 1229 passed, 1 skipped
+
+## [2026-12-06] 修正：「展開全部 N 週」按鈕樣式（單一搜尋框第 2 輪 🔴）
+
+### 改了什麼
+- commit：4df18c11
+- 異動檔案：export/stock_chips_view.py, tests/test_ui_theme.py
+- .skv-more 基本規則（44px、黃底）移回透明灰框覆寫規則前面，順序跟改之前一樣（原本是 .skv-search button,.skv-more 共用規則排在覆寫前）。
+- 新測試 test_skv_more_button_keeps_outline_style：基本規則一定排在覆寫規則前面。
+- 盤點：stock_chips_view 其他規則沒有被搬動（diff 只有拿掉 .skv-search 系列與這一行）。
+
+### 實際產出
+- 全套 pytest：1230 passed, 1 skipped。
+- chips_generator 產到 master docs 複本、本機 http server＋Chrome 開 #stock=2345，讀 computed style：
+  「展開全部 26 週 | rgba(0, 0, 0, 0) | 1px solid | 36px | rgb(138, 150, 163)」＝透明、灰框、36px。
+
+### 請 Debugger 驗證
+- [ ] 展開全部 N 週按鈕 computed style 跟改之前一樣
+- [ ] pytest：Developer bash 跑 1230 passed, 1 skipped

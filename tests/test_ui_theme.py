@@ -65,7 +65,7 @@ def test_every_page_has_header_search():
     for href, _ in NAV_PAGES:
         header = topbar_html("t", href, "").split('</header>', 1)[0]
         assert '<input class="ui-search"' in header
-        assert 'aria-label="搜尋股票代號或名稱"' in header
+        assert 'aria-label="搜尋股票或族群"' in header
 
 
 def _run_header_search(root, scenario):
@@ -115,11 +115,33 @@ await type('9999'); assert.equal(results.children[0].textContent,'9999 <img src=
 """)
 
 
+def test_search_finds_sectors_first():
+    """2026-12-06 Cody：全站只留頁首一個搜尋框，原本首頁、形態掃描能搜族群，頁首也要能搜。"""
+    for root in ("", "../"):
+        _run_header_search(root, r"""
+await listeners.focus();
+await type('pc'); assert.deepEqual(results.children.map(link=>link.textContent),['PCB（族群）']);
+key('Enter'); assert.equal(location.href,root.dataset.root+'index.html#meta=PCB');
+await type('LED'); assert.equal(results.children[0].href,root.dataset.root+'index.html#meta=LED');
+""")
+
+
+def test_no_page_level_search_boxes():
+    """頁面內不再有自己的搜尋框（2026-12-06 Cody：「留一個就好」）。"""
+    from pathlib import Path
+    for path in Path("export").glob("*.py"):
+        src = path.read_text(encoding="utf-8")
+        for bad in ("id='stock-search'", 'id="stock-search"', 'id="s-search"', 'id="sectorFilter"'):
+            if path.name == "html_generator.py" and "stock-search" in bad:
+                continue          # 舊版首頁產生器（沒有共用頁首），已不輸出到網站
+            assert bad not in src, (path.name, bad)
+
+
 def test_search_handles_missing_index():
     for mode in ("reject", "404", "ok"):
         _run_header_search("", f"""mode={mode!r};
 await listeners.focus(); await type('查無資料');
-assert.equal(status.textContent,mode==='ok'?'找不到符合的股票':'搜尋資料尚未產生');
+assert.equal(status.textContent,mode==='ok'?'找不到符合的股票或族群':'搜尋資料尚未產生');
 key('Enter'); assert.equal(location.href,'');
 """)
 

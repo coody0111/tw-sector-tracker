@@ -895,8 +895,6 @@ def _build_exchange_ui() -> tuple[str, str]:
     exch_js_var = f"const EXCH={json.dumps(exch_map, ensure_ascii=False)};"
     exch_filter_btns = (
         "<div class='chips-toolbar' aria-label='籌碼表格篩選'>"
-        "<label class='search-field' for='stock-search'><span>搜尋股票</span>"
-        "<input id='stock-search' type='search' inputmode='search' placeholder='代號或名稱' autocomplete='off'></label>"
         "<div class='exchange-filter' role='group' aria-label='交易市場'>"
         "<button type='button' class='exch-btn active' data-exch='' aria-pressed='true'>全部</button>"
         "<button type='button' class='exch-btn' data-exch='TWSE' aria-pressed='false'>上市</button>"
@@ -1521,9 +1519,7 @@ def generate(
   }});
   let activeExchange='';
   const expandedTables=new Set();
-  const searchInput=document.getElementById('stock-search');
   const mobileMedia=window.matchMedia('(max-width:540px)');
-  let searchTimer=0;
 
   function sortValue(text){{
     const clean=text.trim().replaceAll(',','');
@@ -1576,7 +1572,7 @@ def generate(
   }});
 
   function applyFilters(){{
-    const query=searchInput.value.trim().toLocaleLowerCase('zh-TW');
+    const query='';   // 頁面搜尋框 12/06 拿掉（全站只留頁首搜尋）
     const isMobile=mobileMedia.matches;
     document.querySelectorAll('table.ct').forEach(table=>{{
       const key=table.dataset.tableKey;
@@ -1618,10 +1614,6 @@ def generate(
     }});
     applyFilters();
   }}));
-  searchInput.addEventListener('input',()=>{{
-    window.clearTimeout(searchTimer);
-    searchTimer=window.setTimeout(applyFilters,120);
-  }});
   mobileMedia.addEventListener('change',applyFilters);
   applyFilters();
   </script>

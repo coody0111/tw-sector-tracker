@@ -225,15 +225,16 @@ _HEADER_SEARCH_JS = r"""
       return response.json();
     }).then(data => {
       if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-      const stocks = new Map();
-      for (const members of Object.values(data)) {
+      const stocks = new Map(), sectors = [];
+      for (const [sector, members] of Object.entries(data)) {
         if (!Array.isArray(members)) continue;
+        if (sector) sectors.push(sector);
         for (const stock of members) {
           if (stock && typeof stock.stock_id === 'string' && stock.stock_id &&
               typeof stock.name === 'string' && !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, stock);
         }
       }
-      return [...stocks.values()];
+      return {stocks: [...stocks.values()], sectors};
     }).catch(() => null);
     return request;
   }
@@ -246,23 +247,29 @@ _HEADER_SEARCH_JS = r"""
     active = -1;
   }
   async function update() {
-    const stocks = await readIndex();
+    const index = await readIndex();
     if (document.activeElement !== input) return;
     const query = input.value.trim().toLocaleLowerCase('zh-TW');
     close();
-    const matches = query && stocks ? stocks.filter(stock =>
-      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 8) : [];
+    // 族群（連到族群績效）在前，股票（連到個股籌碼）在後，最多 8 筆
+    const sectorMatches = query && index ? index.sectors.filter(name =>
+      name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 3).map(name =>
+      ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
+    const stockMatches = query && index ? index.stocks.filter(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).map(stock =>
+      ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
+    const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {
-      if (stocks === null || query) {
-        status.textContent = stocks === null ? '搜尋資料尚未產生' : '找不到符合的股票';
+      if (index === null || query) {
+        status.textContent = index === null ? '搜尋資料尚未產生' : '找不到符合的股票或族群';
         status.hidden = false;
       }
       return;
     }
-    options = matches.map((stock, index) => {
+    options = matches.map((match, index) => {
       const link = document.createElement('a');
-      link.href = root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id);
-      link.textContent = stock.stock_id + ' ' + stock.name;
+      link.href = match.href;
+      link.textContent = match.text;
       link.id = 'ui-stock-option-' + index;
       link.tabIndex = -1;
       link.setAttribute('role', 'option');
@@ -354,8 +361,8 @@ def topbar_html(title_html: str, active_href: str, date_html: str, root: str = "
         f'<div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具">{tool_links}</div></div></nav>'
         f'<div class="ui-search-box" role="search" data-root="{link_root}">'
         '<input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" '
-        'aria-label="搜尋股票代號或名稱" placeholder="搜尋股票代號或名稱" aria-controls="ui-search-results" autocomplete="off">'
-        '<div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="股票搜尋結果" hidden></div>'
+        'aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off">'
+        '<div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div>'
         '<p class="ui-search-status" role="status" hidden></p></div>'
         f"{date_html}"
         "</div></header>"

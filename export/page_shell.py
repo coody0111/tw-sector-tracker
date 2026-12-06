@@ -26,7 +26,7 @@ def page_version(html: str) -> str | None:
     return None if m is None else m.group(1) or ""
 
 
-def refresh_shell(html: str, legacy_css: tuple = ()) -> str | None:
+def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) -> str | None:
     """換成最新頁首與共用樣式；認不出舊樣式（沒標記、也不是 legacy_css 任一版）或找不到頁首回 None。"""
     if not _HEADER.search(html):
         return None
@@ -39,10 +39,15 @@ def refresh_shell(html: str, legacy_css: tuple = ()) -> str | None:
         html = html.replace(old, SHARED_CSS, 1)
     header = _HEADER.search(html).group(0)
     title = re.search(r'<h1 class="ui-title">(.*?)</h1>', header, re.S)
-    active = re.search(r'class="ui-nav-link active" href="([^"]+)"', header)
+    active = re.search(r'<a (?:class="ui-nav-link active"|role="menuitem") href="([^"]+)" aria-current="page"', header)
     date = re.search(r'<div class="ui-date">.*?</div>', header, re.S)
-    new = topbar_html(title.group(1) if title else "", active.group(1) if active else "",
-                      date.group(0) if date else '<div class="ui-date"></div>')
+    if root is None:
+        previous_root = re.search(r'<div class="ui-search-box"[^>]* data-root="((?:\.\./)*)"', header)
+        root = previous_root.group(1) if previous_root else ""
+    if re.search(r'<base\s+[^>]*href\s*=', html, re.I):
+        root = ""
+    new = topbar_html(title.group(1) if title else "", active.group(1).rsplit("/", 1)[-1] if active else "",
+                      date.group(0) if date else '<div class="ui-date"></div>', root=root)
     return _HEADER.sub(lambda _: new, html, count=1)
 
 
@@ -62,7 +67,8 @@ def refresh_pages(docs: Path | None = None, legacy_css: tuple = ()) -> tuple[lis
     docs = DOCS_DIR if docs is None else docs
     done, failed = [], []
     for p in stale_pages(docs):
-        new = refresh_shell(p.read_text(encoding="utf-8"), legacy_css)
+        root = "../" * len(p.relative_to(docs).parts[:-1])
+        new = refresh_shell(p.read_text(encoding="utf-8"), legacy_css, root=root)
         if new is None:
             failed.append(p)
             continue

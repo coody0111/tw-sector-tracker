@@ -34,6 +34,28 @@ def test_section_empty_state():
     assert "還沒有熱度資料" in render_section(None) and "還沒有熱度資料" in render_section({"top": []})
 
 
+def test_name_cell_shows_liquid_over_total():
+    from export.heat_section import _name_cell
+
+    assert "6／24 檔" in _name_cell("LED", 6, True, n_all=24)
+
+
+def test_name_cell_without_heat_shows_total_only():
+    html = render_section({"date": "2026-12-03", "member_counts": {"LED": 24}},
+                          [{"meta_name": "LED", "pct": 0.0, "clickable": True}])
+    row = html.split('<tbody>', 1)[1].split('</tr>', 1)[0]
+    assert "24 檔" in row and "／" not in row
+    assert '<td class="r muted">—</td>' in row and 'title=' not in row
+
+
+def test_heat_score_tooltip():
+    heat = {"date": "2026-12-03", "sectors": [{**_sector(1, "LED"), "score": 98, "n": 6, "n_all": 24, "ret21": 8.35}]}
+    html = render_section(heat)
+    tip = "只算流動性成分股（6／24 檔），熱度用的 21 日 +8.35%（12/03）"
+    assert f'tabindex="0" title="{tip}"' in html
+    assert 'data-sort-value="98"' in html and "6／24 檔" in html
+
+
 def test_section_merges_equal_weight_returns():
     """熱度表帶上等權漲幅（今日～21 日）；有熱度的依名次、沒有熱度的排後面（2026-12-03 合併族群漲幅表）。"""
     from export.heat_section import returns_rows

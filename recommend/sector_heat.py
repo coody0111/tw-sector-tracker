@@ -40,10 +40,17 @@ def _pct(x) -> float | None:
     return None if x is None or pd.isna(x) else round(float(x) * 100, 2)
 
 
+def _member_counts(today: pd.DataFrame) -> dict[str, int]:
+    counts = today[today["meta_sector"].fillna("") != ""].groupby("meta_sector")["stock_id"].nunique()
+    return {sector: int(total) for sector, total in counts.items()}
+
+
 def _day_table(f: pd.DataFrame, days: list, i: int) -> pd.DataFrame:
     """days[i] 這天每個族群的指標（成員＝當天有流動性、族群 ≥ 5 檔）。"""
     day = days[i]
-    today = f[(f["date"] == day) & f["liq"].fillna(False).astype(bool) & (f["meta_sector"].fillna("") != "")]
+    all_today = f[f["date"] == day]
+    counts = _member_counts(all_today)
+    today = all_today[all_today["liq"].fillna(False).astype(bool) & (all_today["meta_sector"].fillna("") != "")]
     window = f[f["date"].isin(days[max(0, i - 21):i + 1])]
     dr = window.pivot(index="date", columns="stock_id", values="_dr").sort_index()
     rows = []
@@ -57,7 +64,7 @@ def _day_table(f: pd.DataFrame, days: list, i: int) -> pd.DataFrame:
         from_high = idx[-1] / idx[-21:].max() - 1
         rng5 = idx[-5:].max() / idx[-5:].min() - 1
         rows.append({
-            "sector": sector, "n": int(len(m)),
+            "sector": sector, "n": int(len(m)), "n_all": counts[sector],
             "ret5": ret5, "ret21": ret21,
             "inst_ratio": m["_net5"].mul(m["close"]).sum() / m["_mcap"].sum() * 100 if m["_mcap"].sum() > 0 else None,
             "inst_breadth": float((m["_net5"] > 0).mean()),
@@ -101,8 +108,9 @@ def sector_heat(features: pd.DataFrame, day) -> dict:
         return empty                                   # 沒有籌碼欄位（測試用的精簡資料）
     f = _prepare(features[features["date"] <= day])
     days = sorted(f["date"].unique())
+    counts = _member_counts(f[f["date"] == days[-1]]) if days else {}
     if len(days) < 22 + COMPARE_DAYS:
-        return empty
+        return {**empty, "member_counts": counts}
     now = _day_table(f, days, len(days) - 1)
     before = _day_table(f, days, len(days) - 1 - COMPARE_DAYS)
     prev_rank = dict(zip(before["sector"], before["rank"])) if not before.empty else {}
@@ -111,7 +119,7 @@ def sector_heat(features: pd.DataFrame, day) -> dict:
         members = _members(f, days, r["sector"])
         sectors.append({
             "sector": r["sector"], "rank": int(r["rank"]), "prev_rank": prev_rank.get(r["sector"]),
-            "score": round(float(r["score"]), 1), "n": r["n"],
+            "score": round(float(r["score"]), 1), "n": r["n"], "n_all": r["n_all"],
             "ret5": _pct(r["ret5"]), "ret21": _pct(r["ret21"]),
             "inst_ratio": None if r["inst_ratio"] is None else round(float(r["inst_ratio"]), 2),
             "inst_breadth": _pct(r["inst_breadth"]), "above_ma20": _pct(r["above_ma20"]),
@@ -125,7 +133,7 @@ def sector_heat(features: pd.DataFrame, day) -> dict:
     top_before = {s for s, r in prev_rank.items() if r <= TOP_N}
     return {
         "date": day.date().isoformat(), "compare_date": pd.Timestamp(days[-1 - COMPARE_DAYS]).date().isoformat(),
-        "sectors": sectors, "top": top,
+        "sectors": sectors, "top": top, "member_counts": counts,
         "heating": [s for s in top if s["sector"] not in top_before],
         "cooling": [{"sector": s, "prev_rank": r, "rank": next((x["rank"] for x in sectors if x["sector"] == s), None)}
                     for s, r in sorted(prev_rank.items(), key=lambda kv: kv[1]) if r <= TOP_N and s not in top_now],

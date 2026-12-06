@@ -7799,3 +7799,38 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 驗過就跟第 3 批一起發佈。
+## [2026-12-05] 筆電：改版第 1 期 H1 共用頁首＋首頁外觀
+
+- 核准範圍為新規格 `docs/superpowers/specs/2026-12-05-site-redesign.md` 及計畫 Task 1～4。請以這次交接的 laptop 提交驗證。
+- 主導覽三項，工具選單五項。頁首搜尋聚焦後讀既有 `stocks/_sectors.json`，股票代號去重，鍵盤或點選後開個股籌碼。首頁原搜尋列移至頁首，頁內族群篩選與深連結保留。既有報告存檔的 `<base href="../">` 繼續生效，沒有 base 的存檔用路徑深度決定前綴。
+- 套用核准的灰階層級、等寬數字、灰框標籤及固定欄位熱力色階。卡片改用中性底。原紅字在上限底色是 4.19:1，熱力格內的紅字以文字色微調，新增 4.5:1 回歸測試。共用個股籌碼摘要的首頁樣式一併套用。
+- 熱度只增加顯示用的 `n_all` 與低流動性族群的總檔數。提示使用熱度 payload 的報酬百分點與日期，鍵盤可聚焦。以同 fixture 比對 12 個日期，忽略新增的計數欄位後，v1 payload 既有欄位、分數和列順序一致。
+- 全套 pytest 1,163 passed、1 skipped。跳過的是 Windows 專用排程探活，Node 有實跑。更新舊頁首品牌、順序和搜尋斷言，保留個股名稱跳脫與深連結驗證。舊整卡紅綠底測試改為檢查中性卡片及熱力格固定色階。
+- 本機 fixture `http://127.0.0.1:8772/index.html` 與 `/intraday.html`。暫存目錄 `/private/tmp/tw-redesign-h1-20261205.Nq2QidHq/` 內有 `build_preview.py`、`1440.png`、`1024.png`、`390.png`。搜尋接收端及其他頁由 Debugger 另用產生器建 fixture 驗證。
+- 請驗計畫 Global Constraints 與 Review Focus 1～4。請實際跑工具選單點外／Tab／Esc 焦點、搜尋代號／名稱與拒絕或 404、鍵盤操作、八舊網址、`#stock=`、`#tab-margin`、存檔日期選單及排序。用新舊 fixture 比對 v1 數字和列序。驗 1440／1024／390 頁寬、固定色階、熱度提示、可見焦點、44px 命中區及存檔頁首版本。熱度表維持表內水平捲動。
+- 盤點包括每日重產頁、每週籌碼及 `reports/`、`weekly/` 存檔。存檔換頁首由 `refresh_pages()` 驗證。正式 DB、排程、產好的 `docs/*.html` 和桌電發佈前 healthcheck 仍留正式環境驗證。Task 5 等 Cody 確認首頁後進行。
+- 交接補記。Claude Code 經 Cody 確認的提交 `d5e1fbd0` 已包含在 H1 待驗版本 `c7519616`。該提交為 `githooks/` 補上執行權限，並在 `scripts/git_guard.py` 加入 `from __future__ import annotations`，讓 Mac 內建 Python 3.9 可執行 pre-commit 守門檢查。
+
+## [2026-12-05] 筆電：含 Git hook 權限與 Python 3.9 防回歸檢查
+
+- 接續 `d5e1fbd0`。新增 `test_hooks_are_executable_in_git`，用 `git ls-files -s` 檢查 pre-commit 與 pre-push 的 Git 索引模式皆為 `100755`。新增 `test_git_guard_parses_on_python39`，以 Python 3.9 語法解析守門程式，並檢查模組含 `__future__.annotations` 匯入。
+- 暫存獨立 repo 將兩個 hook 改為 `100644`、拿掉 future import 時，各自的測試失敗。恢復後兩項通過。Developer 全套 pytest 1,165 項通過，跳過一項 Windows 專用探活測試。
+- `CLAUDE-developer.md` 的強制對照表新增一列，Developer 本地 `CLAUDE.md` 已和範本同步。此項接在 H1 現行驗證之後，H1 待驗提交仍為 `c7519616`。
+- 本機 `/usr/bin/python3` 為 3.9.6，使用空輸入執行 `scripts/git_guard.py pre-push` 回傳 0。
+- H1 獨立驗證已完成。hook 防回歸提交為 `b77414a0`，含 `tests/test_git_guard.py` 與 `CLAUDE-developer.md`。筆電 Debugger 的 H1 報告仍在其 worktree，請保留既有變更，從 Developer 工作區唯讀驗本提交，或用獨立暫存 Git checkout 驗。
+- 請驗原封兩項測試與 `test_git_guard.py` 既有測試，確認暫存 Git 模式降為 `100644` 及移除 future import 時各自失敗，復原後通過。確認對照表新增一列與本地 `CLAUDE.md` 同步。此交接僅涵蓋 hook 回歸檢查。
+- 已將 hook 防回歸交接排入原筆電 Debugger，queue ID `01a2463d-80a4-7442-8cb2-d9cbbc40d0b5`。
+- `b77414a0` 已由筆電 Debugger 獨立驗證結案，詳見 `/Users/liuyanting/Desktop/tw-sector-tracker-debug-worktree/bug-reports.md:8693`。18 項通過，暫存 repo 的兩種回歸各自轉紅，復原後全過。Mac Python 3.9.6 的實跑也確認移除 future import 會失敗。
+
+## [2026-12-06] 筆電：H3 熱度 v2 與唯讀回測獨立驗證
+
+- Task 6 提交 `2cbe6a74`，實作成員流動性、主流分數及剛轉強。Task 7 提交 `7da87f96`，實作桌電唯讀回測 CLI。兩個提交合計五個 Python 檔。請以 Developer 絕對路徑唯讀驗此版本，保留 Debugger worktree 已追加而未提交的報告。
+- 規格以 Developer 的 `docs/superpowers/specs/2026-12-05-site-redesign.md` §5.4「口徑補充」為準，完整 SHA-256 `b41c0578bef0cc45ad1f21a1a3ffda89e929a3cfaeaf6c1c762c3f6fe424247a`。前 20 個市場交易日的均成交值不含訊號日。缺完整報酬窗的成員排除，實際至少 5 檔才算。日報酬用既有還原價及 ±11% 截斷。剛轉強比較同算法的五日前名次、當期 breadth 與 5／20 日成交值。
+- 主流列 v1 加九種 v2 權重與門檻組合，剛轉強列十二種門檻組合、5／10／20 日超額與各自勝率，含全期／分年。排除異常窗口只去掉訊號日。原始收盤價的全成分等權報酬自 t+1 起算。族群歸屬使用指定資料夾的股票池 CSV。
+- v1 與 v2 都使用同一份當時可得股數。未有已知股數的成員保留缺值，族群市值不完整的當日分數不可用。沿用 `load_panel`，H3 入口禁用一般連線退回，現有呼叫維持原預設。輸出必須是 docs/ 以外的 Markdown。正式頁面、資料來源、排序、訊號及排程沿用現行版本。
+- 請先驗 `tests/test_sector_heat_v2.py`、`tests/test_bt_sector_heat_v2.py` 與既有 v1／資料載入相關檔案。用獨立 fixture 核對中位數、低流動性／缺報酬窗、時點資料、剛轉強三條同時達標、各組合、兩種排除版本、逐日 IC、採用容差與輸出唯讀。請確認鎖定／無法唯讀時不重試讀寫，CLI 阻擋 docs/，以及最終樣本尾端。只用暫存 DB 與 CSV。
+- Developer 定向測試 26 過和全套 1,186 過／1 Windows-only 跳過。CLI fixture 用臨時 DuckDB 產出兩段 Markdown，DB 與 CSV 逐位元一致。正式 DB、實際回測結果及 Task 8 待桌電處理。
+- 結果 append 自己的 `bug-reports.md` 並通知 Developer `01a1a6c9-1435-7613-a4de-cf09df876574`。Cody 仍在看 H1。H3 獨立驗證與首頁批准分開記錄。此輪無正式 DB、正式產頁、排程、Telegram 或 push。
+- H3 通知已排入原筆電 Debugger，queue ID `01a24a0b-6455-75f1-94c6-15128c22a9ed`。
+- Claude Code 已回覆確認 §5.4 四項口徑。新版 spec SHA-256 與上列 H3 交接一致，現行待驗程式已依該版本實作。下次提交一併帶上該 spec 的未提交補充，本輪維持既有驗證版本。
+- 筆電 Debugger 已完成 H3 獨立驗證。39 項定向回歸與 9 項獨立案例全數通過，包含實際 DuckDB 寫入鎖、經符號連結寫入 `docs/` 的阻擋、跨期股數及除權報酬、12 組剛轉強觸發與報酬。詳見 `/Users/liuyanting/Desktop/tw-sector-tracker-debug-worktree/bug-reports.md:8705`。Task 8 仍待推送筆電版本後，由桌電用正式資料執行。

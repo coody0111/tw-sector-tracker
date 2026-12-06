@@ -7,7 +7,9 @@
 2026-12-03 Cody「重複的東西不要再造」：原本下方另有一張「族群漲幅」表（今日／3／5／7／14／21 日），跟這張的 5／21 日重疊、
 算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
 展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
+from datetime import date
 from html import escape
+from math import isfinite
 from pathlib import Path
 
 START, END = "<!--heat-section:start-->", "<!--heat-section:end-->"
@@ -16,20 +18,25 @@ HEAT_SECTION_CSS = r"""
 .hx{margin:0 0 8px;padding:0 16px 8px}
 .hx .section-head{padding:18px 0 6px;align-items:flex-end}
 .hx .up{color:var(--up)}.hx .down{color:var(--down)}.hx .muted{color:var(--ink-3)}
-.hx-note{margin:0 0 10px;color:var(--ink-2);font-size:.76rem;line-height:1.55}
+.hx-table td[style] .up{color:color-mix(in srgb,var(--up) 88%,var(--ui-text))}
+.hx-note{margin:0 0 10px;color:var(--ink-2);font-size:.78125rem;line-height:1.55}
 .hx-movers{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 10px;font-size:.8rem;color:var(--ink-2)}
 .hx-movers b{color:var(--ink);font-weight:650}
-.hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:6px}
-.hx-table{width:100%;border-collapse:collapse;font-size:.82rem;white-space:nowrap}
+.hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+.hx-table{width:100%;border-collapse:collapse;font-size:.875rem;white-space:nowrap}
 .hx-table th{position:sticky;top:0;padding:8px 10px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
 .hx-table td{padding:7px 10px;border-bottom:1px solid var(--border)}
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
-.hx-score{color:var(--accent);font-weight:700}
+.hx-score{color:var(--ui-accent);font-weight:700}
+.hx-score[tabindex]{position:relative}
+.hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:1}
+.hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.78125rem;font-weight:400;box-shadow:var(--shadow-2)}
+.hx-table tr:nth-last-child(-n+2) .hx-score:focus-visible::after{inset-block:auto 100%}
 .hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
-button.hx-name:hover,button.hx-name:focus-visible{color:var(--accent);text-decoration:underline}
+button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decoration:underline}
 .hx-name.off{cursor:default;color:var(--ink-2)}.hx-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}
-.hx-pull{color:var(--accent)}
+.hx-pull{color:var(--ink-2)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
 @media(max-width:768px){.hx{padding:0 4px 8px}}
 """
@@ -68,45 +75,66 @@ def _status(s: str) -> str:
 
 
 RETURN_COLUMNS = (("pct", "今日"), ("cum3", "3 日"), ("cum5", "5 日"), ("cum7", "7 日"), ("cum14", "14 日"), ("cum21", "21 日"))
+HEAT_TINT_CAPS = {"pct": 4, "cum3": 7, "cum5": 9, "cum7": 11, "cum14": 15, "cum21": 18}
 
 
-def returns_rows(today_pct: dict, cum_data: list | None) -> list:
+def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | None = None) -> list:
     """族群漲幅列：{meta_name, pct, cum3…cum21, clickable}。today_pct＝族群卡片的今日漲跌（盤中即時），
     卡片沒有的族群（今天沒行情）用 cum1、而且點了打不開側欄（clickable False）。"""
     cum = {r["meta_name"]: r for r in (cum_data or [])}
     names = list(today_pct) + [n for n in cum if n not in today_pct]
+    counts = member_counts or {}
     return [{"meta_name": n, "pct": today_pct.get(n, cum.get(n, {}).get("cum1")), "clickable": n in today_pct,
+             "n_all": counts.get(n),
              **{k: cum.get(n, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
 
 
-def _cell_style(v, scale: float) -> str:
-    """漲幅格子紅漲綠跌、越深越強；scale＝這一欄絕對值的 90 百分位（一兩個極端值不會把其他格洗淡）。"""
-    if v is None:
+def _cell_style(v, cap: float) -> str:
+    """固定欄位上限讓不同日期的相同漲幅使用相同底色。"""
+    if v is None or v == 0:
         return ""
-    a = 0.06 + 0.42 * min(abs(v) / scale, 1) if scale else 0.06
-    rgb = "230,67,47" if v > 0 else "55,178,92" if v < 0 else "152,160,180"
+    a = 0.03 + 0.22 * min(abs(v) / cap, 1)
+    rgb = "255,90,95" if v > 0 else "34,197,94"
     return f' style="background:rgba({rgb},{a:.2f})"'
 
 
-def _pct2(v) -> str:
-    return '<span class="muted">—</span>' if v is None else f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):.2f}%"
-
-
-def _name_cell(name: str, n, clickable: bool) -> str:
-    count = f' <span class="muted">{n} 檔</span>' if n else ""
+def _name_cell(name: str, n, clickable: bool, n_all=None) -> str:
+    display = f"{n}／{n_all}" if n and n_all else n_all
+    count = f' <span class="muted">{_e(display)} 檔</span>' if display else ""
     if clickable:
         return (f'<button type="button" class="hx-name" data-meta-name="{_e(name)}" '
                 f'onclick="selectGroup(this.dataset.metaName)">{_e(name)}{count}</button>')
     return (f'<span class="hx-name off" data-meta-name="{_e(name)}" title="今天沒有行情，族群詳情暫時打不開">'
-            f'{_e(name)}<small>今日無行情</small></span>')
+            f'{_e(name)}{count}<small>今日無行情</small></span>')
 
 
-def _row(name: str, h: dict | None, r: dict | None, scales: dict) -> str:
+def _score_hint(h: dict, heat_date: str) -> str:
+    liquid, total, ret21 = h.get("n"), h.get("n_all"), h.get("ret21")
+    if not (liquid and total and isinstance(ret21, (int, float)) and isfinite(ret21)):
+        return ""
+    try:
+        period = date.fromisoformat(h.get("date") or heat_date).strftime("%m/%d")
+    except (ValueError, TypeError):
+        return ""
+    return f"只算流動性成分股（{liquid}／{total} 檔），熱度用的 21 日 {ret21:+.2f}%（{period}）"
+
+
+def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_counts: dict) -> str:
     r = r or {}
     na = '<td class="r muted">—</td>'
-    heat_cells = (f'<td class="r tabular hx-score">{h["score"]:.0f}</td><td class="r">{_change(h)}</td>'
-                  if h and h.get("score") is not None else na * 2)
-    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), scales[k])}>{_pct2(r.get(k))}</td>'
+    has_heat = bool(h and h.get("score") is not None)
+    liquid = None
+    total = member_counts.get(name) or r.get("n_all")
+    heat_cells = na * 2
+    if has_heat:
+        score = f'{h["score"]:.0f}'
+        hint = _score_hint(h, heat_date)
+        attrs = f' tabindex="0" title="{_e(hint)}"' if hint else ""
+        heat_cells = (f'<td class="r tabular hx-score" data-sort-value="{score}"{attrs}>{score}</td>'
+                      f'<td class="r">{_change(h)}</td>')
+        if h.get("n_all"):
+            liquid, total = h.get("n"), h["n_all"]
+    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
                         for k, _ in RETURN_COLUMNS)
     chip_cells = (
         f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td><td class="r tabular">{_ratio(h.get("inst_breadth"))}</td>'
@@ -116,7 +144,7 @@ def _row(name: str, h: dict | None, r: dict | None, scales: dict) -> str:
         if h else na * 6 + '<td class="muted">—</td>')
     rank = h["rank"] if h else "—"
     clickable = r.get("clickable", True)
-    return (f'<tr><td class="tabular">{rank}</td><td>{_name_cell(name, h.get("n") if h else None, clickable)}</td>'
+    return (f'<tr><td class="tabular">{rank}</td><td>{_name_cell(name, liquid, clickable, n_all=total)}</td>'
             f'{heat_cells}{ret_cells}{chip_cells}</tr>')
 
 
@@ -140,16 +168,13 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
                    key=lambda n: (by_heat[n]["rank"] if n in by_heat else 10_000,
                                   -(by_ret.get(n, {}).get("cum5") or -999)))
     d = heat.get("date") or ""
+    member_counts = heat.get("member_counts") or {}
     when = (f"熱度 {d[5:7]}/{d[8:10]} 收盤資料" if d else "熱度還沒算") + (" · 漲幅盤中，未收盤確認" if is_intraday else "")
-    head = ('<div class="section-head compact"><div><span class="eyebrow">SECTOR HEAT</span>'
+    head = ('<div class="section-head compact"><div>'
             f'<h2 id="heat-title">族群熱度與漲幅</h2></div><span class="count">{len(names)} 個族群 · {when}</span></div>')
     if not names:
         body = '<div class="hx-empty">還沒有熱度資料（每晚籌碼到齊後產生）。</div>'
     else:
-        scales = {}
-        for k, _ in RETURN_COLUMNS:
-            vals = sorted(abs(v) for v in (by_ret.get(n, {}).get(k) for n in names) if v is not None)
-            scales[k] = vals[int(len(vals) * 0.9)] if vals else 0
         ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
         body = (
             '<p class="hx-note">熱度＝近 21 日漲幅與法人買超占比的百分位平均（0～100），只算有流動性的成分股（族群至少 5 檔）、用還原價，'
@@ -163,7 +188,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
             '<th class="r">站上 MA20</th><th class="r">漲停</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
-            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), scales) for n in names)}</tbody></table></div>'
+            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div>'
         )
     return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section>{END}'
 

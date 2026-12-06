@@ -58,3 +58,34 @@ def test_push_html_refreshes_shell_before_git_add():
     import main
     src = inspect.getsource(main._push_html)
     assert src.index("refresh_pages()") < src.index('subprocess.run(["git", "add"]')
+
+
+def test_refresh_pages_installs_new_nav_on_archives(tmp_path):
+    files = [("reports/2026-11-02.html", "report.html"), ("weekly/2026-11-06.html", "weekly.html")]
+    for suffix, active in files:
+        path = tmp_path / suffix
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_page(CSS_START + "x" + CSS_END, OLD_HEADER.replace("weekly.html", active)), encoding="utf-8")
+    done, failed = refresh_pages(tmp_path)
+    assert done == [tmp_path / suffix for suffix, _ in files] and not failed
+    for path, (_, active) in zip(done, files):
+        html = path.read_text(encoding="utf-8")   # Windows 預設編碼不是 UTF-8
+        assert page_version(html) == UI_VERSION
+        assert 'class="ui-tools-menu"' in html
+        assert 'data-root="../"' in html
+        if active == "weekly.html":       # 每週籌碼 12/06 併進每日報告，導覽已沒有它
+            assert 'href="../weekly.html"' not in html
+        else:
+            assert f'href="../{active}" aria-current="page"' in html
+        assert BODY in html
+
+
+def test_refresh_archive_respects_existing_html_base(tmp_path):
+    archive = tmp_path / "weekly" / "2026-11-06.html"
+    archive.parent.mkdir()
+    archive.write_text(_page(CSS_START + "x" + CSS_END, OLD_HEADER).replace('<head>', '<head><base href="../">'), encoding="utf-8")
+    assert refresh_pages(tmp_path) == ([archive], [])
+    html = archive.read_text(encoding="utf-8")
+    assert '<base href="../">' in html and 'data-root=""' in html
+    # 每週籌碼 12/06 併進每日報告、導覽沒有它：有 base 的存檔連結不加 ../
+    assert 'href="index.html"' in html and 'href="../index.html"' not in html

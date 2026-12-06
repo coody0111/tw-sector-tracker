@@ -1,6 +1,6 @@
 import pandas as pd
 
-from export.index_generator import classify_tier, classify_temp, heat_bg, build_stock_detail_data
+from export.index_generator import classify_tier, classify_temp, build_stock_detail_data
 
 
 def test_classify_tier_superweak_when_streak_very_negative():
@@ -57,20 +57,6 @@ def test_classify_temp_hot_and_cold_thresholds():
     assert classify_temp(4.9) is None  # 未達門檻
     assert classify_temp(-4.9) is None
     assert classify_temp(None) is None
-
-
-def test_heat_bg_uses_fixed_absolute_pct_bands_symmetrically():
-    assert "var(--up) 18%" in heat_bg(0.5)
-    assert "var(--up) 30%" in heat_bg(1.0)
-    assert "var(--up) 46%" in heat_bg(2.0)
-    assert "var(--up) 62%" in heat_bg(4.0)
-    assert "var(--down) 30%" in heat_bg(-1.0)
-    assert "var(--down) 62%" in heat_bg(-8.0)
-
-
-def test_heat_bg_is_independent_of_daily_market_max_for_cross_day_consistency():
-    assert heat_bg(1.5, max_abs_pct=2.0) == heat_bg(1.5, max_abs_pct=10.0)
-    assert "var(--up) 18%" in heat_bg(0.0, max_abs_pct=0.0)
 
 
 from export.index_generator import find_turning_points, find_anomaly_cards, find_rank_crossings
@@ -401,7 +387,6 @@ def test_build_heatgrid_cards_ranks_by_avg_change_pct_and_includes_all_fields():
     assert a["foreign_streak"] == 3 and a["trust_streak"] == 0
     assert a["last_week_pct"] == 1.0 and a["this_week_pct"] == 6.0
     assert a["accel"] == 5.0
-    assert "color-mix" in a["heat_bg"]
 
     b = cards[1]
     assert b["pct"] == -3.0
@@ -414,7 +399,6 @@ def test_build_heatgrid_cards_ranks_by_avg_change_pct_and_includes_all_fields():
     assert b["foreign_streak"] == -1 and b["trust_streak"] == 2
     assert b["last_week_pct"] == -1.0 and b["this_week_pct"] == -3.5
     assert b["accel"] == -2.5
-    assert "color-mix" in b["heat_bg"]
 
 
 def test_build_heatgrid_cards_handles_missing_signals_gracefully():
@@ -437,7 +421,6 @@ def test_build_heatgrid_cards_handles_missing_signals_gracefully():
     assert card["accel"] is None
     assert card["cum3"] is None and card["cum5"] is None and card["cum7"] is None
     assert card["rank_delta"] is None
-    assert "color-mix" in card["heat_bg"]  # 就算完全沒有enrichment資料，heat_bg仍要能算(靠pct本身)
 
 
 def test_build_heatgrid_cards_attaches_cum_badges_and_rank_delta():
@@ -1176,38 +1159,6 @@ def test_generate_escapes_malicious_meta_and_stock_name(tmp_path):
     assert "escHtml(s.stock_id)" in html
 
 
-def test_search_dropdown_uses_escaped_data_attrs_not_inline_string_interpolation(tmp_path):
-    """2026-09-02 debug驗證抓到的真實XSS：searchStocks()的onmousedown原本是
-    `onmousedown="selectSearchMeta('${m.name...}')"`，把族群名稱直接內插進「HTML屬性裡的
-    JS字串」，只轉義了單引號，"><img src=x onerror=...> 這類payload能提前結束屬性、注入
-    任意事件。修法比照熱區格tile已經在用的安全寫法：改用escAttr()把值放進data-*屬性，
-    onmousedown只呼叫this.dataset讀值，不再把使用者可控字串直接寫進JS字串literal。"""
-    output_path = tmp_path / "index.html"
-    meta_perf = [
-        {"meta_name": "測試族群", "avg_change_pct": 1.0, "up_count": 1, "down_count": 0, "flat_count": 0},
-    ]
-    universe_df = pd.DataFrame([
-        {"stock_id": "9999", "stock_name": "測試股", "meta_sector": "測試族群"},
-    ])
-    prices_df = pd.DataFrame([{"stock_id": "9999", "close": 1.0, "change_pct": 1.0}])
-
-    generate(date(2026, 7, 22), meta_perf, universe_df, {}, {}, prices_df, {}, output_path=str(output_path))
-
-    html = output_path.read_text(encoding="utf-8")
-
-    # 舊的、有洞的寫法不能再出現
-    assert "selectSearchMeta('${" not in html
-    assert "selectSearchStock('${" not in html
-
-    # 新寫法：data-* 屬性走 escAttr()，事件處理器只讀 this.dataset，不內插原始字串
-    assert 'data-stock-id="${escAttr(s.id)}"' in html
-    assert 'onmousedown="selectSearchStock(this.dataset.stockId)"' in html
-    assert 'data-meta-name="${escAttr(m.name)}"' in html
-    assert 'onmousedown="selectSearchMeta(this.dataset.metaName)"' in html
-
-    # escAttr() 本身要跳脫雙引號/角括號（塞進雙引號屬性值時最關鍵的字元）
-    assert "function escAttr(s)" in html
-    assert "'&quot;'" in html or '"&quot;"' in html
 
 
 def test_generate_uses_this_dataset_metaname_not_raw_string_interpolation(tmp_path):
@@ -1247,8 +1198,7 @@ def test_generate_selectgroup_toggles_closed_on_repeat_click(tmp_path):
     assert "function selectGroup(name, toggle)" in html
     assert "if (toggle && alreadyOpen) { closeSectorDrawer(); return; }" in html
     assert "function closeSectorDrawer()" in html
-    # 搜尋/hash 呼叫端維持「只展開、不 toggle」(不帶第二參數)
-    assert "selectGroup(entry.meta)" in html
+    # 深連結維持只展開。
     assert "selectGroup(h.slice(6))" in html
 
 
@@ -1410,7 +1360,7 @@ def test_generate_renders_market_regime_dashboard_when_provided(tmp_path):
     assert "大盤現況" not in html2
 
 
-def test_generate_includes_search_box_and_meta_hash_routing(tmp_path):
+def test_generate_keeps_meta_hash_routing(tmp_path):
     """Cody稽核發現的兩個項目：(1)個股搜尋框不見了 (2)chips.html的#meta=連結深連結失效
     （chips_generator.py:_meta_link()還在產生index.html#meta={name}格式的連結，但舊版
     selectGroup()進來讀取location.hash的IIFE在改版時漏掉了）。這裡確認搜尋框HTML跟
@@ -1423,10 +1373,6 @@ def test_generate_includes_search_box_and_meta_hash_routing(tmp_path):
     generate(date(2026, 7, 22), meta_perf, universe_df, {}, {}, prices_df, {}, output_path=str(output_path))
 
     html = output_path.read_text(encoding="utf-8")
-    assert 'id="stock-search"' in html
-    assert "function searchStocks" in html
-    assert "const STOCK_INDEX" in html
-    assert "const META_INDEX" in html
     assert "decodeURIComponent(location.hash)" in html
     assert "h.startsWith('#meta=')" in html
 
@@ -1472,7 +1418,7 @@ def test_generate_renders_sortable_column_headers_not_dropdown(tmp_path):
     assert "onclick=\"sortStockList(this.parentElement,'close')\"" in html
     assert "onclick=\"sortStockList(this.parentElement,'id')\"" in html
     select_group_start = html.index("function selectGroup(")
-    select_group_end = html.index("/* ── 個股/族群搜尋 ── */")
+    select_group_end = html.index("function closeSectorDrawer(", select_group_start)
     assert "<select" not in html[select_group_start:select_group_end]
     assert "sortPanelStocks" not in html  # 下拉選單機制已經整個拿掉
 
@@ -1507,7 +1453,7 @@ def test_generate_selectgroup_renders_into_fixed_right_drawer(tmp_path):
 
     html = output_path.read_text(encoding="utf-8")
     select_group_start = html.index("function selectGroup(")
-    select_group_end = html.index("/* ── 個股/族群搜尋 ── */")
+    select_group_end = html.index("function closeSectorDrawer(", select_group_start)
     select_group_body = html[select_group_start:select_group_end]
 
     assert "document.getElementById('drawerContent').replaceChildren(panel)" in select_group_body
@@ -1925,7 +1871,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert 'id="showAllToggle"' in html and 'id="advancedFilters"' in html
     assert "function applySectorView()" in html and "function resetSectorView()" in html
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
-    assert "if (event.key !== 'Escape'" in html
+    assert "event.defaultPrevented || event.key !== 'Escape'" in html
     assert "_drawerReturnFocus.focus()" in html
     assert "width:min(1400px,92vw)" in html
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
@@ -1941,7 +1887,7 @@ def test_generate_wraps_spark_chips_history_in_three_column_grid(tmp_path):
 
     html = output_path.read_text(encoding="utf-8")
     select_group_start = html.index("function selectGroup(")
-    select_group_end = html.index("/* ── 個股/族群搜尋 ── */")
+    select_group_end = html.index("function closeSectorDrawer(", select_group_start)
     select_group_body = html[select_group_start:select_group_end]
 
     assert '"detail-three-col"' in select_group_body or "detail-three-col" in select_group_body
@@ -2004,7 +1950,7 @@ def test_generate_defaults_to_heat_sort_with_heat_chip(tmp_path):
     generate(date(2026, 10, 28), _sample_meta_perf(), _sample_universe_df(), {}, {}, _sample_prices_df(), {},
              output_path=str(output_path), heat=heat)
     html = output_path.read_text(encoding="utf-8")
-    assert 'data-heat="87.5"' in html and "熱度 88" in html
+    assert 'data-heat="87.5"' in html and '熱度 <span class="hx-score">88</span>' in html
     assert '<option value="heat">熱度（10/27）</option>' in html
     assert "sort:'heat'" in html and "tw-sector-index-view-v2" in html
 
@@ -2034,8 +1980,7 @@ def test_stock_card_loads_chips_summary_and_links_to_stock_chips_page(tmp_path):
     assert "function scBars" in html and ".sc-mini-row" in html
 
 
-def test_index_uses_shared_topbar_and_search_below(tmp_path):
-    """2026-11-30 Cody 選 A：族群頁頁首跟其他頁同一套（一行、按鈕順序 ui_theme.NAV_PAGES），搜尋框移到頁首下方。"""
+def test_index_uses_header_search_only(tmp_path):
     from export.ui_theme import NAV_PAGES
     output_path = tmp_path / "index.html"
     meta_perf = [{"meta_name": "族群A", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
@@ -2050,7 +1995,9 @@ def test_index_uses_shared_topbar_and_search_below(tmp_path):
     nav = html.split('class="ui-nav"')[1].split("</nav>")[0]
     assert [nav.index(f'href="{h}"') for h in hrefs] == sorted(nav.index(f'href="{h}"') for h in hrefs)
     assert 'class="ui-nav-link active" href="index.html"' in nav
-    assert html.index("</header>") < html.index('id="stock-search"') < html.index('class="market-section"')
+    assert html.count('<input class="ui-search"') == 1
+    assert html.index('<input class="ui-search"') < html.index("</header>")
+    assert 'class="index-search"' not in html and 'id="stock-search"' not in html
 
 
 def _merged_table(html: str) -> str:

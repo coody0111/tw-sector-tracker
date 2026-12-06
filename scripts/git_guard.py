@@ -14,6 +14,8 @@ githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
 安裝（每台電腦一次，三個 worktree 共用）：git config core.hooksPath githooks
 真的要破例：commit／push 加 --no-verify，並告訴 Cody 為什麼。
 """
+from __future__ import annotations  # Mac 內建 python3 是 3.9，`str | None` 要延後解析
+
 import subprocess
 import sys
 from pathlib import PurePosixPath

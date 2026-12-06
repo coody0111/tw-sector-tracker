@@ -24,7 +24,7 @@ function scColor(v) {
   return v > 0 ? 'var(--ui-up,#E6432F)' : v < 0 ? 'var(--ui-down,#37B25C)' : 'var(--ui-ink-2,#98A0B4)';
 }
 // 正負長條：正的往上（紅）、負的往下（綠）、null 是灰色細線（沒資料，不當 0）
-function scBars(values, height, titles, label) {
+function scBars(values, height, titles, label, paint = scColor) {
   const nums = values.filter(v => v !== null && v !== undefined).map(Math.abs);
   const max = Math.max(...nums, 0) || 1;
   const half = height / 2;
@@ -33,7 +33,7 @@ function scBars(values, height, titles, label) {
     if (v === null || v === undefined) return `<span${t}><i style="top:${half - 1}px;height:2px;background:var(--ui-border,#293346)"></i></span>`;
     const h = Math.max(1, Math.abs(v) / max * (half - 2));
     const top = v >= 0 ? half - h : half;
-    return `<span${t}><i style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px;background:${scColor(v === 0 ? 1 : v)}"></i></span>`;
+    return `<span${t}><i style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px;background:${paint(v === 0 ? 1 : v)}"></i></span>`;
   }).join('');
   return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;grid-template-columns:repeat(${values.length},minmax(0,1fr))">`
     + `<b class="sc-zero" style="top:${half}px"></b>${cols}</div>`;
@@ -48,7 +48,7 @@ function scColumns(values, height, titles, label) {
   }).join('');
   return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;border-bottom:1px solid var(--ui-border,#293346);grid-template-columns:repeat(${values.length},minmax(0,1fr))">${cols}</div>`;
 }
-function scLine(values, height, label) {
+function scLine(values, height, label, paint = 'var(--ui-accent,#F0BB55)') {
   const pts = values.map((v, i) => [i, v]).filter(p => p[1] !== null && p[1] !== undefined);
   if (pts.length < 2) return '';
   const vs = pts.map(p => p[1]);
@@ -56,7 +56,7 @@ function scLine(values, height, label) {
   const n = values.length - 1 || 1;
   const d = pts.map(([i, v]) => `${(i / n * 1000).toFixed(1)},${(height - 3 - (v - lo) / span * (height - 6)).toFixed(1)}`).join(' ');
   return `<svg class="sc-line" role="img" aria-label="${scEsc(label || '')}" viewBox="0 0 1000 ${height}" preserveAspectRatio="none" style="height:${height}px">`
-    + `<polyline points="${d}" fill="none" stroke="var(--ui-accent,#F0BB55)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+    + `<polyline points="${d}" fill="none" stroke="${paint}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function scPct(v) {
   return v === null || v === undefined ? '—' : Number(v).toFixed(2) + '%';
@@ -73,10 +73,10 @@ _SHARED_CSS = """
 .sc-bars i{position:absolute;left:0;right:0;border-radius:2px}
 .sc-zero{position:absolute;left:0;right:0;border-top:1px dashed var(--ui-border-strong,#37435C)}
 .sc-line{display:block;width:100%}
-.sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed rgba(240,187,85,.7);border-radius:5px;color:var(--ui-accent,#F0BB55);font-size:.74rem;white-space:nowrap}
 """
 
 STOCK_CARD_CSS = _SHARED_CSS + """
+.sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-muted);font-size:.74rem;white-space:nowrap}
 .sc-mini{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ui-border,#293346)}
 .sc-mini-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
 .sc-mini-head b{font-size:.9rem}
@@ -84,8 +84,8 @@ STOCK_CARD_CSS = _SHARED_CSS + """
 .sc-mini-row{display:grid;grid-template-columns:48px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:8px 10px;background:var(--ui-panel-2,#161D2C);border-radius:6px}
 .sc-mini-row>b{font-size:.8rem}
 .sc-mini-row>div:last-child{color:var(--ui-ink-2,#98A0B4);font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.45}
-.sc-mini-link{justify-self:end;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--ui-accent,#F0BB55);border-radius:6px;color:var(--ui-accent,#F0BB55);font-weight:800;text-decoration:none}
-.sc-mini-link:hover,.sc-mini-link:focus-visible{background:rgba(240,187,85,.12)}
+.sc-mini-link{justify-self:end;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:6px;color:var(--ui-text);font-weight:700;text-decoration:none}
+.sc-mini-link:hover,.sc-mini-link:focus-visible{background:var(--ui-surface-2);text-decoration:underline}
 .sc-mini-loading{color:var(--ui-ink-3,#636B80);font-size:.74rem}
 @media (max-width:540px){.sc-mini-row{grid-template-columns:40px minmax(0,1fr);}.sc-mini-row>div:last-child{grid-column:1/-1}}
 """
@@ -117,14 +117,15 @@ function renderStockChipsMini(p) {
   const row = (name, chart, text) => `<div class="sc-mini-row"><b>${name}</b><div>${chart}</div><div>${text}</div></div>`;
   const inst = p.inst || {};
   const m = p.margin || {};
+  const barPaint = value => value > 0 ? 'var(--ui-text)' : 'var(--ui-muted)';
   const rows = [
-    weeks.length ? row('大戶', scBars(weeks.map(w => w.chg), 44, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '大戶近 8 週每週增減'),
+    weeks.length ? row('大戶', scBars(weeks.map(w => w.chg), 44, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '大戶近 8 週每週增減', barPaint),
       `本週 <b style="color:${scColor(last.chg)}">${scSigned(last.chg, 2)}</b><br>4 週累計 <b style="color:${scColor(s.w4)}">${scSigned(s.w4, 2)}</b> · ${scPct(last.pct)}`) : '',
-    days.length ? row('外資', scBars(days.map(d => d.foreign), 44, days.map(d => `${d.date} ${scLots(d.foreign)}`), '外資近 20 日每日買賣超'),
-      `<b style="color:${scColor(inst.foreign_streak)}">${scStreakText(inst.foreign_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.foreign_20)}`) : '',
-    days.length ? row('投信', scBars(days.map(d => d.trust), 44, days.map(d => `${d.date} ${scLots(d.trust)}`), '投信近 20 日每日買賣超'),
-      `<b style="color:${scColor(inst.trust_streak)}">${scStreakText(inst.trust_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.trust_20)}`) : '',
-    mdays.length ? row('融資', scLine(mdays.map(d => d.margin), 44, '融資餘額近 20 日'),
+    days.length ? row('外資', scBars(days.map(d => d.foreign), 44, days.map(d => `${d.date} ${scLots(d.foreign)}`), '外資近 20 日每日買賣超', barPaint),
+      `<b>${scStreakText(inst.foreign_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.foreign_20)}`) : '',
+    days.length ? row('投信', scBars(days.map(d => d.trust), 44, days.map(d => `${d.date} ${scLots(d.trust)}`), '投信近 20 日每日買賣超', barPaint),
+      `<b>${scStreakText(inst.trust_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.trust_20)}`) : '',
+    mdays.length ? row('融資', scLine(mdays.map(d => d.margin), 44, '融資餘額近 20 日', 'var(--ui-muted)'),
       `${(m.balance ?? 0).toLocaleString('en-US')} 張 · 佔比 ${m.financed_pct ?? '—'}%<br>維持率（估）${m.maintenance_est ?? '—'}%`) : '',
   ].join('');
   return `<section class="sc-mini" aria-label="籌碼摘要">

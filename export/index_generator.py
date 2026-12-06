@@ -2391,6 +2391,8 @@ function closeSectorDrawer() {{
   document.getElementById('drawerContent').replaceChildren();
   if (_drawerReturnFocus && document.contains(_drawerReturnFocus)) _drawerReturnFocus.focus();
   _drawerReturnFocus = null;
+  // 清掉 #meta=：不然再用頁首搜尋點同一個族群，hash 沒變、不會觸發 hashchange，抽屜打不開
+  if (location.hash.startsWith('#meta=')) history.replaceState(null, '', location.pathname + location.search);
 }}
 
 

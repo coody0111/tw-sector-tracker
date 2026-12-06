@@ -131,10 +131,31 @@ def test_no_page_level_search_boxes():
     from pathlib import Path
     for path in Path("export").glob("*.py"):
         src = path.read_text(encoding="utf-8")
-        for bad in ("id='stock-search'", 'id="stock-search"', 'id="s-search"', 'id="sectorFilter"'):
+        for bad in ("id='stock-search'", 'id="stock-search"', 'id="s-search"', 'id="sectorFilter"', 'id="skvInput"'):
             if path.name == "html_generator.py" and "stock-search" in bad:
                 continue          # 舊版首頁產生器（沒有共用頁首），已不輸出到網站
             assert bad not in src, (path.name, bad)
+
+
+def test_no_search_type_inputs_outside_header():
+    """抓沒登記 id 的新搜尋框：export/ 裡 type／inputmode=search 的 input 只准頁首那一個。"""
+    import re
+    from pathlib import Path
+    pattern = re.compile(r"<input[^>]*(type|inputmode)=[\"']search", re.I)
+    for path in Path("export").glob("*.py"):
+        if path.name in ("ui_theme.py", "html_generator.py"):
+            continue
+        assert not pattern.search(path.read_text(encoding="utf-8")), path.name
+
+
+def test_closing_sector_drawer_clears_meta_hash():
+    """關掉族群抽屜要清掉 #meta=，不然再用頁首搜尋點同一個族群 hash 沒變、抽屜打不開（2026-12-06 Debugger 🔴）。"""
+    import inspect
+    import export.index_generator as ig
+    src = inspect.getsource(ig)
+    close = src.split("function closeSectorDrawer()", 1)[1].split("function ", 1)[0]
+    assert "history.replaceState" in close and "#meta=" in close
+    assert "addEventListener('hashchange', openFromHash)" in src
 
 
 def test_search_handles_missing_index():

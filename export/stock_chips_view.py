@@ -152,10 +152,6 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-title .id{color:var(--ui-ink-2,#98A0B4);font-size:1.05rem}
 .skv-title .px{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
 .skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2,#98A0B4)}
-.skv-search{display:flex;gap:6px;align-items:flex-end}
-.skv-search label{display:grid;gap:4px;font-size:.7rem;color:var(--ui-ink-2,#98A0B4)}
-.skv-search input{width:220px;min-height:44px;box-sizing:border-box;padding:8px 10px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border-strong,#37435C);border-radius:6px;color:var(--ui-ink,#DADFE8);font-size:14px}
-.skv-search button,.skv-more{min-height:44px;padding:0 14px;border:0;border-radius:6px;background:var(--ui-accent,#F0BB55);color:#080B12;font-weight:800;cursor:pointer}
 .skv-more{background:transparent;border:1px solid var(--ui-border-strong,#37435C);color:var(--ui-ink-2,#98A0B4);min-height:36px;justify-self:start}
 .skv-h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
 .skv-h2 h2{margin:0;font-size:1.1rem;font-weight:800}
@@ -193,7 +189,8 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-peer a{color:var(--ui-ink,#DADFE8)}
 .skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3,#636B80)}
 .skv-empty{padding:16px;border:1px dashed var(--ui-border-strong,#37435C);border-radius:6px;color:var(--ui-ink-2,#98A0B4);text-align:center}
-@media (max-width:540px){.skv-title h1{font-size:1.6rem}.skv-search input{width:100%}.skv-search{width:100%}.skv-search label{flex:1}}
+.skv-more{min-height:44px;padding:0 14px;border:0;border-radius:6px;background:var(--ui-accent,#F0BB55);color:#080B12;font-weight:800;cursor:pointer}
+@media (max-width:540px){.skv-title h1{font-size:1.6rem}}
 """
 
 STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite"></section>'
@@ -224,26 +221,6 @@ async function _skvSectorsData() {
   return _skvSectors;
 }
 
-function _skvSearchForm(value) {
-  return `<form class="skv-search" onsubmit="return skvSearch(event)">
-      <label>查其他個股<input id="skvInput" type="text" inputmode="search" autocomplete="off" placeholder="代號或名稱，例如 3596" value="${scEsc(value || '')}"></label>
-      <button type="submit">查詢</button></form>`;
-}
-
-async function skvSearch(e) {
-  e.preventDefault();
-  const q = (document.getElementById('skvInput').value || '').trim();
-  if (!q) return false;
-  let id = _SKV_ID.test(q) ? q : null;
-  if (!id) {
-    const all = Object.values(await _skvSectorsData()).flat();
-    const hit = all.find(r => r.name === q) || all.find(r => r.name.includes(q));
-    id = hit ? hit.stock_id : q;
-  }
-  location.hash = 'stock=' + encodeURIComponent(id);
-  return false;
-}
-
 function _skvShell(inner) {
   return `<div class="skv-crumb"><a href="#tab-margin">← 回全市場籌碼</a> / 個股籌碼</div>${inner}`;
 }
@@ -254,7 +231,7 @@ async function showStockView(id) {
   document.body.classList.add('stock-mode');
   v.hidden = false;
   if (!_SKV_ID.test(id)) {
-    v.innerHTML = _skvShell(`<div class="skv-head">${_skvSearchForm(id)}</div><div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料</div>`);
+    v.innerHTML = _skvShell(`<div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料，請用上方搜尋框查其他個股</div>`);
     return;
   }
   v.innerHTML = _skvShell(`<div class="skv-empty">${scEsc(id)} 籌碼載入中…</div>`);
@@ -267,7 +244,7 @@ async function showStockView(id) {
     v.innerHTML = _skvShell(renderStockView(_skvPayload, sectors[_skvPayload.sector] || []));
     window.scrollTo(0, 0);
   } catch (e) {
-    v.innerHTML = _skvShell(`<div class="skv-head">${_skvSearchForm(id)}</div><div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料</div>`);
+    v.innerHTML = _skvShell(`<div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料，請用上方搜尋框查其他個股</div>`);
   }
 }
 
@@ -450,7 +427,7 @@ function renderStockView(p, sectorRows) {
         <span class="px">${p.close === null ? '—' : Number(p.close).toLocaleString('en-US')}</span>
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
-    </div>${_skvSearchForm('')}</div>
+    </div></div>
     ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvInsider(p)}`;
 }
 

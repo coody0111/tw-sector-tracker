@@ -1,8 +1,12 @@
-"""族群熱度（規格 docs/superpowers/specs/2026-10-27-sector-heat-report.md）。
+"""族群熱度（2026-12-06 Cody 改用 v2 主流分數，規格 docs/superpowers/specs/2026-12-05-site-redesign.md §5）。
 
-熱度分數＝「近 21 日漲幅」與「法人買超占比」當天在所有族群中的百分位平均（0～100）。
-依據（bt_sector_heat.py，2025-01～2026-10）：組合 IC 0.127、前 20% 族群之後 20 日 +5.6%（全體 +4.0%）。
-大戶週增、外資持股變化只顯示、不計分（族群層級沒有預測力，2026-10-27 Cody 選 A）。
+熱度分數＝成分股 21 日漲幅**中位數**（25%）、21 日上漲家數比例（25%）、法人買超占比（50%），
+各自在全族群取百分位後加權（0～100）。成分股＝前 20 日平均成交值 ≥ 3,000 萬、21 日報酬完整，族群至少 5 檔。
+為什麼換：v1 用成分股等權平均的 21 日漲幅，會被一兩檔大漲股拉高（12/04 LED：v1 熱度 98 排第 1，
+但成分股 21 日中位數 −14.2%、只有 27% 上漲）；v1 的 1 億門檻也讓 5 個族群根本沒有分數。
+回測（scripts/bt_sector_heat_v2.py，2025-01-02～2026-12-04，v1 用同一份資料重算）：IC 0.082（v1 0.057），
+前 20% 族群之後 20 日 +3.8%（全部族群 +1.4%）。只有 2026 年樣本多，2025 年主流分數只有約 450 筆。
+v1 的算法留在 _day_table_v1 給回測對照。大戶週增、外資持股變化只顯示、不計分。
 """
 import numpy as np
 import pandas as pd
@@ -11,11 +15,12 @@ from recommend.features import adjusted
 from recommend.leaders import SECTOR_RULE, _status
 
 MIN_MEMBERS = 5          # 同推薦頁族群前 10
+HEAT_MIN_TURNOVER = 3e7  # 熱度成分股：前 20 日平均成交值 ≥ 3,000 萬（v2 回測三個門檻裡 IC 最高）
 DAILY_CLIP = 0.11        # 族群指數單日報酬上限（同 leaders）
 COMPARE_DAYS = 5         # 跟 5 個交易日前比升溫／降溫（草案）
 TOP_N = 10
 LEADERS_PER_SECTOR = 3
-REQUIRED = {"foreign_net", "trust_net", "total_shares", "fpct5", "big1w", "liq", "limit_up", "meta_sector"}
+REQUIRED = {"foreign_net", "trust_net", "total_shares", "fpct5", "big1w", "liq", "limit_up", "meta_sector", "volume"}
 
 
 def _prepare(features: pd.DataFrame) -> pd.DataFrame:
@@ -46,7 +51,49 @@ def _member_counts(today: pd.DataFrame) -> dict[str, int]:
 
 
 def _day_table(f: pd.DataFrame, days: list, i: int) -> pd.DataFrame:
-    """days[i] 這天每個族群的指標（成員＝當天有流動性、族群 ≥ 5 檔）。"""
+    """days[i] 這天每個族群的熱度（v2 主流分數）與顯示用指標。
+    成員＝前 20 日平均成交值 ≥ HEAT_MIN_TURNOVER、21 日報酬完整；ret21 是成員 21 日漲幅中位數（跟分數同一個數字）。"""
+    from recommend.sector_heat_v2 import DEFAULT_WEIGHTS, _member_returns, _weigh_scores
+    day = days[i]
+    counts = _member_counts(f[f["date"] == day])
+    members = _member_returns(f, days, i, 21, HEAT_MIN_TURNOVER)
+    window = f[f["date"].isin(days[max(0, i - 21):i + 1])]
+    dr = window.pivot(index="date", columns="stock_id", values="_dr").sort_index()
+    rows = []
+    for sector, m in members.groupby("meta_sector"):
+        if len(m) < MIN_MEMBERS:
+            continue
+        idx = (1 + dr[m["stock_id"]].iloc[1:].mean(axis=1).fillna(0)).cumprod().to_numpy()
+        idx = np.concatenate([[1.0], idx])
+        cap = m["_mcap"].where(m["_mcap"].gt(0) & np.isfinite(m["_mcap"])).sum(min_count=len(m))
+        rows.append({
+            "sector": sector, "n": int(len(m)), "n_all": counts.get(sector, int(len(m))),
+            "ret5": idx[-1] / idx[-6] - 1 if len(idx) >= 6 else None,
+            "ret21": float(m["period_return"].median()),
+            "up_ratio21": float(m["period_return"].gt(0).mean()),
+            "inst_ratio": float(m["_net5"].mul(m["close"]).sum() / cap * 100) if cap > 0 else None,
+            "inst_breadth": float((m["_net5"] > 0).mean()),
+            "above_ma20": float((m["_ac"] > m["_ma20"]).mean()),
+            "limit_up": int(m["limit_up"].sum()),
+            "foreign_chg": _wavg(m["fpct5"], m["_mcap"]),
+            "big_chg": _wavg(m["big1w"], m["_mcap"]),
+            "status": _status(idx[-1] / idx[-21:].max() - 1, idx[-5:].max() / idx[-5:].min() - 1, SECTOR_RULE),
+        })
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return t
+    # 法人占比缺（成員市值不完整）的族群不算分，跟回測一樣
+    t = t[t["inst_ratio"].notna()].reset_index(drop=True)
+    if t.empty:
+        return t
+    t["score"] = _weigh_scores(t.rename(columns={"ret21": "med21"}), DEFAULT_WEIGHTS)
+    t["rank"] = t["score"].rank(ascending=False, method="first").astype(int)
+    return t.sort_values("rank").reset_index(drop=True)
+
+
+def _day_table_v1(f: pd.DataFrame, days: list, i: int) -> pd.DataFrame:
+    """v1 熱度（2026-12-06 以前的線上版本），只留給 scripts/bt_sector_heat_v2.py 對照。
+    成員＝當天有流動性（成交值 1 億）、族群 ≥ 5 檔；ret21 是等權連乘，會被一兩檔大漲股拉高。"""
     day = days[i]
     all_today = f[f["date"] == day]
     counts = _member_counts(all_today)
@@ -86,8 +133,10 @@ def _members(f: pd.DataFrame, days: list, sector: str) -> list:
     """成員依近 21 日（還原）漲幅排行，給展開與「帶頭 3 檔」。
     成員＝今天有流動性的族群股；價格用整段 22 個交易日（不逐日看流動性，同 leaders._window；
     Debugger 2026-10-27：逐日過濾會取錯基準日、漏掉近期才有量的股，6925 意藍 +92.9% 沒出現）。"""
+    from recommend.sector_heat_v2 import liquid_members
     day, window = days[-1], days[-22:]
-    ids = f.loc[(f["date"] == day) & (f["meta_sector"] == sector) & f["liq"].fillna(False).astype(bool), "stock_id"]
+    liquid = liquid_members(f, day, HEAT_MIN_TURNOVER)     # 跟熱度成分股同一個門檻
+    ids = liquid.loc[liquid["meta_sector"] == sector, "stock_id"]
     out = []
     for sid, s in f[f["stock_id"].isin(set(ids)) & f["date"].isin(window)].groupby("stock_id"):
         s = s.sort_values("date")
@@ -120,7 +169,7 @@ def sector_heat(features: pd.DataFrame, day) -> dict:
         sectors.append({
             "sector": r["sector"], "rank": int(r["rank"]), "prev_rank": prev_rank.get(r["sector"]),
             "score": round(float(r["score"]), 1), "n": r["n"], "n_all": r["n_all"],
-            "ret5": _pct(r["ret5"]), "ret21": _pct(r["ret21"]),
+            "ret5": _pct(r["ret5"]), "ret21": _pct(r["ret21"]), "up_ratio21": _pct(r["up_ratio21"]),
             "inst_ratio": None if r["inst_ratio"] is None else round(float(r["inst_ratio"]), 2),
             "inst_breadth": _pct(r["inst_breadth"]), "above_ma20": _pct(r["above_ma20"]),
             "limit_up": r["limit_up"],

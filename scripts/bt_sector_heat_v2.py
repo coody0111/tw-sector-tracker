@@ -14,7 +14,7 @@ if __package__ in (None, ""):
 
 from recommend.data import load_panel
 from recommend.features import add_chip_features, add_price_features
-from recommend.sector_heat import _day_table, _prepare
+from recommend.sector_heat import _day_table_v1 as _day_table, _prepare
 from recommend.sector_heat_v2 import (
     DEFAULT_WEIGHTS, MIN_TURNOVER_CANDIDATES, _ignition_mask, _weigh_scores, ignition_flags, mainstream_scores,
 )

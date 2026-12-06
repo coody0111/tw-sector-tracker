@@ -116,7 +116,9 @@ def _score_hint(h: dict, heat_date: str) -> str:
         period = date.fromisoformat(h.get("date") or heat_date).strftime("%m/%d")
     except (ValueError, TypeError):
         return ""
-    return f"只算流動性成分股（{liquid}／{total} 檔），熱度用的 21 日 {ret21:+.2f}%（{period}）"
+    up = h.get("up_ratio21")
+    up_text = f"、上漲 {up:.0f}%" if isinstance(up, (int, float)) and isfinite(up) else ""
+    return f"只算成交值 3,000 萬以上的成分股（{liquid}／{total} 檔），21 日中位數 {ret21:+.2f}%{up_text}（{period}）"
 
 
 def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_counts: dict) -> str:
@@ -177,8 +179,9 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     else:
         ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
         body = (
-            '<p class="hx-note">熱度＝近 21 日漲幅與法人買超占比的百分位平均（0～100），只算有流動性的成分股（族群至少 5 檔）、用還原價，'
-            '晚上籌碼到齊後算一次；回測：熱度前 20% 的族群之後 20 天平均 +5.6%（全部族群 +4.0%）。'
+            '<p class="hx-note">熱度＝成分股 21 日漲幅中位數（25%）、上漲家數比例（25%）、法人買超占比（50%）的百分位加權（0～100），'
+            '只算前 20 日平均成交值 3,000 萬以上的成分股（族群至少 5 檔）、用還原價，晚上籌碼到齊後算一次。'
+            '用中位數，一兩檔大漲股拉不動整個族群。回測（2025-01～2026-12）：熱度前 20% 的族群之後 20 天平均 +3.8%（全部族群 +1.4%）。'
             '今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。外資變化、大戶週增只顯示、不計入熱度。'
             '點欄位排序，點族群名稱看成員。</p>'
             + (_movers(heat) if sectors else "")

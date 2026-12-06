@@ -63,7 +63,7 @@ def _sector_lines(payload: dict) -> list:
     heat = ((payload.get("heat") or {}).get("top") or [])[:SECTOR_ROWS]
     if heat:
         return ["族群熱度前 5："] + [
-            f"{s['rank']}. {s['sector']} 熱度{s['score']:.0f} 21日{_fmt(s.get('ret21'), '%', 1)} "
+            f"{s['rank']}. {s['sector']} 熱度{s['score']:.0f} 21日中位{_fmt(s.get('ret21'), '%', 1)} "
             f"法人{_fmt(s.get('inst_ratio'), '%', 2)} {s['status']}" for s in heat]
     sectors = ((payload.get("leaders") or {}).get("sectors") or [])[:SECTOR_ROWS]
     if not sectors:

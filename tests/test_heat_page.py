@@ -51,7 +51,7 @@ def test_name_cell_without_heat_shows_total_only():
 def test_heat_score_tooltip():
     heat = {"date": "2026-12-03", "sectors": [{**_sector(1, "LED"), "score": 98, "n": 6, "n_all": 24, "ret21": 8.35}]}
     html = render_section(heat)
-    tip = "只算流動性成分股（6／24 檔），熱度用的 21 日 +8.35%（12/03）"
+    tip = "只算成交值 3,000 萬以上的成分股（6／24 檔），21 日中位數 +8.35%（12/03）"
     assert f'tabindex="0" title="{tip}"' in html
     assert 'data-sort-value="98"' in html and "6／24 檔" in html
 

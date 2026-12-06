@@ -8980,3 +8980,28 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [x] 需要修改後再確認（🔴 1：首頁關抽屜後搜同族群打不開；「查其他個股」框去留請 Cody 決定）
 - [ ] 可以繼續下一個任務
+
+## [2026-12-06] 報告 - 修正：族群抽屜 hash、個股籌碼頁搜尋框（1016720c／交接 e2c556fe）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 問題：個股籌碼頁「展開全部 N 週」按鈕（`.skv-more`）外觀變了，交接寫「樣式不變」但實際不是。
+  位置：export/stock_chips_view.py 第 192 行新增的 `.skv-more{min-height:44px;…background:var(--ui-accent…);color:#080B12;border:0…}` 排在第 155 行的 `.skv-more{background:transparent;border:1px solid …;color:…;min-height:36px…}` **後面**，CSS 後者覆蓋前者。
+  重現方式：chips.html#stock=2345（26 週）比較新舊 CSS 的 computed style——舊：背景透明、文字 rgb(138,150,163)、1px 邊框、高 36px（灰色外框次要鈕）；新：背景 rgb(240,180,41) 黃色、文字 #080B12、無邊框、高 44px（變成跟主要按鈕一樣的黃底鈕）。截圖兩張對照很明顯。
+  說明：原本是 `.skv-search button,.skv-more{共用}` 在前、`.skv-more{覆寫}` 在後；拆掉 `.skv-search` 時把共用那條搬到後面，順序反了。修法例：第 192 行只留共用裡沒被覆寫的 `padding:0 14px;border-radius:6px;font-weight:800;cursor:pointer`，或把它放回第 155 行之前；可補一個「.skv-more 透明背景」的字串測試。
+
+### 🟡 建議改善
+- 無新增。（線上 index／chips／patterns 本體要等下一個交易日排程重產，照上一份報告。）
+
+### ✅ 驗證通過
+- **上一份 🔴（抽屜 hash）已修好**（master docs 複本的 index.html 套上 closeSectorDrawer 的 replaceState 那行，Chrome 實點）：
+  頁首搜 PCB 點族群 → 抽屜開、`#meta=PCB` → Esc 關、hash 清成空、網址 index.html → 再搜 PCB 點同一筆 → 抽屜打開；抽屜關閉鈕關掉也清 hash、再搜同族群一樣打得開；
+  直接開 `index.html#meta=PCB` 深連結 → 抽屜開 → 關掉 → 搜 PCB → 打得開；點熱力格（LED）開抽屜不會加 hash、Esc 關後 hash 仍空；replaceState 不多塞歷史紀錄（上一頁不會卡在 #meta=）。
+- **「查其他個股」框已拿掉**：STOCK_VIEW_CSS／JS 換新版後，chips.html#stock=2345 的 #stock-view 裡 0 個 input、沒有 skvInput／_skvSearchForm；`#stock=0000`（404）、`#stock=abc`（代號格式不對）都顯示「找不到「…」的籌碼資料，請用上方搜尋框查其他個股」，有麵包屑。export/、tests/ 已無 skvSearch／skvInput 殘留引用（只剩測試裡的禁止清單）。pageerror 0。
+- pytest（Windows）：1229 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：`.skv-more` 按鈕樣式被 CSS 順序蓋掉，變成黃底主要鈕）
+- [ ] 可以繼續下一個任務

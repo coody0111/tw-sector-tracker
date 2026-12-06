@@ -4,6 +4,8 @@ import re
 import pandas as pd
 
 from export.ui_theme import NAV_PAGES, SHARED_CSS, render_topbar, topbar_html
+from pathlib import Path as _Path
+EXPORT_DIR = _Path(__file__).resolve().parent.parent / "export"   # 不靠目前資料夾（Debugger 12/06 🟡）
 
 
 def test_nav_has_three_main_and_tools_menu():
@@ -129,7 +131,8 @@ await type('LED'); assert.equal(results.children[0].href,root.dataset.root+'inde
 def test_no_page_level_search_boxes():
     """頁面內不再有自己的搜尋框（2026-12-06 Cody：「留一個就好」）。"""
     from pathlib import Path
-    for path in Path("export").glob("*.py"):
+    assert len(list(EXPORT_DIR.glob("*.py"))) > 10
+    for path in EXPORT_DIR.glob("*.py"):
         src = path.read_text(encoding="utf-8")
         for bad in ("id='stock-search'", 'id="stock-search"', 'id="s-search"', 'id="sectorFilter"', 'id="skvInput"'):
             if path.name == "html_generator.py" and "stock-search" in bad:
@@ -142,7 +145,8 @@ def test_no_search_type_inputs_outside_header():
     import re
     from pathlib import Path
     pattern = re.compile(r"<input[^>]*(type|inputmode)=[\"']search", re.I)
-    for path in Path("export").glob("*.py"):
+    assert len(list(EXPORT_DIR.glob("*.py"))) > 10
+    for path in EXPORT_DIR.glob("*.py"):
         if path.name in ("ui_theme.py", "html_generator.py"):
             continue
         assert not pattern.search(path.read_text(encoding="utf-8")), path.name
@@ -263,7 +267,7 @@ def test_every_page_loads_sortable_tables_via_topbar():
 
 def test_nosort_only_with_registered_reason():
     from pathlib import Path
-    used = sorted({p.name for p in Path("export").glob("*.py") if "data-nosort" in p.read_text(encoding="utf-8")
+    used = sorted({p.name for p in EXPORT_DIR.glob("*.py") if "data-nosort" in p.read_text(encoding="utf-8")
                    and p.name != "ui_theme.py"})
     assert used == sorted(NOSORT_ALLOWED), f"data-nosort 要登記在 NOSORT_ALLOWED（寫理由）：{used}"
 

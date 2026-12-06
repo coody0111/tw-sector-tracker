@@ -7834,3 +7834,39 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - H3 通知已排入原筆電 Debugger，queue ID `01a24a0b-6455-75f1-94c6-15128c22a9ed`。
 - Claude Code 已回覆確認 §5.4 四項口徑。新版 spec SHA-256 與上列 H3 交接一致，現行待驗程式已依該版本實作。下次提交一併帶上該 spec 的未提交補充，本輪維持既有驗證版本。
 - 筆電 Debugger 已完成 H3 獨立驗證。39 項定向回歸與 9 項獨立案例全數通過，包含實際 DuckDB 寫入鎖、經符號連結寫入 `docs/` 的阻擋、跨期股數及除權報酬、12 組剛轉強觸發與報酬。詳見 `/Users/liuyanting/Desktop/tw-sector-tracker-debug-worktree/bug-reports.md:8705`。Task 8 仍待推送筆電版本後，由桌電用正式資料執行。
+
+## [2026-12-06] 桌電收筆電：整站改版第 1 期＋熱度 v2（merge origin/laptop）
+
+### 改了什麼
+- commit：444d1eda（merge origin/laptop 11dc579b 進 dev）
+- 筆電內容（筆電 Debugger 三份報告全 ✅，見 bug-reports.md 12/05、12/06「筆電」）：
+  導覽收成三主入口（族群與資金／形態掃描／我的研究）＋工具選單（每日報告／個股推薦／逆轟策略／完整籌碼表）、頁首股票搜尋連到個股籌碼頁、
+  首頁固定熱力色階與對比、熱度欄標示流動性成分股、`recommend/sector_heat_v2.py`（還沒接到頁面）、`scripts/bt_sector_heat_v2.py`（唯讀回測）、githooks 權限／Python 3.9 測試。
+- 桌電合併時改的：
+  - `export/ui_theme.py` 衝突：用筆電的 NAV_MAIN／NAV_TOOLS，**工具選單不放回每週籌碼**（12/06 第 3 批已併進週五每日報告、weekly.html 只剩轉址）。
+  - `tests/test_ui_theme.py`、`tests/test_page_shell.py`：期望值拿掉 weekly.html；筆電寫的 `write_text()`／`read_text()` 沒指定編碼，Windows 預設 cp950 讀不到中文 → 補 `encoding="utf-8"`。
+  - `CLAUDE-developer.md`、`bug-reports.md`、`debug-tasks.md`：兩邊都留。
+- 盤點（同一問題還在哪）：已產好不重產的頁（reports／weekly 存檔）靠 `refresh_pages()` 換新頁首；index.html 本體（色階、熱度欄）要下一次排程重產才會換。
+- 要 Debugger 驗的原因：合併有衝突、改到 tests/、筆電沒跑過 Windows。
+
+### 實際產出（master docs 複本＋真 DB，只寫 job tmp，不碰 master）
+- 全套 pytest（dev，Windows）：1225 passed, 1 skipped。
+- master docs 複本：`stale_pages` 39 → `sync_weekly_links` 7 頁、`refresh_pages` 38 頁、0 失敗 → stale 0；第二次 refresh 0 頁（冪等）。
+- 複本照 pages.yml 組 _site 跑 `check_pages_site.py`：✅ 1086 個檔案、0 斷連結。
+- 截圖 1440／390：index.html 頁首三入口＋工具＋搜尋正常；reports/2026-12-04.html 工具選單 active；舊 weekly 存檔換新頁首，導覽沒有每週籌碼。
+- 熱度 v2 真實回測（筆電計畫 Task 8；`bt_sector_heat_v2.py --data-dir master/data`，唯讀）：v2 九組 IC 0.058～0.082 全高於 v1 0.057；
+  剛轉強 2026 勝率 40～52%，只算觀察用。v2 **沒接到頁面**，採不採用 Cody 決定。
+
+### 資料來源相關
+- 無新來源。`recommend/data.load_panel` 加 `allow_writable_fallback`（預設 True，行為不變；回測傳 False 確保只讀）。
+
+### 請 Debugger 驗證
+- [ ] 合併衝突解法：導覽沒有每週籌碼、其他 7 個目的地都在；頁首版本 `UI_VERSION` 換新後 `refresh_pages` 會換掉全部頁首
+- [ ] master docs 複本 refresh／sync／check_pages_site 結果同上；healthcheck「頁首版本」對複本 ✅
+- [ ] Windows 上筆電新加的測試全過（特別是 test_visual_rules、test_heat_page、test_bt_sector_heat_v2）
+- [ ] 筆電改動沒有碰 `.env`、`data/`、排程設定；`docs/*.html` 只來自 master 自動 commit
+- [ ] pytest：Developer bash 跑 1225 passed, 1 skipped
+
+### 特別注意
+- 首頁外觀筆電 Debugger 寫「待 Cody 確認看版」；Cody 12/06 說「OK go」視為同意合併，發佈後再給 Cody 看實際首頁。
+- 頁首搜尋框跟首頁原本的族群搜尋框同時存在（兩個搜尋框），是否重複留給 Cody 決定，這次不改。

@@ -819,6 +819,18 @@ def _build_weekly(day: date, payload: dict, final: bool = False) -> dict | None:
         return None
 
 
+def _latest_weekly_date(day: date) -> str | None:
+    """週一～四報告「最新週報 →」連的日期：最新一份做出本週籌碼的報告日（data/weekly_chips.json），不晚於 day。
+    不用集保資料日：集保資料日不是交易日（2026-02-13）那週沒有那天的報告，會連到 404（2026-12-06 Debugger 🟡）。"""
+    import recommend.weekly_chips as wc
+    try:
+        w = wc.latest_weekly(wc.WEEKLY_PATH)
+    except Exception as exc:
+        logger.warning("讀最新本週籌碼失敗（報告不放最新週報連結）：%s", exc)
+        return None
+    return w["date"] if w and w["date"] <= day.isoformat() else None
+
+
 def _sync_weekly(push: bool, push_failures: list | None = None) -> dict | None:
     """舊版週報那幾天的報告補連結、weekly.html 轉到最新週報（export.weekly_chips_generator.sync_weekly_links）；
     回傳還沒通知過的最新本週籌碼，給排程補發 Telegram 重點（週五報告那則已經帶了就不會到這裡）。失敗只記 log。"""
@@ -893,6 +905,7 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     else:
         weekly = None
     payload["weekly_date"] = weekly["date"] if weekly else None
+    payload["latest_weekly"] = _latest_weekly_date(day)
     added = sorted(_new_ids(payload) - _new_ids(prev)) if prev else []
     payload["update_added"] = added
     # 前一版沒有 inputs_complete＝舊流程（收盤 15:00、籌碼晚一天）出的，Cody 沒看過完整版 → 當第一次發完整訊息（2026-10-27）

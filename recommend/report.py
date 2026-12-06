@@ -135,6 +135,6 @@ def build_report(payload: dict, chips: dict | None) -> dict:
         "watch": _watch(payload, tone, missing),
         "missing": missing,
         "indices": payload.get("indices") or [],               # 加權、櫃買的當日／本週／距季線（2026-12-06）
-        "latest_weekly": payload.get("shareholder_date"),       # 最新週報＝最近一份集保資料日的報告
+        "latest_weekly": payload.get("latest_weekly"),          # 最新一份真的做出本週籌碼的報告日（main 填）
         "weekly": None,                                         # 集保資料日由 main 補上本週籌碼
     }

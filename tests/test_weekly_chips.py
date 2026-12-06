@@ -84,7 +84,7 @@ INDICES = [{"name": "加權", "close": 40963.46, "day_pct": -2.57, "week_pct": 4
 
 
 def _payload(**kw):
-    return {"trade_date": "2026-10-30", "new": [], "active": [], "invalid": [], "taiex_above_ma20": False, "taiex_close": 45211.83,
+    return {"latest_weekly": "2026-10-30", "trade_date": "2026-10-30", "new": [], "active": [], "invalid": [], "taiex_above_ma20": False, "taiex_close": 45211.83,
             "taiex_change": -1156.5, "taiex_change_pct": -2.49, "taiex_ma20_gap": -0.053,
             "header": {"above_ma20_pct": 0.138, "limit_up": 12, "limit_down": 18, "fail_rate": 0.82, "fail_n": 22},
             "heat": {"top": [], "sectors": [{"sector": "記憶體", "big_chg": 0.5}]}, "shareholder_date": "2026-10-30",
@@ -133,7 +133,7 @@ def test_section_without_futures_or_margin_rows():
 
 
 def test_weekday_report_links_latest_weekly():
-    html = render(_report(trade_date="2026-11-03", shareholder_date="2026-10-30"), ["2026-11-03"])
+    html = render(_report(trade_date="2026-11-03", shareholder_date="2026-10-30", latest_weekly="2026-10-30"), ["2026-11-03"])
     assert 'href="reports/2026-10-30.html#weekly"' in html and "最新週報：" in html and 'id="weekly"' not in html
 
 
@@ -195,7 +195,20 @@ def test_friday_report_message_carries_weekly_highlights():
 
 def test_standalone_weekly_message_links_report_section():
     msg = compose_weekly_message(_weekly(), "https://x/reports/2026-10-30.html#weekly")
-    assert "10/30 本週籌碼" in msg and "大戶增加 507 檔" in msg and "#weekly" in msg
+    assert msg.startswith("10/30 本週籌碼：融資維持率（估）158.2%") and msg.count("本週籌碼") == 1
+    assert "大戶增加 507 檔" in msg and "#weekly" in msg
+
+
+def test_latest_weekly_link_uses_built_weekly_not_shareholder_date(monkeypatch, tmp_path):
+    """集保資料日不是交易日（2026-02-13）那週沒有那天的報告：連結用真的做出本週籌碼的報告日（Debugger 🟡）。"""
+    from datetime import date
+    m, wc = _env(monkeypatch, tmp_path)
+    assert m._latest_weekly_date(date(2026, 2, 24)) is None
+    wc.save_weekly(_weekly(date="2026-02-06"), wc.WEEKLY_PATH)
+    assert m._latest_weekly_date(date(2026, 2, 24)) == "2026-02-06"
+    assert m._latest_weekly_date(date(2026, 2, 5)) is None          # 比報告日新的週報不連
+    html = render(_report(trade_date="2026-02-24", shareholder_date="2026-02-13", latest_weekly="2026-02-06"), ["2026-02-24"])
+    assert 'reports/2026-02-06.html#weekly' in html and "2026-02-13" not in html
 
 
 def test_scheduler_sends_one_message_and_marks_weekly(monkeypatch):

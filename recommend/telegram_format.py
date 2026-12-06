@@ -137,7 +137,9 @@ def compose_report_message(report: dict, site_url: str, payload: dict | None = N
 def compose_weekly_message(weekly: dict, site_url: str) -> str:
     """本週籌碼補發（週五報告那則已經發過、集保或融資後來才到齊時）：重點＋連到那份報告的本週籌碼段落。"""
     d = weekly["date"]
-    return escape("\n".join([f"{d[5:7]}/{d[8:10]} 本週籌碼", *highlights(weekly), "", f"報告：{site_url}"]))
+    first, *rest = highlights(weekly)
+    title = f"{d[5:7]}/{d[8:10]} {first}"          # 「12/04 本週籌碼：融資維持率…」，標題不再重複一次本週籌碼
+    return escape("\n".join([title, *rest, "", f"報告：{site_url}"]))
 
 
 def compose_preopen_message(payload: dict, added: list, withdrawn: list, site_url: str) -> str | None:

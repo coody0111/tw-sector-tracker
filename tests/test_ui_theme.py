@@ -158,6 +158,17 @@ def test_closing_sector_drawer_clears_meta_hash():
     assert "addEventListener('hashchange', openFromHash)" in src
 
 
+def test_skv_more_button_keeps_outline_style():
+    """拿掉「查其他個股」框時 .skv-more 的基本規則被搬到覆寫規則後面，按鈕變黃底（2026-12-06 Debugger 🔴）。
+    透明灰框的覆寫規則一定要排在基本規則後面。"""
+    import inspect
+    import export.stock_chips_view as v
+    src = inspect.getsource(v)
+    base = src.index(".skv-more{min-height:44px")
+    outline = src.index(".skv-more{background:transparent")
+    assert base < outline
+
+
 def test_search_handles_missing_index():
     for mode in ("reject", "404", "ok"):
         _run_header_search("", f"""mode={mode!r};

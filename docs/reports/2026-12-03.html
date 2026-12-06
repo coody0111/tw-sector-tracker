@@ -1,48 +1,71 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="../"><title>每日報告 2026-12-03</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap"><style>/*ui-shell*/
-:root{--ui-bg:#080B12;--ui-panel:#0F1420;--ui-panel-2:#161D2C;--ui-border:#293346;--ui-border-strong:#37435C;--ui-ink:#DADFE8;--ui-ink-2:#98A0B4;--ui-ink-3:#636B80;--ui-up:#E6432F;--ui-down:#37B25C;--ui-accent:#F0BB55;--ui-radius:6px}
+:root{
+  --ui-bg:#0b0f14;--ui-surface:#11161d;--ui-surface-2:#161c24;--ui-line:#222b36;
+  --ui-text:#e7ecf2;--ui-muted:#8a96a3;--ui-faint:#5d6875;
+  --ui-accent:#f0b429;--ui-up:#ff5a5f;--ui-down:#22c55e;--ui-radius:8px;
+  --ui-panel:var(--ui-surface);--ui-panel-2:var(--ui-surface-2);--ui-border:var(--ui-line);
+  --ui-border-strong:color-mix(in srgb,var(--ui-line) 75%,var(--ui-muted));
+  --ui-ink:var(--ui-text);--ui-ink-2:var(--ui-muted);--ui-ink-3:var(--ui-muted);
+}
+table,.num{font-variant-numeric:tabular-nums}
+.btn-primary{--ui-button-bg:var(--ui-accent);--ui-button-border:var(--ui-accent);--ui-button-text:var(--ui-bg);background:var(--ui-button-bg);border-color:var(--ui-button-border);color:var(--ui-button-text)}
 .ui-page-summary{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}.ui-summary-item{min-width:124px;padding:9px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}.ui-summary-label{display:block;color:var(--ui-ink-3);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase}.ui-summary-value{display:block;margin-top:2px;color:var(--ui-ink);font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums}.ui-summary-note{display:block;color:var(--ui-ink-2);font-size:.68rem}
-.ui-event-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2);font-size:.68rem;font-weight:700;white-space:nowrap}.ui-event-badge[data-direction="up"]{color:var(--ui-up);border-color:rgba(230,67,47,.48);background:rgba(230,67,47,.10)}.ui-event-badge[data-direction="down"]{color:var(--ui-down);border-color:rgba(55,178,92,.48);background:rgba(55,178,92,.10)}.ui-event-badge[data-confidence="draft"]{border-style:dashed;color:var(--ui-ink-3);background:transparent}
+.ui-event-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2);font-size:.68rem;font-weight:700;white-space:nowrap}.ui-event-badge[data-confidence="draft"]{border-style:dashed;color:var(--ui-ink-3);background:transparent}
 .ui-empty{padding:16px 12px;border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius);color:var(--ui-ink-2);font-size:.76rem;text-align:center}.ui-empty strong{display:block;color:var(--ui-ink);margin-bottom:3px}.ui-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.ui-compact-card{display:grid;gap:5px;min-width:0;padding:11px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);transition:border-color .15s,background .15s,transform .15s}.ui-compact-card:hover{border-color:var(--ui-border-strong);background:var(--ui-panel-2);transform:translateY(-1px)}.ui-card-head{display:flex;align-items:baseline;gap:7px;min-width:0}.ui-card-name{overflow:hidden;color:var(--ui-ink);font-size:.86rem;font-weight:750;text-overflow:ellipsis;white-space:nowrap}.ui-card-id{color:var(--ui-ink-3);font-size:.68rem;font-variant-numeric:tabular-nums}.ui-card-meta{overflow:hidden;color:var(--ui-ink-2);font-size:.7rem;text-overflow:ellipsis;white-space:nowrap}.ui-card-stats{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;color:var(--ui-ink-2);font-size:.72rem;font-variant-numeric:tabular-nums}.ui-card-detail{margin-top:3px;padding-top:7px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem}
 @media(max-width:640px){.ui-summary-item{flex:1 1 100px;min-width:0}.ui-card-grid{grid-template-columns:1fr}.ui-compact-card{padding:9px 10px}.ui-compact-card:hover{transform:none}}@media(prefers-reduced-motion:reduce){.ui-compact-card{transition:none}.ui-compact-card:hover{transform:none}}
 
-/* 頁面骨架（2026-10-21 統一）：頁首、頁名、左右留白、內容寬度、字型。各頁 CSS 不要再自訂 body / 頁首。
-   2026-10-26 Cody：「這幾個分頁都要整合成一樣的吧 參照族群績效」→ 頁首照 index.html：左邊 TW SECTOR TRACKER 小字＋襯線頁名、
-   資料日期靠右、導覽在最右；頁首撐滿寬度、內容寬 1560、左右留白 26（index_generator.py 的 .topbar／.page-shell）。 */
-/* --ui-sticky-top：頁內 sticky 元素（分頁籤、工具列）要讓出的高度＝頁首實際高度；render_topbar() 附的 script 會依實際量到的值覆寫（頁首折行時會超過 52px）。 */
-:root{--ui-sans:"Public Sans",-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:52px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
+/* 頁內 sticky 元素須讓出頁首實際高度，由頁首的 ResizeObserver 更新。 */
+:root{--ui-sans:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
 body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;line-height:1.55}
 button,input,select{font-family:inherit}
 /* 頁首一律 border-box：沒有全域 reset 的頁面（report／weekly）按鈕會變 44px、頁首 72px（2026-11-30 Cody「每一個點進去都怪怪的」） */
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
-.ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:rgba(8,11,18,.94);backdrop-filter:blur(12px)}
-.ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;min-height:var(--ui-topbar-h);padding:10px 0}
-.ui-brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
-.ui-kicker{color:var(--ui-accent);font-size:.62rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
-.ui-title{margin:0;color:var(--ui-ink);font-family:var(--ui-serif);font-size:1.08rem;font-weight:600;letter-spacing:.01em;line-height:1.3}
+.ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
+.ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
+.ui-brand{min-width:0;line-height:1.3}
+.ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
+.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
 .ui-date{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-left:auto;font-family:var(--ui-mono);line-height:1.2;font-variant-numeric:tabular-nums}
-.ui-date strong{color:var(--ui-accent);font-size:.68rem;font-weight:700}
+.ui-date strong{color:var(--ui-text);font-size:.75rem;font-weight:700}
 .ui-date span{color:var(--ui-ink-3);font-size:.64rem}
-.ui-nav{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.ui-nav-link{display:inline-flex;align-items:center;min-height:32px;padding:5px 14px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);color:var(--ui-ink-2);font-family:var(--ui-sans);font-size:.78rem;font-weight:600;text-decoration:none;transition:color .15s,border-color .15s,background .15s}
-.ui-nav-link:hover{color:var(--ui-ink);border-color:var(--ui-border-strong);background:var(--ui-panel)}
-.ui-nav-link.active{color:var(--ui-ink);border-color:var(--ui-accent);background:var(--ui-panel-2)}
-.ui-nav-link:focus-visible{outline:3px solid var(--ui-accent);outline-offset:2px}
+.ui-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.ui-nav-link,.ui-tools-btn{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ui-ink-2);font:700 .9375rem/1.3 var(--ui-sans);text-decoration:none;white-space:nowrap}
+.ui-nav-link:hover,.ui-tools-btn:hover,.ui-tools-menu a:hover{color:var(--ui-ink);background:var(--ui-panel-2)}
+.ui-nav-link.active{color:var(--ui-ink);border-bottom-color:var(--ui-accent)}
+.ui-tools-btn.active{color:var(--ui-ink);border-bottom-color:var(--ui-accent)}
+.ui-nav-link:focus-visible,.ui-tools-btn:focus-visible,.ui-tools-menu a:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
+.ui-tools{position:relative;min-width:0}
+.ui-tools-btn{gap:5px;cursor:pointer}
+.ui-tools-menu{position:absolute;z-index:2;inset-block-start:100%;inset-inline-end:0;min-width:150px;padding:4px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);box-shadow:0 8px 24px #0006}
+.ui-tools-menu a{display:flex;align-items:center;min-height:44px;padding:4px 10px;color:var(--ui-ink-2);text-decoration:none;white-space:nowrap}
+.ui-tools-menu a[aria-current="page"]{background:var(--ui-panel-2);color:var(--ui-ink);font-weight:700}
+.ui-search-box{position:relative;flex:1 1 180px;max-width:248px;min-width:0;margin-left:auto}
+.ui-search{width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);color:var(--ui-ink);font:inherit}
+.ui-search::placeholder{color:var(--ui-ink-2)}
+.ui-search:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:1px}
+.ui-search-results,.ui-search-status{position:absolute;z-index:2;inset-block-start:100%;inset-inline:0;margin:4px 0 0;border:1px solid var(--ui-border);border-radius:var(--ui-radius);background:var(--ui-panel);box-shadow:0 8px 24px #0006}
+.ui-search-results{max-height:min(360px,52vh);overflow:auto;padding:4px}
+.ui-search-status{padding:10px 12px;color:var(--ui-ink-2)}
+.ui-search-results a{display:flex;align-items:center;min-height:44px;padding:4px 8px;color:var(--ui-ink);text-decoration:none;overflow-wrap:anywhere}
+.ui-search-results a:hover,.ui-search-results a[aria-selected="true"]{background:var(--ui-panel-2);text-decoration:underline}
 .ui-main{max-width:var(--ui-max);margin:0 auto;padding:20px var(--ui-gutter) 80px}
 .ui-sticky-tabs{position:sticky;top:var(--ui-sticky-top);z-index:15;background:var(--ui-bg)}
 @media(max-width:1180px){:root{--ui-gutter:18px}}
-@media(max-width:760px){
+@media(max-width:767px){
   :root{--ui-gutter:12px;--ui-sticky-top:0px}
   .ui-topbar{position:static}
-  .ui-topbar-inner{padding:12px 0}
+  .ui-topbar-inner{padding:8px 0}
   .ui-date{margin-left:0;align-items:flex-start}
-  .ui-nav{order:3;width:100%;margin-left:0;overflow-x:auto}
-  .ui-nav-link{min-height:44px;padding:5px 12px}
+  .ui-nav{width:100%;margin-left:0}
+  .ui-nav-link,.ui-tools-btn{padding-inline:7px}
+  .ui-search-box{flex-basis:100%;max-width:none;margin-left:0}
 }
+@media(max-width:340px){.ui-tools-menu{inset-inline-start:0;inset-inline-end:auto}}
 @media(prefers-reduced-motion:reduce){.ui-nav-link{transition:none}}
 /* 全站表格自動排序（SORTABLE_TABLE_JS）：表頭變成按鈕，排序方向顯示在後面 */
 .ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
 th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
-th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
 /*/ui-shell*/
 .rp{max-width:980px;margin:0 auto;display:grid;gap:40px;font-size:15px;line-height:1.65}
 .rp section{min-width:0}
@@ -68,7 +91,118 @@ th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-accent)}
 .empty{padding:13px 14px;background:var(--ui-panel);border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius)}
 .rp .alert{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid var(--ui-accent);border-radius:4px;color:var(--ui-accent);font-size:.72rem}
 @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}.rp-picker{justify-content:flex-start}}
-</style></head><body><header class="ui-topbar" data-ui="8573610509"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-kicker">TW SECTOR TRACKER</span><h1 class="ui-title">每日報告</h1></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-03（週四）｜更新 12/03 22:00</span></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link active" href="report.html" aria-current="page">每日報告</a><a class="ui-nav-link" href="weekly.html">每週籌碼</a><a class="ui-nav-link" href="index.html">族群績效</a><a class="ui-nav-link" href="chips.html">籌碼分析</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="momentum.html">逆轟策略</a><a class="ui-nav-link" href="recommend.html">個股推薦</a><a class="ui-nav-link" href="watchlist.html">自選股</a></nav></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+</style></head><body><header class="ui-topbar" data-ui="4d22425f10"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">每日報告</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html" aria-current="page">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票代號或名稱" placeholder="搜尋股票代號或名稱" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="股票搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-03（週四）｜更新 12/03 22:00</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+(function(){
+  const tools = document.querySelector('.ui-tools');
+  if (!tools) return;
+  const button = tools.querySelector('.ui-tools-btn');
+  const menu = tools.querySelector('.ui-tools-menu');
+  function setOpen(open, restoreFocus = false) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (restoreFocus) button.focus();
+  }
+  button.addEventListener('click', () => setOpen(menu.hidden));
+  tools.addEventListener('keydown', event => {
+    if (!menu.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false, true);
+    }
+  });
+  tools.addEventListener('focusout', event => {
+    if (!menu.hidden && event.relatedTarget && !tools.contains(event.relatedTarget)) setOpen(false, true);
+  });
+  document.addEventListener('click', event => {
+    if (!menu.hidden && !tools.contains(event.target)) setOpen(false, true);
+  });
+})();
+
+(function(){
+  const box = document.querySelector('.ui-search-box');
+  if (!box) return;
+  const input = box.querySelector('.ui-search');
+  const results = box.querySelector('.ui-search-results');
+  const status = box.querySelector('.ui-search-status');
+  const root = box.dataset.root;
+  let request, options = [], active = -1;
+  function readIndex() {
+    if (!request) request = fetch(root + 'stocks/_sectors.json').then(response => {
+      if (!response.ok) throw Error('stock index unavailable');
+      return response.json();
+    }).then(data => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      const stocks = new Map();
+      for (const members of Object.values(data)) {
+        if (!Array.isArray(members)) continue;
+        for (const stock of members) {
+          if (stock && typeof stock.stock_id === 'string' && stock.stock_id &&
+              typeof stock.name === 'string' && !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, stock);
+        }
+      }
+      return [...stocks.values()];
+    }).catch(() => null);
+    return request;
+  }
+  function close() {
+    results.hidden = status.hidden = true;
+    results.replaceChildren();
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    options = [];
+    active = -1;
+  }
+  async function update() {
+    const stocks = await readIndex();
+    if (document.activeElement !== input) return;
+    const query = input.value.trim().toLocaleLowerCase('zh-TW');
+    close();
+    const matches = query && stocks ? stocks.filter(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 8) : [];
+    if (!matches.length) {
+      if (stocks === null || query) {
+        status.textContent = stocks === null ? '搜尋資料尚未產生' : '找不到符合的股票';
+        status.hidden = false;
+      }
+      return;
+    }
+    options = matches.map((stock, index) => {
+      const link = document.createElement('a');
+      link.href = root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id);
+      link.textContent = stock.stock_id + ' ' + stock.name;
+      link.id = 'ui-stock-option-' + index;
+      link.tabIndex = -1;
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
+      return link;
+    });
+    results.replaceChildren(...options);
+    results.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  input.addEventListener('focus', update);
+  input.addEventListener('input', update);
+  box.addEventListener('focusout', event => { if (!box.contains(event.relatedTarget)) close(); });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape' && (!results.hidden || !status.hidden)) {
+      event.preventDefault();
+      close();
+    } else if (options.length && event.key === 'Enter') {
+      event.preventDefault();
+      location.href = options[Math.max(0, active)].href;
+    } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      if (active >= 0) options[active].setAttribute('aria-selected', 'false');
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      active = active < 0 && step < 0 ? options.length - 1 : (active + step + options.length) % options.length;
+      const selected = options[active];
+      selected.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', selected.id);
+      selected.scrollIntoView({block:'nearest'});
+    }
+  });
+})();
+
 (function(){
   if(window.__uiSortable)return;window.__uiSortable=true;
   var EMPTY=/^[\s—─\-–]*$/;

@@ -8049,3 +8049,22 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 請 Debugger 驗證
 - [ ] 從 tests/ 裡跑也抓得到壞檔；搜尋框測試在 tests/ 裡跑也真的有掃 export/
 - [ ] pytest：Developer bash 跑 1232 passed, 1 skipped
+
+## [2026-12-07] ui-ux-pro-max skill 進 git
+
+### 改了什麼
+- commit：705a592b、6a89318a
+- 異動檔案：.claude/skills/ui-ux-pro-max/（28 個檔：SKILL.md、scripts 3 支、data 24 個 CSV）, .gitignore
+- Cody 要 commit。這個 skill 原本只在 master 資料夾、沒進 git（master `git status` 一直有 `?? .claude/skills/ui-ux-pro-max/`）；CLAUDE.md 設計原則指定 UI 要用它。
+- .gitignore 最上面 `data/` 會擋 skill 的 data/ 資料表 → 加 `!.claude/skills/*/data/` 例外。專案的 `data/`（DB）照樣忽略（`git check-ignore data/screener.db` 仍命中）。
+- 盤點：git_guard 擋 commit `data/` 只看路徑開頭，不擋 `.claude/skills/*/data/`（test_git_guard 20 passed、實際 commit 成功）。__pycache__ 照樣忽略。
+- 發佈時：master 資料夾那份未追蹤的同內容資料夾要先移走才能 merge（diff -r 確認跟 dev 完全一樣）。
+
+### 實際產出
+- 全套 pytest：1232 passed, 1 skipped（skill 腳本不在 tests 範圍、資料來源邊界測試沒擋）。
+- `git ls-files .claude/skills/ui-ux-pro-max | wc -l` = 28；`git check-ignore -q data/screener.db` 仍忽略。
+
+### 請 Debugger 驗證
+- [ ] skill 檔案齊全（跟 master 資料夾那份一致，不含 __pycache__），沒有機敏資訊
+- [ ] .gitignore 例外沒有讓專案 data/、DB、logs 被追蹤
+- [ ] pytest：Developer bash 跑 1232 passed, 1 skipped

@@ -7870,3 +7870,35 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 特別注意
 - 首頁外觀筆電 Debugger 寫「待 Cody 確認看版」；Cody 12/06 說「OK go」視為同意合併，發佈後再給 Cody 看實際首頁。
 - 頁首搜尋框跟首頁原本的族群搜尋框同時存在（兩個搜尋框），是否重複留給 Cody 決定，這次不改。
+
+## [2026-12-06] 全站只留頁首一個搜尋框（頁首搜尋加族群）
+
+### 改了什麼
+- commit：5bf37e5f
+- 異動檔案：export/ui_theme.py, export/index_generator.py, export/chips_generator.py, export/patterns_generator.py, tests/test_ui_theme.py, tests/test_chips_generator.py
+- Cody 12/06：「留一個就好 但搜尋的要在所有的頁面都要有」。
+  - 頁首搜尋（`ui_theme._HEADER_SEARCH_JS`）讀 `stocks/_sectors.json` 的族群名稱：族群在前（最多 3 個，連 `index.html#meta=族群`），股票在後（連 `chips.html#stock=代號`），合計最多 8 筆。placeholder「搜尋股票代號、名稱或族群」。
+  - 拿掉頁面自己的搜尋框：完整籌碼表「搜尋股票」、形態掃描「搜尋股號／名稱／族群」、首頁「族群名稱」。上市／上櫃篩選、研究分類、排序都留著。首頁舊 localStorage 存的族群名稱不再篩選（不然沒有框可以清掉）。
+  - 首頁加 `hashchange`：在首頁用頁首搜尋點族群只改 hash，也要打開族群。
+- 盤點：頁首 JS 改了 → UI_VERSION 變 → `refresh_pages()` 下次推網頁換掉全部頁首（含 reports／weekly 存檔），所以存檔頁也能搜族群。
+  chips／patterns／index 本體要下一輪排程重產才拿掉舊搜尋框。heat.html、weekly.html 是轉址頁不需要；index-preview.html 是 9/01 的舊預覽檔（沒有共用頁首，沒人連），沒動。
+- 新測試：`test_search_finds_sectors_first`（node 實跑）、`test_no_page_level_search_boxes`（export/ 不准再出現頁面搜尋框；舊 html_generator 已不輸出到網站，排除）。
+
+### 實際產出（master docs 複本，只寫 job tmp）
+- 全套 pytest：1227 passed, 1 skipped。
+- 複本 sync＋refresh_pages：38 頁換新、0 失敗。
+- 本機 http server＋Chrome 實際在頁首輸入（真的 stocks/_sectors.json）：
+  - reports/2026-12-04.html（存檔、有 base）：`PCB` → 「PCB（族群）→ index.html#meta=PCB」；`2345` → 「2345 智邦 → chips.html#stock=2345」；`記憶` → 「記憶體（族群）」。
+  - patterns.html：結果同上（頁面本體的舊搜尋框要下一輪重產才會不見）。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 頁首搜尋：族群／股票都找得到、連結對（根目錄頁與 reports、weekly 存檔）；鍵盤上下、Enter、Escape 正常
+- [ ] 在 index.html 用頁首搜尋點族群會打開族群（hashchange）
+- [ ] chips／patterns／index 用真資料產出後沒有頁面搜尋框，上市／上櫃篩選、首頁研究分類與排序照常
+- [ ] pytest：Developer bash 跑 1227 passed, 1 skipped
+
+### 特別注意
+- 這是 UI 改動，沒有動資料流程。

@@ -9119,3 +9119,51 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0）
+
+## [2026-12-07] 報告 - ui-ux-pro-max skill 進 git（705a592b、6a89318a／交接 a534a07b）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- **.gitignore 例外放太寬**：`!.claude/skills/*/data/` 對**所有** skill 的 data/ 都放行，`git check-ignore` 實測 `.claude/skills/other/data/secret.db` 是可追蹤的（.gitignore 也沒有 `*.db` 規則）。以後哪個 skill 的 data/ 放了 DB 或快取，會被 `git add -A`／自動 commit 帶進去。建議收窄成 `!.claude/skills/ui-ux-pro-max/data/`，或另加 `.claude/skills/*/data/*.db`。
+- SKILL.md 的指令路徑寫 `python3 skills/ui-ux-pro-max/scripts/search.py`，這個 repo 實際在 `.claude/skills/…`，從 repo 根目錄照抄會找不到檔；Windows 上也通常是 `python` 不是 `python3`。上游檔案不一定要改，用的人知道就好。
+- `--persist` 會在**目前資料夾**建 `design-system/<專案>/MASTER.md`；在 repo 根目錄跑會多一個未追蹤資料夾。master 自動 commit 只 add 指定檔不會帶進去，但跑之前記得給 `--output-dir` 或事後清掉。
+- 發佈時 master 資料夾那份未追蹤的同名資料夾要先移走才能 merge（交接已寫）。內容我確認過跟 dev 一致，移走不會掉東西。
+
+### ✅ 驗證通過
+- **檔案齊全、一致**：dev 追蹤的 28 個檔（SKILL.md、scripts 3 支、data 24 個 CSV）跟 master 資料夾那份 `diff -r --strip-trailing-cr -x __pycache__` 完全相同（只差工作區 CRLF；git 內是 LF、`text=auto`）。不含 __pycache__（`scripts/__pycache__/*.pyc` 仍忽略）。
+- **沒有機敏資訊**：全部檔案掃 api key／secret／token／password／bearer／sk-／ghp_／AKIA／email，只命中 CSV 裡的 UI 設計說明文字（密碼顯示切換、env 變數最佳實務等），沒有任何金鑰或個人資料。
+- **腳本安全**：core.py／search.py／design_system.py 只用 csv、re、json、pathlib、argparse 等標準函式庫，沒有網路、subprocess、eval/exec；唯一寫檔是 `--persist` 寫 design-system/（見 🟡）。SKILL.md 沒有要求改設定、權限、push 或略過 git hook 的內容。
+- **專案 data 仍忽略**：data/screener.db、data/foo.csv、data/sub/x.json、logs/run.log、.env、.claude/settings.local.json 全部 ignored。
+- 實跑：在 scratch 資料夾用 search.py 查 "dashboard finance dark"（color domain、取 2 筆）正常回 2 筆；repo 根目錄跑 `--design-system`（不 persist）正常輸出、工作區沒有多出檔案。
+- pytest（Windows）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；.gitignore 例外建議收窄）
+
+## [2026-12-07] 報告 - skill 進 git 🟡 修正：.gitignore 收窄、SKILL.md 路徑（0cdb1295、d2f4c9c4／交接 37ffad07）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 發佈時要注意：master 資料夾那份未追蹤的 ui-ux-pro-max 是**舊的 SKILL.md**（還是 python3 skills/… 路徑），跟 dev 已經不一樣了。照交接先移走再 merge，用 git 版本即可，不要拿舊資料夾蓋回去。
+- 小事：ui-ux-pro-max/data/ 底下若放 .db 仍會被追蹤（例外是整個資料夾放行）。目前只有 24 個 CSV，可接受。
+
+### ✅ 驗證通過
+- `git check-ignore`：.claude/skills/other/data/secret.db、.claude/skills/kell-cycle-strategy/data/x.csv 都 ignored（其他 skill 的 data/ 不再放行）；ui-ux-pro-max/data/colors.csv、data/stacks/vue.csv 可追蹤；data/screener.db、.env 仍 ignored。`git ls-files .claude/skills/ui-ux-pro-max/data` 仍是 24 個 CSV。
+- SKILL.md：12 處都改成 `python .claude/skills/ui-ux-pro-max/scripts/search.py`，沒有殘留 `skills/ui-ux-pro-max` 舊路徑（只剩安裝 Python 的說明裡的 python3，正常）。
+- 照 SKILL.md 抄出所有不帶 `--persist`、沒有 `<佔位>` 的 7 條指令，在 repo 根目錄逐條執行：全部 rc=0、各輸出 36～50 行；跑完工作區沒有多出檔案。
+- pytest（Windows）：1232 passed, 1 skipped（同 Developer）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0）

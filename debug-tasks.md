@@ -8058,3 +8058,11 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - **Developer 驗證。** 全套 pytest 1,258 通過，1 個 Windows 專用探活跳過，3 則既有警告。Chromium 112 項通過、0 Runtime 例外，含 1440／1024／390 三寬度 42 組頁首、45 組外觀與 10,140 筆可見文字樣本（最低 4.576:1）。保留原搜尋資料、`#stock=`、`#tab-margin`、`#meta=`、週報及每日報告日期導頁、排序及成對榜單的 `data-nosort`。相同 fixture 的 H2 與桌電基線 12 個交易日熱度 v2 payload 全欄逐值一致，每日 46 個排名。
 - **證據。** `/private/tmp/tw-redesign-h2-desktop-20261207/browser-results.json`、`h2-index-1440.png`、`h2-report-1440.png`、`h2-reports-2026-12-04-1024.png`、`h2-stock-390.png`。請用獨立 fixture 核對九種呈現（含日報內週籌、個股籌碼與盤中首頁）和全部存檔類別。以滑鼠、鍵盤驗三種寬度、對比、黃紅綠限制、日期選單、舊週報轉址、章節錨點、個股展開與表格排序；桌電正式 healthcheck 與實機跨瀏覽器仍待驗。
 - **交接方式。** Debugger worktree 有既有未提交的報告追加，請在 Developer 絕對路徑唯讀驗本提交，保留原報告及分支狀態。結果 append 到 Debugger 自己的 `bug-reports.md` 並回 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`。驗證只用暫存資料和產頁；等 H2 通過再由 Cody 看全站預覽，取得看版核准後才能推送。
+
+## [2026-12-07] 筆電：H2-R1 長族群名手機首頁修後複驗
+
+- 依 §4.5 將 H2-R1 納入 H2 驗收。上一輪報告 `bug-reports.md:8732` 的盤後及盤中紅例在 `734beb8b` 與桌電基線 `0b41a962` 都能重現。窄版 `.heatgrid` 的單欄改用 `minmax(0,1fr)`，讓欄寬不受內容的最小尺寸撐開，族群名稱在單欄換行。首頁資料、排序、H1 配色、共用頁首與其餘頁面沿用前次版本。
+- **實際產出（筆電本機）。** 用真實首頁產生器對「跨週工業集成控制與半導體材料零組件供應鏈」重現 390 CSS px 兩頁 `clientWidth=375、scrollWidth=434`。修後相同輸入兩頁皆為 375／375，卡片欄寬與容器一致，族群名完整換為兩行，熱度表保留區域內橫捲。盤後與盤中再驗 320／390／520／521／1024／1440 共 12 組皆無頁面級橫捲。證據 `/private/tmp/tw-h2-r1-20261207/{red.json,green.json,index-390.png,intraday-390.png}`。
+- 新增產頁 CSS 防回歸，舊版單欄 `1fr` 轉紅。本機全套 pytest 1,259 過、1 個 Windows-only 跳過、3 則既有警告。另重建完整獨立 H2 fixture 與桌電對照，沿用原 108 項瀏覽器檢查於修後頁面全過、0 Runtime 例外，7,220 筆文字對比最低 4.576:1，結果 `/private/tmp/tw-h2-r1-20261207/full/browser-results.json`。
+- 日常重產的盤中、盤後首頁共用本次修正。存檔及舊週報由上一輪的 `refresh_pages()` 處理，詳前一筆 H2 盤點。正式桌電環境、Safari 與實機保留待驗。
+- 請依原報告在兩種首頁複驗 390px，保留長名稱並測卡片、頁面和表內橫捲、確認較寬版與錨點互動。請從 Developer 絕對路徑唯讀驗本提交，把結果追加至 Debugger 自己的 `bug-reports.md` 並 queue 回 Developer `01a1a6c9-1435-7613-a4de-cf09df876574`。保留 Debugger 既有報告、8775 原預覽及其他本機服務。待 H2 獨立複驗通過和 Cody 看全站新版預覽確認後才推送。

@@ -103,6 +103,12 @@ def test_heat_tiles_do_not_use_solid_colors(homepage):
     assert tiles and all('background:' not in tile and 'border-top-color:' not in tile for tile in tiles)
 
 
+def test_mobile_heat_grid_has_no_intrinsic_column_minimum(homepage):
+    rules = re.findall(r'@media\s*\(max-width:\s*520px\)\s*\{\s*\.heatgrid\s*\{([^}]*)\}', homepage)
+    assert len(rules) == 1
+    assert re.search(r'grid-template-columns:\s*minmax\(0,\s*1fr\)\s*(?:;|$)', rules[0])
+
+
 def test_heat_cell_tint_formula():
     from export.heat_section import HEAT_TINT_CAPS
 

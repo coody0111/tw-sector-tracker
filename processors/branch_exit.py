@@ -86,8 +86,8 @@ def build_payload(swing: dict, ranges: dict, asof: date | None = None) -> dict:
     """ranges：{"base"|"rally"|"after": [列] 或 None（沒抓到）}。任何一段沒抓到 → error 版。"""
     head = {
         "v": 1, "source": "富邦證券（非官方）",
-        "low": {"date": _iso(swing["low_date"]), "price": swing["low"]},
-        "high": {"date": _iso(swing["high_date"]), "price": swing["high"]},
+        "low": {"date": _iso(swing["low_date"]), "price": round(swing["low"], 2)},
+        "high": {"date": _iso(swing["high_date"]), "price": round(swing["high"], 2)},
         "gain": round(swing["gain"] * 100, 1), "from_high": round(swing["from_high"] * 100, 1),
         "up_days": swing["up_days"], "pullback_low_date": _iso(swing["pullback_low_date"]),
         "periods": {k: [_iso(a), _iso(b)] for k, (a, b) in swing["periods"].items()},

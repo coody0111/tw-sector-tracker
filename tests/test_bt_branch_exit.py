@@ -72,18 +72,47 @@ def test_history_start_rolls_from_measured_date():
 def test_samples_before_fubon_history_are_skipped(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(bt, "fetch_range", lambda *a, **k: calls.append(a) or [])
-    res = bt.run(_db(tmp_path), earliest=date(2027, 1, 1))
+    res = bt.run(_db(tmp_path), fubon_earliest=date(2027, 1, 1))
     assert res["samples"] == [] and res["incomplete"] == 0 and calls == []
 
 
-def test_default_start_is_2024(monkeypatch, tmp_path):
-    seen = {}
-    real = bt._sample
-
-    def spy(sid, g, i, fetcher, earliest):
-        seen["earliest"] = earliest
-        return real(sid, g, i, fetcher, earliest)
-    monkeypatch.setattr(bt, "_sample", spy)
+def test_start_filters_sample_date_not_base_start(tmp_path, monkeypatch):
+    """「2024～2026」看樣本日（Debugger 🟡4：原本擋底部起日，2024 年 1～2 月樣本被排除）。"""
     monkeypatch.setattr(bt, "fetch_range", lambda *a, **k: [])
-    bt.run(_db(tmp_path))
-    assert seen["earliest"] == date(2024, 1, 1)
+    db = _db(tmp_path)
+    days = pd.bdate_range("2026-01-05", periods=len(STRONG)).date
+    all_samples = bt.run(db, start=date(2024, 1, 1))["samples"]
+    assert all_samples and min(s["date"] for s in all_samples) <= days[125]
+    cut = days[125]
+    later = bt.run(db, start=cut)["samples"]
+    assert later and all(s["date"] >= cut for s in later) and len(later) < len(all_samples)
+
+
+def test_forward_return_uses_adjusted_close(tmp_path, monkeypatch):
+    """除權息那 20 天報酬要用還原價（Debugger 🟡2）：除息 10 元，原始收盤掉 10 但還原後不算跌。"""
+    monkeypatch.setattr(bt, "fetch_range", lambda *a, **k: [])
+    db = _db(tmp_path)
+    days = pd.bdate_range("2026-01-05", periods=len(STRONG)).date
+    ev = tmp_path / "events.csv"
+    pd.DataFrame({"stock_id": ["7717"], "date": [days[130]], "pre_close": [120.0], "ref": [108.0]}).to_csv(ev, index=False)
+    con = duckdb.connect(db)
+    con.execute("UPDATE daily_prices SET close = close * 0.9 WHERE date >= ?", [days[130]])
+    con.close()
+    px = bt._load_prices(db, str(ev))["7717"]
+    i = int(px.index[px["date"] == days[125]][0])                      # 收盤 120，20 天後除息日之後
+    assert bt.forward_return(px["aclose"], i) == 0.0                     # 120 → 120 還原後持平
+    assert bt.forward_return(px["close"], i) == -0.1
+
+
+def test_report_has_literal_exit_vs_hold_groups():
+    """§8 字面「離場 vs 續抱」（Cody 12/07：跟原本兩種分組都列）。"""
+    rows = [dict(date=date(2025, 3, 7), stock_id="1", bottom_n=1, bottom_exit=1, bottom_hold=0,
+                 pushers_n=2, pushers_exit=2, pushers_hold=0, ret=-0.1),
+            dict(date=date(2025, 3, 7), stock_id="2", bottom_n=1, bottom_exit=0, bottom_hold=1,
+                 pushers_n=2, pushers_exit=0, pushers_hold=2, ret=0.1),
+            dict(date=date(2025, 3, 7), stock_id="3", bottom_n=2, bottom_exit=1, bottom_hold=1,
+                 pushers_n=2, pushers_exit=1, pushers_hold=1, ret=0.0)]
+    md = bt.report({"samples": rows, "requests": 0, "incomplete": 0})
+    assert "③ 照 §8 字面：離場 vs 續抱（底部收籌碼分點）" in md
+    assert "| 2025 | 離場 | 1 | -10.00% |" in md and "| 2025 | 續抱 | 1 | 10.00% |" in md   # 3 號兩種都有：不算
+    assert "④ 照 §8 字面：離場 vs 續抱（上漲段推升分點）" in md

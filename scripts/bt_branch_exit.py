@@ -21,6 +21,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from processors.branch_exit import BASE_DAYS, LOOKBACK_DAYS, PERIODS, classify, find_swing  # noqa: E402
+from recommend.data import EVENTS_PATH, adj_multiplier, event_factors  # noqa: E402
 from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range  # noqa: E402
 from storage import branch_ranges as br  # noqa: E402
 from storage.duck import connect_rw  # noqa: E402
@@ -56,14 +57,24 @@ def forward_return(closes: pd.Series, i: int, n: int = FORWARD_DAYS):
     return round(float(closes.iloc[i + n] / closes.iloc[i] - 1), 6)
 
 
-def _load_prices(db_path: str) -> dict:
+def _load_prices(db_path: str, events_path: str | None = None) -> dict:
+    """股號 → 行情（date, high, low, close, volume, aclose）。篩強勢股用原始 high/low/close（跟頁面一致）；
+    之後的報酬用還原價 aclose（Debugger 🟡2：除權息那 20 天用原始收盤會低估），算法同個股籌碼／推薦。"""
     con = duckdb.connect(db_path, read_only=True)
     try:
         px = con.execute("SELECT stock_id, date, high, low, close, volume FROM daily_prices").df()
     finally:
         con.close()
-    px["date"] = pd.to_datetime(px["date"]).dt.date
-    return {sid: g.sort_values("date").reset_index(drop=True) for sid, g in px.groupby("stock_id")}
+    px["date"] = pd.to_datetime(px["date"])
+    px = px.sort_values(["stock_id", "date"]).reset_index(drop=True)
+    try:
+        events = pd.read_csv(events_path or EVENTS_PATH, dtype={"stock_id": str})
+        px["aclose"] = px["close"] * adj_multiplier(px, event_factors(events, px))
+    except FileNotFoundError:
+        logger.warning("沒有除權息事件表 %s，報酬用原始收盤", events_path or EVENTS_PATH)
+        px["aclose"] = px["close"]
+    px["date"] = px["date"].dt.date
+    return {sid: g.reset_index(drop=True) for sid, g in px.groupby("stock_id")}
 
 
 class _Fetcher:
@@ -112,7 +123,7 @@ class _Fetcher:
 
 
 def _sample(sid: str, g: pd.DataFrame, i: int, fetcher: _Fetcher, earliest: date):
-    """單檔單週 → 樣本 dict；不是強勢股或底部早於富邦資料回 False；分點沒抓齊回 None。"""
+    """單檔單週 → 樣本 dict；不是強勢股或底部早於富邦資料（earliest）回 False；分點沒抓齊回 None。"""
     swing = find_swing(g.iloc[max(0, i + 1 - WINDOW_ROWS):i + 1])
     if swing is None or swing["periods"]["base"][0] < earliest:
         return False
@@ -122,18 +133,23 @@ def _sample(sid: str, g: pd.DataFrame, i: int, fetcher: _Fetcher, earliest: date
     out = classify(ranges["base"], ranges["rally"], ranges["after"])
     return {"date": g.at[i, "date"], "stock_id": sid,
             "bottom_n": len(out["bottom"]), "bottom_exit": out["summary"]["bottom"]["離場"],
+            "bottom_hold": out["summary"]["bottom"]["續抱"],
             "pushers_n": len(out["pushers"]), "pushers_exit": out["summary"]["pushers"]["離場"],
-            "ret": forward_return(g["close"], i)}
+            "pushers_hold": out["summary"]["pushers"]["續抱"],
+            "ret": forward_return(g["aclose"], i)}
 
 
-def run(db_path: str, max_requests: int = 3000, earliest: date | None = None) -> dict:
-    """回傳 {"samples": [...], "requests": 這次打富邦幾次, "incomplete": 分點沒抓齊而略過的樣本數}。"""
-    prices = _load_prices(db_path)
+def run(db_path: str, max_requests: int = 3000, start: date | None = None, events_path: str | None = None,
+        fubon_earliest: date | None = None) -> dict:
+    """start：樣本日最早（預設 2024-01-01，Cody）；fubon_earliest：底部起日最早（預設富邦資料起點）。
+    回傳 {"samples": [...], "requests": 這次打富邦幾次, "incomplete": 分點沒抓齊而略過的樣本數}。"""
+    prices = _load_prices(db_path, events_path)
     fetcher = _Fetcher(db_path, max_requests)
-    earliest = earliest or max(history_start(), BACKTEST_START)
+    start = start or BACKTEST_START
+    earliest = fubon_earliest or history_start()
     all_days = sorted({d for g in prices.values() for d in g["date"]})
     samples, incomplete = [], 0
-    for t in week_ends(all_days):
+    for t in (d for d in week_ends(all_days) if d >= start):
         for sid, g in prices.items():
             idx = g.index[g["date"] == t]
             if not len(idx) or idx[0] + 1 < LOOKBACK_DAYS:
@@ -168,7 +184,16 @@ def report(result: dict) -> str:
     bottom = df[df["bottom_n"] > 0].assign(group=lambda d: d["bottom_exit"].map(lambda n: "離場≥1家" if n else "沒離場"))
     push = df[df["pushers_n"] > 0].assign(
         group=lambda d: (d["pushers_exit"] / d["pushers_n"]).map(lambda r: "離場過半" if r >= 0.5 else "未過半"))
-    return "\n".join(head) + summarize(bottom, "① 底部收籌碼分點") + "\n" + summarize(push, "② 上漲段推升分點")
+    return ("\n".join(head) + summarize(bottom, "① 底部收籌碼分點") + "\n" + summarize(push, "② 上漲段推升分點")
+            + "\n" + summarize(_literal(df, "bottom"), "③ 照 §8 字面：離場 vs 續抱（底部收籌碼分點）")
+            + "\n" + summarize(_literal(df, "pushers"), "④ 照 §8 字面：離場 vs 續抱（上漲段推升分點）"))
+
+
+def _literal(df: pd.DataFrame, who: str) -> pd.DataFrame:
+    """規格 §8 字面（Cody 12/07 決定跟另外兩種分組一起列）：有離場、沒有續抱 → 離場；有續抱、沒有離場 → 續抱；
+    兩種都有或都沒有的樣本不算。"""
+    ex, hold = df[f"{who}_exit"] > 0, df[f"{who}_hold"] > 0
+    return pd.concat([df[ex & ~hold].assign(group="離場"), df[hold & ~ex].assign(group="續抱")])
 
 
 def main() -> None:
@@ -176,12 +201,11 @@ def main() -> None:
     ap.add_argument("--db", default="data/screener.db")
     ap.add_argument("--out", default=f"notes/{date.today()}-branch-exit-backtest.md")
     ap.add_argument("--start", type=date.fromisoformat, default=None,
-                    help=f"樣本底部最早日期（預設 {BACKTEST_START}，且不早於富邦資料）")
+                    help=f"樣本日最早（預設 {BACKTEST_START}）；底部早於富邦資料起點的樣本一律不算")
     ap.add_argument("--max-requests", type=int, default=3000, help="這次最多打富邦幾次（約 1 秒一次）")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    earliest = max(args.start, history_start()) if args.start else None
-    result = run(args.db, args.max_requests, earliest)
+    result = run(args.db, args.max_requests, args.start)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(report(result), encoding="utf-8")
     print(f"樣本 {len(result['samples'])}、打富邦 {result['requests']} 次、未抓齊 {result['incomplete']} → {args.out}")

@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm"
 REQUEST_GAP_SECONDS = 1.0        # 每次請求至少間隔（規格 §7）
 TIMEOUT_SECONDS = 20
+# 富邦會擋 python-requests 的預設 User-Agent（403）。用誠實標明身分的 UA，不冒充瀏覽器
+# （2026-12-07 Cody 選擇；這個 UA 實測回 200）。被擋了就停，不改成假瀏覽器繞過。
+HEADERS = {"User-Agent": "tw-sector-tracker/1.0 (personal research script; 1 req/s)"}
 _HEADER = "買超券商"
 _EMPTY = "查無"                  # 當天沒成交／停牌：頁面寫「查無(代號)券商分點-進出明細」
 _NUM = re.compile(r"^-?[\d,]+$")
@@ -70,7 +73,7 @@ def fetch_range(stock_id: str, start: date, end: date, session=None) -> list[dic
     _throttle()
     sess = session or requests
     try:
-        r = sess.get(range_url(stock_id, start, end), timeout=TIMEOUT_SECONDS)
+        r = sess.get(range_url(stock_id, start, end), timeout=TIMEOUT_SECONDS, headers=HEADERS)
     except requests.RequestException as exc:
         raise FubonFetchError(f"{stock_id} {start}～{end} 連線失敗：{exc}") from exc
     if r.status_code != 200:

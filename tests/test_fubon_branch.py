@@ -42,6 +42,24 @@ def test_fetch_range_rejects_non_200(monkeypatch):
         status_code = 503
         content = b""
     monkeypatch.setattr(fb, "_throttle", lambda: None)
-    sess = type("S", (), {"get": lambda self, url, timeout: R()})()
+    sess = type("S", (), {"get": lambda self, url, timeout, headers: R()})()
     with pytest.raises(fb.FubonFetchError):
         fb.fetch_range("7717", date(2026, 12, 3), date(2026, 12, 7), session=sess)
+
+
+def test_fetch_range_sends_honest_user_agent(monkeypatch):
+    """沒帶 UA（python-requests 預設）富邦回 403：2026-12-07 單元測試全過、真資料一跑全部 403。
+    帶的是標明身分的 UA，不准冒充瀏覽器（Cody 選擇，不繞過網站限制）。"""
+    seen = {}
+
+    class R:
+        status_code = 200
+        content = (FIX / "fubon_zco_empty.html").read_bytes()
+
+    def get(self, url, timeout, headers):
+        seen.update(headers)
+        return R()
+    monkeypatch.setattr(fb, "_throttle", lambda: None)
+    fb.fetch_range("8183", date(2026, 12, 4), date(2026, 12, 4), session=type("S", (), {"get": get})())
+    ua = seen.get("User-Agent", "")
+    assert ua.startswith("tw-sector-tracker/") and "Mozilla" not in ua

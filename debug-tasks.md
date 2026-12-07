@@ -8138,3 +8138,38 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
   依 §4 不算。規格已更正為 49。
 - 第一次收盤會多 ~2.5 分鐘抓富邦，之後每天只新抓「拉回＋反彈」那段（約 50 次、1 分鐘）。
 - 回測要 Cody 在 master 資料夾自己跑（會寫 `data/screener.db` 的 branch_ranges）：`python scripts/bt_branch_exit.py --max-requests 3000`。
+
+## [2026-12-07] 強勢股分點離場：修 Debugger 🟡1～4（複驗）
+
+對應 `bug-reports.md`「[2026-12-07] 報告 - 強勢股分點離場」的 🟡。commit `f7012ba0`、`e369b32c`。🟡5 不改（說明即可）。
+
+### 改了什麼
+- 🟡1（Cody 選「晚上推薦那輪重抓」）：`main._update_branch_ranges(..., refresh_latest=True)`：迄日＝最新交易日的「拉回＋反彈」，
+  上次抓的時間早於當天 19:00（`BRANCH_REFRESH_HOUR`）就重抓；`publish_recommend` 在 `_publish_stock_chips` 前呼叫。
+  晚上抓過就不再抓；個股籌碼 data_key 含 branch 的 fetched_at，重抓後會重產。`storage/branch_ranges.fetched_at()` 新增。
+- **順手抓到的測試隔離問題**：`publish_recommend` 的舊測試會呼叫 `_update_branch_ranges`，原本預設 `data/screener.db` →
+  在 dev 跑 pytest 建出了 `data/screener.db`（在 master 跑就會寫真 DB、甚至連富邦）。改成 `BRANCH_DB_PATH` 呼叫當下才讀，
+  `tests/conftest.py` 導到 tmp；`test_default_db_path_is_isolated_in_tests` 擋。dev 建出的檔已刪。
+- 🟡2：回測 20 日報酬用還原價 `aclose`（`recommend.data.adj_multiplier／event_factors`，同個股籌碼）；篩強勢股仍用原始價。
+- 🟡3（Cody 選「都列」）：報告多 ③④「照 §8 字面：離場 vs 續抱」（有離場沒續抱 vs 有續抱沒離場，兩種都有的不算），① ② 不變。
+- 🟡4：`run(start=)` 篩樣本日 ≥ 2024-01-01；底部早於富邦起點另由 `fubon_earliest` 擋。`--start` 意義改成樣本日。
+- 規格 §7、§8 記上決定。
+
+### 資料來源相關
+- 沒變：行情 `daily_prices`；分點只經 `scrapers/fubon_branch.py`；還原用的除權息事件表是既有官方 `data/corporate_events.csv`。
+
+### 請 Debugger 驗證
+- [ ] 🟡1：晚上那輪只重抓「迄日＝最新交易日、19:00 前抓的」拉回段，抓過不再抓；一般收盤不受影響
+- [ ] 在 master 資料夾的情境跑 pytest 不會碰 `data/screener.db`（conftest 隔離）
+- [ ] 🟡2～4：回測報酬是還原價、樣本日從 2024-01 起、③④ 分組正確
+- [ ] 全套 pytest：1273 passed, 1 skipped
+
+### 實際產出（master DB 複本，scratchpad）
+- 把 49 段迄日 12/07 的 fetched_at 改成 17:01 → 一般收盤 `{'stocks': 49, 'fetched': 0}`；晚上那輪 `refresh_latest=True`
+  `{'stocks': 49, 'fetched': 49, 'failed': 0}`（真的連富邦，49 秒）；再跑一次 `fetched: 0`。
+- 回測空跑（不打富邦）：樣本 14,050 個，第一個 2024-01-05、最後 2026-12-07（之前第一個是 2024-03-08）。
+  2330 還原價有 1,629／1,683 天跟原始收盤不同（有套到除權息）。
+- 跑完全套 pytest，dev 沒有再出現 `data/screener.db`。
+
+### 特別注意
+- 明天（12/08）是第一次有晚上重抓；真的要確認 17:00 時富邦有沒有當天資料，可以比 17:00 跟 20:00 那輪抓到的同一段。

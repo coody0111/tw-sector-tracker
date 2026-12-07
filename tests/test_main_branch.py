@@ -63,3 +63,37 @@ def test_update_respects_max_requests(tmp_path, monkeypatch):
     monkeypatch.setattr("scrapers.fubon_branch.fetch_range", lambda *a, **k: [])
     out = main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), max_requests=2)
     assert out["fetched"] == 2
+
+
+def _set_fetched_at(path, when):
+    con = duckdb.connect(path)
+    con.execute("UPDATE branch_ranges SET fetched_at = ?", [when])
+    con.close()
+
+
+def test_refresh_latest_refetches_today_after_period_once(tmp_path, monkeypatch):
+    """17:00 富邦可能還沒更新當天分點（Debugger 🟡1，Cody 12/07：晚上推薦那輪重抓迄日＝今天那段）。"""
+    from datetime import datetime
+    calls = []
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range",
+                        lambda sid, s, e, session=None: calls.append((s, e)) or [])
+    path = _db(tmp_path, STRONG)
+    main._update_branch_ranges(False, db_path=path)                       # 收盤那輪：三段
+    last = date(2026, 5, 1) + timedelta(days=len(STRONG) - 1)
+    _set_fetched_at(path, datetime.combine(last, datetime.min.time()).replace(hour=17))
+    assert main._update_branch_ranges(False, db_path=path)["fetched"] == 0      # 一般收盤：抓過不重抓
+    out = main._update_branch_ranges(False, db_path=path, refresh_latest=True)  # 晚上：只重抓拉回那段
+    assert out["fetched"] == 1 and calls[-1][1] == last
+    assert main._update_branch_ranges(False, db_path=path, refresh_latest=True)["fetched"] == 0   # 已在晚上抓過
+
+
+def test_recommend_round_refreshes_branch_before_stock_chips():
+    import inspect
+    import re
+    src = inspect.getsource(main.publish_recommend)
+    assert re.search(r"_update_branch_ranges\(False, refresh_latest=True\)[\s\S]{0,200}_publish_stock_chips\(push=False\)", src)
+
+
+def test_default_db_path_is_isolated_in_tests():
+    """conftest 把 BRANCH_DB_PATH 導到 tmp：在 master 資料夾跑 pytest 不能動真的 DB（2026-12-07 dev 測試建出 data/screener.db）。"""
+    assert "no_branch_screener.db" in main.BRANCH_DB_PATH

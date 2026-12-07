@@ -750,6 +750,8 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         weekly_failures: list = []
         out["weekly_chips"] = _sync_weekly(push, weekly_failures)
         # 籌碼資料有新的（個股籌碼 JSON 真的重寫了）才重產籌碼分析頁，兩樣一起 push 一次（2026-12-01 Cody）
+        if stock_chips_ready:     # 17:00 那輪富邦可能還沒有當天分點，晚上重抓當天那段（失敗只記 log）
+            _update_branch_ranges(False, refresh_latest=True)
         if stock_chips_ready and _publish_stock_chips(push=False):
             _rebuild_chips_page(chips_day)
             if push:
@@ -852,11 +854,25 @@ def _sync_weekly(push: bool, push_failures: list | None = None) -> dict | None:
 
 BRANCH_MAX_REQUESTS = 400          # 一輪最多打富邦幾次（55 檔 × 3 段 ≈ 165；第一天全新也夠）
 BRANCH_MAX_CONSECUTIVE_FAILS = 5   # 連續失敗幾次就整輪停（富邦掛了，不要每檔等 20 秒逾時）
+# 17:00 收盤那輪抓的時候，富邦不一定有當天分點（Debugger 🟡1）：迄日＝最新交易日的「拉回＋反彈」那段，
+# 在晚上推薦那輪（refresh_latest）重抓一次——上次抓的時間早於當天這個鐘點才重抓（Cody 2026-12-07）。
+BRANCH_REFRESH_HOUR = 19
+BRANCH_DB_PATH = "data/screener.db"   # 呼叫當下才讀：tests/conftest.py 會導到 tmp，測試不能碰真的 DB
 
 
-def _branch_todo(db_path: str) -> tuple[int, list]:
-    """強勢股的三段區間裡，branch_ranges 還沒有的 → (強勢股檔數, [(股號, [(段, 起, 迄), ...]), ...])。
-    只開一下連線就關，抓富邦的幾分鐘不佔 DB（Telegram 查股也要用）。"""
+def _branch_period_needed(con, sid: str, period: str, start, end, latest, refresh_latest: bool) -> bool:
+    from storage import branch_ranges as br
+    if not br.has_range(con, sid, start, end):
+        return True
+    if not (refresh_latest and period == "after" and end == latest):
+        return False
+    return br.fetched_at(con, sid, start, end) < datetime.combine(end, datetime.min.time()).replace(
+        hour=BRANCH_REFRESH_HOUR)
+
+
+def _branch_todo(db_path: str, refresh_latest: bool = False) -> tuple[int, list]:
+    """強勢股的三段區間裡要抓的 → (強勢股檔數, [(股號, [(段, 起, 迄), ...]), ...])：沒抓過的，加上
+    refresh_latest 時當天傍晚前抓的「拉回＋反彈」。只開一下連線就關，抓富邦的幾分鐘不佔 DB（Telegram 查股也要用）。"""
     from processors.branch_exit import PERIODS, find_swing
     from storage import branch_ranges as br
     con = connect_rw(db_path)
@@ -865,6 +881,7 @@ def _branch_todo(db_path: str) -> tuple[int, list]:
         px = con.execute("SELECT stock_id, date, high, low, close, volume FROM daily_prices "
                          "WHERE date >= (SELECT max(date) FROM daily_prices) - INTERVAL 260 DAY").df()
         px["date"] = pd.to_datetime(px["date"]).dt.date
+        latest = px["date"].max()
         stocks, todo = 0, []
         for sid, g in px.groupby("stock_id"):
             swing = find_swing(g)
@@ -872,7 +889,7 @@ def _branch_todo(db_path: str) -> tuple[int, list]:
                 continue
             stocks += 1
             need = [(p, *swing["periods"][p]) for p in PERIODS
-                    if not br.has_range(con, sid, *swing["periods"][p])]
+                    if _branch_period_needed(con, sid, p, *swing["periods"][p], latest, refresh_latest)]
             if need:
                 todo.append((sid, need))
         return stocks, todo
@@ -889,17 +906,19 @@ def _save_branch_range(db_path: str, sid: str, start, end, rows: list) -> None:
         con.close()
 
 
-def _update_branch_ranges(realtime: bool, db_path: str = "data/screener.db",
-                          max_requests: int = BRANCH_MAX_REQUESTS) -> dict:
+def _update_branch_ranges(realtime: bool, db_path: str | None = None,
+                          max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False) -> dict:
     """強勢股分點（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
-    存 branch_ranges。某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
+    存 branch_ranges；晚上推薦那輪 refresh_latest=True，重抓當天的「拉回＋反彈」。
+    某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
     失敗只記 log，不影響頁面與推薦。回傳 {"stocks", "fetched", "failed"}。"""
     out = {"stocks": 0, "fetched": 0, "failed": 0}
     if realtime:
         return out
+    db_path = db_path or BRANCH_DB_PATH
     from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range
     try:
-        out["stocks"], todo = _branch_todo(db_path)
+        out["stocks"], todo = _branch_todo(db_path, refresh_latest)
         streak = 0
         for sid, need in todo:
             for period, start, end in need:

@@ -8,6 +8,8 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     import main
     import recommend.data
     monkeypatch.setattr(main, "FUNDAMENTALS_STAMP_PATH", tmp_path / "fundamentals_last_update.txt")
+    # 強勢股分點：publish_recommend／run() 會呼叫 _update_branch_ranges，不能寫真的 DB、連富邦（2026-12-07）
+    monkeypatch.setattr(main, "BRANCH_DB_PATH", str(tmp_path / "no_branch_screener.db"))
     # 還原價事件表：測試不能讀到真的 data/corporate_events.csv（要用的測試自己傳 events_path）
     monkeypatch.setattr(recommend.data, "EVENTS_PATH", str(tmp_path / "no_events.csv"))
     # 個股籌碼 JSON：沒給路徑的 publish() 一律讀 tmp 裡不存在的 DB、寫 tmp（2026-11-30 Debugger 🔴：

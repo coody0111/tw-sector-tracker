@@ -19,6 +19,13 @@ def has_range(con, stock_id: str, start: date, end: date) -> bool:
                        [stock_id, start, end]).fetchone() is not None
 
 
+def fetched_at(con, stock_id: str, start: date, end: date):
+    """這個區間上次抓的時間；沒抓過回 None。"""
+    row = con.execute("SELECT max(fetched_at) FROM branch_ranges WHERE stock_id=? AND start_date=? AND end_date=?",
+                      [stock_id, start, end]).fetchone()
+    return row[0] if row else None
+
+
 def save_range(con, stock_id: str, start: date, end: date, rows: list[dict], fetched_at: datetime) -> None:
     con.execute("DELETE FROM branch_ranges WHERE stock_id=? AND start_date=? AND end_date=?", [stock_id, start, end])
     data = rows or [{"side": "none", "rank": 0, "broker": "", "buy": 0, "sell": 0, "net": 0}]

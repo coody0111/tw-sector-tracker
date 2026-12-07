@@ -8086,3 +8086,55 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 請 Debugger 驗證
 - [ ] 別的 skill 的 data/ 不會被追蹤；ui-ux-pro-max 的 24 個 CSV 仍追蹤
 - [ ] SKILL.md 指令照抄能跑
+
+## [2026-12-07] 強勢股分點離場（個股籌碼頁「分點」區塊＋回測腳本）
+
+規格 `docs/superpowers/specs/2026-12-07-branch-exit.md`（Cody 12/07 確認；同日更正底部 20 日、驗收 49 檔）、
+計畫 `docs/superpowers/plans/2026-12-07-branch-exit.md`。commit `39ac0344`～`2a280157`。
+
+### 改了什麼
+- 異動檔案：`scrapers/fubon_branch.py`（新）、`storage/branch_ranges.py`（新）、`processors/branch_exit.py`（新）、
+  `scripts/bt_branch_exit.py`（新）、`screener/database.py`（init_db 建 `branch_ranges`）、`main.py`
+  （`_update_branch_ranges`，收盤那輪在 `_publish_stock_chips` 前）、`export/stock_chips_data.py`（`branch` 欄位、
+  data_key 加 branch、行情回看 200→260 日並帶 high/low）、`export/stock_chips_view.py`（`_skvBranch`）。
+- 測試：`test_fubon_branch`、`test_branch_ranges_store`、`test_branch_exit`、`test_main_branch`、`test_bt_branch_exit`、
+  `test_stock_chips_branch_view`（node 實跑 JS）、`test_stock_chips_data`（加 4 個）、`test_data_source_boundary`（富邦邊界）、
+  `test_main`（收盤段順序）。
+- 邏輯：強勢股篩選（120 日漲 ≥30%、20 日均成交值 ≥3,000 萬、離高點 ≤−10%、高點在近 20 日、上漲 ≥10 日）→ 切底部（低點前
+  20 交易日）／上漲段／拉回＋反彈 → 每段抓富邦前 15 買超賣超 → ① 底部收籌碼 ② 上漲段推升 → 離場／減碼／續抱／進出不大。
+- 收盤補抓：抓富邦期間不佔 DB 讀寫連線（每段抓到才短暫寫入）；某檔失敗換下一檔、不重試；連續 5 次失敗整輪停；一輪上限 400 次。
+- 盤點（同一問題還會出現在哪）：個股籌碼 JSON 只有 `stock_chips_data.publish()` 一個產生點（收盤那輪＋推薦發布那幾輪，
+  後者用已存的分點、不抓富邦）；已產生的舊 `docs/stocks/*.json` 因 data_key 多了 branch，第一次收盤會全部重產。沒有其他頁面用分點。
+
+### 資料來源相關
+- 上市／上櫃行情：一律官方 `daily_prices`（TWSE／TPEx 每日流程），只用來篩強勢股、切期間。
+- 富邦分點（非官方，Cody 同意的例外）：只准 `scrapers/fubon_branch.py`（邊界測試擋），那支檔不准有行情欄位。
+- 富邦會擋 python-requests 預設 User-Agent（403）。Cody 選擇帶**誠實標明身分的 UA**（`tw-sector-tracker/1.0 ...`），
+  不冒充瀏覽器；有測試擋「沒帶 UA」與「Mozilla」。不經 FinMind／yfinance。
+
+### 請 Debugger 驗證
+- [ ] 主要功能邏輯正確（對照規格 §3～§6；7717 對照 §2）
+- [ ] 上市/上櫃資料來源沒有混用；富邦只在 fubon_branch.py
+- [ ] 富邦失敗（逾時／403／改版）→ 只有分點區塊顯示「分點資料暫時抓不到」，其他欄位、其他頁面照常
+- [ ] 舊 DB 沒有 `branch_ranges` 表 → 個股籌碼照常產
+- [ ] 回測腳本：`--max-requests` 用完停、再跑從快取續抓不重抓；樣本只取 2024 起（Cody 12/07）
+- [ ] 沒有影響其他模組（全套 pytest：1268 passed, 1 skipped）
+
+### 實際產出（master 真 DB 複本，寫在 scratchpad，沒動 master）
+- `_update_branch_ranges`：強勢股 **49 檔**，新抓 147 段、失敗 0，148 秒（真的連富邦）。第一次用預設 UA 全部 403，
+  熔斷在連續 5 次後停止（5 秒）——這就是加 UA 測試的原因。
+- `publish()`：49 個 JSON 有 `branch`、0 個 error；2330 沒有 `branch`。
+- 7717：低點 11/06（315）→ 高點 12/02（739），+134.6%、18 日，離高點 −10.7%；
+  三段 底部 10/07～11/06、上漲段 11/09～12/02、拉回＋反彈 12/03～12/07。
+  ① 底部收籌碼：台灣摩根士丹利 +38／+379／−102 → 減碼（只有這一家；凱基-台北用 20 日底部掉出前 15，規格已更正）。
+  ② 推升 15 家：離場 3（港商野村 172→−94、凱基-信義 58→−56、凱基-台北 48→−75）、減碼 4（高盛 670→−57、瑞銀 392→−176、
+  大摩、摩根大通）、續抱 3（康和、統一、永豐金證券）、進出不大 5。
+- 頁面：master `docs/` 複本換上新 view JS，headless Chrome 開 `chips.html#stock=7717` 有分點區塊（三大法人之後、董監之前）、
+  2330 沒有。截圖 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\chips_7717.png`。
+- 回測空跑（不打富邦）：2024 起 11,994 個樣本、需約 22,471 個區間 ≈ 6 小時，`--max-requests 3000` 分 7～8 次跑。
+
+### 特別注意
+- 規格驗收原寫 55 檔：另 6 檔（2471、6416、6614、6829、7765、7767）當天才創高、收盤已離高點 10%+，高點後沒有交易日，
+  依 §4 不算。規格已更正為 49。
+- 第一次收盤會多 ~2.5 分鐘抓富邦，之後每天只新抓「拉回＋反彈」那段（約 50 次、1 分鐘）。
+- 回測要 Cody 在 master 資料夾自己跑（會寫 `data/screener.db` 的 branch_ranges）：`python scripts/bt_branch_exit.py --max-requests 3000`。

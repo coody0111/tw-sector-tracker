@@ -403,6 +403,47 @@ function _skvInst(p) {
   </section>`;
 }
 
+const _SKV_BRANCH_COLOR = {'離場': 'var(--ui-down,#37B25C)', '減碼': 'var(--ui-accent,#F0BB55)', '續抱': 'var(--ui-up,#E6432F)', '進出不大': 'var(--ui-ink-3,#636B80)'};
+
+function _skvLotsCell(v) {
+  return v === null || v === undefined ? '<td style="color:var(--ui-ink-3,#636B80)">—</td>'
+    : `<td style="color:${scColor(v)}">${scSigned(v, 0)}</td>`;
+}
+
+function _skvBranchStatus(s) {
+  return `<td class="l"><b style="color:${_SKV_BRANCH_COLOR[s] || 'inherit'}">${scEsc(s)}</b></td>`;
+}
+
+function _skvBranchSummary(c) {
+  return ['離場', '減碼', '續抱', '進出不大'].filter(s => c[s]).map(s => `${s} ${c[s]}`).join('、') || '—';
+}
+
+function _skvBranch(p) {
+  const b = p.branch;
+  if (!b) return '';
+  const md = s => scEsc(String(s).slice(5).replace('-', '/'));
+  const head = `<div class="skv-h2"><h2 id="skv-branch-h">分點</h2><span class="skv-observe">觀察用 · 未回測</span></div>`;
+  const per = b.periods;
+  const dates = `<div class="skv-meta"><span>底部 ${md(per.base[0])}～${md(per.base[1])}（低點 ${b.low.price}）</span>`
+    + `<span>上漲段 ${md(per.rally[0])}～${md(per.rally[1])}（+${b.gain}%，${b.up_days} 日，高點 ${b.high.price}）</span>`
+    + `<span>拉回＋反彈 ${md(per.after[0])}～${md(per.after[1])}（離高點 ${b.from_high}%，拉回低點 ${md(b.pullback_low_date)}）</span></div>`;
+  const note = `<p class="skv-note">資料來源：${scEsc(b.source)}，只有各期間前 15 名買超／賣超分點，量小的分點看不到；資料日 ${md(b.asof)}。`
+    + `離場＝拉回＋反彈期間賣超 ≥ 先前累計買超一半；減碼＝有賣但不到一半；續抱＝還在買；進出不大＝沒進前 15。</p>`;
+  if (b.error) return `<section class="skv-card" aria-labelledby="skv-branch-h">${head}${dates}<div class="skv-empty">${scEsc(b.error)}（${md(b.asof)}）</div>${note}</section>`;
+  const bottom = b.bottom.length
+    ? `<div class="skv-table-wrap"><table><thead><tr><th class="l">分點</th><th>底部買超</th><th>上漲段買超</th><th>拉回＋反彈</th><th class="l">狀態</th></tr></thead><tbody>`
+      + b.bottom.map(r => `<tr><td class="l">${scEsc(r.broker)}</td>${_skvLotsCell(r.base)}${_skvLotsCell(r.rally)}${_skvLotsCell(r.after)}${_skvBranchStatus(r.status)}</tr>`).join('')
+      + '</tbody></table></div>'
+    : '<div class="skv-empty">底部與上漲段都買超的分點：無</div>';
+  const pushers = `<div class="skv-table-wrap"><table><thead><tr><th class="l">分點</th><th>上漲段買超</th><th>拉回＋反彈</th><th class="l">狀態</th></tr></thead><tbody>`
+    + b.pushers.map(r => `<tr><td class="l">${scEsc(r.broker)}${r.also_bottom ? ' <small style="color:var(--ui-accent,#F0BB55)">也是底部收籌碼</small>' : ''}</td>${_skvLotsCell(r.rally)}${_skvLotsCell(r.after)}${_skvBranchStatus(r.status)}</tr>`).join('')
+    + '</tbody></table></div>';
+  const sum = `<p style="margin:0;font-size:.88rem">底部收籌碼 ${b.bottom.length} 家：${_skvBranchSummary(b.summary.bottom)}；上漲段推升 ${b.pushers.length} 家：${_skvBranchSummary(b.summary.pushers)}</p>`;
+  return `<section class="skv-card" aria-labelledby="skv-branch-h">${head}${dates}${sum}
+    <div class="skv-label">① 底部收籌碼分點（底部與上漲段都買超，張）</div>${bottom}
+    <div class="skv-label">② 上漲段推升分點（上漲段買超前 15，張）</div>${pushers}${note}</section>`;
+}
+
 function _skvInsider(p) {
   const rows = p.insider || [];
   if (!rows.length) return '';
@@ -428,7 +469,7 @@ function renderStockView(p, sectorRows) {
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
-    ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvInsider(p)}`;
+    ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;
 }
 
 function _skvRerender() {

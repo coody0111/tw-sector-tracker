@@ -8086,3 +8086,90 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 請 Debugger 驗證
 - [ ] 別的 skill 的 data/ 不會被追蹤；ui-ux-pro-max 的 24 個 CSV 仍追蹤
 - [ ] SKILL.md 指令照抄能跑
+
+## [2026-12-07] 強勢股分點離場（個股籌碼頁「分點」區塊＋回測腳本）
+
+規格 `docs/superpowers/specs/2026-12-07-branch-exit.md`（Cody 12/07 確認；同日更正底部 20 日、驗收 49 檔）、
+計畫 `docs/superpowers/plans/2026-12-07-branch-exit.md`。commit `39ac0344`～`2a280157`。
+
+### 改了什麼
+- 異動檔案：`scrapers/fubon_branch.py`（新）、`storage/branch_ranges.py`（新）、`processors/branch_exit.py`（新）、
+  `scripts/bt_branch_exit.py`（新）、`screener/database.py`（init_db 建 `branch_ranges`）、`main.py`
+  （`_update_branch_ranges`，收盤那輪在 `_publish_stock_chips` 前）、`export/stock_chips_data.py`（`branch` 欄位、
+  data_key 加 branch、行情回看 200→260 日並帶 high/low）、`export/stock_chips_view.py`（`_skvBranch`）。
+- 測試：`test_fubon_branch`、`test_branch_ranges_store`、`test_branch_exit`、`test_main_branch`、`test_bt_branch_exit`、
+  `test_stock_chips_branch_view`（node 實跑 JS）、`test_stock_chips_data`（加 4 個）、`test_data_source_boundary`（富邦邊界）、
+  `test_main`（收盤段順序）。
+- 邏輯：強勢股篩選（120 日漲 ≥30%、20 日均成交值 ≥3,000 萬、離高點 ≤−10%、高點在近 20 日、上漲 ≥10 日）→ 切底部（低點前
+  20 交易日）／上漲段／拉回＋反彈 → 每段抓富邦前 15 買超賣超 → ① 底部收籌碼 ② 上漲段推升 → 離場／減碼／續抱／進出不大。
+- 收盤補抓：抓富邦期間不佔 DB 讀寫連線（每段抓到才短暫寫入）；某檔失敗換下一檔、不重試；連續 5 次失敗整輪停；一輪上限 400 次。
+- 盤點（同一問題還會出現在哪）：個股籌碼 JSON 只有 `stock_chips_data.publish()` 一個產生點（收盤那輪＋推薦發布那幾輪，
+  後者用已存的分點、不抓富邦）；已產生的舊 `docs/stocks/*.json` 因 data_key 多了 branch，第一次收盤會全部重產。沒有其他頁面用分點。
+
+### 資料來源相關
+- 上市／上櫃行情：一律官方 `daily_prices`（TWSE／TPEx 每日流程），只用來篩強勢股、切期間。
+- 富邦分點（非官方，Cody 同意的例外）：只准 `scrapers/fubon_branch.py`（邊界測試擋），那支檔不准有行情欄位。
+- 富邦會擋 python-requests 預設 User-Agent（403）。Cody 選擇帶**誠實標明身分的 UA**（`tw-sector-tracker/1.0 ...`），
+  不冒充瀏覽器；有測試擋「沒帶 UA」與「Mozilla」。不經 FinMind／yfinance。
+
+### 請 Debugger 驗證
+- [ ] 主要功能邏輯正確（對照規格 §3～§6；7717 對照 §2）
+- [ ] 上市/上櫃資料來源沒有混用；富邦只在 fubon_branch.py
+- [ ] 富邦失敗（逾時／403／改版）→ 只有分點區塊顯示「分點資料暫時抓不到」，其他欄位、其他頁面照常
+- [ ] 舊 DB 沒有 `branch_ranges` 表 → 個股籌碼照常產
+- [ ] 回測腳本：`--max-requests` 用完停、再跑從快取續抓不重抓；樣本只取 2024 起（Cody 12/07）
+- [ ] 沒有影響其他模組（全套 pytest：1268 passed, 1 skipped）
+
+### 實際產出（master 真 DB 複本，寫在 scratchpad，沒動 master）
+- `_update_branch_ranges`：強勢股 **49 檔**，新抓 147 段、失敗 0，148 秒（真的連富邦）。第一次用預設 UA 全部 403，
+  熔斷在連續 5 次後停止（5 秒）——這就是加 UA 測試的原因。
+- `publish()`：49 個 JSON 有 `branch`、0 個 error；2330 沒有 `branch`。
+- 7717：低點 11/06（315）→ 高點 12/02（739），+134.6%、18 日，離高點 −10.7%；
+  三段 底部 10/07～11/06、上漲段 11/09～12/02、拉回＋反彈 12/03～12/07。
+  ① 底部收籌碼：台灣摩根士丹利 +38／+379／−102 → 減碼（只有這一家；凱基-台北用 20 日底部掉出前 15，規格已更正）。
+  ② 推升 15 家：離場 3（港商野村 172→−94、凱基-信義 58→−56、凱基-台北 48→−75）、減碼 4（高盛 670→−57、瑞銀 392→−176、
+  大摩、摩根大通）、續抱 3（康和、統一、永豐金證券）、進出不大 5。
+- 頁面：master `docs/` 複本換上新 view JS，headless Chrome 開 `chips.html#stock=7717` 有分點區塊（三大法人之後、董監之前）、
+  2330 沒有。截圖 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\chips_7717.png`。
+- 回測空跑（不打富邦）：2024 起 11,994 個樣本、需約 22,471 個區間 ≈ 6 小時，`--max-requests 3000` 分 7～8 次跑。
+
+### 特別注意
+- 規格驗收原寫 55 檔：另 6 檔（2471、6416、6614、6829、7765、7767）當天才創高、收盤已離高點 10%+，高點後沒有交易日，
+  依 §4 不算。規格已更正為 49。
+- 第一次收盤會多 ~2.5 分鐘抓富邦，之後每天只新抓「拉回＋反彈」那段（約 50 次、1 分鐘）。
+- 回測要 Cody 在 master 資料夾自己跑（會寫 `data/screener.db` 的 branch_ranges）：`python scripts/bt_branch_exit.py --max-requests 3000`。
+
+## [2026-12-07] 強勢股分點離場：修 Debugger 🟡1～4（複驗）
+
+對應 `bug-reports.md`「[2026-12-07] 報告 - 強勢股分點離場」的 🟡。commit `f7012ba0`、`e369b32c`。🟡5 不改（說明即可）。
+
+### 改了什麼
+- 🟡1（Cody 選「晚上推薦那輪重抓」）：`main._update_branch_ranges(..., refresh_latest=True)`：迄日＝最新交易日的「拉回＋反彈」，
+  上次抓的時間早於當天 19:00（`BRANCH_REFRESH_HOUR`）就重抓；`publish_recommend` 在 `_publish_stock_chips` 前呼叫。
+  晚上抓過就不再抓；個股籌碼 data_key 含 branch 的 fetched_at，重抓後會重產。`storage/branch_ranges.fetched_at()` 新增。
+- **順手抓到的測試隔離問題**：`publish_recommend` 的舊測試會呼叫 `_update_branch_ranges`，原本預設 `data/screener.db` →
+  在 dev 跑 pytest 建出了 `data/screener.db`（在 master 跑就會寫真 DB、甚至連富邦）。改成 `BRANCH_DB_PATH` 呼叫當下才讀，
+  `tests/conftest.py` 導到 tmp；`test_default_db_path_is_isolated_in_tests` 擋。dev 建出的檔已刪。
+- 🟡2：回測 20 日報酬用還原價 `aclose`（`recommend.data.adj_multiplier／event_factors`，同個股籌碼）；篩強勢股仍用原始價。
+- 🟡3（Cody 選「都列」）：報告多 ③④「照 §8 字面：離場 vs 續抱」（有離場沒續抱 vs 有續抱沒離場，兩種都有的不算），① ② 不變。
+- 🟡4：`run(start=)` 篩樣本日 ≥ 2024-01-01；底部早於富邦起點另由 `fubon_earliest` 擋。`--start` 意義改成樣本日。
+- 規格 §7、§8 記上決定。
+
+### 資料來源相關
+- 沒變：行情 `daily_prices`；分點只經 `scrapers/fubon_branch.py`；還原用的除權息事件表是既有官方 `data/corporate_events.csv`。
+
+### 請 Debugger 驗證
+- [ ] 🟡1：晚上那輪只重抓「迄日＝最新交易日、19:00 前抓的」拉回段，抓過不再抓；一般收盤不受影響
+- [ ] 在 master 資料夾的情境跑 pytest 不會碰 `data/screener.db`（conftest 隔離）
+- [ ] 🟡2～4：回測報酬是還原價、樣本日從 2024-01 起、③④ 分組正確
+- [ ] 全套 pytest：1273 passed, 1 skipped
+
+### 實際產出（master DB 複本，scratchpad）
+- 把 49 段迄日 12/07 的 fetched_at 改成 17:01 → 一般收盤 `{'stocks': 49, 'fetched': 0}`；晚上那輪 `refresh_latest=True`
+  `{'stocks': 49, 'fetched': 49, 'failed': 0}`（真的連富邦，49 秒）；再跑一次 `fetched: 0`。
+- 回測空跑（不打富邦）：樣本 14,050 個，第一個 2024-01-05、最後 2026-12-07（之前第一個是 2024-03-08）。
+  2330 還原價有 1,629／1,683 天跟原始收盤不同（有套到除權息）。
+- 跑完全套 pytest，dev 沒有再出現 `data/screener.db`。
+
+### 特別注意
+- 明天（12/08）是第一次有晚上重抓；真的要確認 17:00 時富邦有沒有當天資料，可以比 17:00 跟 20:00 那輪抓到的同一段。

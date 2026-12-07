@@ -10,7 +10,8 @@ import export.stock_chips_data as scd
 
 def _seed(db, days=30):
     con = duckdb.connect(str(db))
-    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, close DOUBLE, volume BIGINT, change_pct DOUBLE)")
+    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, high DOUBLE, low DOUBLE, close DOUBLE, volume BIGINT, "
+                "change_pct DOUBLE)")
     con.execute("CREATE TABLE institutional (stock_id VARCHAR, date DATE, foreign_net BIGINT, trust_net BIGINT, "
                 "dealer_net BIGINT, total_net BIGINT)")
     con.execute("CREATE TABLE margin (stock_id VARCHAR, date DATE, margin_balance BIGINT, margin_change BIGINT, "
@@ -23,7 +24,7 @@ def _seed(db, days=30):
                 "major_holder_pledge_pct DOUBLE)")
     for d in pd.bdate_range(end="2026-11-27", periods=days).date:
         for sid, close in (("2345", 1600.0), ("3596", 150.0)):
-            con.execute("INSERT INTO daily_prices VALUES (?, ?, ?, 5000, 1.0)", [sid, d, close])
+            con.execute("INSERT INTO daily_prices VALUES (?, ?, ?, ?, ?, 5000, 1.0)", [sid, d, close, close, close])
             con.execute("INSERT INTO institutional VALUES (?, ?, -100000, 50000, 0, -50000)", [sid, d])
             con.execute("INSERT INTO margin VALUES (?, ?, 2800, 0, 6, 0)", [sid, d])
             con.execute("INSERT INTO foreign_holdings VALUES (?, ?, 55.0)", [sid, d])
@@ -61,7 +62,8 @@ def test_publish_writes_stock_sector_and_meta(env):
     assert sorted(r["stock_id"] for r in sectors["網通設備"]) == ["2345", "3596"]
     meta = _read(out / "_meta.json")
     assert meta["key"] == {"price": "2026-11-27:2", "inst": "2026-11-27:2", "margin": "2026-11-27:2",
-                           "foreign": "2026-11-27:2", "shareholder": "2026-11-27:2"} and meta["count"] == 2
+                           "foreign": "2026-11-27:2", "shareholder": "2026-11-27:2",
+                           "branch": None} and meta["count"] == 2   # 沒有 branch_ranges 表
 
 
 def test_publish_skips_same_key_and_reruns_on_new_data(env):
@@ -123,3 +125,76 @@ def test_unsafe_stock_id_skipped(env):
                  ).to_csv(uni, index=False, encoding="utf-8-sig")
     scd.publish(**kw)
     assert sorted(f.name for f in out.iterdir()) == ["2345.json", "_meta.json", "_sectors.json"]
+
+
+# ── 強勢股分點（規格 2026-12-07-branch-exit.md）────────────────────────────
+STRONG = [100] * 100 + [90, 85, 80] + [80 + 5.4 * i for i in range(1, 16)] + [150, 140, 130]
+BR = lambda side, rank, broker, b, s: {"side": side, "rank": rank, "broker": broker, "buy": b, "sell": s,  # noqa: E731
+                                       "net": b - s if side == "buy" else -(s - b)}
+
+
+def _make_strong(db, periods_to_save=("base", "rally", "after")):
+    """把 2345 的行情換成強勢股走勢，並存指定幾段的分點。回傳 swing。"""
+    from datetime import datetime
+
+    from processors.branch_exit import find_swing
+    from storage import branch_ranges as br
+    con = duckdb.connect(str(db))
+    con.execute("DELETE FROM daily_prices WHERE stock_id = '2345'")
+    days = pd.bdate_range(end="2026-11-27", periods=len(STRONG)).date
+    for d, c in zip(days, STRONG):
+        con.execute("INSERT INTO daily_prices VALUES ('2345', ?, ?, ?, ?, 5000, 1.0)", [d, c * 1.01, c * 0.99, c])
+    px = con.execute("SELECT date, high, low, close, volume FROM daily_prices WHERE stock_id = '2345'").df()
+    px["date"] = pd.to_datetime(px["date"]).dt.date
+    swing = find_swing(px)
+    br.ensure_table(con)
+    rows = {"base": [BR("buy", 1, "A", 30, 0)], "rally": [BR("buy", 1, "A", 50, 0), BR("buy", 2, "B", 40, 0)],
+            "after": [BR("sell", 1, "A", 0, 70)]}
+    for k in periods_to_save:
+        br.save_range(con, "2345", *swing["periods"][k], rows[k], datetime(2026, 11, 27, 17))
+    con.close()
+    return swing
+
+
+def test_strong_stock_json_has_branch(env):
+    db, _, out, kw = env
+    swing = _make_strong(db)
+    assert scd.publish(**kw) is True
+    b = _read(out / "2345.json")["branch"]
+    assert b["periods"]["rally"][1] == str(swing["high_date"])
+    assert [(r["broker"], r["status"]) for r in b["bottom"]] == [("A", "離場")]          # 30+50=80，賣 70
+    assert {r["broker"]: r["status"] for r in b["pushers"]} == {"A": "離場", "B": "進出不大"}
+    assert "branch" not in _read(out / "3596.json")                                    # 不是強勢股
+
+
+def test_strong_stock_missing_period_shows_error(env):
+    db, _, out, kw = env
+    _make_strong(db, periods_to_save=("base", "rally"))
+    scd.publish(**kw)
+    assert _read(out / "2345.json")["branch"]["error"] == "分點資料暫時抓不到"
+
+
+def test_old_db_without_branch_table_still_publishes(env):
+    db, _, out, kw = env
+    _make_strong(db, periods_to_save=())
+    con = duckdb.connect(str(db))
+    con.execute("DROP TABLE branch_ranges")
+    con.close()
+    assert scd.publish(**kw) is True
+    assert _read(out / "2345.json")["branch"]["error"] == "分點資料暫時抓不到"
+    assert "branch" not in _read(out / "3596.json")
+
+
+def test_new_branch_fetch_triggers_rerun(env):
+    from datetime import datetime
+
+    from storage import branch_ranges as br
+    db, _, _, kw = env
+    _make_strong(db)
+    assert scd.publish(**kw) is True
+    assert scd.publish(**kw) is False
+    con = duckdb.connect(str(db))
+    br.save_range(con, "2345", pd.Timestamp("2026-11-28").date(), pd.Timestamp("2026-11-28").date(), [],
+                  datetime(2026, 11, 28, 17))
+    con.close()
+    assert scd.publish(**kw) is True                                                    # 新抓一段分點就重產

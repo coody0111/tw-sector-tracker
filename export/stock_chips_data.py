@@ -12,13 +12,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from processors.branch_exit import build_payload, find_swing
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-PRICE_LOOKBACK_DAYS = 200                        # 60 個交易日＋4 週股價，日曆天抓寬一點
+PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
 _SAFE_ID = re.compile(r"^[0-9A-Za-z]{1,10}$")    # 股號直接當檔名，先擋怪字元
 _KEY_TABLES = (("price", "daily_prices"), ("inst", "institutional"), ("margin", "margin"),
@@ -42,6 +43,11 @@ def data_key(con) -> dict:
         d, n = con.execute(f"SELECT max(date), count(*) FILTER (WHERE date = (SELECT max(date) FROM {table})) "
                            f"FROM {table}").fetchone()
         out[key] = f"{str(d)[:10]}:{n}" if d is not None else None
+    try:                                          # 強勢股分點：每天新抓「拉回＋反彈」那段，抓到就要重產
+        t, n = con.execute("SELECT max(fetched_at), count(*) FROM branch_ranges").fetchone()
+        out["branch"] = f"{str(t)[:19]}:{n}" if t is not None else None
+    except duckdb.CatalogException:               # 舊 DB 還沒有這張表
+        out["branch"] = None
     return out
 
 
@@ -52,7 +58,7 @@ def _to_date(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
 
 
 def _prices(con, since: date, events_path) -> pd.DataFrame:
-    px = con.execute("SELECT stock_id, date, close, volume, change_pct FROM daily_prices WHERE date >= ?",
+    px = con.execute("SELECT stock_id, date, high, low, close, volume, change_pct FROM daily_prices WHERE date >= ?",
                      [since]).df()
     px["date"] = pd.to_datetime(px["date"])
     px = px.sort_values(["stock_id", "date"]).reset_index(drop=True)
@@ -79,7 +85,35 @@ def _load(con, newest: date | None, events_path) -> dict:
                          "WHERE date >= ?", sh_since)),
         "insider": _to_date(q("SELECT stock_id, report_date, company_shares, company_pledge_pct, major_holder_shares, "
                               "major_holder_pledge_pct FROM insider_holdings"), "report_date"),
+        "branch": _branch_rows(con),
     }
+
+
+def _branch_rows(con) -> pd.DataFrame:
+    try:
+        df = con.execute("SELECT stock_id, start_date, end_date, side, rank, broker, buy, sell, net "
+                         "FROM branch_ranges").df()
+    except duckdb.CatalogException:               # 舊 DB 還沒有這張表
+        return pd.DataFrame()
+    for c in ("start_date", "end_date"):
+        df[c] = pd.to_datetime(df[c]).dt.date
+    return df
+
+
+def branch_for(px: pd.DataFrame, ranges: pd.DataFrame) -> dict | None:
+    """強勢股分點區塊（規格 2026-12-07-branch-exit.md）：符合強勢股篩選才有。三段各找 branch_ranges 完全相同的
+    (起, 迄)；有任何一段沒抓到 → error 版（頁面寫「分點資料暫時抓不到」）。"""
+    if px is None or px.empty or "high" not in px:
+        return None
+    swing = find_swing(px)
+    if swing is None:
+        return None
+    got = {}
+    for period, (start, end) in swing["periods"].items():
+        rows = (ranges[(ranges["start_date"] == start) & (ranges["end_date"] == end)]
+                if ranges is not None and not ranges.empty else pd.DataFrame())
+        got[period] = None if rows.empty else [r for r in rows.to_dict("records") if r["side"] != "none"]
+    return build_payload(swing, got)
 
 
 def _by_stock(df: pd.DataFrame) -> dict:
@@ -109,7 +143,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         key = data_key(con)
         if not force and _old_key(out_dir / META_NAME) == key:
             return False
-        dates = [date.fromisoformat(v.split(":")[0]) for v in key.values() if v]
+        dates = [date.fromisoformat(key[k].split(":")[0]) for k, _ in _KEY_TABLES if key.get(k)]
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events_path).items()}
     finally:
         con.close()
@@ -125,6 +159,9 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         sector = r.meta_sector if isinstance(r.meta_sector, str) else ""
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
                               *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
+        branch = branch_for(tables["px"].get(sid, empty), tables["branch"].get(sid, empty))
+        if branch:
+            payload["branch"] = branch
         _write(out_dir / f"{sid}.json", payload)
         written.add(f"{sid}.json")
         if sector:

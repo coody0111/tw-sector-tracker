@@ -74,3 +74,16 @@ def test_samples_before_fubon_history_are_skipped(tmp_path, monkeypatch):
     monkeypatch.setattr(bt, "fetch_range", lambda *a, **k: calls.append(a) or [])
     res = bt.run(_db(tmp_path), earliest=date(2027, 1, 1))
     assert res["samples"] == [] and res["incomplete"] == 0 and calls == []
+
+
+def test_default_start_is_2024(monkeypatch, tmp_path):
+    seen = {}
+    real = bt._sample
+
+    def spy(sid, g, i, fetcher, earliest):
+        seen["earliest"] = earliest
+        return real(sid, g, i, fetcher, earliest)
+    monkeypatch.setattr(bt, "_sample", spy)
+    monkeypatch.setattr(bt, "fetch_range", lambda *a, **k: [])
+    bt.run(_db(tmp_path))
+    assert seen["earliest"] == date(2024, 1, 1)

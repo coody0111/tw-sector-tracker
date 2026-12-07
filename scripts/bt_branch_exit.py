@@ -1,7 +1,7 @@
 """強勢股分點離場回測（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §8）。
 
 問題：底部收籌碼分點／上漲段推升分點「離場」的強勢股，之後 20 個交易日報酬是不是比沒離場的差。
-樣本：DB 行情（daily_prices，2025-01 起）每週最後一個交易日，用跟頁面同一套 processors/branch_exit 規則。
+樣本：2024～2026（2026-12-07 Cody）每週最後一個交易日，用跟頁面同一套 processors/branch_exit 規則。
 分點：富邦（scrapers/fubon_branch.py），抓到的存進 branch_ranges，抓過不重抓；--max-requests 用完就停，
 再跑一次會從快取續抓。
 
@@ -32,6 +32,7 @@ WINDOW_ROWS = LOOKBACK_DAYS + BASE_DAYS + 20   # 每個樣本只取這麼多列�
 MAX_CONSECUTIVE_FAILS = 5
 FUBON_EARLIEST = date(2021, 11, 15)   # 2026-12-07 實測富邦最早有資料的日子（2021-11-01 已經查無）
 FUBON_MEASURED_ON = date(2026, 12, 7)
+BACKTEST_START = date(2024, 1, 1)     # 2026-12-07 Cody：回測只看 2024～2026
 
 
 def history_start(today: date | None = None) -> date:
@@ -129,7 +130,7 @@ def run(db_path: str, max_requests: int = 3000, earliest: date | None = None) ->
     """回傳 {"samples": [...], "requests": 這次打富邦幾次, "incomplete": 分點沒抓齊而略過的樣本數}。"""
     prices = _load_prices(db_path)
     fetcher = _Fetcher(db_path, max_requests)
-    earliest = earliest or history_start()
+    earliest = earliest or max(history_start(), BACKTEST_START)
     all_days = sorted({d for g in prices.values() for d in g["date"]})
     samples, incomplete = [], 0
     for t in week_ends(all_days):
@@ -174,10 +175,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--db", default="data/screener.db")
     ap.add_argument("--out", default=f"notes/{date.today()}-branch-exit-backtest.md")
+    ap.add_argument("--start", type=date.fromisoformat, default=None,
+                    help=f"樣本底部最早日期（預設 {BACKTEST_START}，且不早於富邦資料）")
     ap.add_argument("--max-requests", type=int, default=3000, help="這次最多打富邦幾次（約 1 秒一次）")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    result = run(args.db, args.max_requests)
+    earliest = max(args.start, history_start()) if args.start else None
+    result = run(args.db, args.max_requests, earliest)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(report(result), encoding="utf-8")
     print(f"樣本 {len(result['samples'])}、打富邦 {result['requests']} 次、未抓齊 {result['incomplete']} → {args.out}")

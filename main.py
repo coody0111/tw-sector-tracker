@@ -850,6 +850,82 @@ def _sync_weekly(push: bool, push_failures: list | None = None) -> dict | None:
     return None
 
 
+BRANCH_MAX_REQUESTS = 400          # 一輪最多打富邦幾次（55 檔 × 3 段 ≈ 165；第一天全新也夠）
+BRANCH_MAX_CONSECUTIVE_FAILS = 5   # 連續失敗幾次就整輪停（富邦掛了，不要每檔等 20 秒逾時）
+
+
+def _branch_todo(db_path: str) -> tuple[int, list]:
+    """強勢股的三段區間裡，branch_ranges 還沒有的 → (強勢股檔數, [(股號, [(段, 起, 迄), ...]), ...])。
+    只開一下連線就關，抓富邦的幾分鐘不佔 DB（Telegram 查股也要用）。"""
+    from processors.branch_exit import PERIODS, find_swing
+    from storage import branch_ranges as br
+    con = connect_rw(db_path)
+    try:
+        br.ensure_table(con)
+        px = con.execute("SELECT stock_id, date, high, low, close, volume FROM daily_prices "
+                         "WHERE date >= (SELECT max(date) FROM daily_prices) - INTERVAL 260 DAY").df()
+        px["date"] = pd.to_datetime(px["date"]).dt.date
+        stocks, todo = 0, []
+        for sid, g in px.groupby("stock_id"):
+            swing = find_swing(g)
+            if swing is None:
+                continue
+            stocks += 1
+            need = [(p, *swing["periods"][p]) for p in PERIODS
+                    if not br.has_range(con, sid, *swing["periods"][p])]
+            if need:
+                todo.append((sid, need))
+        return stocks, todo
+    finally:
+        con.close()
+
+
+def _save_branch_range(db_path: str, sid: str, start, end, rows: list) -> None:
+    from storage import branch_ranges as br
+    con = connect_rw(db_path)
+    try:
+        br.save_range(con, sid, start, end, rows, datetime.now())
+    finally:
+        con.close()
+
+
+def _update_branch_ranges(realtime: bool, db_path: str = "data/screener.db",
+                          max_requests: int = BRANCH_MAX_REQUESTS) -> dict:
+    """強勢股分點（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
+    存 branch_ranges。某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
+    失敗只記 log，不影響頁面與推薦。回傳 {"stocks", "fetched", "failed"}。"""
+    out = {"stocks": 0, "fetched": 0, "failed": 0}
+    if realtime:
+        return out
+    from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range
+    try:
+        out["stocks"], todo = _branch_todo(db_path)
+        streak = 0
+        for sid, need in todo:
+            for period, start, end in need:
+                if out["fetched"] + out["failed"] >= max_requests:
+                    logger.warning("分點：這輪已打 %d 次富邦，剩下的下次收盤再抓", max_requests)
+                    return out
+                try:
+                    rows = fetch_range(sid, start, end)
+                except (FubonFetchError, FubonLayoutError) as exc:
+                    out["failed"] += 1
+                    streak += 1
+                    logger.warning("分點 %s %s 抓不到：%s", sid, period, exc)
+                    if streak >= BRANCH_MAX_CONSECUTIVE_FAILS:
+                        logger.error("分點：富邦連續 %d 次失敗，這輪停止（下次收盤再試）", streak)
+                        return out
+                    break                                    # 規格 §7：該檔這次失敗，換下一檔
+                streak = 0
+                _save_branch_range(db_path, sid, start, end, rows)
+                out["fetched"] += 1
+    except Exception as exc:
+        logger.error("分點更新失敗（下次收盤重試）：%s", exc)
+    finally:
+        logger.info("分點：強勢股 %d 檔，新抓 %d 段、失敗 %d 段", out["stocks"], out["fetched"], out["failed"])
+    return out
+
+
 def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
     """個股籌碼 JSON（2026-11-30 Cody，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）：
     收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
@@ -1803,6 +1879,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("docs/momentum.html 沒有更新（decision_table 為空，可能是當天無掃描命中或資料源失敗）")
 
         if not realtime:
+            _update_branch_ranges(realtime)      # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
 
         # git_pushed 要反映 _push_html() 實際有沒有推成功，不是「有沒有呼叫 push」這個

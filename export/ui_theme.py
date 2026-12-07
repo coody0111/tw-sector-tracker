@@ -4,6 +4,8 @@ import hashlib
 from datetime import date, datetime
 from html import escape as _html_escape
 
+from export.report_styles import PAGE_CSS as REPORT_CSS
+
 # 共用樣式前後的標記：export/page_shell.py 靠它把已經產好的頁面（歷史存檔、每週才重產的頁）換成最新樣式。
 CSS_START, CSS_END = "/*ui-shell*/", "/*/ui-shell*/"
 
@@ -25,7 +27,7 @@ table,.num{font-variant-numeric:tabular-nums}
 """ + r"""
 /* 頁內 sticky 元素須讓出頁首實際高度，由頁首的 ResizeObserver 更新。 */
 :root{--ui-sans:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
-body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;line-height:1.55}
+body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;font-variant-numeric:tabular-nums;line-height:1.55}
 button,input,select{font-family:inherit}
 /* 頁首一律 border-box：沒有全域 reset 的頁面（report／weekly）按鈕會變 44px、頁首 72px（2026-11-30 Cody「每一個點進去都怪怪的」） */
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
@@ -330,10 +332,10 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
     return f"{d.isoformat()}（週{_WEEKDAYS[d.weekday()]}）{note}｜更新 {t}"
 
 
-# 頁首版本＝共用樣式＋頁首 script＋導覽的雜湊，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
+# 頁首版本含共用樣式、報告樣式、頁首 script 與導覽，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
 # 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁
 # （2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的）。
-UI_VERSION = hashlib.sha1((SHARED_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + _HEADER_SEARCH_JS + SORTABLE_TABLE_JS
+UI_VERSION = hashlib.sha1((SHARED_CSS + REPORT_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + _HEADER_SEARCH_JS + SORTABLE_TABLE_JS
                            + repr((NAV_MAIN, NAV_TOOLS))).encode("utf-8")).hexdigest()[:10]
 
 

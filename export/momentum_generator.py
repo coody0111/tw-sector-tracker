@@ -365,63 +365,47 @@ def build_streak_cards(limit_up_results: list) -> list:
 
 
 _CSS = SHARED_CSS + """
-:root{--bg:#080B12;--panel:#0F1420;--panel-2:#161D2C;--border:#293346;
-  --ink:#DADFE8;--ink-2:#98A0B4;--ink-3:#636B80;--up:#E6432F;--down:#37B25C;
-  --accent:#F0BB55;--tier-super:#F0BB55;--tier-strong:#4FC46A;--tier-mid:#8B94AC;
-  --tier-weak:#E08A3E;--tier-superweak:#E6432F;
-  --sans:var(--ui-sans);
-  --mono:ui-monospace,"IBM Plex Mono","Cascadia Code","Roboto Mono",monospace;}
 *{box-sizing:border-box}
-.tabular{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tabular{font-family:var(--ui-mono);font-variant-numeric:tabular-nums}
 a{color:inherit}
-.skip-link{position:absolute;left:-999px;top:0;background:var(--panel);color:var(--ink);padding:8px 14px;z-index:100}
+.skip-link{position:absolute;left:-999px;top:0;background:var(--ui-surface);color:var(--ui-ink);padding:8px 14px;z-index:100}
 .skip-link:focus{left:8px;top:8px}
-button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.notice{margin:0;padding:10px 16px;border:1px solid var(--border);border-radius:8px;color:var(--ink-2);font-size:.8rem}
-.permission-banner{margin:0 0 20px;padding:18px 20px;border-radius:10px;border:1px solid var(--border);border-left:4px solid var(--tier-mid)}
-.permission-banner[data-permission="normal"]{border-left-color:var(--tier-strong)}
-.permission-banner[data-permission="selective"]{border-left-color:var(--accent)}
-.permission-banner[data-permission="defensive"]{border-left-color:var(--tier-superweak)}
-.permission-banner[data-permission="unknown"]{border-left-color:var(--ink-3)}
-.permission-banner h2{margin:0 0 6px;font-size:1.1rem}
-.permission-banner p{margin:4px 0;color:var(--ink-2);font-size:.85rem}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--ui-muted);outline-offset:2px}
+.notice{margin:0;padding:10px 16px;border:1px solid var(--ui-border);border-radius:8px;color:var(--ui-muted);font-size:.8rem}
+.permission-banner{margin:0 0 20px;padding:18px 20px;border-radius:var(--ui-radius);border:1px solid var(--ui-border)}
+.permission-banner h2{margin:0 0 6px;font-size:1.125rem}
+.permission-banner p{margin:4px 0;color:var(--ui-muted);font-size:.85rem}
 .section-head{margin:28px 0 10px}
-.section-head h2{font-size:1rem;margin:0}
+.section-head h2{font-size:1.125rem;margin:0}
 .sector-grid{display:flex;gap:10px;flex-wrap:wrap;margin:0}
-.sector-card{border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:var(--panel);min-width:150px}
-.sector-card .rank{color:var(--accent);font-weight:700;font-family:var(--mono)}
-.sector-card .state{font-size:.72rem;color:var(--ink-2)}
+.sector-card{border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;background:var(--ui-surface);min-width:150px}
+.sector-card .rank{color:var(--ui-muted);font-weight:700;font-family:var(--ui-mono)}
+.sector-card .state{font-size:.72rem;color:var(--ui-muted)}
 table.decision-table{width:100%;border-collapse:collapse;margin:0}
-.decision-table th,.decision-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:.82rem}
-.decision-table th{color:var(--ink-3);font-weight:600;font-size:.72rem;text-transform:uppercase}
-.decision-table tbody tr{background:var(--panel);box-shadow:inset 2px 0 0 transparent}.decision-table tbody tr:hover{background:var(--panel-2);box-shadow:inset 2px 0 0 var(--accent)}
-.tier-badge{padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:600}
-.tier-badge[data-tier="超強"]{color:var(--tier-super)}
-.tier-badge[data-tier="強"]{color:var(--tier-strong)}
-.tier-badge[data-tier="整理"]{color:var(--tier-mid)}
-.tier-badge[data-tier="弱"]{color:var(--tier-weak)}
-.tier-badge[data-tier="超弱"]{color:var(--tier-superweak)}
-.label-badge{padding:3px 10px;border-radius:12px;font-size:.72rem;font-weight:600;border:1px solid var(--border)}
-.up{color:var(--up)}.down{color:var(--down)}
+.decision-table th,.decision-table td{padding:8px 10px;border-bottom:1px solid var(--ui-border);text-align:left;font-size:.875rem}
+.decision-table th:nth-child(3),.decision-table th:nth-child(4),.decision-table td:nth-child(3),.decision-table td:nth-child(4){text-align:right}
+.decision-table th{color:var(--ui-muted);font-weight:600;font-size:.72rem;text-transform:uppercase}
+.decision-table tbody tr{background:var(--ui-surface)}.decision-table tbody tr:hover{background:var(--ui-surface-2)}
+.tier-badge{padding:2px 8px;border:1px solid var(--ui-border-strong);color:var(--ui-muted);border-radius:4px;font-size:.72rem;font-weight:600}
+.label-badge{padding:3px 10px;border-radius:12px;font-size:.72rem;font-weight:600;border:1px solid var(--ui-border)}
+.up{color:var(--ui-up)}.down{color:var(--ui-down)}
 details.evidence{margin-top:4px}
-details.evidence summary{cursor:pointer;font-size:.76rem;color:var(--ink-2)}
-.evidence-list{margin:6px 0 0;padding-left:18px;font-size:.78rem;color:var(--ink-2)}
-.evidence-list li[data-pass="true"]{color:var(--tier-strong)}
-.evidence-list li[data-pass="false"]{color:var(--ink-3)}
-.risk-zone{margin:28px 0;padding:16px 20px;border:1px solid var(--tier-superweak);border-radius:10px}
+details.evidence summary{cursor:pointer;font-size:.76rem;color:var(--ui-muted)}
+.evidence-list{margin:6px 0 0;padding-left:18px;font-size:.78rem;color:var(--ui-muted)}
+.risk-zone{margin:28px 0;padding:16px 20px;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
 .risk-zone h2{margin:0 0 10px;font-size:1rem}
 .streak-grid{display:flex;gap:10px;flex-wrap:wrap;margin:0}
-.streak-card{border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:var(--panel)}
+.streak-card{border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;background:var(--ui-surface)}
 .overflow-wrap{overflow-x:auto}
 tbody[hidden]{display:none}
-.decision-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--border)}
-.decision-tab-btn{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ink-2);
+.decision-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--ui-border)}
+.decision-tab-btn{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ui-muted);
   padding:8px 12px;font-size:.8rem;font-family:inherit;cursor:pointer}
-.decision-tab-btn:hover{color:var(--ink)}
-.decision-tab-btn.active{color:var(--ink);border-bottom-color:var(--accent)}
-.decision-tab-btn .cnt{color:var(--ink-3);font-family:var(--mono);font-size:.72rem;margin-left:3px}
-.decision-tab-btn.active .cnt{color:var(--accent)}
-.decision-empty{color:var(--ink-3);text-align:center;padding:20px 0!important}
+.decision-tab-btn:hover{color:var(--ui-ink)}
+.decision-tab-btn.active{color:var(--ui-ink);border-bottom-color:var(--ui-muted)}
+.decision-tab-btn .cnt{color:var(--ui-muted);font-family:var(--ui-mono);font-size:.72rem;margin-left:3px}
+.decision-tab-btn.active .cnt{color:var(--ui-muted)}
+.decision-empty{color:var(--ui-muted);text-align:center;padding:20px 0!important}
 """
 
 
@@ -458,7 +442,7 @@ def _sector_priority_html(sector_priority: list) -> str:
         )
     return (
         '<div class="section-head"><h2>主流族群 Top 5</h2>'
-        '<p style="color:var(--ink-3);font-size:.78rem">觀察分為實驗性分數，用於決定優先展開順序，不直接產生買賣動作。</p></div>'
+        '<p style="color:var(--ui-muted);font-size:.78rem">觀察分為實驗性分數，用於決定優先展開順序，不直接產生買賣動作。</p></div>'
         f'<div class="sector-grid">{"".join(cards)}</div>'
     )
 
@@ -482,7 +466,7 @@ def _decision_table_html(decision_table: list) -> str:
         rows.append(
             "<tr>"
             f'<td><strong>{_esc(row["stock_name"])}</strong> {_esc(row["stock_id"])}'
-            f'<div style="color:var(--ink-3);font-size:.72rem">{_esc(row["meta_sector"])} · {_esc(row["sector_state"])}</div></td>'
+            f'<div style="color:var(--ui-muted);font-size:.72rem">{_esc(row["meta_sector"])} · {_esc(row["sector_state"])}</div></td>'
             f'<td><span class="tier-badge" data-tier="{_esc(row["strength_tier"])}">{_esc(row["strength_tier"])}</span></td>'
             + rs_cell
             + f'<td>{_pct_str(row.get("daily_excess_pct"))}</td>'
@@ -490,7 +474,7 @@ def _decision_table_html(decision_table: list) -> str:
             "<td><details class=\"evidence\"><summary>展開證據</summary>"
             f'<strong style="font-size:.76rem">進場</strong>{_evidence_list(row["entry_evidence"])}'
             f'<strong style="font-size:.76rem">出場</strong>{_evidence_list(row["exit_evidence"])}'
-            f'<div style="font-size:.74rem;color:var(--ink-3);margin-top:6px" class="tabular">'
+            f'<div style="font-size:.74rem;color:var(--ui-muted);margin-top:6px" class="tabular">'
             f'MA5 {row["ma"]["ma5"]} · MA10 {row["ma"]["ma10"]} · MA20 {row["ma"]["ma20"]} · MA60 {row["ma"]["ma60"]}</div>'
             "</details></td></tr>"
         )
@@ -558,7 +542,7 @@ def _risk_zone_html(risk_zone: dict) -> str:
     )
     return (
         '<div class="risk-zone"><h2>急殺風險區</h2>'
-        '<p style="color:var(--ink-2);font-size:.8rem">僅市場許可為防禦模式時顯示。以下為抗跌候選與流動性風險提醒，'
+        '<p style="color:var(--ui-muted);font-size:.8rem">僅市場許可為防禦模式時顯示。以下為抗跌候選與流動性風險提醒，'
         '不代表放空或出場委託指令。</p>'
         f'<div><strong>抗跌候選（今日抗跌差 &gt; 0）</strong><ul class="evidence-list">{resilient_rows or "<li>無</li>"}</ul></div>'
         f'<div><strong>跌停風險（流動性受限，實際委託可能無法成交）</strong><ul class="evidence-list">{limit_down_rows or "<li>無</li>"}</ul></div>'
@@ -571,7 +555,7 @@ def _streak_cards_html(streak_cards: list) -> str:
         return ""
     cards = "".join(
         f'<div class="streak-card"><strong>{_esc(c["stock_name"])}</strong> {_esc(c["stock_id"])}'
-        f'<div class="tabular" style="font-size:.78rem;color:var(--ink-2)">連續收近漲停 {c["limit_up_streak"]} 天'
+        f'<div class="tabular" style="font-size:.78rem;color:var(--ui-muted)">連續收近漲停 {c["limit_up_streak"]} 天'
         f' · 量縮 {"是" if c["volume_declining_streak"] else ("否" if c["volume_declining_streak"] is False else "─")}'
         f' · 起漲量能確認 {"是" if c["breakout_volume_confirmed"] else ("否" if c["breakout_volume_confirmed"] is False else "─")}</div></div>'
         for c in streak_cards

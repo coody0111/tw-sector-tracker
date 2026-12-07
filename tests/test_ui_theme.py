@@ -163,14 +163,14 @@ def test_closing_sector_drawer_clears_meta_hash():
 
 
 def test_skv_more_button_keeps_outline_style():
-    """拿掉「查其他個股」框時 .skv-more 的基本規則被搬到覆寫規則後面，按鈕變黃底（2026-12-06 Debugger 🔴）。
-    透明灰框的覆寫規則一定要排在基本規則後面。"""
-    import inspect
-    import export.stock_chips_view as v
-    src = inspect.getsource(v)
-    base = src.index(".skv-more{min-height:44px")
-    outline = src.index(".skv-more{background:transparent")
-    assert base < outline
+    """展開完整週數是透明灰框按鈕（2026-12-06 Debugger 🔴）。"""
+    from export.stock_chips_view import STOCK_VIEW_CSS
+
+    rules = re.findall(r"\.skv-more\s*\{([^}]+)\}", STOCK_VIEW_CSS)
+    assert len(rules) == 1
+    declarations = dict(declaration.split(":", 1) for declaration in rules[0].split(";"))
+    assert declarations["background"] == "transparent"
+    assert declarations["border"] == "1px solid var(--ui-border-strong)"
 
 
 def test_search_handles_missing_index():

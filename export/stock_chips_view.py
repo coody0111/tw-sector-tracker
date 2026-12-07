@@ -21,16 +21,16 @@ function scLots(v) {
   return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US') + ' 張';
 }
 function scColor(v) {
-  return v > 0 ? 'var(--ui-up,#E6432F)' : v < 0 ? 'var(--ui-down,#37B25C)' : 'var(--ui-ink-2,#98A0B4)';
+  return v > 0 ? 'var(--ui-up)' : v < 0 ? 'var(--ui-down)' : 'var(--ui-ink-2)';
 }
-// 正負長條：正的往上（紅）、負的往下（綠）、null 是灰色細線（沒資料，不當 0）
-function scBars(values, height, titles, label, paint = scColor) {
+// 正負長條：正的往上、負的往下、null 是灰色細線（沒資料，不當 0）
+function scBars(values, height, titles, label, paint = value => value > 0 ? 'var(--ui-text)' : 'var(--ui-muted)') {
   const nums = values.filter(v => v !== null && v !== undefined).map(Math.abs);
   const max = Math.max(...nums, 0) || 1;
   const half = height / 2;
   const cols = values.map((v, i) => {
     const t = titles && titles[i] ? ` title="${scEsc(titles[i])}"` : '';
-    if (v === null || v === undefined) return `<span${t}><i style="top:${half - 1}px;height:2px;background:var(--ui-border,#293346)"></i></span>`;
+    if (v === null || v === undefined) return `<span${t}><i style="top:${half - 1}px;height:2px;background:var(--ui-border)"></i></span>`;
     const h = Math.max(1, Math.abs(v) / max * (half - 2));
     const top = v >= 0 ? half - h : half;
     return `<span${t}><i style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px;background:${paint(v === 0 ? 1 : v)}"></i></span>`;
@@ -38,17 +38,17 @@ function scBars(values, height, titles, label, paint = scColor) {
   return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;grid-template-columns:repeat(${values.length},minmax(0,1fr))">`
     + `<b class="sc-zero" style="top:${half}px"></b>${cols}</div>`;
 }
-// 一般長條（只有正值，例如融資餘額）：從底部往上，用強調色
+// 一般長條（只有正值，例如融資餘額）：從底部往上
 function scColumns(values, height, titles, label) {
   const max = Math.max(...values.filter(v => v !== null && v !== undefined), 0) || 1;
   const cols = values.map((v, i) => {
     const t = titles && titles[i] ? ` title="${scEsc(titles[i])}"` : '';
     const h = v ? Math.max(1, v / max * (height - 2)) : 0;
-    return `<span${t}><i style="top:${(height - h).toFixed(1)}px;height:${h.toFixed(1)}px;background:var(--ui-accent,#F0BB55);opacity:.75"></i></span>`;
+    return `<span${t}><i style="top:${(height - h).toFixed(1)}px;height:${h.toFixed(1)}px;background:var(--ui-muted);opacity:.75"></i></span>`;
   }).join('');
-  return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;border-bottom:1px solid var(--ui-border,#293346);grid-template-columns:repeat(${values.length},minmax(0,1fr))">${cols}</div>`;
+  return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;border-bottom:1px solid var(--ui-border);grid-template-columns:repeat(${values.length},minmax(0,1fr))">${cols}</div>`;
 }
-function scLine(values, height, label, paint = 'var(--ui-accent,#F0BB55)') {
+function scLine(values, height, label, paint = 'var(--ui-muted)') {
   const pts = values.map((v, i) => [i, v]).filter(p => p[1] !== null && p[1] !== undefined);
   if (pts.length < 2) return '';
   const vs = pts.map(p => p[1]);
@@ -71,22 +71,22 @@ _SHARED_CSS = """
 .sc-bars{position:relative;display:grid;gap:2px}
 .sc-bars span{position:relative;min-width:0}
 .sc-bars i{position:absolute;left:0;right:0;border-radius:2px}
-.sc-zero{position:absolute;left:0;right:0;border-top:1px dashed var(--ui-border-strong,#37435C)}
+.sc-zero{position:absolute;left:0;right:0;border-top:1px dashed var(--ui-border-strong)}
 .sc-line{display:block;width:100%}
 """
 
 STOCK_CARD_CSS = _SHARED_CSS + """
 .sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-muted);font-size:.74rem;white-space:nowrap}
-.sc-mini{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ui-border,#293346)}
+.sc-mini{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ui-border)}
 .sc-mini-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
 .sc-mini-head b{font-size:.9rem}
-.sc-mini-head small{color:var(--ui-ink-3,#636B80);font-size:.68rem}
-.sc-mini-row{display:grid;grid-template-columns:48px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:8px 10px;background:var(--ui-panel-2,#161D2C);border-radius:6px}
+.sc-mini-head small{color:var(--ui-ink-3);font-size:.68rem}
+.sc-mini-row{display:grid;grid-template-columns:48px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:8px 10px;background:var(--ui-panel-2);border-radius:6px}
 .sc-mini-row>b{font-size:.8rem}
-.sc-mini-row>div:last-child{color:var(--ui-ink-2,#98A0B4);font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.45}
+.sc-mini-row>div:last-child{color:var(--ui-ink-2);font-size:.72rem;font-variant-numeric:tabular-nums;line-height:1.45}
 .sc-mini-link{justify-self:end;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:6px;color:var(--ui-text);font-weight:700;text-decoration:none}
 .sc-mini-link:hover,.sc-mini-link:focus-visible{background:var(--ui-surface-2);text-decoration:underline}
-.sc-mini-loading{color:var(--ui-ink-3,#636B80);font-size:.74rem}
+.sc-mini-loading{color:var(--ui-ink-3);font-size:.74rem}
 @media (max-width:540px){.sc-mini-row{grid-template-columns:40px minmax(0,1fr);}.sc-mini-row>div:last-child{grid-column:1/-1}}
 """
 
@@ -144,52 +144,51 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
 .skv>*{min-width:0}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
-.skv a{color:var(--ui-accent,#F0BB55);text-decoration:none}.skv a:hover{text-decoration:underline}
-.skv-crumb{font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
+.skv a{color:var(--ui-ink);text-decoration:underline;text-underline-offset:3px}
+.skv-crumb{font-size:.76rem;color:var(--ui-ink-2)}
 .skv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
 .skv-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
 .skv-title h1{margin:0;font-size:2rem;font-weight:800}
-.skv-title .id{color:var(--ui-ink-2,#98A0B4);font-size:1.05rem}
+.skv-title .id{color:var(--ui-ink-2);font-size:1.05rem}
 .skv-title .px{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
-.skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2,#98A0B4)}
-.skv-more{min-height:44px;padding:0 14px;border:0;border-radius:6px;background:var(--ui-accent,#F0BB55);color:#080B12;font-weight:800;cursor:pointer}
-.skv-more{background:transparent;border:1px solid var(--ui-border-strong,#37435C);color:var(--ui-ink-2,#98A0B4);min-height:36px;justify-self:start}
+.skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2)}
+.skv-more{min-height:36px;justify-self:start;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:transparent;color:var(--ui-ink-2);font:inherit;font-weight:800;cursor:pointer}
 .skv-h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
-.skv-h2 h2{margin:0;font-size:1.1rem;font-weight:800}
-.skv-h2 small{color:var(--ui-ink-3,#636B80);font-size:.74rem}
-.skv-card{display:grid;gap:12px;padding:18px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border,#293346);border-radius:6px;min-width:0}
-.skv-card.ref h2{color:var(--ui-ink-2,#98A0B4)}
+.skv-h2 h2{margin:0;font-size:1.125rem;font-weight:800}
+.skv-h2 small{color:var(--ui-ink-3);font-size:.74rem}
+.skv-card{display:grid;gap:12px;padding:18px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);min-width:0}
+.skv-card.ref h2{color:var(--ui-ink-2)}
 .skv-stats{display:flex;flex-wrap:wrap;gap:10px}
-.skv-stat{min-width:140px;padding:10px 14px;background:var(--ui-panel-2,#161D2C);border-radius:6px}
-.skv-stat span{display:block;font-size:.7rem;color:var(--ui-ink-2,#98A0B4)}
+.skv-stat{min-width:140px;padding:10px 14px;background:var(--ui-panel-2);border-radius:6px}
+.skv-stat span{display:block;font-size:.7rem;color:var(--ui-ink-2)}
 .skv-stat b{display:block;font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
-.skv-stat small{display:block;font-size:.7rem;color:var(--ui-ink-3,#636B80)}
+.skv-stat small{display:block;font-size:.7rem;color:var(--ui-ink-3)}
 .skv-sigs{display:grid;gap:10px}
-.skv-sig{display:grid;gap:4px;padding:12px 14px;background:var(--ui-panel,#0F1420);border:1px solid var(--ui-border,#293346);border-radius:6px}
-.skv-sig.on{background:rgba(240,187,85,.08);border-color:rgba(240,187,85,.55)}
+.skv-sig{display:grid;gap:4px;padding:12px 14px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:6px}
+.skv-sig.on{background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
 .skv-sig div{display:flex;align-items:center;gap:8px}
-.skv-sig .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ui-ink-3,#636B80);box-sizing:border-box}
-.skv-sig.on .dot{background:var(--ui-accent,#F0BB55);border-color:var(--ui-accent,#F0BB55)}
-.skv-sig b{font-size:.95rem}.skv-sig:not(.on) b{color:var(--ui-ink-2,#98A0B4)}
-.skv-sig em{margin-left:auto;font-style:normal;font-size:.7rem;color:var(--ui-ink-3,#636B80)}.skv-sig.on em{color:var(--ui-accent,#F0BB55);font-weight:700}
-.skv-sig p{margin:0;font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
-.skv-observe{font-size:.7rem;padding:1px 7px;border:1px dashed var(--ui-border-strong,#37435C);border-radius:5px;color:var(--ui-ink-2,#98A0B4)}
-.skv-label{font-size:.76rem;color:var(--ui-ink-2,#98A0B4)}
-.skv-axis{display:grid;gap:2px;font-size:.6rem;color:var(--ui-ink-3,#636B80);text-align:center;font-variant-numeric:tabular-nums}
+.skv-sig .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ui-ink-3);box-sizing:border-box}
+.skv-sig.on .dot{background:var(--ui-muted);border-color:var(--ui-muted)}
+.skv-sig b{font-size:.95rem}.skv-sig:not(.on) b{color:var(--ui-ink-2)}
+.skv-sig em{margin-left:auto;font-style:normal;font-size:.7rem;color:var(--ui-ink-3)}.skv-sig.on em{color:var(--ui-muted);font-weight:700}
+.skv-sig p{margin:0;font-size:.76rem;color:var(--ui-ink-2)}
+.skv-observe{font-size:.7rem;padding:1px 7px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2)}
+.skv-label{font-size:.76rem;color:var(--ui-ink-2)}
+.skv-axis{display:grid;gap:2px;font-size:.6rem;color:var(--ui-ink-3);text-align:center;font-variant-numeric:tabular-nums}
 .skv-axis span{overflow:visible;white-space:nowrap}
-.skv-line{background:var(--ui-panel-2,#161D2C);border-radius:4px}
+.skv-line{background:var(--ui-panel-2);border-radius:4px}
 .skv-table-wrap{overflow-x:auto}
 .skv table{width:100%;border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums}
-.skv th,.skv td{padding:6px 8px;border-bottom:1px solid #1c2433;text-align:right;white-space:nowrap}
-.skv th{color:var(--ui-ink-2,#98A0B4);font-size:.74rem;font-weight:600;border-bottom-color:var(--ui-border,#293346)}
+.skv th,.skv td{padding:6px 8px;border-bottom:1px solid var(--ui-border);text-align:right;white-space:nowrap}
+.skv th{color:var(--ui-ink-2);font-size:.74rem;font-weight:600;border-bottom-color:var(--ui-border)}
 .skv th:first-child,.skv td:first-child,.skv th.l,.skv td.l{text-align:left}
-.skv th button{all:unset;cursor:pointer}.skv th button:hover,.skv th button:focus-visible{color:var(--ui-ink,#DADFE8);text-decoration:underline}
-.skv th[aria-sort]:not([aria-sort="none"]){color:var(--ui-accent,#F0BB55)}
-.skv tr.me td{background:rgba(240,187,85,.10)}
+.skv th button{all:unset;cursor:pointer}.skv th button:hover,.skv th button:focus-visible{color:var(--ui-ink);text-decoration:underline}
+.skv th[aria-sort]:not([aria-sort="none"]){color:var(--ui-muted)}
+.skv tr.me td{background:var(--ui-surface-2)}
 .skv tr.me a{font-weight:800}
-.skv-peer a{color:var(--ui-ink,#DADFE8)}
-.skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3,#636B80)}
-.skv-empty{padding:16px;border:1px dashed var(--ui-border-strong,#37435C);border-radius:6px;color:var(--ui-ink-2,#98A0B4);text-align:center}
+.skv-peer a{color:var(--ui-ink)}
+.skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3)}
+.skv-empty{padding:16px;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-ink-2);text-align:center}
 @media (max-width:540px){.skv-title h1{font-size:1.6rem}}
 """
 
@@ -315,7 +314,7 @@ function _skvMargin(p) {
     <div class="skv-stats">
       ${_skvStat('融資餘額', last.margin.toLocaleString('en-US') + ' 張', null, `${days.length} 日高點 ${max.toLocaleString('en-US')}（${peak.date.slice(5)}）`)}
       ${_skvStat('融資佔比', (m.financed_pct ?? '—') + '%', null, '融資股數 ÷ 發行股數')}
-      ${_skvStat('融資維持率（估）', maint === null ? '—' : maint + '%', maint !== null && maint < 130 ? 'var(--ui-accent,#F0BB55)' : null, '估計值，130% 追繳')}
+      ${_skvStat('融資維持率（估）', maint === null ? '—' : maint + '%', maint !== null && maint < 130 ? 'var(--ui-muted)' : null, '估計值，130% 追繳')}
       ${_skvStat('融券餘額 · 券資比', `${last.short.toLocaleString('en-US')} 張 · ${m.short_ratio ?? '—'}%`, null, '')}
     </div>
     <div class="skv-label">融資餘額（張）</div>
@@ -358,14 +357,14 @@ function _skvPeers(p, rows) {
     return `<th aria-sort="${sort}"><button type="button" onclick="skvSortBy('${k}')">${label}${k === key ? (asc ? ' ▲' : ' ▼') : ''}</button></th>`;
   }).join('');
   const body = sorted.map((r, i) => `<tr class="${r.stock_id === p.stock_id ? 'me' : ''}"><td>${i + 1}</td>`
-    + `<td class="l skv-peer"><a href="#stock=${encodeURIComponent(r.stock_id)}">${scEsc(r.name)}</a> <small style="color:var(--ui-ink-3,#636B80)">${scEsc(r.stock_id)}</small></td>`
+    + `<td class="l skv-peer"><a href="#stock=${encodeURIComponent(r.stock_id)}">${scEsc(r.name)}</a> <small style="color:var(--ui-ink-3)">${scEsc(r.stock_id)}</small></td>`
     + _SKV_COLS.map(([k, , fmt]) => k === 'inst_ratio' && r.low_volume
-      ? `<td style="color:var(--ui-ink-3,#636B80)" title="20 日均量 ${r.avg_vol20 ?? '—'} 張">${fmt(r[k])} <small>量少</small></td>`
+      ? `<td style="color:var(--ui-ink-3)" title="20 日均量 ${r.avg_vol20 ?? '—'} 張">${fmt(r[k])} <small>量少</small></td>`
       : `<td style="color:${scColor(r[k])}">${fmt(r[k])}</td>`).join('')
-    + `<td class="l" style="color:var(--ui-accent,#F0BB55);font-size:.76rem">${(r.signals || []).map(k => _SKV_SIG_NAMES[k] || k).join(' · ') || '—'}</td></tr>`).join('');
+    + `<td class="l" style="color:var(--ui-muted);font-size:.76rem">${(r.signals || []).map(k => _SKV_SIG_NAMES[k] || k).join(' · ') || '—'}</td></tr>`).join('');
   return `<section class="skv-card" aria-labelledby="skv-peer-h">
     <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
-      <small style="font-size:.82rem;color:var(--ui-ink-2,#98A0B4)">法人買超量比 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink,#DADFE8)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
+      <small style="font-size:.82rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
     <div class="skv-table-wrap"><table><thead><tr><th>#</th><th class="l">股票</th>${head}<th class="l">燈號</th></tr></thead><tbody>${body}</tbody></table></div>
     <p class="skv-note">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量；均量不到 300 張標「量少」、排在後面。只比主族群。點股票切換到那檔的籌碼頁。</p>
   </section>`;
@@ -389,8 +388,8 @@ function _skvInst(p) {
   return `<section class="skv-card ref" aria-labelledby="skv-inst-h">
     <div class="skv-h2"><h2 id="skv-inst-h">參考 · 三大法人</h2><small>近 ${days.length} 日 · 資料日 ${scEsc(inst.date)}</small></div>
     <div class="skv-stats">
-      ${_skvStat('外資', scStreakText(inst.foreign_streak, '連買', '連賣'), scColor(inst.foreign_streak), '20 日 ' + scLots(inst.foreign_20))}
-      ${_skvStat('投信', scStreakText(inst.trust_streak, '連買', '連賣'), scColor(inst.trust_streak), '20 日 ' + scLots(inst.trust_20))}
+      ${_skvStat('外資', scStreakText(inst.foreign_streak, '連買', '連賣'), '', '20 日 ' + scLots(inst.foreign_20))}
+      ${_skvStat('投信', scStreakText(inst.trust_streak, '連買', '連賣'), '', '20 日 ' + scLots(inst.trust_20))}
       ${fpLast ? _skvStat('外資持股比例', fpLast.pct + '%', null, `${fp.length} 日前 ${fpFirst.pct}%`) : ''}
     </div>
     <div class="skv-label">外資 · 每日買賣超（張）</div>${scBars(days.map(d => d.foreign), 90, t('foreign'), '外資每日買賣超')}

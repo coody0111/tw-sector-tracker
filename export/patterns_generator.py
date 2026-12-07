@@ -12,20 +12,6 @@ _BULLISH = {"雙底", "頭肩底", "收斂三角", "上升三角", "下降楔型
 _BEARISH = {"雙頂", "三角跌破"}
 _NEUTRAL = {"箱型整理"}
 
-# 台股慣例：多方（做多）用紅系、空方（做空／出場）用綠系
-_PATTERN_LABEL = {
-    "雙底":    ("", "#fca5a5"),
-    "頭肩底":  ("", "#f87171"),
-    "收斂三角": ("", "#fca5a5"),
-    "上升三角": ("", "#fda4af"),
-    "下降楔型": ("", "#67e8f9"),
-    "多頭拐點": ("", "#F0BB55"),
-    "VCP突破":  ("", "#a78bfa"),
-    "雙頂":    ("", "#86efac"),
-    "三角跌破": ("", "#86efac"),
-    "箱型整理": ("", "#98A0B4"),
-}
-
 # 回測勝率（from backtest_patterns 結果）
 _WIN_RATE = {
     "雙底": ("D+10", "43%", "-1.1%"),
@@ -58,85 +44,56 @@ def _sparkline_svg(closes: list, width: int = 64, height: int = 22) -> str:
     xs = [round(i / (len(closes) - 1) * width, 1) for i in range(len(closes))]
     ys = [round(height - (c - lo) / (hi - lo) * height, 1) for c in closes]
     pts = " ".join(f"{x},{y}" for x, y in zip(xs, ys))
-    color = "#E6432F" if closes[-1] >= closes[0] else "#37B25C"  # 台股：紅漲綠跌
     return (f"<svg width='{width}' height='{height}' viewBox='0 0 {width} {height}' "
             f"style='display:inline-block;vertical-align:middle'>"
-            f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='1.5' "
+            f"<polyline points='{pts}' fill='none' stroke='var(--ui-muted)' stroke-width='1.5' "
             f"stroke-linejoin='round' stroke-linecap='round'/>"
             f"</svg>")
 
 
 def _pct(v: float) -> str:
     sign = "+" if v > 0 else ""
-    color = "#E6432F" if v > 0 else ("#37B25C" if v < 0 else "#636B80")  # 台股：紅漲綠跌
+    color = "var(--ui-up)" if v > 0 else ("var(--ui-down)" if v < 0 else "var(--ui-muted)")  # 台股：紅漲綠跌
     return f"<span style='color:{color}'>{sign}{v:.2f}%</span>"
 
 
 def _score_badge(s: int) -> str:
-    if s >= 4:
-        color, bg = "#E6432F", "rgba(127,29,29,.25)"
-    elif s > 0:
-        color, bg = "#fb923c", "rgba(120,53,15,.2)"
-    elif s <= -4:
-        color, bg = "#37B25C", "rgba(6,78,59,.25)"
-    elif s < 0:
-        color, bg = "#F0BB55", "rgba(30,58,138,.2)"
-    else:
-        color, bg = "#636B80", "rgba(30,41,59,.4)"
-    return (f"<span style='background:{bg};color:{color};border:1px solid {color}33;"
-            f"border-radius:4px;padding:1px 8px;font-size:.72rem;font-weight:700'>{s:+d}</span>")
+    direction = " up" if s > 0 else " down" if s < 0 else ""
+    return f"<span class='pattern-badge pattern-score{direction}'>{s:+d}</span>"
 
 
 def _composite_badge(score: int | None) -> str:
-    """0-100 綜合評分徽章，含填充色進度感。"""
     if score is None:
-        return "<span style='color:#293346;font-size:.72rem'>─</span>"
-    if score >= 75:  # 台股慣例：高分（偏多）紅、低分（偏空）綠
-        color, bg = "#E6432F", "rgba(127,29,29,.35)"
-    elif score >= 60:
-        color, bg = "#fca5a5", "rgba(127,29,29,.2)"
-    elif score >= 45:
-        color, bg = "#F0BB55", "rgba(120,53,15,.2)"
-    elif score >= 30:
-        color, bg = "#86efac", "rgba(6,78,59,.2)"
-    else:
-        color, bg = "#37B25C", "rgba(6,78,59,.35)"
-    return (f"<span style='background:{bg};color:{color};border:1px solid {color}55;"
-            f"border-radius:6px;padding:2px 10px;font-size:.72rem;font-weight:800;"
-            f"letter-spacing:.02em'>{score}</span>")
+        return "<span style='color:var(--ui-muted);font-size:.72rem'>─</span>"
+    return f"<span class='pattern-badge pattern-score'>{score}</span>"
 
 
 def _pattern_badges(patterns: list[str]) -> str:
-    parts = []
-    for p in patterns:
-        icon, color = _PATTERN_LABEL.get(p, ("", "#98A0B4"))
-        parts.append(f"<span style='color:{color};border:1px solid {color}55;"
-                     f"border-radius:4px;padding:1px 6px;font-size:.7rem'>{icon}{p}</span>")
-    return " ".join(parts)
+    return " ".join(f"<span class='pattern-badge'>{pattern}</span>" for pattern in patterns)
 
 
 def _inst_label(f: int, t: int) -> str:
     parts = []
     if f > 0:
-        parts.append(f"<span style='color:#E6432F;font-size:.7rem'>外資+{f}日</span>")
+        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>外資+{f}日</span>")
     elif f < 0:
-        parts.append(f"<span style='color:#37B25C;font-size:.7rem'>外資{f}日</span>")
+        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>外資{f}日</span>")
     if t > 0:
-        parts.append(f"<span style='color:#F0BB55;font-size:.7rem'>投信+{t}日</span>")
+        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>投信+{t}日</span>")
     elif t < 0:
-        parts.append(f"<span style='color:#F0BB55;font-size:.7rem'>投信{t}日</span>")
-    return " ".join(parts) or "<span style='color:#37435C;font-size:.7rem'>─</span>"
+        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>投信{t}日</span>")
+    return " ".join(parts) or "<span style='color:var(--ui-muted);font-size:.7rem'>─</span>"
 
 
 def _holder_cell(lv_pct: float | None, sh_streak: int) -> str:
     if lv_pct is None:
-        return "<span style='color:#293346;font-size:.7rem'>─</span>"
-    pct_color = "#E6432F" if lv_pct >= 70 else ("#F0BB55" if lv_pct >= 50 else "#98A0B4")
+        return "<span style='color:var(--ui-muted);font-size:.7rem'>─</span>"
+    pct_color = "var(--ui-text)" if lv_pct >= 70 else "var(--ui-muted)"
     streak_str = ""
     if sh_streak > 0:
-        streak_str = f"<span style='color:#E6432F;font-size:.7rem'> ↑{sh_streak}w</span>"
+        streak_str = f"<span style='color:var(--ui-up);font-size:.7rem'> ↑{sh_streak}w</span>"
     elif sh_streak < 0:
-        streak_str = f"<span style='color:#37B25C;font-size:.7rem'> ↓{abs(sh_streak)}w</span>"
+        streak_str = f"<span style='color:var(--ui-down);font-size:.7rem'> ↓{abs(sh_streak)}w</span>"
     return f"<span style='color:{pct_color};font-size:.72rem;font-weight:700'>{lv_pct:.0f}%{streak_str}</span>"
 
 
@@ -150,16 +107,16 @@ def _signal_info_cell(r: dict) -> str:
     sig_dt = r.get("signal_date", "")[:10] if r.get("signal_date") else ""
 
     if anchor is None:
-        return "<span style='color:#293346;font-size:.7rem'>─</span>"
+        return "<span style='color:var(--ui-muted);font-size:.7rem'>─</span>"
 
-    rr_color = "#E6432F" if (rr or 0) >= 2 else ("#F0BB55" if (rr or 0) >= 1 else "#37B25C")
-    days_str = f"<span style='color:#636B80;font-size:.65rem'>D+{days}</span> " if days is not None else ""
-    date_str = f"<span style='color:#37435C;font-size:.65rem'>{sig_dt}</span><br>" if sig_dt else ""
+    rr_color = "var(--ui-up)" if (rr or 0) >= 2 else ("var(--ui-muted)" if (rr or 0) >= 1 else "var(--ui-down)")
+    days_str = f"<span style='color:var(--ui-muted);font-size:.65rem'>D+{days}</span> " if days is not None else ""
+    date_str = f"<span style='color:var(--ui-muted);font-size:.65rem'>{sig_dt}</span><br>" if sig_dt else ""
     levels = (
         f"<span style='font-size:.68rem'>"
-        f"進<b style='color:#DADFE8'>{anchor:.2f}</b> "
-        f"停<b style='color:#37B25C'>{stop:.2f}</b> "
-        f"標<b style='color:#E6432F'>{target:.2f}</b>"
+        f"進<b style='color:var(--ui-text)'>{anchor:.2f}</b> "
+        f"停<b style='color:var(--ui-down)'>{stop:.2f}</b> "
+        f"標<b style='color:var(--ui-up)'>{target:.2f}</b>"
         f"</span>"
     )
     rr_badge = (
@@ -177,8 +134,8 @@ def _stock_row(r: dict) -> str:
     sh_streak = r.get("sh_streak", 0) or 0
     exch = r.get("exchange", "")
     exch_badge = (
-        "<span style='color:#9bc7ff;font-size:.6rem;border:1px solid #416d9f;border-radius:3px;padding:0 4px;margin-left:4px'>上市</span>" if exch == "TWSE"
-        else "<span style='color:#cabaff;font-size:.6rem;border:1px solid #6e5999;border-radius:3px;padding:0 4px;margin-left:4px'>上櫃</span>" if exch == "TPEx"
+        "<span style='color:var(--ui-text);font-size:.6rem;border:1px solid var(--ui-border-strong);border-radius:3px;padding:0 4px;margin-left:4px'>上市</span>" if exch == "TWSE"
+        else "<span style='color:var(--ui-text);font-size:.6rem;border:1px solid var(--ui-border-strong);border-radius:3px;padding:0 4px;margin-left:4px'>上櫃</span>" if exch == "TPEx"
         else ""
     )
     price = r.get("close_price", "")
@@ -198,19 +155,18 @@ def _stock_row(r: dict) -> str:
 
 def _table_header() -> str:
     cols = ["代號", "名稱", "族群", "收盤", "漲跌", "量比", "評分", "走勢", "形態", "訊號/進出價", "大戶", "法人"]
-    ths = "".join(f"<th style='color:#636B80;font-weight:500;padding:6px 10px;text-align:left;"
-                  f"border-bottom:1px solid #293346;white-space:nowrap'>{c}</th>" for c in cols)
+    ths = "".join(f"<th style='color:var(--ui-muted);font-weight:500;padding:6px 10px;text-align:left;"
+                  f"border-bottom:1px solid var(--ui-border);white-space:nowrap'>{c}</th>" for c in cols)
     return f"<thead><tr>{ths}</tr></thead>"
 
 
 def _section(title: str, rows: list[dict], subtitle: str = "") -> str:
-    sub = f"<p style='color:#37435C;font-size:.75rem;margin:2px 0 10px'>{subtitle}</p>" if subtitle else ""
+    sub = f"<p style='color:var(--ui-muted);font-size:.75rem;margin:2px 0 10px'>{subtitle}</p>" if subtitle else ""
     body = ("".join(_stock_row(r) for r in rows) if rows else
             "<div class='ui-empty'><strong>目前沒有符合的標的</strong>資料不足或今日沒有命中訊號</div>")
     return (
         f"<section style='margin-bottom:32px'>"
-        f"<h2 style='color:#98A0B4;font-size:.8rem;font-weight:600;letter-spacing:.1em;"
-        f"text-transform:uppercase;margin:0 0 6px'>{title}</h2>"
+        f"<h2 style='font-size:1.125rem;font-weight:800;margin:0 0 6px'>{title}</h2>"
         f"{sub}"
         f"<div class='ui-card-grid'>{body}</div></section>"
     )
@@ -233,49 +189,38 @@ def _meta_hits_section(results: list[dict]) -> str:
 
     ranked = sorted(meta_stocks.items(), key=lambda x: len(x[1]), reverse=True)
 
-    def _color(n: int) -> str:
-        if n >= 5: return "#E6432F"
-        if n >= 3: return "#fb923c"
-        if n >= 2: return "#F0BB55"
-        return "#98A0B4"
-
     badges = []
     panels = []
     for meta, stocks in ranked:
         n   = len(stocks)
-        c   = _color(n)
         mid = _q(meta)
 
         # 展開面板：個股列表（table 確保欄位對齊）
         rows = []
         for r in sorted(stocks, key=lambda x: -(x.get("composite_score") or 0)):
             bullish_pats = [p for p in r["patterns"] if p in _BULLISH]
-            pat_html = " ".join(
-                f"<span style='color:{_PATTERN_LABEL.get(p,('','#98A0B4'))[1]};font-size:.65rem'>"
-                f"{_PATTERN_LABEL.get(p,('','#98A0B4'))[0]}{p}</span>"
-                for p in bullish_pats
-            )
+            pat_html = _pattern_badges(bullish_pats)
             chg = r["change_pct"]
-            chg_color = "#E6432F" if chg > 0 else "#37B25C"
+            chg_color = "var(--ui-up)" if chg > 0 else "var(--ui-down)"
             sign = "+" if chg > 0 else ""
             price = r.get("close_price")
             price_str = (f"{price:.2f}" if price and price < 10 else
                          f"{price:.1f}" if price and price < 100 else
                          f"{int(price)}" if price else "─")
             rows.append(
-                f"<tr style='border-bottom:1px solid #293346'>"
-                f"<td style='color:#DADFE8;font-weight:700;padding:4px 8px 4px 0;white-space:nowrap'>{r['stock_id']}</td>"
-                f"<td style='color:#98A0B4;font-size:.78rem;padding:4px 8px;white-space:nowrap'>{r['stock_name']}</td>"
-                f"<td style='color:#DADFE8;font-size:.78rem;font-weight:600;padding:4px 8px;white-space:nowrap'>{price_str}</td>"
-                f"<td style='color:{chg_color};font-size:.78rem;padding:4px 8px;white-space:nowrap'>{sign}{chg:.2f}%</td>"
+                f"<tr style='border-bottom:1px solid var(--ui-border)'>"
+                f"<td style='color:var(--ui-text);font-weight:700;padding:4px 8px 4px 0;white-space:nowrap'>{r['stock_id']}</td>"
+                f"<td style='color:var(--ui-muted);font-size:.78rem;padding:4px 8px;white-space:nowrap'>{r['stock_name']}</td>"
+                f"<td style='color:var(--ui-text);font-size:.78rem;font-weight:600;text-align:right;padding:4px 8px;white-space:nowrap'>{price_str}</td>"
+                f"<td style='color:{chg_color};font-size:.78rem;text-align:right;padding:4px 8px;white-space:nowrap'>{sign}{chg:.2f}%</td>"
                 f"<td style='padding:4px 0'>{pat_html}</td>"
                 f"</tr>"
             )
         panels.append(
-            f"<div id='mh-{mid}' style='display:none;background:#080B12;border:1px solid #293346;"
+            f"<div id='mh-{mid}' style='display:none;background:var(--ui-bg);border:1px solid var(--ui-border);"
             f"border-radius:6px;padding:10px 14px;margin-top:6px;margin-bottom:4px'>"
             # 表頭讓全站自動排序（ui_theme.SORTABLE_TABLE_JS）點得到；原本沒有表頭，排不了（2026-12-03）
-            f"<table style='width:100%;border-collapse:collapse'><thead><tr style='color:#98A0B4;font-size:.7rem;text-align:left'>"
+            f"<table style='width:100%;border-collapse:collapse'><thead><tr style='color:var(--ui-muted);font-size:.7rem;text-align:left'>"
             f"<th style='padding:2px 8px 4px 0;font-weight:600'>代號</th><th style='padding:2px 8px 4px;font-weight:600'>名稱</th>"
             f"<th style='padding:2px 8px 4px;font-weight:600'>收盤</th><th style='padding:2px 8px 4px;font-weight:600'>漲跌</th>"
             f"<th style='padding:2px 0 4px;font-weight:600'>形態</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
@@ -286,41 +231,41 @@ def _meta_hits_section(results: list[dict]) -> str:
             f"<span onclick=\"var p=document.getElementById('mh-{mid}');"
             f"p.style.display=p.style.display==='none'?'block':'none'\" "
             f"style='display:inline-flex;align-items:center;gap:5px;cursor:pointer;"
-            f"background:#0F1420;border:1px solid {c}55;border-radius:6px;"
-            f"padding:4px 10px;color:{c};font-size:.78rem;font-weight:600;white-space:nowrap'>"
-            f"{meta}<span style='background:{c}22;border-radius:4px;padding:0 5px;"
+            f"background:var(--ui-surface);border:1px solid var(--ui-border-strong);border-radius:6px;"
+            f"padding:4px 10px;color:var(--ui-text);font-size:.78rem;font-weight:600;white-space:nowrap'>"
+            f"{meta}<span style='background:var(--ui-surface-2);border-radius:4px;padding:0 5px;"
             f"font-size:.7rem'>{n}</span></span>"
         )
 
     return (
         "<div style='margin-bottom:20px'>"
-        "<div style='color:#37435C;font-size:.72rem;margin-bottom:6px;letter-spacing:.05em'>"
+        "<div style='color:var(--ui-muted);font-size:.72rem;margin-bottom:6px;letter-spacing:.05em'>"
         "今日族群型態熱區（點擊展開個股）</div>"
         "<div style='display:flex;flex-wrap:wrap;gap:6px'>"
         + "".join(badges)
         + "</div>"
         + "".join(panels)
         + "</div>"
-        "<hr style='border-color:#293346;margin:0 0 20px'>"
+        "<hr style='border-color:var(--ui-muted);margin:0 0 20px'>"
     )
 
 
 def _backtest_row(name: str, n: int, w3: int, w5: int, w10: int, ret10: float) -> str:
     """生成一列回測資料，自動計算 2R 期望值（1:2 風險報酬比）。"""
     def _wc(w: int) -> str:
-        c = "#E6432F" if w >= 50 else ("#98A0B4" if w >= 40 else "#37B25C")
-        return f"<td style='text-align:center;color:{c}'>{w}%</td>"
-    ret_c = "#E6432F" if ret10 > 0 else "#37B25C"
+        c = "var(--ui-up)" if w >= 50 else ("var(--ui-muted)" if w >= 40 else "var(--ui-down)")
+        return f"<td style='text-align:right;color:{c}'>{w}%</td>"
+    ret_c = "var(--ui-up)" if ret10 > 0 else "var(--ui-down)"
     sign = "+" if ret10 > 0 else ""
     ev2r = 3 * (w10 / 100) - 1          # 2R 期望值 (1:2 RR)
-    ev_c = "#E6432F" if ev2r > 0 else "#37B25C"
+    ev_c = "var(--ui-up)" if ev2r > 0 else "var(--ui-down)"
     ev_sign = "+" if ev2r > 0 else ""
     return (
         f"<tr><td>{name}</td>"
-        f"<td style='text-align:center;color:#636B80'>{n:,}</td>"
+        f"<td style='text-align:right;color:var(--ui-muted)'>{n:,}</td>"
         f"{_wc(w3)}{_wc(w5)}{_wc(w10)}"
-        f"<td style='text-align:center;color:{ret_c}'>{sign}{ret10:.1f}%</td>"
-        f"<td style='text-align:center;color:{ev_c};font-weight:700'>{ev_sign}{ev2r:.2f}R</td>"
+        f"<td style='text-align:right;color:{ret_c}'>{sign}{ret10:.1f}%</td>"
+        f"<td style='text-align:right;color:{ev_c};font-weight:700'>{ev_sign}{ev2r:.2f}R</td>"
         f"</tr>"
     )
 
@@ -331,10 +276,10 @@ _BACKTEST_NOTE = (
     "<div style='overflow-x:auto'>"
     "<table class='pt'>"
     "<thead><tr>"
-    "<th>形態</th><th style='text-align:center'>樣本</th>"
-    "<th style='text-align:center'>D+3勝率</th><th style='text-align:center'>D+5勝率</th>"
-    "<th style='text-align:center'>D+10勝率</th><th style='text-align:center'>D+10均報</th>"
-    "<th style='text-align:center' title='1:2風險報酬比期望值 = 3×勝率-1，>0表示正期望'>2R期望值</th>"
+    "<th>形態</th><th style='text-align:right'>樣本</th>"
+    "<th style='text-align:right'>D+3勝率</th><th style='text-align:right'>D+5勝率</th>"
+    "<th style='text-align:right'>D+10勝率</th><th style='text-align:right'>D+10均報</th>"
+    "<th style='text-align:right' title='1:2風險報酬比期望值 = 3×勝率-1，>0表示正期望'>2R期望值</th>"
     "</tr></thead>"
     "<tbody>"
     + _backtest_row("雙底",           5248, 41, 40, 43, -1.1)
@@ -344,36 +289,40 @@ _BACKTEST_NOTE = (
     + _backtest_row("▽三角跌破（做空）",  951, 47, 49, 55, +3.1)
     + "</tbody></table>"
     "</div>"
-    "<p style='color:#37435C;font-size:.7rem;margin-top:8px'>"
+    "<p style='color:var(--ui-muted);font-size:.7rem;margin-top:8px'>"
     "※ 2R期望值 = 3×D+10勝率 − 1，以 1:2 風險報酬比計算。>0 表示長期正期望；勝率需 >33.3% 才能維持正期望。"
     "<br>※ 2026H1 為空頭環境，看多形態勝率偏低屬正常；VCP 樣本數不足，暫無統計。</p>"
     "</div>"
 )
 
 _CSS = SHARED_CSS + """
+.pattern-badge{display:inline-block;padding:1px 6px;border:1px solid var(--ui-border-strong);border-radius:4px;color:var(--ui-muted);font-size:.7rem;white-space:nowrap}
+.pattern-score{background:var(--ui-surface-2);font-weight:750;color:var(--ui-text)}
+.pattern-score.up{color:var(--ui-up)}.pattern-score.down{color:var(--ui-down)}
+.s-search:focus-visible,.tab-btn:focus-visible,.exch-btn:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
 *{box-sizing:border-box;margin:0;padding:0}
-a{color:#F0BB55}
+main a{color:var(--ui-text);text-underline-offset:3px}
 .filter-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
-.exch-btn{background:transparent;color:#98A0B4;border:1px solid #293346;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.72rem;transition:all .15s}
-.exch-btn.active{background:#293346;color:#DADFE8;border-color:#37435C}
-.s-search{flex:1;min-width:160px;max-width:260px;background:#0F1420;color:#DADFE8;border:1px solid #293346;border-radius:6px;padding:4px 10px;font-size:.78rem;outline:none}
-.tab-bar{display:flex;gap:2px;margin:14px 0 0;border-bottom:1px solid #293346}
-.tab-btn{font-size:.8rem;padding:9px 16px;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:#636B80;cursor:pointer;font-weight:600;letter-spacing:.02em;transition:all .15s;border-radius:4px 4px 0 0}
-.tab-btn:hover{color:#98A0B4;background:#0F1420}
-.tab-btn.active{color:#DADFE8;border-bottom-color:#F0BB55;background:#0F1420}
+.exch-btn{background:transparent;color:var(--ui-muted);border:1px solid var(--ui-border);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.72rem;transition:all .15s}
+.exch-btn.active{background:var(--ui-surface-2);color:var(--ui-text);border-color:var(--ui-border-strong)}
+.s-search{flex:1;min-width:160px;max-width:260px;background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:6px;padding:4px 10px;font-size:.78rem;outline:none}
+.tab-bar{display:flex;gap:2px;margin:14px 0 0;border-bottom:1px solid var(--ui-border)}
+.tab-btn{font-size:.8rem;padding:9px 16px;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--ui-muted);cursor:pointer;font-weight:600;letter-spacing:.02em;transition:all .15s;border-radius:4px 4px 0 0}
+.tab-btn:hover{color:var(--ui-muted);background:var(--ui-surface)}
+.tab-btn.active{color:var(--ui-text);border-bottom-color:var(--ui-muted);background:var(--ui-surface)}
 .tab-panel{display:none;padding-top:16px}
 .tab-panel.active{display:block}
-tbody tr:hover{background:#0F1420}
-tbody td{padding:5px 10px;border-bottom:1px solid #293346;vertical-align:middle;white-space:nowrap}
-.pt-section{background:#0F1420;border:1px solid #293346;border-radius:10px;padding:14px 16px;margin-bottom:16px}
-.pt-title{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#37435C;margin-bottom:10px}
-.pt{width:100%;border-collapse:collapse;font-size:.8rem}
-.pt th{text-align:left;padding:5px 10px;font-size:.65rem;color:#293346;text-transform:uppercase;border-bottom:1px solid #293346}
-.pt td{padding:7px 10px;border-bottom:1px solid #080B12}
+tbody tr:hover{background:var(--ui-surface)}
+tbody td{padding:5px 10px;border-bottom:1px solid var(--ui-border);vertical-align:middle;white-space:nowrap}
+.pt-section{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:14px 16px;margin-bottom:16px}
+.pt-title{font-size:1.125rem;font-weight:800;color:var(--ui-text);margin-bottom:10px}
+.pt{width:100%;border-collapse:collapse;font-size:.875rem}
+.pt th{text-align:left;padding:5px 10px;font-size:.65rem;color:var(--ui-muted);text-transform:uppercase;border-bottom:1px solid var(--ui-border)}
+.pt td{padding:7px 10px;border-bottom:1px solid var(--ui-bg)}
 .pt tr:last-child td{border-bottom:none}
-.pt tr:hover td{background:#161D2C}
-.pattern-card .pattern-detail summary{cursor:pointer;color:#98A0B4;font-size:.7rem}.pattern-card .pattern-detail[open] summary{color:#F0BB55}
-.pattern-overview{display:grid;gap:10px}.pattern-group{background:#0F1420;border:1px solid #293346;border-radius:6px;padding:12px 14px}.pattern-group>summary{cursor:pointer;list-style:none;color:#DADFE8;font-size:.78rem;font-weight:700;letter-spacing:.04em}.pattern-group>summary::-webkit-details-marker{display:none}.pattern-group>summary::before{content:'＋';display:inline-block;width:18px;color:#F0BB55}.pattern-group[open]>summary{margin-bottom:12px}.pattern-group[open]>summary::before{content:'−'}.pattern-group .ui-card-grid{margin-top:0}
+.pt tr:hover td{background:var(--ui-surface-2)}
+.pattern-card .pattern-detail summary{cursor:pointer;color:var(--ui-muted);font-size:.7rem}.pattern-card .pattern-detail[open] summary{color:var(--ui-muted)}
+.pattern-overview{display:grid;gap:10px}.pattern-group{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;padding:12px 14px}.pattern-group>summary{cursor:pointer;list-style:none;color:var(--ui-text);font-size:.78rem;font-weight:700;letter-spacing:.04em}.pattern-group>summary::-webkit-details-marker{display:none}.pattern-group>summary::before{content:'＋';display:inline-block;width:18px;color:var(--ui-muted)}.pattern-group[open]>summary{margin-bottom:12px}.pattern-group[open]>summary::before{content:'−'}.pattern-group .ui-card-grid{margin-top:0}
 @media(max-width:540px){.tab-btn{padding:8px 10px;font-size:.72rem}}
 """
 
@@ -441,7 +390,7 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
     )
 
     # Tab panels
-    tab1 = _section("做多候選 Screener", screener,
+    tab1 = _section("做多候選", screener,
                      f"命中任一看多形態 · score ≥ 2 · Top 50 · {date_str}")
 
     tab2 = "\n".join([

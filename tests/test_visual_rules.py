@@ -4,9 +4,18 @@ from datetime import date
 import pandas as pd
 import pytest
 
+from export import chips_generator, momentum_generator, patterns_generator, recommend_generator
+from export import report_generator, watchlist_generator
 from export.heat_section import _cell_style
 from export.index_generator import generate
+from export.stock_chips_view import STOCK_VIEW_CSS, STOCK_VIEW_HTML
 from export.ui_theme import SHARED_CSS
+from recommend.report import build_report
+from tests.test_daily_report import CHIPS, _payload as report_payload
+from tests.test_momentum_generator import _sample_decision_row
+from tests.test_patterns_generator import _SAMPLE
+from tests.test_recommend_page import _payload as recommend_payload
+from tests.test_weekly_chips import _weekly
 
 
 @pytest.fixture
@@ -20,6 +29,37 @@ def homepage(tmp_path):
     return path.read_text(encoding="utf-8")
 
 
+@pytest.fixture(params=[
+    "index", "chips", "patterns", "watchlist", "report", "weekly", "recommend", "momentum", "stock",
+])
+def page(request, tmp_path):
+    day = date(2026, 12, 4)
+    path = str(tmp_path / f"{request.param}.html")
+    if request.param == "index":
+        return request.getfixturevalue("homepage")
+    if request.param == "stock":
+        # Same stylesheet and fragment as the chips.html#stock= route.
+        return f"<style>{SHARED_CSS}{STOCK_VIEW_CSS}</style>{STOCK_VIEW_HTML}"
+    if request.param == "chips":
+        chips_generator.generate(day, {"測試族群": {"foreign_net_today": 100}}, {}, output_path=path)
+    elif request.param == "patterns":
+        patterns_generator.generate(day, _SAMPLE, path)
+    elif request.param == "watchlist":
+        stocks = pd.DataFrame([{"stock_id": "2330", "stock_name": "台積電", "close": 900, "change_pct": 2.0}])
+        watchlist_generator.generate(day, stocks, stocks, output_path=path)
+    elif request.param == "report":
+        return report_generator.render(build_report(report_payload(), CHIPS), [])
+    elif request.param == "weekly":
+        report = build_report(report_payload(), CHIPS)
+        return report_generator.render({**report, "weekly": _weekly()}, [])
+    elif request.param == "recommend":
+        return recommend_generator.render(recommend_payload())
+    else:
+        momentum_generator.generate(day, {"permission": "normal"}, [], [_sample_decision_row()],
+                                    {}, [], output_path=path)
+    return (tmp_path / f"{request.param}.html").read_text(encoding="utf-8")
+
+
 def _rules(html):
     for stylesheet in re.findall(r'<style>(.*?)</style>', html, re.S):
         stylesheet = re.sub(r'/\*.*?\*/', '', stylesheet, flags=re.S)
@@ -27,23 +67,38 @@ def _rules(html):
             yield [selector.strip() for selector in selectors.split(',')], declarations.lower()
 
 
-def test_no_english_kickers_on_index(homepage):
-    for label in ("SECTOR HEAT", "SECTOR RANKING", "RESEARCH QUEUE", 'class="eyebrow"', 'class="ui-kicker"'):
-        assert label not in homepage
+def test_no_english_kickers(page):
+    for label in ("SECTOR HEAT", "SECTOR RANKING", "RESEARCH QUEUE", "OLIVER-INSPIRED WATCHLIST", "做多候選 Screener"):
+        assert label not in page
+    assert not re.search(r'class=["\'][^"\']*\b(?:eyebrow|ui-kicker)\b', page)
 
 
-def test_accent_only_on_allowed_selectors(homepage):
+_ACCENT = re.compile(r'var\(--(?:ui-)?accent\b|#(?:f0b429|f0bb55|d4a24e|e39a3b|c5a66a)|rgba?\((?:240,187,85|227,154,59)')
+_DIRECTION = re.compile(r'var\(--(?:ui-)?(?:up|down)\b|#(?:ff5a5f|22c55e|e6432f|37b25c|4bbd82|ed756c)'
+                        r'|rgba?\((?:230,67,47|55,178,92|127,29,29|6,78,59)')
+
+
+def _inline_styles(page):
+    yield from (match[2].lower() for match in re.finditer(r'\bstyle=(["\'])(.*?)\1', page, re.S))
+
+
+def test_accent_only_on_allowed_selectors(page):
     allowed = {'.ui-nav-link.active', '.ui-tools-btn.active', '.btn-primary', '.hx-score'}
-    for selectors, declarations in _rules(homepage):
+    for selectors, declarations in _rules(page):
         declarations = re.sub(r'--ui-accent\s*:\s*#f0b429\s*(?:;|$)', '', declarations)
-        if 'var(--ui-accent' in declarations or '#f0b429' in declarations:
-            assert set(selectors) <= allowed
+        if _ACCENT.search(declarations):
+            assert set(selectors) <= allowed, declarations
+    assert not any(_ACCENT.search(style) for style in _inline_styles(page))
 
 
-def test_up_down_colors_not_used_as_backgrounds(homepage):
-    for _, declarations in _rules(homepage):
-        for paint in re.findall(r'(?:background|border)[\w-]*\s*:\s*([^;]+)', declarations):
-            assert not re.search(r'var\(--(?:ui-)?(?:up|down)\b|#ff5a5f|#22c55e', paint)
+def test_up_down_colors_not_used_as_backgrounds(page):
+    declarations = [rule for _, rule in _rules(page)] + list(_inline_styles(page))
+    for rule in declarations:
+        for paint in re.findall(r'(?:background|border|box-shadow|fill|stroke)[\w-]*\s*:\s*([^;]+)', rule):
+            assert not _DIRECTION.search(paint), paint
+
+
+def test_heat_tiles_do_not_use_solid_colors(homepage):
     tiles = re.findall(r'<article class="heat-tile"[^>]*>', homepage)
     assert tiles and all('background:' not in tile and 'border-top-color:' not in tile for tile in tiles)
 

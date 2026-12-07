@@ -35,9 +35,9 @@ def _cum_cell(meta_name: str, cum_ranks: dict, period: str, key: str, val_key: s
         return "<td class='cum-cell'>─</td>"
     val = cum_ranks.get("v", {}).get(meta_name, {}).get(val_key)
     if val is None:
-        return "<td class='cum-cell' style='color:var(--subtle)'>─</td>"
+        return "<td class='cum-cell' style='color:var(--ui-muted)'>─</td>"
     sign = "+" if val > 0 else ""
-    color = "#E6432F" if val > 0 else "#37B25C"
+    color = "var(--ui-up)" if val > 0 else "var(--ui-down)"
     return f"<td class='cum-cell' style='color:{color}'>{sign}{val:.1f}%</td>"
 
 
@@ -49,7 +49,7 @@ def _meta_link(name: str) -> str:
     safe_name = _esc(name)
     return (
         f"<a href='index.html#meta={encoded}' "
-        f"style='color:inherit;text-decoration:none;border-bottom:1px dotted var(--border-strong)' "
+        f"style='color:inherit;text-decoration:none;border-bottom:1px dotted var(--ui-border-strong)' "
         f"title='前往 {safe_name} 族群'>{safe_name}</a>"
     )
 
@@ -66,26 +66,26 @@ def _coverage_flag(data: dict) -> str:
 
 
 def _net_color(n: int) -> str:
-    return "#E6432F" if n > 0 else ("#37B25C" if n < 0 else "var(--muted)")
+    return "var(--ui-up)" if n > 0 else ("var(--ui-down)" if n < 0 else "var(--ui-muted)")
 
 
 def _price_cell(close, change_pct) -> str:
     # close 可能是 NULL→NaN（停牌/全額交割），NaN 不是 None → 要一起擋，否則 int(nan) crash
     if close is None or (isinstance(close, float) and close != close):
-        return "<td style='color:var(--subtle)'>─</td>"
+        return "<td style='color:var(--ui-muted)'>─</td>"
     price_str = f"{close:.2f}" if close < 10 else (f"{close:.1f}" if close < 100 else f"{int(close)}")
     if change_pct is not None:
         sign = "+" if change_pct > 0 else ""
-        color = "#E6432F" if change_pct > 0 else ("#37B25C" if change_pct < 0 else "var(--muted)")
-        return (f"<td><span style='color:var(--text);font-weight:600'>{price_str}</span>"
+        color = "var(--ui-up)" if change_pct > 0 else ("var(--ui-down)" if change_pct < 0 else "var(--ui-muted)")
+        return (f"<td><span style='color:var(--ui-text);font-weight:600'>{price_str}</span>"
                 f"<br><span style='color:{color};font-size:.68rem'>{sign}{change_pct:.1f}%</span></td>")
-    return f"<td style='color:var(--text);font-weight:600'>{price_str}</td>"
+    return f"<td style='color:var(--ui-text);font-weight:600'>{price_str}</td>"
 
 
 def _fmt_net(n: int) -> str:
     """顯示法人買賣超張數（原始單位：股，除以 1000 = 張）。"""
     if n == 0:
-        return "<span style='color:var(--subtle)'>─</span>"
+        return "<span style='color:var(--ui-muted)'>─</span>"
     zhang = n // 1000
     sign = "+" if n > 0 else ""
     color = _net_color(n)
@@ -99,10 +99,10 @@ def _streak_badge(s: int, label: str = "") -> str:
         return ""
     if s > 0:
         txt = f"外資連買 {s}日" if not label else f"{label}連買{s}日"
-        return f"<span style='color:#E6432F;background:rgba(127,29,29,.2);border:1px solid rgba(127,29,29,.4);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
+        return f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
     else:
         txt = f"外資連賣 {abs(s)}日" if not label else f"{label}連賣{abs(s)}日"
-        return f"<span style='color:#37B25C;background:rgba(6,78,59,.2);border:1px solid rgba(6,78,59,.4);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
+        return f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
 
 
 def _trust_streak_badge(s: int) -> str:
@@ -110,21 +110,20 @@ def _trust_streak_badge(s: int) -> str:
         return ""
     if s > 0:
         txt = f"投信連買 {s}日"
-        return f"<span style='color:#F0BB55;background:rgba(120,53,15,.25);border:1px solid rgba(120,53,15,.5);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
+        return f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
     else:
         txt = f"投信連賣 {abs(s)}日"
-        return f"<span style='color:#60a5fa;background:rgba(30,58,138,.25);border:1px solid rgba(30,58,138,.5);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
+        return f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>{txt}</span>"
 
 
 def _ratio_bar(ratio: float) -> str:
     w = int(ratio * 100)
-    color = "#E6432F" if ratio >= 0.6 else ("#fb923c" if ratio >= 0.4 else "var(--subtle)")
     pct_txt = f"{ratio*100:.0f}%"
     return (
         f"<div style='display:flex;align-items:center;gap:6px'>"
-        f"<div style='flex:1;height:4px;background:var(--surface-2);border-radius:2px'>"
-        f"<div style='height:4px;width:{w}%;background:{color};border-radius:2px'></div></div>"
-        f"<span style='color:{color};font-size:.7rem;font-weight:700;min-width:30px'>{pct_txt}</span>"
+        f"<div style='flex:1;height:4px;background:var(--ui-surface-2);border-radius:2px'>"
+        f"<div style='height:4px;width:{w}%;background:var(--ui-muted);border-radius:2px'></div></div>"
+        f"<span style='color:var(--ui-text);font-size:.7rem;font-weight:700;min-width:30px'>{pct_txt}</span>"
         f"</div>"
     )
 
@@ -169,12 +168,12 @@ def _meta_streak_table(meta_chips: dict, streak_key: str, sort_desc: bool = True
     if not rows:
         return "<div class='no-data'>無資料</div>"
 
-    html = "<table class='ct'><thead><tr><th>族群</th><th>外資今日</th><th>投信今日</th><th>狀態</th></tr></thead><tbody>"
+    html = "<table class='ct'><thead><tr><th>族群</th><th>外資今日</th><th>投信今日</th><th class='ct-label'>狀態</th></tr></thead><tbody>"
     for name, streak, data in rows:
         f_net = data.get("foreign_net_today", 0)
         t_net = data.get("trust_net_today", 0)
         badge = _streak_badge(data.get("foreign_streak", 0)) if streak_key == "foreign_streak" else _trust_streak_badge(data.get("trust_streak", 0))
-        html += f"<tr><td class='ct-name'>{_meta_link(name)}</td><td>{_fmt_net(f_net)}</td><td>{_fmt_net(t_net)}</td><td>{badge}</td></tr>"
+        html += f"<tr><td class='ct-name'>{_meta_link(name)}</td><td>{_fmt_net(f_net)}</td><td>{_fmt_net(t_net)}</td><td class='ct-label'>{badge}</td></tr>"
     html += "</tbody></table>"
     return html
 
@@ -189,24 +188,24 @@ def _trust_meta_table(meta_chips: dict) -> str:
     if not rows:
         return "<div class='no-data'>無資料</div>"
 
-    html = "<table class='ct'><thead><tr><th>族群</th><th>投信今日</th><th>外資今日</th><th>狀態</th></tr></thead><tbody>"
+    html = "<table class='ct'><thead><tr><th>族群</th><th>投信今日</th><th>外資今日</th><th class='ct-label'>狀態</th></tr></thead><tbody>"
     for name, streak, data in rows:
         f_net = data.get("foreign_net_today", 0)
         t_net = data.get("trust_net_today", 0)
         badge = _trust_streak_badge(streak)
-        html += f"<tr><td class='ct-name'>{_meta_link(name)}</td><td>{_fmt_net(t_net)}</td><td>{_fmt_net(f_net)}</td><td>{badge}</td></tr>"
+        html += f"<tr><td class='ct-name'>{_meta_link(name)}</td><td>{_fmt_net(t_net)}</td><td>{_fmt_net(f_net)}</td><td class='ct-label'>{badge}</td></tr>"
     html += "</tbody></table>"
     return html
 
 
 def _data_date_badge(data_date, latest) -> str:
-    """個股實際資料日落後該區塊最新日時，標一個橘色日期徽章，避免跨交易日資料
+    """個股實際資料日落後該區塊最新日時，標上資料日期，避免跨交易日資料
     （TWSE/TPEx 發布進度不同步、per-stock 取最新）被謊報成同一天。同日或缺值時不標。"""
     if not data_date or not latest or data_date == latest:
         return ""
     md = data_date[5:].replace("-", "/") if len(str(data_date)) >= 10 else str(data_date)
-    return (f" <span style='color:#F0BB55;font-size:.6rem;font-weight:700;"
-            f"border:1px solid #F0BB5555;border-radius:3px;padding:0 3px' "
+    return (f" <span style='color:var(--ui-muted);font-size:.6rem;font-weight:700;"
+            f"border:1px solid var(--ui-border-strong);border-radius:3px;padding:0 3px' "
             f"title='此列資料日期為 {data_date}，落後榜上其他列'>資料日 {md}</span>")
 
 
@@ -238,13 +237,13 @@ def _stock_rank_table(stocks: list, header: str, net_key: str = "foreign_net") -
         return "<div class='no-data'>無資料</div>"
     latest_dd = _latest_data_date(stocks)
     html = (
-        f"<table class='ct'><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th>"
+        f"<table class='ct ct-stock'><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th>"
         f"<th>{header}</th><th>外資持股%</th></tr></thead><tbody>"
     )
     for i, s in enumerate(stocks, 1):
         net = s.get(net_key, 0)
         foreign_pct = s.get("foreign_pct")
-        foreign_pct_html = "<span style='color:var(--subtle)'>─</span>" if foreign_pct is None else f"{foreign_pct:.1f}%"
+        foreign_pct_html = "<span style='color:var(--ui-muted)'>─</span>" if foreign_pct is None else f"{foreign_pct:.1f}%"
         html += (
             f"<tr>"
             f"<td class='ct-rank'>{i}</td>"
@@ -263,12 +262,7 @@ def _composite_mini(score: int | None) -> str:
     """Compact 0-100 score chip for chips.html tables."""
     if score is None:
         return ""
-    if score >= 75:   color = "#37B25C"
-    elif score >= 60: color = "#86efac"
-    elif score >= 45: color = "#F0BB55"
-    elif score >= 30: color = "#fb923c"
-    else:             color = "#E6432F"
-    return (f"<span style='color:{color};border:1px solid {color}55;border-radius:4px;"
+    return (f"<span style='color:var(--ui-text);border:1px solid var(--ui-border-strong);border-radius:4px;"
             f"padding:1px 7px;font-size:.72rem;font-weight:800'>{score}</span>")
 
 
@@ -278,7 +272,7 @@ def _inst_strong_table(rows: list) -> str:
     has_comp = any(r.get("composite_score") is not None for r in rows)
     comp_th = "<th>評分</th>" if has_comp else ""
     html = (
-        "<table class='ct'><thead><tr>"
+        "<table class='ct ct-stock'><thead><tr>"
         f"<th>#</th><th>股票</th><th>族群</th><th>收盤</th>{comp_th}<th>外資</th><th>投信</th>"
         "<th>外資今日</th><th>投信今日</th><th>合計</th><th>買超占量</th><th>10日</th>"
         "</tr></thead><tbody>"
@@ -313,7 +307,7 @@ def _inst_streak_table(rows: list, streak_key: str, net_key: str, cum_key: str, 
     if not rows:
         return "<div class='no-data'>無資料</div>"
     html = (
-        f"<table class='ct'><thead><tr>"
+        f"<table class='ct ct-stock'><thead><tr>"
         f"<th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>連買</th>"
         f"<th>{label}今日</th><th>{label}累計</th><th>10日漲幅</th>"
         f"</tr></thead><tbody>"
@@ -325,9 +319,9 @@ def _inst_streak_table(rows: list, streak_key: str, net_key: str, cum_key: str, 
         price_cum = s.get("price_cum_pct")
         badge = _streak_badge(streak, '外資') if streak_key == 'foreign_streak' else _trust_streak_badge(streak)
         if price_cum is None:
-            price_cum_html = "<span style='color:var(--subtle)'>─</span>"
+            price_cum_html = "<span style='color:var(--ui-muted)'>─</span>"
         else:
-            p_color = "#E6432F" if price_cum >= 0 else "#37B25C"
+            p_color = "var(--ui-up)" if price_cum >= 0 else "var(--ui-down)"
             p_sign = "+" if price_cum >= 0 else ""
             price_cum_html = f"<span style='color:{p_color};font-weight:700'>{p_sign}{price_cum:.1f}%</span>"
         html += (
@@ -336,7 +330,7 @@ def _inst_streak_table(rows: list, streak_key: str, net_key: str, cum_key: str, 
             f"<td><span class='sid'>{_esc(s['stock_id'])}</span> {_esc(s.get('stock_name',''))}</td>"
             f"<td class='ct-meta'>{_meta_link(s.get('meta_sector',''))}</td>"
             f"{_price_cell(s.get('close'), s.get('change_pct'))}"
-            f"<td>{badge}</td>"
+            f"<td class='ct-label'>{badge}</td>"
             f"<td>{_fmt_net(net)}</td>"
             f"<td>{_fmt_net(cum)}</td>"
             f"<td>{price_cum_html}</td>"
@@ -350,19 +344,18 @@ def _margin_alert_table(alerts: list) -> str:
     if not alerts:
         return "<div class='no-data'>無融資擴張警示</div>"
     latest_dd = _latest_data_date(alerts)
-    html = "<table class='ct'><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資餘額</th><th>增加量</th><th>增幅</th></tr></thead><tbody>"
+    html = "<table class='ct ct-stock'><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資餘額</th><th>增加量</th><th>增幅</th></tr></thead><tbody>"
     for i, s in enumerate(alerts, 1):
         pct = s["alert_pct"]
-        color = "#fb923c" if pct >= 10 else "#F0BB55"
         html += (
             f"<tr>"
             f"<td class='ct-rank'>{i}</td>"
             f"<td><span class='sid'>{_esc(s['stock_id'])}</span> {_esc(s['stock_name'])}{_data_date_badge(s.get('data_date'), latest_dd)}</td>"
             f"<td class='ct-meta'>{_meta_link(s['meta_sector'])}</td>"
             f"{_price_cell(s.get('close'), s.get('change_pct'))}"
-            f"<td style='color:var(--subtle)'>{s['margin_balance']:,}</td>"
-            f"<td style='color:#E6432F'>+{s['margin_change']:,}</td>"
-            f"<td><span style='color:{color};font-weight:700'>+{pct:.1f}%</span></td>"
+            f"<td style='color:var(--ui-muted)'>{s['margin_balance']:,}</td>"
+            f"<td style='color:var(--ui-up)'>+{s['margin_change']:,}</td>"
+            f"<td><span style='color:var(--ui-text);font-weight:700'>+{pct:.1f}%</span></td>"
             f"</tr>"
         )
     html += "</tbody></table>"
@@ -377,16 +370,16 @@ def _margin_divergence_table(rows: list, divergence_type: str) -> str:
         thead = "<thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資增幅</th><th>股價跌幅</th><th>天數</th></tr></thead>"
     else:
         thead = "<thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資減幅</th><th>股價漲幅</th><th>天數</th></tr></thead>"
-    html = f"<table class='ct'>{thead}<tbody>"
+    html = f"<table class='ct ct-stock'>{thead}<tbody>"
     for i, s in enumerate(rows, 1):
         mpct = s["margin_pct"]
         ppct = s["price_pct"]
         if divergence_type == "bearish":
-            m_html = f"<span style='color:#E6432F;font-weight:700'>+{mpct:.1f}%</span>"
-            p_html = f"<span style='color:#37B25C;font-weight:700'>{ppct:.1f}%</span>"
+            m_html = f"<span style='color:var(--ui-up);font-weight:700'>+{mpct:.1f}%</span>"
+            p_html = f"<span style='color:var(--ui-down);font-weight:700'>{ppct:.1f}%</span>"
         else:
-            m_html = f"<span style='color:#37B25C;font-weight:700'>{mpct:.1f}%</span>"
-            p_html = f"<span style='color:#E6432F;font-weight:700'>+{ppct:.1f}%</span>"
+            m_html = f"<span style='color:var(--ui-down);font-weight:700'>{mpct:.1f}%</span>"
+            p_html = f"<span style='color:var(--ui-up);font-weight:700'>+{ppct:.1f}%</span>"
         html += (
             f"<tr>"
             f"<td class='ct-rank'>{i}</td>"
@@ -395,7 +388,7 @@ def _margin_divergence_table(rows: list, divergence_type: str) -> str:
             f"{_price_cell(s.get('close'), s.get('change_pct'))}"
             f"<td>{m_html}</td>"
             f"<td>{p_html}</td>"
-            f"<td style='color:var(--muted);font-size:.75rem'>{s['days']}日</td>"
+            f"<td style='color:var(--ui-muted);font-size:.75rem'>{s['days']}日</td>"
             f"</tr>"
         )
     html += "</tbody></table>"
@@ -420,7 +413,7 @@ def _concentration_table(meta_chips: dict) -> str:
         html += (
             f"<tr>"
             f"<td class='ct-name'>{_meta_link(name)}{_coverage_flag(data)}</td>"
-            f"<td style='min-width:160px'>{bar} <span style='color:var(--muted);font-size:.75rem'>{buy_count}/{total}</span></td>"
+            f"<td style='min-width:160px'>{bar} <span style='color:var(--ui-muted);font-size:.75rem'>{buy_count}/{total}</span></td>"
             f"<td>{_fmt_net(f_net)}</td>"
             f"</tr>"
         )
@@ -493,7 +486,7 @@ def _holder_card_html(row: dict, rank: int, max_abs_week_chg: float) -> str:
     share_chg = row.get("share_chg")
     share_chg_lots = round(share_chg / 1000) if share_chg is not None else None
     share_chg_str = f"{share_chg_lots:+,}張" if share_chg_lots is not None else "─"
-    share_chg_color = "var(--up)" if (share_chg_lots or 0) >= 0 else "var(--down)"
+    share_chg_color = "var(--ui-up)" if (share_chg_lots or 0) >= 0 else "var(--ui-down)"
 
     trend = _calc_trend_svg(row.get("trend") or [])
     if trend is None:
@@ -572,7 +565,7 @@ def _shareholder_table(rows: list) -> str:
     if not rows:
         return "<div class='no-data'>無大戶籌碼資料（尚未執行 --update-shareholder）</div>"
     html = (
-        "<table class='ct'><thead><tr>"
+        "<table class='ct ct-stock'><thead><tr>"
         "<th>#</th><th>股票</th><th>族群</th><th>收盤(週漲跌)</th>"
         "<th>近5日</th><th>近7日</th><th>近10日</th><th>近14日</th>"
         "<th>400張以上大戶%</th><th>週變化</th><th>大戶張數變化</th><th>連增週</th>"
@@ -584,30 +577,30 @@ def _shareholder_table(rows: list) -> str:
         chg = s.get("week_chg")
         streak = int(s.get("streak") or 0)
 
-        chg_html = "<span style='color:var(--subtle)'>─</span>"
+        chg_html = "<span style='color:var(--ui-muted)'>─</span>"
         if chg is not None:
             sign = "+" if chg > 0 else ""
-            chg_color = "#E6432F" if chg > 0 else ("#37B25C" if chg < 0 else "var(--muted)")
+            chg_color = "var(--ui-up)" if chg > 0 else ("var(--ui-down)" if chg < 0 else "var(--ui-muted)")
             chg_html = f"<span style='color:{chg_color};font-weight:700'>{sign}{chg:.2f}%</span>"
 
         share_chg = s.get("share_chg")
-        share_chg_html = "<span style='color:var(--subtle)'>─</span>"
+        share_chg_html = "<span style='color:var(--ui-muted)'>─</span>"
         if share_chg is not None:
             lots = share_chg / 1000  # 股數 → 張數
             sign = "+" if lots > 0 else ""
-            color = "#E6432F" if lots > 0 else ("#37B25C" if lots < 0 else "var(--muted)")
+            color = "var(--ui-up)" if lots > 0 else ("var(--ui-down)" if lots < 0 else "var(--ui-muted)")
             share_chg_html = f"<span style='color:{color};font-weight:700'>{sign}{lots:,.0f}張</span>"
 
         if streak > 0:
-            streak_html = (f"<span style='color:#E6432F;background:rgba(127,29,29,.2);border:1px solid rgba(127,29,29,.4);"
+            streak_html = (f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);"
                            f"border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>↑{streak}週</span>")
         elif streak < 0:
-            streak_html = (f"<span style='color:#37B25C;background:rgba(6,78,59,.2);border:1px solid rgba(6,78,59,.4);"
+            streak_html = (f"<span style='color:var(--ui-text);background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);"
                            f"border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:700'>↓{abs(streak)}週</span>")
         else:
-            streak_html = "<span style='color:var(--subtle)'>─</span>"
+            streak_html = "<span style='color:var(--ui-muted)'>─</span>"
 
-        pct_color = "#E6432F" if pct >= 70 else ("#F0BB55" if pct >= 50 else "var(--subtle)")
+        pct_color = "var(--ui-text)" if pct >= 70 else "var(--ui-muted)"
 
         lv15_html = _insider_cell(s.get("lv15_shares"), s.get("lv15_chg"), s.get("lv15_pct"), pct_label="持股")
 
@@ -640,7 +633,7 @@ def _insider_holdings_table(rows: list) -> str:
     if not rows:
         return "<div class='no-data'>無董監持股資料（尚未執行 --update-insider-holdings）</div>"
     html = (
-        "<table class='ct'><thead><tr>"
+        "<table class='ct ct-stock'><thead><tr>"
         "<th>#</th><th>股票</th><th>族群</th><th>收盤(週漲跌)</th>"
         "<th>公司派持股</th><th>大股東持股</th>"
         "</tr></thead><tbody>"
@@ -666,16 +659,16 @@ def _insider_cell(shares, chg, pct, pct_label: str = "質押") -> str:
     """內部人/大戶分層持股欄位：張數（第一行）＋ 週/月變化張數（第二行）＋ 第三行百分比
     （預設當「質押%」用，大戶分層欄位改傳 pct_label='持股' 顯示「持股%」）。缺值顯示「─」。"""
     if shares is None:
-        return "<td style='color:var(--subtle)'>─</td>"
+        return "<td style='color:var(--ui-muted)'>─</td>"
     lots = shares / 1000
-    lines = [f"<span style='color:var(--text);font-weight:600'>{lots:,.0f}張</span>"]
+    lines = [f"<span style='color:var(--ui-text);font-weight:600'>{lots:,.0f}張</span>"]
     if chg is not None:
         chg_lots = chg / 1000
         sign = "+" if chg_lots > 0 else ""
-        color = "#E6432F" if chg_lots > 0 else ("#37B25C" if chg_lots < 0 else "var(--muted)")
+        color = "var(--ui-up)" if chg_lots > 0 else ("var(--ui-down)" if chg_lots < 0 else "var(--ui-muted)")
         lines.append(f"<span style='color:{color};font-size:.68rem'>{sign}{chg_lots:,.0f}張</span>")
     if pct is not None:
-        lines.append(f"<span style='color:var(--muted);font-size:.75rem'>{pct_label}{pct:.1f}%</span>")
+        lines.append(f"<span style='color:var(--ui-muted);font-size:.75rem'>{pct_label}{pct:.1f}%</span>")
     return f"<td>{'<br>'.join(lines)}</td>"
 
 
@@ -683,92 +676,90 @@ def _chg_cell(pct) -> str:
     """累積漲跌%欄（近5日／近7日）：紅漲綠跌，缺值「─」。回傳完整 <td>（與 _price_cell 一致，
     呼叫端不要再外包 <td>）。"""
     if pct is None:
-        return "<td style='color:var(--subtle)'>─</td>"
+        return "<td style='color:var(--ui-muted)'>─</td>"
     sign = "+" if pct > 0 else ""
-    color = "#E6432F" if pct > 0 else ("#37B25C" if pct < 0 else "var(--muted)")
+    color = "var(--ui-up)" if pct > 0 else ("var(--ui-down)" if pct < 0 else "var(--ui-muted)")
     return (f"<td><span style='color:{color};font-weight:600;font-size:.72rem'>"
             f"{sign}{pct:.2f}%</span></td>")
 
 
 _CSS = SHARED_CSS + """
-  :root{--bg:#080B12;--surface:#0F1420;--surface-2:#161D2C;--surface-3:#1E2738;--border:#293346;--border-strong:#37435C;--text:#DADFE8;--muted:#98A0B4;--subtle:#636B80;--accent:#F0BB55;--accent-soft:rgba(240,187,85,.16);--caution:#6E8CB0;--caution-soft:rgba(110,140,176,.16);--focus:#F0BB55;--up:#E6432F;--down:#37B25C;--radius:8px}
   *{box-sizing:border-box}
   /* 用 clip 不用 hidden：html/body 設 overflow-x:hidden 會讓 body 變成捲動容器，頁首/目錄/工具列的 sticky 全部失效 */
-  html{background:var(--bg);overflow-x:clip}
+  html{background:var(--ui-bg);overflow-x:clip}
   body{min-width:320px;overflow-x:clip}
   button,input{font:inherit}button{touch-action:manipulation}
-  a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-  .skip-link{position:fixed;left:12px;top:8px;z-index:1000;transform:translateY(-160%);padding:9px 13px;background:var(--text);color:var(--bg);border-radius:6px;font-weight:750}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--ui-muted);outline-offset:2px}
+  .skip-link{position:fixed;left:12px;top:8px;z-index:1000;transform:translateY(-160%);padding:9px 13px;background:var(--ui-text);color:var(--ui-bg);border-radius:6px;font-weight:750}
   .skip-link:focus{transform:translateY(0)}
   .app-shell{min-height:100dvh}
   .workspace{display:grid;grid-template-columns:216px minmax(0,1fr);max-width:var(--ui-max);margin:0 auto;min-height:calc(100dvh - var(--ui-topbar-h))}
-  .section-nav{border-right:1px solid var(--border);background:#0B0F19;padding:20px 14px}
+  .section-nav{border-right:1px solid var(--ui-border);background:var(--ui-surface);padding:20px 14px}
   .section-nav-inner{position:sticky;top:calc(var(--ui-sticky-top) + 20px)}
-  .section-nav-label{padding:0 10px 9px;color:var(--subtle);font-size:.6875rem;font-weight:800;letter-spacing:.08em}
+  .section-nav-label{padding:0 10px 9px;color:var(--ui-muted);font-size:.6875rem;font-weight:800;letter-spacing:.08em}
   .tab-groups{display:flex;flex-direction:column;gap:14px}
   .tab-group{display:flex;flex-direction:column;gap:4px}
-  .tab-group-label{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--subtle);padding-left:2px}
+  .tab-group-label{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ui-muted);padding-left:2px}
   .tab-bar{display:flex;flex-direction:column;gap:3px}
-  .tab-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:9px 11px;border:0;border-left:3px solid transparent;border-radius:6px;background:transparent;color:var(--muted);text-align:left;cursor:pointer;font-size:.8125rem;font-weight:680;transition:background .16s,color .16s,border-color .16s}
-  .tab-btn:hover{color:var(--text);background:var(--surface)}
-  .tab-btn:active{background:var(--surface-3)}
-  .tab-btn.active{color:var(--text);border-left-color:var(--accent);background:var(--accent-soft)}
+  .tab-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:9px 11px;border:0;border-left:3px solid transparent;border-radius:6px;background:transparent;color:var(--ui-muted);text-align:left;cursor:pointer;font-size:.8125rem;font-weight:680;transition:background .16s,color .16s,border-color .16s}
+  .tab-btn:hover{color:var(--ui-text);background:var(--ui-surface)}
+  .tab-btn:active{background:var(--ui-surface-2)}
+  .tab-btn.active{color:var(--ui-text);border-left-color:var(--ui-muted);background:var(--ui-surface-2)}
   .evid{display:inline-flex;align-items:center;padding:1px 7px;border-radius:9px;font-size:.6rem;font-weight:750;letter-spacing:.02em;white-space:nowrap;flex-shrink:0}
-  .evid-verified{background:var(--accent-soft);color:var(--accent);border:1px solid rgba(240,187,85,.35)}
-  .evid-observe{background:var(--surface-3);color:var(--muted);border:1px solid var(--border-strong)}
-  .evid-unproven{background:var(--caution-soft);color:var(--caution);border:1px solid rgba(110,140,176,.35)}
-  .evid-weak{background:transparent;color:var(--subtle);border:1px dashed var(--border)}
-  .evid-card{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:.75rem;color:var(--muted)}
-  .evid-card b{color:var(--text);font-variant-numeric:tabular-nums}
-  .evid-card .src{margin-left:auto;color:var(--subtle);font-size:.6875rem}
-  .caution-banner{margin-bottom:14px;padding:11px 14px;background:var(--caution-soft);border:1px solid rgba(110,140,176,.4);border-radius:6px;color:var(--text);font-size:.75rem}
-  .caution-banner b{color:var(--caution)}
-  .weak-banner{margin-bottom:14px;padding:11px 14px;background:transparent;border:1px dashed var(--border-strong);border-radius:6px;color:var(--muted);font-size:.75rem}
-  .weak-banner b{color:var(--subtle)}
-  .section-nav-note{margin:18px 10px 0;padding-top:14px;border-top:1px solid var(--border);color:var(--subtle);font-size:.6875rem;line-height:1.65}
+  .evid-verified{background:var(--ui-surface-2);color:var(--ui-muted);border:1px solid var(--ui-border-strong)}
+  .evid-observe{background:var(--ui-surface-2);color:var(--ui-muted);border:1px solid var(--ui-border-strong)}
+  .evid-unproven{background:var(--ui-surface-2);color:var(--ui-text);border:1px dashed var(--ui-border-strong)}
+  .evid-weak{background:transparent;color:var(--ui-muted);border:1px dashed var(--ui-border)}
+  .evid-card{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px;padding:10px 14px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;font-size:.75rem;color:var(--ui-muted)}
+  .evid-card b{color:var(--ui-text);font-variant-numeric:tabular-nums}
+  .evid-card .src{margin-left:auto;color:var(--ui-muted);font-size:.6875rem}
+  .caution-banner{margin-bottom:14px;padding:11px 14px;background:var(--ui-surface-2);border:1px solid var(--ui-border-strong);border-radius:6px;color:var(--ui-text);font-size:.75rem}
+  .caution-banner b{color:var(--ui-text)}
+  .weak-banner{margin-bottom:14px;padding:11px 14px;background:transparent;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-muted);font-size:.75rem}
+  .weak-banner b{color:var(--ui-muted)}
+  .section-nav-note{margin:18px 10px 0;padding-top:14px;border-top:1px solid var(--ui-border);color:var(--ui-muted);font-size:.6875rem;line-height:1.65}
   .main-content{min-width:0;padding:20px var(--ui-gutter) 80px}
-  .chips-toolbar{position:sticky;top:calc(var(--ui-sticky-top) + 12px);z-index:10;display:flex;align-items:end;gap:12px;margin:0 0 16px;padding:10px 12px;background:rgba(15,20,32,.97);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 8px 24px rgba(3,4,7,.24)}
-  .search-field{display:grid;grid-template-columns:auto minmax(220px,320px);align-items:center;gap:9px;color:var(--muted);font-size:.75rem;font-weight:700}
-  .search-field input{width:100%;height:40px;padding:8px 11px;color:var(--text);background:var(--bg);border:1px solid var(--border-strong);border-radius:6px}
-  .search-field input::placeholder{color:var(--subtle)}
-  .exchange-filter{display:flex;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden}
-  .exch-btn{min-width:62px;height:40px;padding:7px 13px;background:transparent;color:var(--muted);border:0;border-right:1px solid var(--border-strong);cursor:pointer;font-size:.8125rem;font-weight:650}
-  .exch-btn:last-child{border-right:0}.exch-btn:hover{color:var(--text);background:var(--surface-2)}
-  .exch-btn.active{color:var(--text);background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent)}
-  .filter-result{margin-left:auto;min-height:20px;color:var(--muted);font-size:.75rem;font-variant-numeric:tabular-nums}
+  .chips-toolbar{position:sticky;top:calc(var(--ui-sticky-top) + 12px);z-index:10;display:flex;align-items:end;gap:12px;margin:0 0 16px;padding:10px 12px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius);box-shadow:0 8px 24px rgba(3,4,7,.24)}
+  .search-field{display:grid;grid-template-columns:auto minmax(220px,320px);align-items:center;gap:9px;color:var(--ui-muted);font-size:.75rem;font-weight:700}
+  .search-field input{width:100%;height:40px;padding:8px 11px;color:var(--ui-text);background:var(--ui-bg);border:1px solid var(--ui-border-strong);border-radius:6px}
+  .search-field input::placeholder{color:var(--ui-muted)}
+  .exchange-filter{display:flex;border:1px solid var(--ui-border-strong);border-radius:6px;overflow:hidden}
+  .exch-btn{min-width:62px;height:40px;padding:7px 13px;background:transparent;color:var(--ui-muted);border:0;border-right:1px solid var(--ui-border-strong);cursor:pointer;font-size:.8125rem;font-weight:650}
+  .exch-btn:last-child{border-right:0}.exch-btn:hover{color:var(--ui-text);background:var(--ui-surface-2)}
+  .exch-btn.active{color:var(--ui-text);background:var(--ui-surface-2);border-color:var(--ui-muted)}
+  .filter-result{margin-left:auto;min-height:20px;color:var(--ui-muted);font-size:.75rem;font-variant-numeric:tabular-nums}
   .tab-panel{display:none;min-width:0}.tab-panel.active{display:block}
   .chips-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
-  .chips-section,.chips-section-half{min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:13px 14px;overflow:hidden}
+  .chips-section,.chips-section-half{min-width:0;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:13px 14px;overflow:hidden}
   .chips-section{margin-bottom:14px}
-  .cs-title{font-size:.8125rem;font-weight:780;color:var(--text);margin-bottom:8px}
-  .chips-section-half{box-shadow:inset 0 2px 0 rgba(240,187,85,.32)}
-  .chips-section-half:nth-child(2){box-shadow:inset 0 2px 0 rgba(55,178,92,.28)}
-  .cs-description,.data-note{margin:0 0 11px;color:var(--muted);font-size:.75rem;max-width:90ch}
-  .cs-date{color:var(--subtle);font-weight:600}.coverage-flag{display:inline-block;margin-left:5px;padding:1px 5px;border:1px solid #b77935;border-radius:4px;color:#ffc37d;font-size:.625rem;font-weight:750;cursor:help}
-  .table-shell{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--border);border-radius:6px;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+  .cs-title{font-size:1.125rem;font-weight:780;color:var(--ui-text);margin-bottom:8px}
+  .cs-description,.data-note{margin:0 0 11px;color:var(--ui-muted);font-size:.75rem;max-width:90ch}
+  .cs-date{color:var(--ui-muted);font-weight:600}.coverage-flag{display:inline-block;margin-left:5px;padding:1px 5px;border:1px dashed var(--ui-border-strong);border-radius:4px;color:var(--ui-text);font-size:.625rem;font-weight:750;cursor:help}
+  .table-shell{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--ui-border);border-radius:6px;scrollbar-width:thin;scrollbar-color:var(--ui-border-strong) transparent}
   .ct{width:100%;min-width:max-content;border-collapse:collapse;font-variant-numeric:tabular-nums}
-  .ct th{position:sticky;top:0;z-index:1;text-align:left;padding:7px 9px;font-size:.6875rem;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--border);white-space:nowrap}
-  .ct td{padding:7px 9px;border-bottom:1px solid var(--border);font-size:.8125rem;white-space:nowrap}
-  .ct tbody tr:nth-child(even) td{background:rgba(22,29,44,.2)}
-  .ct tr:last-child td{border-bottom:none}.ct tr:hover td{background:var(--surface-3)}
+  .ct th{position:sticky;top:0;z-index:1;padding:7px 9px;font-size:.6875rem;color:var(--ui-muted);background:var(--ui-surface-2);border-bottom:1px solid var(--ui-border);white-space:nowrap}
+  .ct th,.ct td{text-align:right}
+  .ct:not(.ct-stock) :is(th,td):first-child,.ct-stock :is(th,td):is(:nth-child(2),:nth-child(3)),.ct .ct-label{text-align:left}
+  .ct td{padding:7px 9px;border-bottom:1px solid var(--ui-border);font-size:.875rem;white-space:nowrap}
+  .ct tbody tr:nth-child(even) td{background:var(--ui-surface-2)}
+  .ct tr:last-child td{border-bottom:none}.ct tr:hover td{background:var(--ui-surface-2)}
   .sort-button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:3px 4px;border:0;background:transparent;color:inherit;font-weight:inherit;cursor:pointer}
-  .sort-button::after{content:"↕";color:var(--subtle);font-size:.6875rem}
-  th[aria-sort="ascending"] .sort-button::after{content:"↑";color:var(--accent)}
-  th[aria-sort="descending"] .sort-button::after{content:"↓";color:var(--accent)}
-  .table-toggle{display:none;width:100%;min-height:44px;margin-top:8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-2);color:var(--text);cursor:pointer}
+  .sort-button::after{content:"↕";color:var(--ui-muted);font-size:.6875rem}
+  th[aria-sort="ascending"] .sort-button::after{content:"↑";color:var(--ui-muted)}
+  th[aria-sort="descending"] .sort-button::after{content:"↓";color:var(--ui-muted)}
+  .table-toggle{display:none;width:100%;min-height:44px;margin-top:8px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-text);cursor:pointer}
   [hidden]{display:none!important}
-  .market-badge{display:inline-block;margin-left:5px;padding:0 4px;border:1px solid var(--border-strong);border-radius:3px;color:var(--muted);font-size:.625rem}
-  .market-badge.twse{border-color:#416d9f;color:#9bc7ff}.market-badge.tpex{border-color:#6e5999;color:#cabaff}
-  .ct-name{font-weight:700;color:var(--text);min-width:90px}.ct-meta{color:var(--muted);font-size:.75rem}
-  .ct-rank{color:var(--subtle);font-size:.75rem;font-weight:700;text-align:center;width:32px}.sid{color:var(--muted);font-size:.75rem;font-weight:720}
-  .no-data{color:var(--muted);font-size:.8125rem;padding:18px 8px;text-align:center;border:1px dashed var(--border);border-radius:6px;background:rgba(8,11,18,.35)}
-  .footer{margin:28px 0 0;font-size:.6875rem;color:var(--subtle);text-align:center;padding-bottom:8px}
-  .cum-cell{font-size:.8125rem;font-weight:700;text-align:center;white-space:nowrap;padding:6px 9px}
+  .market-badge{display:inline-block;margin-left:5px;padding:0 4px;border:1px solid var(--ui-border-strong);border-radius:3px;color:var(--ui-muted);font-size:.625rem}
+  .ct-name{font-weight:700;color:var(--ui-text);min-width:90px}.ct-meta{color:var(--ui-muted);font-size:.75rem}
+  .ct-rank{color:var(--ui-muted);font-size:.75rem;font-weight:700;width:32px}.sid{color:var(--ui-muted);font-size:.75rem;font-weight:720}
+  .no-data{color:var(--ui-muted);font-size:.8125rem;padding:18px 8px;text-align:center;border:1px dashed var(--ui-border);border-radius:6px;background:var(--ui-surface)}
+  .footer{margin:28px 0 0;font-size:.6875rem;color:var(--ui-muted);text-align:center;padding-bottom:8px}
+  .cum-cell{font-size:.8125rem;font-weight:700;white-space:nowrap;padding:6px 9px}
   @media(max-width:1100px){
-    .workspace{display:block}.section-nav{position:sticky;top:var(--ui-sticky-top);z-index:15;padding:8px 16px;border-right:0;border-bottom:1px solid var(--border)}
+    .workspace{display:block}.section-nav{position:sticky;top:var(--ui-sticky-top);z-index:15;padding:8px 16px;border-right:0;border-bottom:1px solid var(--ui-border)}
     .section-nav-inner{position:static}.section-nav-label,.section-nav-note,.tab-group-label{display:none}.tab-groups{flex-direction:row;gap:4px;overflow-x:auto;scrollbar-width:thin}.tab-group{flex-direction:row;gap:4px}.tab-bar{flex-direction:row;gap:4px}
     .tab-btn{flex:0 0 auto;width:auto;padding:8px 13px;border-left:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;text-align:center;white-space:nowrap}
-    .tab-btn.active{border-left-color:transparent;border-bottom-color:var(--accent)}.chips-toolbar{top:calc(var(--ui-sticky-top) + 71px)}
+    .tab-btn.active{border-left-color:transparent;border-bottom-color:var(--ui-muted)}.chips-toolbar{top:calc(var(--ui-sticky-top) + 71px)}
   }
   @media(max-width:760px){
     .main-content{padding:12px var(--ui-gutter) 60px}
@@ -782,68 +773,63 @@ _CSS = SHARED_CSS + """
   @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
   .holder-grid{display:grid;grid-template-columns:1fr;gap:8px}
   @media(min-width:640px){.holder-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
-  .holder-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:11px 13px}
+  .holder-card{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:8px;padding:11px 13px}
   .hc-top{display:flex;align-items:baseline;gap:6px}
-  .hc-rank{font-family:ui-monospace,monospace;font-size:.62rem;color:var(--subtle);flex-shrink:0}
+  .hc-rank{font-family:ui-monospace,monospace;font-size:.62rem;color:var(--ui-muted);flex-shrink:0}
   .hc-name{font-weight:700;font-size:.88rem;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .hc-sid{font-family:ui-monospace,monospace;color:var(--subtle);font-size:.64rem}
-  .hc-meta{font-size:.64rem;color:var(--subtle);margin-top:1px}
+  .hc-sid{font-family:ui-monospace,monospace;color:var(--ui-muted);font-size:.64rem}
+  .hc-meta{font-size:.64rem;color:var(--ui-muted);margin-top:1px}
   .hc-price{font-family:ui-monospace,monospace;font-weight:700;font-size:.8rem;flex-shrink:0}
-  .hc-price.up{color:var(--up)}.hc-price.down{color:var(--down)}
+  .hc-price.up{color:var(--ui-up)}.hc-price.down{color:var(--ui-down)}
   .hc-bar-row{display:flex;align-items:center;gap:8px;margin-top:9px}
-  .hc-divbar{flex:1;height:7px;background:var(--surface-2);border-radius:3px;position:relative;overflow:hidden}
-  .hc-divbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--border-strong)}
+  .hc-divbar{flex:1;height:7px;background:var(--ui-surface-2);border-radius:3px;position:relative;overflow:hidden}
+  .hc-divbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--ui-border-strong)}
   .hc-divbar span{position:absolute;top:0;bottom:0;border-radius:2px}
-  .hc-divbar span.up{left:50%;background:var(--up)}
-  .hc-divbar span.down{right:50%;background:var(--down)}
+  .hc-divbar span.up{left:50%;background:var(--ui-text)}
+  .hc-divbar span.down{right:50%;background:var(--ui-muted)}
   .hc-week{font-family:ui-monospace,monospace;font-weight:800;font-size:.66rem;flex-shrink:0;width:46px;
     text-align:center;padding:3px 0;border-radius:8px;border:1px solid}
-  .hc-week.up{color:#FF9585;background:rgba(230,67,47,.32);border-color:rgba(230,67,47,.55)}
-  .hc-week.down{color:#7FE8A8;background:rgba(55,178,92,.32);border-color:rgba(55,178,92,.55)}
-  .hc-abs{font-family:ui-monospace,monospace;font-size:.64rem;color:var(--subtle);flex-shrink:0;width:38px;text-align:right}
-  .hc-badges{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;font-family:ui-monospace,monospace;font-size:.64rem;color:var(--subtle)}
-  .hc-badges b{color:var(--text);font-weight:700}
-  .hc-streak-pill{padding:2px 7px;border-radius:8px;font-weight:800;font-size:.62rem;border:1px solid}
-  .hc-streak-pill.up{color:#FF9585;background:rgba(230,67,47,.32);border-color:rgba(230,67,47,.55)}
-  .hc-streak-pill.down{color:#7FE8A8;background:rgba(55,178,92,.32);border-color:rgba(55,178,92,.55)}
-  .hc-trend{margin-top:8px}
+  .hc-week.up{color:var(--ui-up);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
+  .hc-week.down{color:var(--ui-down);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
+  .hc-abs{font-family:ui-monospace,monospace;font-size:.64rem;color:var(--ui-muted);flex-shrink:0;width:38px;text-align:right}
+  .hc-badges{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;font-family:ui-monospace,monospace;font-size:.64rem;color:var(--ui-muted)}
+  .hc-badges b{color:var(--ui-text);font-weight:700}
+  .hc-streak-pill{padding:2px 7px;border-radius:8px;font-weight:800;font-size:.62rem;border:1px solid var(--ui-border-strong)}
+      .hc-trend{margin-top:8px}
   .hc-trend svg{display:block;width:100%;height:auto}
-  .hc-trend text{font-family:ui-monospace,monospace;font-size:4.2px;fill:var(--subtle)}
+  .hc-trend text{font-family:ui-monospace,monospace;font-size:4.2px;fill:var(--ui-muted)}
   .hc-trend .axis-label{text-anchor:end}
-  .hc-trend .trend-line{fill:none;stroke:var(--muted);stroke-width:1.4}
-  .hc-trend .trend-area{fill:var(--muted);opacity:.08}
-  .hc-trend .trend-end{fill:var(--accent)}
-  .hc-trend.down .trend-line{stroke:var(--down)}
-  .hc-trend.down .trend-area{fill:var(--down)}
-  .hc-trend.down .trend-end{fill:var(--down)}
-  .hc-trend .trend-grid{stroke:var(--border);stroke-width:1;stroke-dasharray:2,2}
-  .hc-trend-empty{font-size:.68rem;color:var(--subtle);padding:6px 0;font-style:italic}
+  .hc-trend .trend-line{fill:none;stroke:var(--ui-muted);stroke-width:1.4}
+  .hc-trend .trend-area{fill:var(--ui-muted);opacity:.08}
+  .hc-trend .trend-end{fill:var(--ui-text)}
+  .hc-trend .trend-grid{stroke:var(--ui-border);stroke-width:1;stroke-dasharray:2,2}
+  .hc-trend-empty{font-size:.68rem;color:var(--ui-muted);padding:6px 0;font-style:italic}
   /* 以下 hero/pick-row/holder-mini 樣式屬於 export/chips_headline.py，2026-08-25 起未接入 generate()，保留備用，勿刪 */
   .hero{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;padding:16px 20px;margin-bottom:8px}
   @media(max-width:980px){.hero{grid-template-columns:1fr}}
-  .hero-panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+  .hero-panel{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:10px;padding:16px 18px}
   .hero-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
   .hero-head h2{font-size:.92rem;font-weight:700;margin:0}
-  .hero-head .count{font-size:.66rem;color:var(--subtle);font-family:ui-monospace,monospace}
-  .disclosure{display:flex;gap:7px;padding:8px 0 12px;font-size:.7rem;color:var(--muted);border-bottom:1px solid var(--border);margin-bottom:10px}
-  .disclosure b{color:var(--caution);font-weight:700}
-  .pick-row{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center;padding:9px 0 9px 8px;border-left:2px solid transparent;border-bottom:1px solid var(--border)}
+  .hero-head .count{font-size:.66rem;color:var(--ui-muted);font-family:ui-monospace,monospace}
+  .disclosure{display:flex;gap:7px;padding:8px 0 12px;font-size:.7rem;color:var(--ui-muted);border-bottom:1px solid var(--ui-border);margin-bottom:10px}
+  .disclosure b{color:var(--ui-text);font-weight:700}
+  .pick-row{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:center;padding:9px 0 9px 8px;border-left:2px solid transparent;border-bottom:1px solid var(--ui-border)}
   .pick-row:last-child{border-bottom:none}
-  .pick-row.primary{border-left-color:var(--accent);background:var(--accent-soft)}
-  .pr-rank{font-family:ui-monospace,monospace;font-size:.66rem;color:var(--subtle)}
+  .pick-row.primary{border-left-color:var(--ui-muted);background:var(--ui-surface-2)}
+  .pr-rank{font-family:ui-monospace,monospace;font-size:.66rem;color:var(--ui-muted)}
   .pr-name{font-weight:700;font-size:.86rem}
-  .pr-sid{font-family:ui-monospace,monospace;color:var(--subtle);font-size:.68rem;margin-left:5px;font-weight:400}
-  .pr-evidence{font-size:.68rem;color:var(--subtle);font-family:ui-monospace,monospace;margin-top:2px}
-  .pr-pct{font-family:ui-monospace,monospace;font-weight:700;font-size:.88rem;color:var(--up);text-align:right}
-  .pr-pct .lbl{display:block;font-size:.58rem;color:var(--subtle);font-weight:400}
-  .hero-footnote{padding-top:12px;font-size:.66rem;color:var(--subtle)}
+  .pr-sid{font-family:ui-monospace,monospace;color:var(--ui-muted);font-size:.68rem;margin-left:5px;font-weight:400}
+  .pr-evidence{font-size:.68rem;color:var(--ui-muted);font-family:ui-monospace,monospace;margin-top:2px}
+  .pr-pct{font-family:ui-monospace,monospace;font-weight:700;font-size:.88rem;color:var(--ui-up);text-align:right}
+  .pr-pct .lbl{display:block;font-size:.58rem;color:var(--ui-muted);font-weight:400}
+  .hero-footnote{padding-top:12px;font-size:.66rem;color:var(--ui-muted)}
   .holder-mini-row{display:grid;grid-template-columns:1fr 52px 50px;gap:8px;align-items:center;padding:6px 0}
   .hm-name{font-size:.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .hm-delta{font-family:ui-monospace,monospace;font-weight:700;font-size:.7rem;text-align:center;padding:2px 0;border-radius:8px;border:1px solid}
-  .hm-delta.up{color:#FF9585;background:rgba(230,67,47,.32);border-color:rgba(230,67,47,.55)}
-  .hm-delta.down{color:#7FE8A8;background:rgba(55,178,92,.32);border-color:rgba(55,178,92,.55)}
-  .hm-abs{font-family:ui-monospace,monospace;font-size:.66rem;color:var(--subtle);text-align:right}
-  .detail-empty{color:var(--subtle);font-size:.8rem;padding:16px 0;font-style:italic}
+  .hm-delta.up{color:var(--ui-up);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
+  .hm-delta.down{color:var(--ui-down);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
+  .hm-abs{font-family:ui-monospace,monospace;font-size:.66rem;color:var(--ui-muted);text-align:right}
+  .detail-empty{color:var(--ui-muted);font-size:.8rem;padding:16px 0;font-style:italic}
 """
 
 _TAB_JS = """
@@ -922,13 +908,13 @@ def _build_section1(meta_chips: dict, cum_ranks: dict) -> str:
             f"{_cum_cell(name, cum_ranks, '3d', 'r3', 'cum3')}"
             f"{_cum_cell(name, cum_ranks, '5d', 'r5', 'cum5')}"
             f"{_cum_cell(name, cum_ranks, '7d', 'r7', 'cum7')}"
-            f"<td>{badge}</td></tr>"
+            f"<td class='ct-label'>{badge}</td></tr>"
         )
 
     buy_tbody = "".join(_streak_row(n, d) for n, d in buy_streak_rows) or "<tr><td colspan='7' class='no-data'>無連買族群</td></tr>"
     sell_tbody = "".join(_streak_row(n, d) for n, d in sell_streak_rows) or "<tr><td colspan='7' class='no-data'>無連賣族群</td></tr>"
 
-    thead = "<thead><tr><th>族群</th><th>外資今日</th><th>投信今日</th><th style='text-align:center'>3d</th><th style='text-align:center'>5d</th><th style='text-align:center'>7d</th><th>狀態</th></tr></thead>"
+    thead = "<thead><tr><th>族群</th><th>外資今日</th><th>投信今日</th><th>3d</th><th>5d</th><th>7d</th><th class='ct-label'>狀態</th></tr></thead>"
     return f"""
 <div class="chips-grid">
   <div class="chips-section-half">
@@ -974,14 +960,14 @@ def _build_section3(meta_chips: dict, cum_ranks: dict) -> str:
             f"{_cum_cell(name, cum_ranks, '3d', 'r3', 'cum3')}"
             f"{_cum_cell(name, cum_ranks, '5d', 'r5', 'cum5')}"
             f"{_cum_cell(name, cum_ranks, '7d', 'r7', 'cum7')}"
-            f"<td>{badge}</td></tr>"
+            f"<td class='ct-label'>{badge}</td></tr>"
         )
 
     trust_tbody = "".join(_trust_row(n, s, d) for n, s, d in trust_rows) or "<tr><td colspan='7' class='no-data'>無資料</td></tr>"
     return f"""
 <div class="chips-section">
   <div class="cs-title">投信加碼 META 彙總</div>
-  <table class="ct"><thead><tr><th>族群</th><th>投信今日</th><th>外資今日</th><th style='text-align:center'>3d</th><th style='text-align:center'>5d</th><th style='text-align:center'>7d</th><th>狀態</th></tr></thead>
+  <table class="ct"><thead><tr><th>族群</th><th>投信今日</th><th>外資今日</th><th>3d</th><th>5d</th><th>7d</th><th class='ct-label'>狀態</th></tr></thead>
   <tbody>{trust_tbody}</tbody></table>
 </div>"""
 
@@ -990,10 +976,10 @@ def _build_section35(meta_chips: dict, cum_ranks: dict) -> str:
     """Section 3.5: 越跌越買 — 族群近期下跌但法人仍持續買進"""
     def _pct_cell(val, neutral_zero: bool = False) -> str:
         if val is None:
-            return "<td style='text-align:center;color:var(--subtle)'>─</td>"
+            return "<td style='color:var(--ui-muted)'>─</td>"
         sign = "+" if val > 0 else ""
-        color = "#E6432F" if val > 0 else ("#37B25C" if val < 0 else "var(--muted)")
-        return f"<td style='text-align:center;color:{color};font-weight:700'>{sign}{val:.1f}%</td>"
+        color = "var(--ui-up)" if val > 0 else ("var(--ui-down)" if val < 0 else "var(--ui-muted)")
+        return f"<td style='color:{color};font-weight:700'>{sign}{val:.1f}%</td>"
 
     dip_buy_rows = []
     for name, data in meta_chips.items():
@@ -1020,7 +1006,7 @@ def _build_section35(meta_chips: dict, cum_ranks: dict) -> str:
             + _pct_cell(cum_vals.get("cum5"))
             + _pct_cell(cum_vals.get("cum7"))
             + f"<td>{_fmt_net(fn)}</td><td>{_fmt_net(tn)}</td>"
-            + f"<td>{f_badge}</td><td>{t_badge}</td></tr>"
+            + f"<td class='ct-label'>{f_badge}</td><td class='ct-label'>{t_badge}</td></tr>"
         )
 
     if not dip_buy_rows:
@@ -1033,12 +1019,12 @@ def _build_section35(meta_chips: dict, cum_ranks: dict) -> str:
     dip_tbody = "".join(_dip_buy_row(*r) for r in dip_buy_rows)
     dip_thead = ("<thead><tr>"
                  "<th>族群</th>"
-                 "<th style='text-align:center'>今日</th>"
-                 "<th style='text-align:center'>3日</th>"
-                 "<th style='text-align:center'>5日</th>"
-                 "<th style='text-align:center'>7日</th>"
+                 "<th>今日</th>"
+                 "<th>3日</th>"
+                 "<th>5日</th>"
+                 "<th>7日</th>"
                  "<th>外資今日</th><th>投信今日</th>"
-                 "<th>外資狀態</th><th>投信狀態</th>"
+                 "<th class='ct-label'>外資狀態</th><th class='ct-label'>投信狀態</th>"
                  "</tr></thead>")
     return f"""
 <div class="chips-section">
@@ -1052,10 +1038,10 @@ def _build_section_stealth(meta_chips: dict, cum_ranks: dict) -> str:
     只看外資（不看投信），跟『越跌越買』(明顯下跌) 用 5日漲跌區間區隔開。"""
     def _pct_cell(val) -> str:
         if val is None:
-            return "<td style='text-align:center;color:var(--subtle)'>─</td>"
+            return "<td style='color:var(--ui-muted)'>─</td>"
         sign = "+" if val > 0 else ""
-        color = "#E6432F" if val > 0 else ("#37B25C" if val < 0 else "var(--subtle)")
-        return f"<td style='text-align:center;color:{color};font-weight:700'>{sign}{val:.1f}%</td>"
+        color = "var(--ui-up)" if val > 0 else ("var(--ui-down)" if val < 0 else "var(--ui-muted)")
+        return f"<td style='color:{color};font-weight:700'>{sign}{val:.1f}%</td>"
 
     rows = []
     for name, data in meta_chips.items():
@@ -1073,7 +1059,7 @@ def _build_section_stealth(meta_chips: dict, cum_ranks: dict) -> str:
     if not rows:
         return ('<div class="chips-section">'
                 '<div class="cs-title">外資偷偷買 — 外資連買但股價盤整（5日 -1%~+1%）</div>'
-                '<div style="color:var(--subtle);font-size:.8rem;padding:8px 0">'
+                '<div style="color:var(--ui-muted);font-size:.8rem;padding:8px 0">'
                 '今日沒有族群同時符合「外資連買」且「股價盤整」。</div></div>')
 
     def _row(name, data, cum_vals, fs) -> str:
@@ -1088,18 +1074,18 @@ def _build_section_stealth(meta_chips: dict, cum_ranks: dict) -> str:
             + _pct_cell(cum_vals.get("cum5"))
             + _pct_cell(cum_vals.get("cum7"))
             + f"<td>{_fmt_net(fn)}</td><td>{_fmt_net(tn)}</td>"
-            + f"<td>{_streak_badge(fs)}</td><td>{t_badge}</td></tr>"
+            + f"<td class='ct-label'>{_streak_badge(fs)}</td><td class='ct-label'>{t_badge}</td></tr>"
         )
 
     tbody = "".join(_row(*r) for r in rows)
     thead = ("<thead><tr>"
              "<th>族群</th>"
-             "<th style='text-align:center'>今日</th>"
-             "<th style='text-align:center'>3日</th>"
-             "<th style='text-align:center'>5日</th>"
-             "<th style='text-align:center'>7日</th>"
+             "<th>今日</th>"
+             "<th>3日</th>"
+             "<th>5日</th>"
+             "<th>7日</th>"
              "<th>外資今日</th><th>投信今日</th>"
-             "<th>外資狀態</th><th>投信狀態</th>"
+             "<th class='ct-label'>外資狀態</th><th class='ct-label'>投信狀態</th>"
              "</tr></thead>")
     return f"""
 <div class="chips-section">

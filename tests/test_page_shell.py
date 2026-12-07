@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from export.page_shell import page_version, refresh_pages, refresh_shell, stale_pages
+from export.report_styles import PAGE_CSS as REPORT_CSS
 from export.ui_theme import CSS_END, CSS_START, SHARED_CSS, UI_VERSION, render_topbar
 
 OLD_CSS = ":root{--ui-bg:#080B12}\n.ui-topbar{padding:0}"
@@ -87,5 +88,33 @@ def test_refresh_archive_respects_existing_html_base(tmp_path):
     assert refresh_pages(tmp_path) == ([archive], [])
     html = archive.read_text(encoding="utf-8")
     assert '<base href="../">' in html and 'data-root=""' in html
-    # 每週籌碼 12/06 併進每日報告、導覽沒有它：有 base 的存檔連結不加 ../
+    # 舊週報的頁首採相同相對路徑，工具選單連往每日報告。
     assert 'href="index.html"' in html and 'href="../index.html"' not in html
+
+
+def test_refresh_replaces_report_styles_and_keeps_archive_body(tmp_path):
+    old_report_styles = "\n.rp{max-width:980px;margin:0 auto}.tone.bull{color:var(--ui-up)}\n"
+    body = '<main><select id="day"><option selected>2026-11-27</option></select></main><script>var keep=1;</script>'
+    no_active = render_topbar("每週籌碼", "weekly.html", "2026-11-27").replace(UI_VERSION, "old", 1)
+    marked = REPORT_CSS.replace("max-width:980px", "max-width:890px", 1)
+    for name, styles, header in (
+        ("weekly/2026-11-27.html", old_report_styles, no_active),
+        ("reports/2026-11-27.html", old_report_styles, OLD_HEADER.replace("weekly.html", "report.html")),
+        ("reports/2026-11-28.html", marked, OLD_HEADER.replace("weekly.html", "report.html")),
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f'<style>{CSS_START}old{CSS_END}{styles}</style>{header}{body}', encoding="utf-8")
+    redirect = '<meta http-equiv="refresh" content="0;url=reports/2026-11-28.html#weekly">'
+    (tmp_path / "weekly.html").write_text(redirect, encoding="utf-8")
+
+    done, failed = refresh_pages(tmp_path)
+
+    assert len(done) == 3 and not failed
+    for path in done:
+        html = path.read_text(encoding="utf-8")
+        assert f'<style>{SHARED_CSS}{REPORT_CSS}</style>' in html
+        assert html.endswith(body)
+        assert page_version(html) == UI_VERSION
+    assert refresh_pages(tmp_path) == ([], [])
+    assert (tmp_path / "weekly.html").read_text(encoding="utf-8") == redirect

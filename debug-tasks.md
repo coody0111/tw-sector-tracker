@@ -8049,3 +8049,12 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 ### 請 Debugger 驗證
 - [ ] 從 tests/ 裡跑也抓得到壞檔；搜尋框測試在 tests/ 裡跑也真的有掃 export/
 - [ ] pytest：Developer bash 跑 1232 passed, 1 skipped
+
+## [2026-12-07] 筆電：改版第 1 期 H2 全站外觀與存檔
+
+- 依 `docs/superpowers/plans/2026-12-05-redesign-phase1-heat-v2.md` Task 5 與現行 spec §4、§9。H1 核准配色沿用，底色 `#0b0f14`，區塊 `#11161d`／`#161c24`。`laptop` 先快轉桌電 `0b41a962`，因此本輪沿用桌電已驗的熱度 v2、全站單一搜尋與四項工具、週五報告合併每週籌碼。§9 工作區 SHA-256 `cc8dfa2244cc24fa1ea7697343aa6bec0e200a6fc50365b8910377a7f5e58f90`。請以 `0b41a962` 為 H2 功能比較基準。
+- **重產盤點。** 例行行情產首頁、形態掃描、完整籌碼、自選與逆轟策略。推薦發布產個股推薦與每日報告，集保資料日的報告使用同一套報告樣式呈現本週籌碼。個股籌碼是 `chips.html#stock=` 內的檢視。現有 `weekly.html` 轉往最新週報所在的每日報告錨點。背景 `refresh_pages()` 更新 `reports/`、`weekly/` 裡已有共用頁首的存檔，涵蓋舊週報沒有目前導覽連結的情形。歷史正文、日期選單和腳本沿用原值。
+- **實際產出（筆電本機）。** [全站預覽](http://127.0.0.1:8775/preview.html) 由實際產生器用暫存 fixture 產出。頁首版本 `a9c6748031`。週五 `reports/2026-12-04.html#weekly` 實際呈現「本週籌碼」，舊 `weekly.html` 實際導向到該處。族群 LED 在 12/03 的提示為「只算成交值 3,000 萬以上的成分股（6／24 檔），21 日中位數 +12.56%、上漲 100%（12/03）」。另取桌電已產的 41 份 HTML 到 `/private/tmp/tw-redesign-h2-desktop-20261207/published-html-copy`，38 份換新、31 份存檔正文逐位元一致、來源檔 SHA 全數保持，`check_page_shell()` 回報「全部頁面都是最新版」。
+- **Developer 驗證。** 全套 pytest 1,258 通過，1 個 Windows 專用探活跳過，3 則既有警告。Chromium 112 項通過、0 Runtime 例外，含 1440／1024／390 三寬度 42 組頁首、45 組外觀與 10,140 筆可見文字樣本（最低 4.576:1）。保留原搜尋資料、`#stock=`、`#tab-margin`、`#meta=`、週報及每日報告日期導頁、排序及成對榜單的 `data-nosort`。相同 fixture 的 H2 與桌電基線 12 個交易日熱度 v2 payload 全欄逐值一致，每日 46 個排名。
+- **證據。** `/private/tmp/tw-redesign-h2-desktop-20261207/browser-results.json`、`h2-index-1440.png`、`h2-report-1440.png`、`h2-reports-2026-12-04-1024.png`、`h2-stock-390.png`。請用獨立 fixture 核對九種呈現（含日報內週籌、個股籌碼與盤中首頁）和全部存檔類別。以滑鼠、鍵盤驗三種寬度、對比、黃紅綠限制、日期選單、舊週報轉址、章節錨點、個股展開與表格排序；桌電正式 healthcheck 與實機跨瀏覽器仍待驗。
+- **交接方式。** Debugger worktree 有既有未提交的報告追加，請在 Developer 絕對路徑唯讀驗本提交，保留原報告及分支狀態。結果 append 到 Debugger 自己的 `bug-reports.md` 並回 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`。驗證只用暫存資料和產頁；等 H2 通過再由 Cody 看全站預覽，取得看版核准後才能推送。

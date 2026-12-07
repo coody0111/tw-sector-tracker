@@ -3,12 +3,13 @@
 12/01 修好頁首高度（ui_theme 加 border-box），但每週籌碼頁一週才產一次、docs/reports／docs/weekly 的歷史存檔
 產完就不再動，結果每週籌碼頁跟 26 份存檔一直是 72px 的舊頁首。這裡在每次推網頁前把頁首版本（<header data-ui>）
 不是最新的頁面換新：<style> 裡 CSS_START～CSS_END 之間換成目前的 SHARED_CSS，頁首照原頁的頁名／日期／所在頁重產。
-內容一個字都不動。12/05 以前產的頁沒有標記，要用 scripts/refresh_page_shell.py 帶 git 歷史版本的樣式換一次。
+報告頁另外換共用報告樣式，保留原始正文及日期選單。12/05 以前產的頁沒有標記，要用 scripts/refresh_page_shell.py 帶 git 歷史版本的樣式換一次。
 """
 import logging
 import re
 from pathlib import Path
 
+from export import report_styles
 from export.ui_theme import CSS_END, CSS_START, SHARED_CSS, UI_VERSION, topbar_html
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,10 @@ PAGE_GLOBS = ("*.html", "reports/*.html", "weekly/*.html")
 DOCS_DIR = Path("docs")   # 呼叫時才讀；測試在 conftest 改成暫存資料夾，免得改到工作目錄的 docs/
 _HEADER = re.compile(r'<header class="ui-topbar"[^>]*>.*?</header><script>.*?</script>', re.S)
 _MARKED_CSS = re.compile(re.escape(CSS_START) + r".*?" + re.escape(CSS_END), re.S)
+_MARKED_REPORT_CSS = re.compile(
+    re.escape(report_styles.CSS_START) + r".*?" + re.escape(report_styles.CSS_END), re.S)
+# 舊存檔在共用頁首樣式之後只有這一段報告樣式。
+_LEGACY_REPORT_CSS = re.compile(rf"(?<={re.escape(CSS_END)})\s*\.rp\{{max-width:980px;[^<]*?(?=</style>)")
 _VERSION = re.compile(r'<header class="ui-topbar"(?: data-ui="([^"]*)")?')
 
 
@@ -37,16 +42,21 @@ def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) ->
         if old is None:
             return None
         html = html.replace(old, SHARED_CSS, 1)
+    if _MARKED_REPORT_CSS.search(html):
+        html = _MARKED_REPORT_CSS.sub(lambda _: report_styles.PAGE_CSS, html, count=1)
+    else:
+        html = _LEGACY_REPORT_CSS.sub(lambda _: report_styles.PAGE_CSS, html, count=1)
     header = _HEADER.search(html).group(0)
     title = re.search(r'<h1 class="ui-title">(.*?)</h1>', header, re.S)
     active = re.search(r'<a (?:class="ui-nav-link active"|role="menuitem") href="([^"]+)" aria-current="page"', header)
+    active_page = active.group(1).rsplit("/", 1)[-1] if active else ""
     date = re.search(r'<div class="ui-date">.*?</div>', header, re.S)
     if root is None:
         previous_root = re.search(r'<div class="ui-search-box"[^>]* data-root="((?:\.\./)*)"', header)
         root = previous_root.group(1) if previous_root else ""
     if re.search(r'<base\s+[^>]*href\s*=', html, re.I):
         root = ""
-    new = topbar_html(title.group(1) if title else "", active.group(1).rsplit("/", 1)[-1] if active else "",
+    new = topbar_html(title.group(1) if title else "", active_page,
                       date.group(0) if date else '<div class="ui-date"></div>', root=root)
     return _HEADER.sub(lambda _: new, html, count=1)
 

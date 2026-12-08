@@ -295,7 +295,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 <body>
   <a class="skip-link" href="#main-content">跳到籌碼內容</a>
   <div class="app-shell">
-  <header class="ui-topbar" data-ui="bc780e397b"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-07（週一）｜更新 12/07 23:30</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+  <header class="ui-topbar" data-ui="bc780e397b"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-07（週一）｜更新 12/08 08:03</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
 (function(){
   const tools = document.querySelector('.ui-tools');
   if (!tools) return;
@@ -2948,6 +2948,47 @@ function _skvInst(p) {
   </section>`;
 }
 
+const _SKV_BRANCH_COLOR = {'離場': 'var(--ui-down,#37B25C)', '減碼': 'var(--ui-accent,#F0BB55)', '續抱': 'var(--ui-up,#E6432F)', '進出不大': 'var(--ui-ink-3,#636B80)'};
+
+function _skvLotsCell(v) {
+  return v === null || v === undefined ? '<td style="color:var(--ui-ink-3,#636B80)">—</td>'
+    : `<td style="color:${scColor(v)}">${scSigned(v, 0)}</td>`;
+}
+
+function _skvBranchStatus(s) {
+  return `<td class="l"><b style="color:${_SKV_BRANCH_COLOR[s] || 'inherit'}">${scEsc(s)}</b></td>`;
+}
+
+function _skvBranchSummary(c) {
+  return ['離場', '減碼', '續抱', '進出不大'].filter(s => c[s]).map(s => `${s} ${c[s]}`).join('、') || '—';
+}
+
+function _skvBranch(p) {
+  const b = p.branch;
+  if (!b) return '';
+  const md = s => scEsc(String(s).slice(5).replace('-', '/'));
+  const head = `<div class="skv-h2"><h2 id="skv-branch-h">分點</h2><span class="skv-observe">觀察用 · 未回測</span></div>`;
+  const per = b.periods;
+  const dates = `<div class="skv-meta"><span>底部 ${md(per.base[0])}～${md(per.base[1])}（低點 ${b.low.price}）</span>`
+    + `<span>上漲段 ${md(per.rally[0])}～${md(per.rally[1])}（+${b.gain}%，${b.up_days} 日，高點 ${b.high.price}）</span>`
+    + `<span>拉回＋反彈 ${md(per.after[0])}～${md(per.after[1])}（離高點 ${b.from_high}%，拉回低點 ${md(b.pullback_low_date)}）</span></div>`;
+  const note = `<p class="skv-note">資料來源：${scEsc(b.source)}，只有各期間前 15 名買超／賣超分點，量小的分點看不到；資料日 ${md(b.asof)}。`
+    + `離場＝拉回＋反彈期間賣超 ≥ 先前累計買超一半；減碼＝有賣但不到一半；續抱＝還在買；進出不大＝沒進前 15。</p>`;
+  if (b.error) return `<section class="skv-card" aria-labelledby="skv-branch-h">${head}${dates}<div class="skv-empty">${scEsc(b.error)}（${md(b.asof)}）</div>${note}</section>`;
+  const bottom = b.bottom.length
+    ? `<div class="skv-table-wrap"><table><thead><tr><th class="l">分點</th><th>底部買超</th><th>上漲段買超</th><th>拉回＋反彈</th><th class="l">狀態</th></tr></thead><tbody>`
+      + b.bottom.map(r => `<tr><td class="l">${scEsc(r.broker)}</td>${_skvLotsCell(r.base)}${_skvLotsCell(r.rally)}${_skvLotsCell(r.after)}${_skvBranchStatus(r.status)}</tr>`).join('')
+      + '</tbody></table></div>'
+    : '<div class="skv-empty">底部與上漲段都買超的分點：無</div>';
+  const pushers = `<div class="skv-table-wrap"><table><thead><tr><th class="l">分點</th><th>上漲段買超</th><th>拉回＋反彈</th><th class="l">狀態</th></tr></thead><tbody>`
+    + b.pushers.map(r => `<tr><td class="l">${scEsc(r.broker)}${r.also_bottom ? ' <small style="color:var(--ui-accent,#F0BB55)">也是底部收籌碼</small>' : ''}</td>${_skvLotsCell(r.rally)}${_skvLotsCell(r.after)}${_skvBranchStatus(r.status)}</tr>`).join('')
+    + '</tbody></table></div>';
+  const sum = `<p style="margin:0;font-size:.88rem">底部收籌碼 ${b.bottom.length} 家：${_skvBranchSummary(b.summary.bottom)}；上漲段推升 ${b.pushers.length} 家：${_skvBranchSummary(b.summary.pushers)}</p>`;
+  return `<section class="skv-card" aria-labelledby="skv-branch-h">${head}${dates}${sum}
+    <div class="skv-label">① 底部收籌碼分點（底部與上漲段都買超，張）</div>${bottom}
+    <div class="skv-label">② 上漲段推升分點（上漲段買超前 15，張）</div>${pushers}${note}</section>`;
+}
+
 function _skvInsider(p) {
   const rows = p.insider || [];
   if (!rows.length) return '';
@@ -2973,7 +3014,7 @@ function renderStockView(p, sectorRows) {
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
-    ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvInsider(p)}`;
+    ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;
 }
 
 function _skvRerender() {

@@ -8290,3 +8290,38 @@ has 12/08: True has 12/09: False
 飆股抓到率 46%（333 段）｜踩雷率 22.2%｜必考題 都中
 ```
 574＋1445＝2,019 筆，跟 `BACKTEST_REF` {27%、5.80、1.17R、2.13} 完全一致。全套 pytest：1295 passed, 1 skipped。
+
+## [2026-12-09] 修 🔴 測試寫 docs/＋harness：盤中漏跑警告、實盤偏離警告、測試禁連網／禁改 docs
+
+### 改了什麼
+- 🔴（3b4241ed）：`tests/test_main.py::_publish_env` patch `generate_report_html`，不再寫真的 `docs/report.html`、`docs/reports/`。
+- harness（a1ac5991）。依據：Cody「Lauren Tan 有什麼可以優化」，我提 1～3，Debugger 這次 🔴 加了第 4 項。
+  1. **盤中漏跑**：`run_scheduled.record_intraday_run` 盤中跑完 main.py 記一輪，寫 `logs/intraday_runs.json`、換日重算。收盤（close）那輪拿鎖之前先檢查 `intraday_shortfall_message`，今天 < 25 輪（正常約 37）就發 Telegram，不管這輪收盤成敗。
+  2. **實盤偏離回測**：`scorecard.summary` 加 `recent`，是依出場日最近 20 筆已出場的平均 R；`drift_note` 在平均 R < 0 時回警告文字（不滿 20 筆不判斷），放在推薦頁大盤區最上面和 Telegram 推薦訊息標題下。
+  3. **測試禁連網**：`conftest` 換掉 `socket.getaddrinfo`／`socket.socket.connect`，連非本機直接 RuntimeError。這一擋就抓到 `test_fetch_quote_refuses_taiwan_symbols` 真的打了 Yahoo（`^SOX`）→ 改 `us_market.fetch_quotes` 先檢查全部代號，有不允許的就整批不抓。
+  4. **測試禁改 docs/**：`pytest_sessionstart` 記錄 repo `docs/` 每個檔的大小和修改時間，`pytest_sessionfinish` 比對，有新增或改動就印出檔名、整輪 exit 1。
+- 盤點：
+  - `intraday_runs.json` 預設路徑原本在函式定義時就固定，測試寫到了 dev 的 `logs/`（gitignored，已刪）→ 改成呼叫時才讀，`conftest` 導到 tmp，預設今天 99 輪。
+  - `drift_note` 現在就會觸發（真資料 −1.70R），而且季線下不出新訊號，警告會掛一陣子，這是預期的。
+
+### 資料來源相關（如有異動）
+- 無新來源。`us_market` 只是提早檢查代號。
+
+### 請 Debugger 驗證
+- [ ] 原本的 🔴 測試不再寫 `docs/`（在 debug 有 data 的環境跑）
+- [ ] docs 防護：故意寫 docs 的測試會讓 pytest exit 1
+- [ ] 禁連網不影響本機連線
+- [ ] 排程 intraday／close 流程和既有通知不變
+
+### 特別注意
+- 發佈時間如果在盤中，當天的盤中輪數會不完整，收盤可能誤報一次。最好在 09:00 前發佈。
+
+### 實際產出
+master DB 只讀：
+```
+recent: {'n': 20, 'mean_r': -1.7}
+drift: 實盤最近 20 筆平均 −1.70R，明顯差於回測 +1.17R，策略可能失效，請檢查。
+12/08 盤中: 盤中排程今天只跑了 0 輪（正常約 37 輪，至少 25 輪）。電腦可能睡著了或排程有問題，盤中網頁沒更新。
+```
+docs 防護實測：暫時放一支寫 `docs/_probe.txt` 的測試 → `exit=1`，印出「[docs 防護] 測試改了 repo 的 docs/（1 個檔…）：_probe.txt」（測試檔和 probe 已刪）。
+全套 pytest：1305 passed, 1 skipped。

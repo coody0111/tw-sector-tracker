@@ -8325,3 +8325,25 @@ drift: 實盤最近 20 筆平均 −1.70R，明顯差於回測 +1.17R，策略�
 ```
 docs 防護實測：暫時放一支寫 `docs/_probe.txt` 的測試 → `exit=1`，印出「[docs 防護] 測試改了 repo 的 docs/（1 個檔…）：_probe.txt」（測試檔和 probe 已刪）。
 全套 pytest：1305 passed, 1 skipped。
+
+## [2026-12-09] harness 🟡1～2：docs 防護抓刪檔、盤中輪數說明
+
+### 改了什麼
+- 異動檔案：`tests/conftest.py`、`tests/test_harness_alerts.py`、`scripts/run_scheduled.py`
+- 🟡1：`docs_changes` 改成比對前後兩份清單的聯集，新增、改動、刪除都抓得到；測試補了刪檔的情況。
+- 🟡2：警告文字「正常約 37 輪」改成「約 34 輪」（你 12/04 實測）。門檻 25 不變。
+- 🟡3（盤中發佈會誤報）：這次是 00:xx 發佈的，沒有影響，不改。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] 刪掉 docs 裡的檔 → pytest exit 1
+- [ ] 沒有影響其他模組
+
+### 特別注意
+- 無
+
+### 實際產出
+`intraday_shortfall_message(2026-12-08)`：「盤中排程今天只跑了 0 輪（正常約 34 輪，至少 25 輪）。電腦可能睡著了或排程有問題，盤中網頁沒更新。」
+全套 pytest：1305 passed, 1 skipped。

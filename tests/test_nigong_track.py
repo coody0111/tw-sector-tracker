@@ -113,3 +113,12 @@ def test_main_positions_failure_returns_empty(tmp_path, monkeypatch):
     import main
     monkeypatch.setattr(main, "NIGONG_DB_PATH", str(tmp_path / "nope" / "x.db"))
     assert main._nigong_positions("2026-12-08") == ({}, None)
+
+
+def test_exit_day_evidence_says_exit_and_name_fallback():
+    from datetime import date
+    from export.momentum_generator import _exit_evidence, _positions_html
+    p = {"state": "出場", "hit": "停損", "entry_date": date(2026, 12, 1), "entry": 100.0, "close": 93.0,
+         "peak": 100.0, "hold": 3, "stop": 94.0, "trail": 80.0, "signal_date": "2026-11-28", "stock_name": "台積電"}
+    assert _exit_evidence(p)[0] == ("出場：12/01 進場 100.00", True)
+    assert "2330 台積電" in _positions_html({"2330": p}, {}, None)

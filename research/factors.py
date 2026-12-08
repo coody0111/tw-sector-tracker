@@ -93,7 +93,8 @@ STREAK_MIN = 3
 
 
 def sector_daily_return(panel: dict[str, pd.DataFrame], smap: pd.Series) -> pd.DataFrame:
-    """族群等權日報酬（date×族群）。"""
+    """族群等權日報酬（date×族群）。研究面板是原始價，除權息日會算成下跌（跟其他價格因子同一限制）；
+    推薦頁觀察名單用還原價、只算流動性夠的成員（recommend/streak_watch.py），兩邊天數可能不同。"""
     r = _daily_returns(panel)
     cols = [c for c in r.columns if c in smap.index]
     groups = smap.reindex(cols)

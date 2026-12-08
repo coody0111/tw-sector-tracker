@@ -903,7 +903,11 @@ def _nigong_positions(day: str) -> tuple[dict, dict | None]:
         con = connect_rw(NIGONG_DB_PATH)
         try:
             ensure_table(con)
-            return positions(con, day), summary(con, STRATEGY)
+            from screener.signals import _load_universe_map
+            names = _load_universe_map()
+            pos = {sid: {**p, "stock_name": names.get(str(sid), {}).get("stock_name", "")}   # 不在掃描結果的也有股名
+                   for sid, p in positions(con, day).items()}
+            return pos, summary(con, STRATEGY)
         finally:
             con.close()
     except Exception as exc:

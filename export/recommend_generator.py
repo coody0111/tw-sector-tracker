@@ -179,8 +179,8 @@ def _streak_row(r: dict) -> str:
 def _streak_section(rows: list) -> str:
     head = ('<div class="sec-head"><h2 id="streak-h">族群連漲觀察</h2>'
             f'<span class="count">{len(rows)} 檔</span><span class="hint">族群（等權）連續收漲 ≥ 3 天，成員今天收漲、量 ≥ 前 20 日均量 1.5 倍。'
-            '只是觀察，不是推薦、不記成績單。回測：加權在季線上的好行情，之後 20 日平均 +9.0%（股票池平均 +7.2%）；'
-            '弱勢行情沒有優勢</span></div>')
+            '只是觀察，不是推薦、不記成績單。回測（2025 起，加權在季線上的日子）：之後 20 日平均 +5.8%，'
+            '股票池平均 +3.2%、只看帶量上漲 +4.6%；季線下沒有穩定優勢</span></div>')
     if not rows:
         return f'<section aria-labelledby="streak-h">{head}<div class="ui-empty">今天沒有族群連漲 3 天以上又帶量上漲的股票。</div></section>'
     return (

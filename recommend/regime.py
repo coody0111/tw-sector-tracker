@@ -6,6 +6,8 @@
 """
 from datetime import date
 
+import pandas as pd
+
 REGIME_MA = 60
 
 
@@ -18,3 +20,9 @@ def below_ma_dates(rows: list, n: int = REGIME_MA) -> set:
             d = rows[i]["date"]
             out.add(d.isoformat() if isinstance(d, date) else str(d)[:10])
     return out
+
+
+def drop_paused(signals: pd.DataFrame, paused: set) -> pd.DataFrame:
+    """拿掉訊號日在 paused（ISO）裡的訊號。"""
+    keep = ~signals["date"].map(lambda d: pd.Timestamp(d).date().isoformat() in paused).astype(bool)
+    return signals[keep]

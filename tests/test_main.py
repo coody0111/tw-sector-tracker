@@ -583,6 +583,7 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_backfill_shareholder", lambda weeks=4: calls.append("shareholder"))
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
+    monkeypatch.setattr(m, "generate_report_html", lambda r: None)   # 不能寫真的 docs/report.html（2026-12-09 Debugger 🔴）
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
     monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d, hist=None: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
     monkeypatch.setattr(m, "_taiex_history", lambda d: [{"date": d.isoformat(), "close": 100.0}])   # 有訊號日、不足 60 筆不擋

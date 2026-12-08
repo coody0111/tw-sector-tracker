@@ -164,9 +164,11 @@ def test_determine_final_label_limit_down_takes_top_priority():
 
 
 def test_determine_final_label_exit_condition_hit():
+    """2026-12-09 起出場看持有中的逆轟訊號（exit_hit），三原則不再觸發出場。"""
+    row = _base_stock_row(change_pct=-5.0, exit_hit="停損", strength_tier="超弱")
+    assert determine_final_label(row, "normal", "主升", {}) == "出場條件命中"
     row = _base_stock_row(change_pct=-5.0, exit_3_rule_triggered=True, strength_tier="超弱")
-    label = determine_final_label(row, "normal", "主升", {})
-    assert label == "出場條件命中"
+    assert determine_final_label(row, "normal", "主升", {}) != "出場條件命中"
 
 
 def test_determine_final_label_entry_candidate_when_all_gates_pass():
@@ -261,7 +263,19 @@ def test_build_decision_table_includes_entry_and_exit_evidence():
     assert row["final_label"] == "進場候選"
     assert ("多頭排列＋創新高（B3清單內）", True) in row["entry_evidence"]
     assert ("量能確認（B3量比≥1.5）", True) in row["entry_evidence"]
-    assert ("跌破五日線", False) in row["exit_evidence"]
+    assert row["exit_evidence"] == [("沒有持有中的逆轟訊號", False)]
+
+
+def test_build_decision_table_exit_from_position():
+    """持有中的逆轟訊號今天碰到停損 → 出場條件命中，證據列出停損線。"""
+    from datetime import date
+    pos = {"2330": {"state": "出場", "hit": "停損", "entry_date": date(2026, 12, 1), "entry": 100.0, "close": 93.0,
+                    "peak": 102.0, "hold": 5, "stop": 94.0, "trail": 81.6, "signal_date": "2026-11-28"}}
+    table = build_decision_table([_base_stock_row()], [], "normal", {"半導體": "主升"}, positions=pos)
+    row = table[0]
+    assert row["final_label"] == "出場條件命中"
+    assert ("收盤跌破停損 94.00（進場 −6%）", True) in row["exit_evidence"]
+    assert ("持有中：12/01 進場 100.00", True) in row["exit_evidence"]
 
 
 def test_build_decision_table_defaults_to_wait_for_confirmation_when_sector_missing_from_states():

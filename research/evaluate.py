@@ -102,3 +102,18 @@ def evaluate_factor(
                     dict(factor=name, layer=layer, horizon=h, period=period, **stats)
                 )
     return rows
+
+
+def event_study(flag: pd.DataFrame, fwds: dict[int, pd.DataFrame], split: pd.Timestamp) -> pd.DataFrame:
+    """0/1 因子：命中（1）跟沒命中（0）之後 h 日的平均報酬（%）、筆數，分樣本內／外。"""
+    rows = []
+    for period, mask in (("in_sample", flag.index < split), ("out_sample", flag.index >= split)):
+        f = flag[mask]
+        for v, label in ((1.0, "命中"), (0.0, "沒命中")):
+            row = {"period": period, "group": label}
+            for h, fwd in fwds.items():
+                r = fwd.reindex_like(f).where(f == v)
+                row[f"fwd{h}%"] = float(r.stack().mean() * 100)
+            row["n"] = int((f == v).sum().sum())
+            rows.append(row)
+    return pd.DataFrame(rows).set_index(["period", "group"])

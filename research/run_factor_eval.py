@@ -33,7 +33,7 @@ def build_rows(panel, smap, split, names) -> pd.DataFrame:
     fwds = fd.forward_returns(panel, HORIZONS)
     rows: list[dict] = []
     for name in names:
-        rows += ev.evaluate_factor(name, fx.FACTORS[name](panel), fwds, smap, split)
+        rows += ev.evaluate_factor(name, fx.compute(name, panel, smap), fwds, smap, split)
     return pd.DataFrame(rows)
 
 
@@ -80,6 +80,13 @@ def main() -> None:
     print("預測未來 10 日的平均 RankIC：")
     print(show.round(4).to_string())
     print(f"\n完整總表 -> {csv}  （{len(df)} 列）")
+
+    print("\n事件研究（0/1 因子）：命中 vs 沒命中，之後 10／20 日平均報酬%（個股）")
+    fwds = fd.forward_returns(panel, (10, 20))
+    for name in ("up_with_volume", "streak3_up_volume"):
+        if name in usable:
+            print(name)
+            print(ev.event_study(fx.compute(name, panel, smap), fwds, split).round(2).to_string())
 
 
 if __name__ == "__main__":

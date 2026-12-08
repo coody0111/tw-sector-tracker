@@ -63,6 +63,7 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "FUNDAMENTALS_STAMP_PATH", tmp_path / "fundamentals_last_update.txt")
     # 強勢股分點：publish_recommend／run() 會呼叫 _update_branch_ranges，不能寫真的 DB、連富邦（2026-12-07）
     monkeypatch.setattr(main, "BRANCH_DB_PATH", str(tmp_path / "no_branch_screener.db"))
+    monkeypatch.setattr(main, "NIGONG_DB_PATH", str(tmp_path / "no_nigong_screener.db"))   # 逆轟持有追蹤（2026-12-09）
     # 加權指數：測試不能真的連 TWSE（2026-12-08 漏 patch 的測試真的去抓了）；要用的測試自己 patch fetch_taiex_history／_taiex_history
     def _no_taiex(*a, **k):
         raise RuntimeError("測試不能連 TWSE 抓加權指數，請 patch main.fetch_taiex_history 或 main._taiex_history")

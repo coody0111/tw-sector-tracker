@@ -363,7 +363,7 @@ def send_weekly_message(summary: dict, site_url: str) -> None:
 _MODE_LABELS = {"intraday": "盤中監控", "close": "收盤更新", "preopen": "推薦發布", "morning": "開盤前"}
 
 _MORNING_SENT_PATH = _PROJECT_ROOT / "logs" / "morning_sent"
-# 盤中排程今天跑了幾輪（2026-12-09 harness：12/08 電腦睡著、盤中整天沒跑，沒人發現）。09:00～15:00 每 10 分鐘約 37 輪。
+# 盤中排程今天跑了幾輪（2026-12-09 harness：12/08 電腦睡著、盤中整天沒跑，沒人發現）。正常一天約 34 輪（12/04 實測）。
 _INTRADAY_RUNS_PATH = _PROJECT_ROOT / "logs" / "intraday_runs.json"
 MIN_INTRADAY_RUNS = 25
 
@@ -390,7 +390,7 @@ def intraday_shortfall_message(today: date, path: Path | None = None) -> str | N
     n = state.get("count", 0) if state.get("date") == today.isoformat() else 0
     if n >= MIN_INTRADAY_RUNS:
         return None
-    return (f"盤中排程今天只跑了 {n} 輪（正常約 37 輪，至少 {MIN_INTRADAY_RUNS} 輪）。"
+    return (f"盤中排程今天只跑了 {n} 輪（正常約 34 輪，至少 {MIN_INTRADAY_RUNS} 輪）。"
             "電腦可能睡著了或排程有問題，盤中網頁沒更新。")
 _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤，開盤前訊息就沒用了
 

@@ -107,4 +107,7 @@ def test_docs_snapshot_detects_new_and_changed_files(tmp_path):
     (tmp_path / "reports").mkdir()
     (tmp_path / "reports" / "b.html").write_text("z", encoding="utf-8")
     assert docs_changes(before, docs_snapshot(tmp_path)) == ["a.html", "reports/b.html"]
+    mid = docs_snapshot(tmp_path)
+    (tmp_path / "a.html").unlink()                                         # 刪檔也要抓（Debugger 🟡1）
+    assert docs_changes(mid, docs_snapshot(tmp_path)) == ["a.html"]
     assert docs_changes(before, before) == []

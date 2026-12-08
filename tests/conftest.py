@@ -38,7 +38,7 @@ def docs_snapshot(root: Path) -> dict:
 
 
 def docs_changes(before: dict, after: dict) -> list:
-    return sorted(k for k in after if before.get(k) != after[k])
+    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))   # 新增、改動、刪除
 
 
 def pytest_sessionstart(session):

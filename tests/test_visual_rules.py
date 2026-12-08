@@ -1,4 +1,6 @@
 import re
+import shutil
+import subprocess
 from datetime import date
 
 import pandas as pd
@@ -20,12 +22,15 @@ from tests.test_weekly_chips import _weekly
 
 @pytest.fixture
 def homepage(tmp_path):
-    universe = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "測試族群"}])
-    performance = [{"meta_name": "測試族群", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    returns = {"測試族群": 2.0, "下跌族群": -6.0, "持平族群": 0.0}
+    universe = pd.DataFrame([{"stock_id": str(1000 + i), "stock_name": "測試股", "meta_sector": sector}
+                             for i, sector in enumerate(returns)])
+    performance = [{"meta_name": sector, "avg_change_pct": pct, "up_count": int(pct > 0),
+                    "down_count": int(pct < 0), "flat_count": int(pct == 0)} for sector, pct in returns.items()]
     heat = {"date": "2026-12-03", "sectors": [{"sector": "測試族群", "score": 98, "n": 5}]}
     path = tmp_path / "index.html"
     generate(date(2026, 12, 4), performance, universe, {}, {}, universe.assign(close=100, change_pct=2.0), {},
-             heat=heat, output_path=str(path))
+             cum_data=[{"meta_name": "測試族群", "cum21": -9.0}], heat=heat, output_path=str(path))
     return path.read_text(encoding="utf-8")
 
 
@@ -75,7 +80,9 @@ def test_no_english_kickers(page):
 
 _ACCENT = re.compile(r'var\(--(?:ui-)?accent\b|#(?:f0b429|f0bb55|d4a24e|e39a3b|c5a66a)|rgba?\((?:240,187,85|227,154,59)')
 _DIRECTION = re.compile(r'var\(--(?:ui-)?(?:up|down)\b|#(?:ff5a5f|22c55e|e6432f|37b25c|4bbd82|ed756c)'
-                        r'|rgba?\((?:230,67,47|55,178,92|127,29,29|6,78,59)')
+                        r'|rgba?\(\s*(?:255,90,95|34,197,94|230,67,47|55,178,92|127,29,29|6,78,59)'
+                        .replace(',', r'\s*,\s*'))
+_DIRECTION_PAINT = re.compile(r'((?:background|border|box-shadow|fill|stroke)[\w-]*)\s*:\s*([^;]+)')
 
 
 def _inline_styles(page):
@@ -91,22 +98,93 @@ def test_accent_only_on_allowed_selectors(page):
     assert not any(_ACCENT.search(style) for style in _inline_styles(page))
 
 
+def _assert_neutral_paint(page):
+    def check(declarations, allow_heat=False):
+        for prop, paint in _DIRECTION_PAINT.findall(declarations):
+            if not (allow_heat and prop in ("background", "background-color")):
+                assert not _DIRECTION.search(paint), paint
+
+    for selectors, declarations in _rules(page):
+        check(declarations, allow_heat=selectors == [".heat-tile"])
+    tiles = re.compile(r'<article class="heat-tile"[^>]*>')
+    heat_table = re.compile(r'<table class="hx-table">.*?</table>', re.S)
+    cells = re.compile(r"<td\b[^>]*>")
+    for tile in tiles.findall(page):
+        for style in _inline_styles(tile):
+            check(style, allow_heat=True)
+    for table in heat_table.findall(page):
+        for cell in cells.findall(table):
+            for style in _inline_styles(cell):
+                check(style, allow_heat=True)
+    other_paint = heat_table.sub(lambda match: cells.sub("", match[0]), tiles.sub("", page))
+    for style in _inline_styles(other_paint):
+        check(style)
+
+
 def test_up_down_colors_not_used_as_backgrounds(page):
-    declarations = [rule for _, rule in _rules(page)] + list(_inline_styles(page))
-    for rule in declarations:
-        for paint in re.findall(r'(?:background|border|box-shadow|fill|stroke)[\w-]*\s*:\s*([^;]+)', rule):
-            assert not _DIRECTION.search(paint), paint
+    _assert_neutral_paint(page)
 
 
-def test_heat_tiles_do_not_use_solid_colors(homepage):
-    tiles = re.findall(r'<article class="heat-tile"[^>]*>', homepage)
-    assert tiles and all('background:' not in tile and 'border-top-color:' not in tile for tile in tiles)
+@pytest.mark.parametrize("violation", [
+    '<style>.other-card{background:rgba(255, 90, 95,.2)}</style>',
+    '<p style="background:var(--ui-down)">資料</p>',
+    '<article class="heat-tile" style="border-color:var(--ui-up)">族群</article>',
+    '<table class="hx-table"><tr><td><a style="background:var(--ui-up)">族群</a></td></tr></table>',
+])
+def test_direction_color_guard_detects_paint_outside_exceptions(violation):
+    with pytest.raises(AssertionError):
+        _assert_neutral_paint(violation)
+
+
+def test_heat_tiles_have_fixed_cap_background(homepage):
+    tiles = {re.search(r'data-meta-name="([^"]+)"', tag)[1]: tag
+             for tag in re.findall(r'<article class="heat-tile"[^>]*>', homepage)}
+    assert "rgba(255,90,95,0.14)" in tiles["測試族群"]
+    assert "rgba(34,197,94,0.25)" in tiles["下跌族群"]
+    assert "rgba(138,150,163,0.03)" in tiles["持平族群"]
+
+
+def test_tile_period_updates_return_and_tint_without_sorting(homepage):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("需要 Node 執行頁面 JavaScript")
+    script = homepage.split("const SECTOR_TINT_CAPS =", 1)[1].split("function _matchesSectorFilters(", 1)[0]
+    result = subprocess.run([node, "-"], input=(
+        "const assert = require('node:assert/strict');\n"
+        "const SECTOR_TINT_CAPS =" + script + """
+const label = {style:{}};
+const tile = {dataset:{metaName:'測試族群'},style:{},querySelector:()=>label};
+const select = {value:'cum21'};
+const document = {getElementById:()=>select,querySelectorAll:()=>[tile]};
+const CARD_META = {'測試族群':{pct:2,cum21:-9}};
+applySectorTilePeriod();
+assert.equal(label.textContent, '-9.00%');
+assert.equal(tile.style.backgroundColor, 'rgba(34,197,94,0.14)');
+select.value = 'cum7';
+applySectorTilePeriod();
+assert.equal(label.textContent, '—');
+assert.equal(tile.style.backgroundColor, '');
+select.value = 'pct';
+applySectorTilePeriod();
+assert.equal(label.textContent, '+2.00%');
+assert.equal(tile.style.backgroundColor, 'rgba(255,90,95,0.14)');
+"""), text=True, encoding="utf-8", capture_output=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_mobile_heat_grid_has_no_intrinsic_column_minimum(homepage):
     rules = re.findall(r'@media\s*\(max-width:\s*520px\)\s*\{\s*\.heatgrid\s*\{([^}]*)\}', homepage)
     assert len(rules) == 1
     assert re.search(r'grid-template-columns:\s*minmax\(0,\s*1fr\)\s*(?:;|$)', rules[0])
+
+
+def test_candles_use_up_down_colors(homepage):
+    candles = homepage.split("addSeries(LightweightCharts.CandlestickSeries", 1)[1].split("});", 1)[0]
+    for prop, direction in (("upColor", "up"), ("wickUpColor", "up"),
+                            ("downColor", "down"), ("wickDownColor", "down")):
+        assert f"{prop}: color('--ui-{direction}')" in candles
+    volume = homepage.split("volumes.setData(", 1)[1].split(")));", 1)[0]
+    assert "'--ui-up'" not in volume and "'--ui-down'" not in volume
 
 
 def test_heat_cell_tint_formula():

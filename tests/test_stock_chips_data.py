@@ -1,5 +1,6 @@
 """docs/stocks/ 產生與「同一組資料日期不重寫」（export/stock_chips_data.py）。"""
 import json
+from datetime import date
 
 import duckdb
 import pandas as pd
@@ -10,7 +11,8 @@ import export.stock_chips_data as scd
 
 def _seed(db, days=30):
     con = duckdb.connect(str(db))
-    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, close DOUBLE, volume BIGINT, change_pct DOUBLE)")
+    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, "
+                "close DOUBLE, volume BIGINT, change_pct DOUBLE)")
     con.execute("CREATE TABLE institutional (stock_id VARCHAR, date DATE, foreign_net BIGINT, trust_net BIGINT, "
                 "dealer_net BIGINT, total_net BIGINT)")
     con.execute("CREATE TABLE margin (stock_id VARCHAR, date DATE, margin_balance BIGINT, margin_change BIGINT, "
@@ -23,7 +25,8 @@ def _seed(db, days=30):
                 "major_holder_pledge_pct DOUBLE)")
     for d in pd.bdate_range(end="2026-11-27", periods=days).date:
         for sid, close in (("2345", 1600.0), ("3596", 150.0)):
-            con.execute("INSERT INTO daily_prices VALUES (?, ?, ?, 5000, 1.0)", [sid, d, close])
+            con.execute("INSERT INTO daily_prices VALUES (?, ?, ?, ?, ?, ?, 5000, 1.0)",
+                        [sid, d, close - 1, close + 2, close - 2, close])
             con.execute("INSERT INTO institutional VALUES (?, ?, -100000, 50000, 0, -50000)", [sid, d])
             con.execute("INSERT INTO margin VALUES (?, ?, 2800, 0, 6, 0)", [sid, d])
             con.execute("INSERT INTO foreign_holdings VALUES (?, ?, 55.0)", [sid, d])
@@ -73,6 +76,41 @@ def test_publish_skips_same_key_and_reruns_on_new_data(env):
     con.close()
     assert scd.publish(**kw) is True
     assert _read(out / "_meta.json")["key"]["inst"] == "2026-11-30:1"
+
+
+def test_stock_json_has_12m_ohlcv(env):
+    db, _, out, kw = env
+    days = pd.bdate_range(end="2026-11-27", periods=300).date
+    con = duckdb.connect(str(db))
+    con.execute("DELETE FROM daily_prices")
+    con.executemany("INSERT INTO daily_prices VALUES (?, ?, 101, 106, 97, 104, 5000, 1.0)",
+                    [("2345", day) for day in reversed(days)] +
+                    [("3596", day) for day in reversed(days[-100:])])
+    # The price horizon follows the latest price day, even after a newer chip date arrives.
+    con.execute("INSERT INTO institutional VALUES ('2345', '2026-12-01', 1000, 1000, 0, 2000)")
+    con.close()
+
+    assert scd.publish(**kw)
+    full = _read(out / "2345.json")["ohlcv"]
+    short = _read(out / "3596.json")["ohlcv"]
+    assert [row[0] for row in full] == [d.isoformat() for d in days if d >= date(2025, 11, 27)]
+    assert full[-1] == ["2026-11-27", 101, 106, 97, 104, 5000]
+    assert [row[0] for row in short] == [d.isoformat() for d in days[-100:]]
+
+
+def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
+    _, _, out, kw = env
+    assert scd.publish(**kw)
+    meta_path = out / "_meta.json"
+    meta = _read(meta_path)
+    meta.pop("v", None)
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    stock_path = out / "2345.json"
+    stock_path.write_text('{"v":1}', encoding="utf-8")
+
+    assert scd.publish(**kw)
+    assert _read(stock_path)["ohlcv"]
+    assert scd.publish(**kw) is False
 
 
 def test_late_market_same_day_triggers_rerun(env):

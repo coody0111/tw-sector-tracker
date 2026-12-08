@@ -1556,7 +1556,7 @@ def test_generate_renders_lazy_lightweight_chart_with_project_ohlc_data(tmp_path
     assert "function ensureLightweightCharts()" in html
     assert "LightweightCharts.CandlestickSeries" in html
     assert "LightweightCharts.HistogramSeries" in html
-    assert "mountStockChart(s);" in html
+    assert "mountStockChart(s, stockData);" in html
     assert "function buildCandlestick" not in html
     assert "圖表技術由 TradingView 提供" in html
     # 回歸（2026-09-17）：opens/highs/lows/closes 某天缺OHLC只有收盤價時是null，
@@ -1578,6 +1578,97 @@ def test_generate_cleans_up_stock_chart_and_resize_observer_on_close(tmp_path):
     close_start = html.index("function closeStockCard()")
     close_end = html.index("let _panelStocks", close_start)
     assert "destroyStockChart();" in html[close_start:close_end]
+
+
+def test_stock_chart_merges_lazy_history_and_switches_windows(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("需要 Node 執行頁面 JavaScript")
+    output_path = tmp_path / "index.html"
+    generate(date(2026, 7, 22), _sample_meta_perf(), _sample_universe_df(), {}, {}, _sample_prices_df(), {},
+             output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    js = html.split("const LIGHTWEIGHT_CHARTS_SRC =", 1)[1].split("// meta是CARD_META", 1)[0]
+    helper = html.split("async function fetchStockChipsPayload(", 1)[-1].split("async function loadStockChipsMini(", 1)[0]
+    assert "async function fetchStockChipsPayload(" in html
+    script = """
+const assert = require('node:assert/strict');
+const dates = Array.from({length:252}, (_,i) => new Date(Date.UTC(2025,0,i + 1)).toISOString().slice(0,10));
+const history = dates.slice(0,251).map(time => [time, 100, 110, 90, 101, 5000]);
+const inlineDates = dates.slice(-60);
+const stock = {stock_id:'1000',iso_dates:inlineDates,opens:Array(60).fill(190),highs:Array(60).fill(220),
+  lows:Array(60).fill(180),closes:Array(60).fill(201),volumes:Array(60).fill(6000)};
+const note = {};
+const buttons = [3,6,9,12].map(months => ({
+  dataset:{chartMonths:String(months)}, disabled:months>3,
+  setAttribute(key,value){this[key] = value}, addEventListener(_,fn){this.click = fn}
+}));
+const ranges = {querySelectorAll:()=>buttons};
+const container = {isConnected:true, clientWidth:500, clientHeight:360};
+const status = {setAttribute(){}};
+const document = {getElementById:id => ({
+  stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note
+})[id]};
+const written = {};
+const series = name => ({
+  setData:data => written[name] = data,
+  priceScale:()=>({applyOptions(){}}),
+  createPriceLine:options => {written.guideStyle=options; return {applyOptions:values => written.guide=values};}
+});
+const chart = {addSeries:(name, options) => {written[name+'Options']=options; return series(name)},
+  timeScale:()=>({fitContent(){}})};
+const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
+  ColorType:{Solid:0}, CrosshairMode:{Normal:0}}};
+const getComputedStyle = () => ({getPropertyValue:name=>name});
+async function run() {
+  global.fetch = async path => {
+    assert.equal(path, 'stocks/1000.json');
+    return {ok:true,json:async()=>({ohlcv:history})};
+  };
+  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  assert.equal(written.ohlc.length, 180);
+  assert.equal(written.ohlc[0].time, dates.at(-180));
+  assert.equal(written.ohlc.at(-2).close, 201);
+  assert.equal(written.ohlc.at(-1).time, dates.at(-1));
+  assert.equal(written.ohlc.at(-1).close, 201);
+  assert.equal(written.ohlcOptions.priceLineVisible, false);
+  assert.equal(written.guideStyle.color, '--ink-2');
+  assert.equal(written.guide.price, 201);
+  assert.equal(written.volume.at(-1).value, 6000);
+  assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);
+  assert.equal(buttons[2]['aria-pressed'], 'true');
+  for (const [index, count] of [60,120,180,240].entries()) {
+    assert.equal(buttons[index].disabled, false);
+    buttons[index].click();
+    assert.equal(written.ohlc.length, count);
+    assert.equal(written.ohlc[0].time, dates.at(-count));
+    assert.equal(buttons[index]['aria-pressed'], 'true');
+  }
+  for (const response of [
+      async()=>{throw new Error('offline')}, async()=>({ok:false}), async()=>({ok:true,json:async()=>({v:1})})
+  ]) {
+    global.fetch = response;
+    await mountStockChart(stock, fetchStockChipsPayload('1000'));
+    assert.equal(written.ohlc.length, 60);
+    assert.equal(buttons[0]['aria-pressed'], 'true');
+    assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
+    assert.equal(note.textContent, '長期資料尚未產生');
+  }
+  global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
+  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  assert.equal(written.ohlc.length, 100);
+}
+run().catch(error => {console.error(error); process.exitCode=1;});
+"""
+    result = subprocess.run([node, "-"], input=(
+        "const LIGHTWEIGHT_CHARTS_SRC =" + js + "async function fetchStockChipsPayload(" + helper + script
+    ), text=True, encoding="utf-8", capture_output=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_generate_maps_just_dropped_out_sector_into_avoid_bucket(tmp_path):
@@ -1974,7 +2065,7 @@ def test_stock_card_loads_chips_summary_and_links_to_stock_chips_page(tmp_path):
 
     html = output_path.read_text(encoding="utf-8")
     assert 'id="scChipsMini"' in html
-    assert "loadStockChipsMini(sid, chipsHtml)" in html          # 讀不到 JSON 退回原本一行籌碼
+    assert "loadStockChipsMini(stockData, chipsHtml)" in html    # 籌碼摘要和 K 線共用一次讀取
     assert "function renderStockChipsMini" in html
     assert "chips.html#stock=" in html
     assert "function scBars" in html and ".sc-mini-row" in html

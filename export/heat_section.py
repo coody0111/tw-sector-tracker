@@ -76,6 +76,7 @@ def _status(s: str) -> str:
 
 RETURN_COLUMNS = (("pct", "今日"), ("cum3", "3 日"), ("cum5", "5 日"), ("cum7", "7 日"), ("cum14", "14 日"), ("cum21", "21 日"))
 HEAT_TINT_CAPS = {"pct": 4, "cum3": 7, "cum5": 9, "cum7": 11, "cum14": 15, "cum21": 18}
+HEAT_TINT_RGB = {"up": "255,90,95", "down": "34,197,94", "flat": "138,150,163"}
 
 
 def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | None = None) -> list:
@@ -89,13 +90,18 @@ def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | N
              **{k: cum.get(n, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
 
 
-def _cell_style(v, cap: float) -> str:
-    """固定欄位上限讓不同日期的相同漲幅使用相同底色。"""
-    if v is None or v == 0:
+def heat_tint(v, cap: float) -> str:
+    """固定上限讓不同日期的相同漲幅使用相同底色。"""
+    if v is None or not isfinite(v):
         return ""
     a = 0.03 + 0.22 * min(abs(v) / cap, 1)
-    rgb = "255,90,95" if v > 0 else "34,197,94"
-    return f' style="background:rgba({rgb},{a:.2f})"'
+    direction = "up" if v > 0 else "down" if v < 0 else "flat"
+    return f"rgba({HEAT_TINT_RGB[direction]},{a:.2f})"
+
+
+def _cell_style(v, cap: float) -> str:
+    tint = heat_tint(v, cap) if v != 0 else ""
+    return f' style="background:{tint}"' if tint else ""
 
 
 def _name_cell(name: str, n, clickable: bool, n_all=None) -> str:

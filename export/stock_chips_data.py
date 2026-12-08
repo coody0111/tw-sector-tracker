@@ -6,6 +6,7 @@
 """
 import json
 import re
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
+SCHEMA_VERSION = 2
 PRICE_LOOKBACK_DAYS = 200                        # 60 個交易日＋4 週股價，日曆天抓寬一點
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
 _SAFE_ID = re.compile(r"^[0-9A-Za-z]{1,10}$")    # 股號直接當檔名，先擋怪字元
@@ -86,13 +88,32 @@ def _by_stock(df: pd.DataFrame) -> dict:
     return {sid: g.drop(columns="stock_id") for sid, g in df.groupby("stock_id")} if not df.empty else {}
 
 
+def _ohlcv_by_stock(con, price_day: str | None) -> dict:
+    """原始日 K，依交易日遞增。每列為 [日期, 開, 高, 低, 收, 量]。"""
+    if not price_day:
+        return {}
+    rows = con.execute(
+        """SELECT stock_id, date, open, high, low, close, volume
+           FROM daily_prices
+           WHERE date >= CAST(? AS DATE) - INTERVAL '1 year'
+             AND isfinite(open) AND isfinite(high) AND isfinite(low) AND isfinite(close)
+           ORDER BY stock_id, date""",
+        [price_day],
+    ).fetchall()
+    by_stock = defaultdict(list)
+    for sid, day, *values in rows:
+        by_stock[sid].append([day.isoformat(), *values])
+    return by_stock
+
+
 def _write(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 
 
 def _old_key(meta_path: Path):
     try:
-        return json.loads(meta_path.read_text(encoding="utf-8")).get("key")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        return meta.get("key") if meta.get("v") == SCHEMA_VERSION else None
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -111,6 +132,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
             return False
         dates = [date.fromisoformat(v.split(":")[0]) for v in key.values() if v]
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events_path).items()}
+        ohlcv = _ohlcv_by_stock(con, key["price"][:10] if key["price"] else None)
     finally:
         con.close()
 
@@ -125,6 +147,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         sector = r.meta_sector if isinstance(r.meta_sector, str) else ""
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
                               *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
+        payload["v"] = SCHEMA_VERSION
+        payload["ohlcv"] = ohlcv.get(sid, [])
         _write(out_dir / f"{sid}.json", payload)
         written.add(f"{sid}.json")
         if sector:
@@ -133,6 +157,6 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
     for f in out_dir.glob("*.json"):                # 已經不在股票池的股票
         if not f.name.startswith("_") and f.name not in written:
             f.unlink()
-    _write(out_dir / META_NAME, {"key": key, "count": len(written),
+    _write(out_dir / META_NAME, {"v": SCHEMA_VERSION, "key": key, "count": len(written),
                                  "generated_at": datetime.now().isoformat(timespec="seconds")})
     return True

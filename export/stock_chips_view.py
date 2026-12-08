@@ -91,16 +91,23 @@ STOCK_CARD_CSS = _SHARED_CSS + """
 """
 
 STOCK_CARD_JS = r"""
-// 個股卡片的籌碼摘要（2026-11-30）：點開卡片才讀 stocks/<代號>.json；讀不到就保留原本的一行籌碼。
-async function loadStockChipsMini(sid, fallbackHtml) {
+// 日 K 與籌碼摘要共用個股卡片這一次讀取。
+async function fetchStockChipsPayload(sid) {
+  try {
+    const res = await fetch('stocks/' + encodeURIComponent(sid) + '.json', {cache: 'no-cache'});
+    return res.ok ? await res.json() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function loadStockChipsMini(stockData, fallbackHtml) {
   const box = document.getElementById('scChipsMini');
   if (!box) return;
   try {
-    const res = await fetch('stocks/' + encodeURIComponent(sid) + '.json', {cache: 'no-cache'});
-    if (!res.ok) throw new Error(res.status);
-    const p = await res.json();
+    const p = await stockData;
     if (document.getElementById('scChipsMini') !== box) return;   // 卡片已經換了
-    box.outerHTML = renderStockChipsMini(p);
+    box.outerHTML = p ? renderStockChipsMini(p) : fallbackHtml || '';
   } catch (e) {
     box.outerHTML = fallbackHtml || '';
   }

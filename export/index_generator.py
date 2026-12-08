@@ -24,7 +24,8 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from export.heat_section import HEAT_SECTION_CSS, render_section as render_heat_section, returns_rows
+from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
+from export.heat_section import render_section as render_heat_section, returns_rows
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
@@ -498,6 +499,8 @@ def build_heatgrid_cards(
             "cum3": cum.get("cum3"),
             "cum5": cum.get("cum5"),
             "cum7": cum.get("cum7"),
+            "cum14": cum.get("cum14"),
+            "cum21": cum.get("cum21"),
             "rank_delta": rank_delta,
         })
     return cards
@@ -1045,8 +1048,16 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .sc-sparkline{margin-bottom:10px;line-height:0}
 .sc-sparkline svg{width:100%;height:auto;display:block}
 .tv-chart-shell{position:relative;margin:14px 0 12px;padding:10px 10px 6px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2)}
+.tv-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px}
+.tv-chart-ranges{display:flex;flex-wrap:wrap;gap:4px}
+.tv-chart-ranges button{min-height:44px;min-width:44px;padding:4px 8px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:.78rem;cursor:pointer}
+.tv-chart-ranges button[aria-pressed="true"]{border-color:var(--ink-2);font-weight:700}
+.tv-chart-ranges button:disabled{color:var(--ink-3);border-style:dashed;cursor:default}
+.tv-chart-ranges button:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
+.tv-chart-history-status{margin:0;color:var(--ink-2);font-size:.78rem}
+.tv-chart-plot{position:relative}
 .tv-chart{width:100%;height:360px}
-.tv-chart-status{position:absolute;z-index:2;inset:10px 10px 27px;display:grid;place-items:center;background:var(--panel-2);color:var(--ink-3);font-family:var(--sans);font-size:.78rem}
+.tv-chart-status{position:absolute;z-index:2;inset:0;display:grid;place-items:center;background:var(--panel-2);color:var(--ink-3);font-family:var(--sans);font-size:.78rem}
 .tv-chart-status[hidden]{display:none}
 .tv-attribution{display:inline-flex;margin-top:5px;color:var(--ink-3);font-size:.62rem;text-decoration:none}
 .tv-attribution:hover{color:var(--ink-2);text-decoration:underline}
@@ -1132,7 +1143,12 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .advanced-filters .control-field{min-width:120px}.advanced-filters .check-field{display:flex;align-items:center;min-height:38px;gap:7px;font-size:.72rem;color:var(--ink-2)}
 .advanced-filters input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink-2)}
 .heatgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0}
-.heat-tile{display:flex;flex-direction:column;min-height:104px;padding:14px 13px;border-radius:var(--ui-radius);box-shadow:none;transition:transform .18s,box-shadow .18s,opacity .18s}
+.heat-tile{
+  --up:color-mix(in srgb,var(--ui-up) 88%,var(--ui-text));
+  --ink-2:color-mix(in srgb,var(--ui-muted) 60%,var(--ui-text));--ink-3:var(--ink-2);
+  display:flex;flex-direction:column;min-height:104px;padding:14px 13px;border-radius:var(--ui-radius);
+  box-shadow:none;transition:transform .18s,box-shadow .18s,opacity .18s
+}
 .heat-tile:hover{transform:translateY(-1px)}
 .heat-tile.active{outline:2px solid var(--ink-2);outline-offset:2px}
 .ht-top{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.ht-name{font-size:.92rem}.ht-pct{font-size:.9rem}
@@ -1257,14 +1273,16 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
                           f'熱度 <span class="hx-score">{card["heat_score"]:.0f}</span></span>')
 
         safe_name = _esc(card["meta_name"])
-        pct_color = "var(--up)" if card["pct"] >= 0 else "var(--down)"
+        pct_color = "var(--up)" if card["pct"] > 0 else "var(--down)" if card["pct"] < 0 else "var(--ink)"
+        tint = heat_tint(card["pct"], HEAT_TINT_CAPS["pct"])
+        tile_style = f' style="background-color:{tint}"' if tint else ""
         if card.get("stale_n"):
             when = card.get("stale_time") or "前一輪"
             temp_html += (f'<span class="signal-chip stale" title="這輪即時行情沒抓到 {card["stale_n"]} 檔，'
                           f'沿用今天 {_esc(when)} 的報價">{_esc(when)} 報價</span>')
         attrs = _filter_attrs(card, card.get("research_bucket", ""))
         tiles.append(
-            f'<article class="heat-tile" data-meta-name="{safe_name}" {attrs} '
+            f'<article class="heat-tile"{tile_style} data-meta-name="{safe_name}" {attrs} '
             f'role="button" tabindex="0" aria-label="開啟 {safe_name} 個股詳情" '
             f'onclick="selectGroup(this.dataset.metaName,true)" '
             f'onkeydown="if(event.key===\'Enter\'||event.key===\' \'){{event.preventDefault();selectGroup(this.dataset.metaName,true)}}">'
@@ -1414,7 +1432,7 @@ def generate(
             "rank": c["rank"], "rank_delta": c["rank_delta"],
             "tier": c["tier"], "temp": c["temp"], "streak": c["streak"],
             "vol_ratio": c["vol_ratio"], "cum3": c["cum3"], "cum5": c["cum5"],
-            "cum7": c["cum7"], "accel": c["accel"],
+            "cum7": c["cum7"], "cum14": c["cum14"], "cum21": c["cum21"], "accel": c["accel"],
             "last_week_pct": c["last_week_pct"], "this_week_pct": c["this_week_pct"],
             "research_bucket": c["research_bucket"],
             "daily_pct": sig.get("daily_pct", []), "dates": sig.get("dates", []),
@@ -1492,6 +1510,11 @@ def generate(
           <option value="rankDelta">排名變化</option><option value="volRatio">量比</option>
         </select>
       </label>
+      <label class="control-field compact"><span>方塊區間</span>
+        <select id="sectorTilePeriod" onchange="applySectorTilePeriod()">
+          {''.join(f'<option value="{key}">{label}</option>' for key, label in RETURN_COLUMNS)}
+        </select>
+      </label>
       <button type="button" class="toolbar-button" id="showAllToggle" aria-expanded="false" onclick="toggleShowAll()">顯示全部</button>
       <button type="button" class="toolbar-button" id="advancedToggle" aria-expanded="false" aria-controls="advancedFilters" onclick="toggleAdvanced()">進階篩選</button>
       <button type="button" class="icon-button" aria-label="開啟指標說明" title="指標說明" onclick="openIndicatorHelp()">?</button>
@@ -1558,6 +1581,22 @@ function _numAttr(el, key) {{
   if (raw === undefined || raw === '') return null;
   const value = Number(raw);
   return Number.isFinite(value) ? value : null;
+}}
+
+const SECTOR_TINT_CAPS = {json.dumps(HEAT_TINT_CAPS)};
+const SECTOR_TINT_RGB = {json.dumps(HEAT_TINT_RGB)};
+function applySectorTilePeriod() {{
+  const period = document.getElementById('sectorTilePeriod').value;
+  document.querySelectorAll('.heat-tile').forEach(tile => {{
+    const value = CARD_META[tile.dataset.metaName][period];
+    const label = tile.querySelector('.ht-pct');
+    const valid = Number.isFinite(value);
+    const direction = value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
+    label.textContent = valid ? `${{value >= 0 ? '+' : ''}}${{value.toFixed(2)}}%` : '—';
+    label.style.color = direction === 'flat' ? 'var(--ink)' : `var(--${{direction}})`;
+    const opacity = 0.03 + 0.22 * Math.min(Math.abs(value) / SECTOR_TINT_CAPS[period], 1);
+    tile.style.backgroundColor = valid ? `rgba(${{SECTOR_TINT_RGB[direction]}},${{opacity.toFixed(2)}})` : '';
+  }});
 }}
 
 function _matchesSectorFilters(el) {{
@@ -1669,6 +1708,8 @@ function clearAdvancedFilters() {{
 }}
 function resetSectorView() {{
   sectorView = {{...DEFAULT_SECTOR_VIEW}};
+  document.getElementById('sectorTilePeriod').value = 'pct';
+  applySectorTilePeriod();
   syncSectorControls();
   applySectorView();
 }}
@@ -1777,31 +1818,45 @@ function destroyStockChart() {{
   }}
 }}
 
-async function mountStockChart(s) {{
-  const container = document.getElementById('stockTvChart');
-  const status = document.getElementById('stockTvChartStatus');
-  if (!container || !status) return;
+const STOCK_CHART_SESSIONS = {{3:60, 6:120, 9:180, 12:240}};
 
+function stockCandleIsValid(point) {{
+  return typeof point.time === 'string' && /^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$/.test(point.time)
+    && [point.open, point.high, point.low, point.close].every(Number.isFinite);
+}}
+
+function stockHistoryPoints(rows) {{
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(row => Array.isArray(row) && row.length === 6)
+    .map(([time, open, high, low, close, volume]) => ({{time, open, high, low, close, volume}}))
+    .filter(stockCandleIsValid);
+}}
+
+function mergeStockChartPoints(s, history) {{
   // opens/highs/lows/closes 某天可能是 null（該檔那天官方OHLC沒抓到，只有收盤價），
   // 但 Number(null)===0 而 Number.isFinite(0)===true——直接 Number() 轉型會讓「缺值」
   // 變成一根 open/high/low 都是0元的假K棒，把整張圖的價格軸壓爆。要先把 null/undefined
   // 轉成 NaN 才能讓 isFinite 正確濾掉這天。
   const toPrice = v => (v === null || v === undefined) ? NaN : Number(v);
-  const times = s.iso_dates || [];
-  const points = times.map((time, index) => ({{
+  const byDate = new Map(history.map(point => [point.time, point]));
+  (s.iso_dates || []).forEach((time, index) => byDate.set(time, {{
     time,
-    index,
     open: toPrice(s.opens[index]),
     high: toPrice(s.highs[index]),
     low: toPrice(s.lows[index]),
     close: toPrice(s.closes[index]),
-  }})).filter(point => point.time && Number.isFinite(point.open) && Number.isFinite(point.high)
-    && Number.isFinite(point.low) && Number.isFinite(point.close));
+    volume: s.volumes[index],
+  }}));
+  return [...byDate.values()].filter(stockCandleIsValid).sort((a,b) => a.time.localeCompare(b.time));
+}}
 
-  if (points.length < 2) {{
-    status.textContent = '走勢資料不足';
-    return;
-  }}
+async function mountStockChart(s, stockData) {{
+  const container = document.getElementById('stockTvChart');
+  const status = document.getElementById('stockTvChartStatus');
+  const historyStatus = document.getElementById('stockChartHistoryStatus');
+  const ranges = document.getElementById('stockChartRanges');
+  if (!container || !status || !historyStatus || !ranges) return;
+  const buttons = [...ranges.querySelectorAll('button[data-chart-months]')];
 
   try {{
     const LightweightCharts = await ensureLightweightCharts();
@@ -1826,24 +1881,51 @@ async function mountStockChart(s) {{
       crosshair: {{mode: LightweightCharts.CrosshairMode.Normal}},
     }});
     const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {{
-      upColor: color('--ink'), downColor: color('--ink-2'), borderVisible: false,
-      wickUpColor: color('--ink'), wickDownColor: color('--ink-2'),
+      upColor: color('--ui-up'), downColor: color('--ui-down'), borderVisible: false,
+      wickUpColor: color('--ui-up'), wickDownColor: color('--ui-down'),
+      priceLineVisible: false, lastValueVisible: false,
     }});
-    candles.setData(points.map(point => ({{
-      time: point.time, open: point.open, high: point.high, low: point.low, close: point.close,
-    }})));
     candles.priceScale().applyOptions({{scaleMargins: {{top: 0.08, bottom: 0.28}}}});
+    const priceGuide = candles.createPriceLine({{
+      price: 0, color: color('--ink-2'), axisLabelTextColor: color('--bg'),
+      lineVisible: false, axisLabelVisible: false,
+    }});
 
     const volumes = chart.addSeries(LightweightCharts.HistogramSeries, {{
       priceFormat: {{type: 'volume'}}, priceScaleId: '',
     }});
     volumes.priceScale().applyOptions({{scaleMargins: {{top: 0.78, bottom: 0}}}});
-    volumes.setData(points.map(point => ({{
-      time: point.time,
-      value: Number.isFinite(Number(s.volumes[point.index])) ? Number(s.volumes[point.index]) : 0,
-      color: point.close >= point.open ? color('--ink-2') : color('--border-2'),
-    }})));
-    chart.timeScale().fitContent();
+    const volumeColor = color('--ink-2');
+    const upColor = color('--ui-up');
+    let points = mergeStockChartPoints(s, []);
+    let selected = 3;
+    let userSelected = false;
+    function showRange(months) {{
+      selected = months;
+      const visible = points.slice(-STOCK_CHART_SESSIONS[months]);
+      candles.setData(visible.map(({{time, open, high, low, close}}) => ({{
+        time, open, high, low, close, ...(close === open ? {{color: upColor, wickColor: upColor}} : {{}})
+      }})));
+      volumes.setData(visible.map(point => ({{
+        time: point.time,
+        value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
+        color: volumeColor,
+      }})));
+      const last = visible[visible.length - 1];
+      priceGuide.applyOptions({{price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last}});
+      if (visible.length) chart.timeScale().fitContent();
+      status.hidden = visible.length > 0;
+      buttons.forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.chartMonths) === months)));
+    }}
+    buttons.forEach(button => {{
+      button.disabled = Number(button.dataset.chartMonths) > 3;
+      button.addEventListener('click', () => {{
+        if (button.disabled) return;
+        userSelected = true;
+        showRange(Number(button.dataset.chartMonths));
+      }});
+    }});
+    showRange(3);
     _stockChart = chart;
     if ('ResizeObserver' in window) {{
       _stockChartResizeObserver = new ResizeObserver(entries => {{
@@ -1852,7 +1934,18 @@ async function mountStockChart(s) {{
       }});
       _stockChartResizeObserver.observe(container);
     }}
-    status.hidden = true;
+    const payload = await stockData;
+    if (!container.isConnected) return;
+    const history = stockHistoryPoints(payload?.ohlcv);
+    if (history.length) {{
+      points = mergeStockChartPoints(s, history);
+      buttons.forEach(button => {{ button.disabled = false; }});
+      historyStatus.textContent = '';
+      showRange(userSelected ? selected : 9);
+    }} else {{
+      historyStatus.textContent = '長期資料尚未產生';
+    }}
+    if (!points.length) status.textContent = '走勢資料不足';
   }} catch (error) {{
     if (!container.isConnected) return;
     status.hidden = false;
@@ -2209,17 +2302,29 @@ function openStockCard(sid) {{
       <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
       <div class="sc-volume-row">${{volHtml}}${{volRatioHtml}}</div>
       <div class="tv-chart-shell">
-        <div id="stockTvChartStatus" class="tv-chart-status" role="status">K 線載入中…</div>
-        <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K 與成交量"></div>
+        <div class="tv-chart-controls">
+          <div id="stockChartRanges" class="tv-chart-ranges" role="group" aria-label="K 線區間">
+            <button type="button" data-chart-months="3" aria-pressed="true">3 個月</button>
+            <button type="button" data-chart-months="6" aria-pressed="false" disabled>6 個月</button>
+            <button type="button" data-chart-months="9" aria-pressed="false" disabled>9 個月</button>
+            <button type="button" data-chart-months="12" aria-pressed="false" disabled>12 個月</button>
+          </div>
+          <p id="stockChartHistoryStatus" class="tv-chart-history-status" role="status">正在讀取較長日 K…</p>
+        </div>
+        <div class="tv-chart-plot">
+          <div id="stockTvChartStatus" class="tv-chart-status" role="status">K 線載入中…</div>
+          <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K 與成交量"></div>
+        </div>
         <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       </div>
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
     </div>`;
   document.body.appendChild(backdrop);
   document.addEventListener('keydown', _stockCardEscHandler);
-  mountStockChart(s);
+  const stockData = fetchStockChipsPayload(sid);
+  mountStockChart(s, stockData);
   // 籌碼摘要（大戶 8 週、外資／投信 20 日、融資）點開才讀 stocks/<代號>.json；讀不到退回今天的一行籌碼
-  loadStockChipsMini(sid, chipsHtml);
+  loadStockChipsMini(stockData, chipsHtml);
 }}
 
 {CHIPS_RENDER_JS}

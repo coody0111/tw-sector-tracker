@@ -892,6 +892,34 @@ BRANCH_MAX_CONSECUTIVE_FAILS = 5   # 連續失敗幾次就整輪停（富邦掛�
 # 在晚上推薦那輪（refresh_latest）重抓一次——上次抓的時間早於當天這個鐘點才重抓（Cody 2026-12-07）。
 BRANCH_REFRESH_HOUR = 19
 BRANCH_DB_PATH = "data/screener.db"   # 呼叫當下才讀：tests/conftest.py 會導到 tmp，測試不能碰真的 DB
+NIGONG_DB_PATH = "data/screener.db"   # 逆轟持有追蹤（同上，測試導到 tmp）
+
+
+def _nigong_positions(day: str) -> tuple[dict, dict | None]:
+    """逆轟持有追蹤：(持有中／今天出場的部位, 實盤成績)。讀不到就回空的，頁面照常產生。"""
+    from recommend.nigong_track import STRATEGY, positions
+    from recommend.scorecard import ensure_table, summary
+    try:
+        con = connect_rw(NIGONG_DB_PATH)
+        try:
+            ensure_table(con)
+            return positions(con, day), summary(con, STRATEGY)
+        finally:
+            con.close()
+    except Exception as exc:
+        logger.warning("逆轟持有追蹤讀取失敗：%s", exc)
+        return {}, None
+
+
+def _nigong_record(decision_table: list, day: str, positions: dict) -> int:
+    """收盤那輪把進場候選記進成績單（持有中／等進場的不重複記）。"""
+    from recommend.nigong_track import record_candidates
+    held = {sid for sid, p in positions.items() if p.get("state") in ("持有中", "等進場")}
+    con = connect_rw(NIGONG_DB_PATH)
+    try:
+        return record_candidates(con, decision_table, day, held)
+    finally:
+        con.close()
 
 
 def _branch_period_needed(con, sid: str, period: str, start, end, latest, refresh_latest: bool) -> bool:
@@ -1907,9 +1935,17 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                     for meta_name, data in observation_scores.items()
                 }
                 sector_priority = build_sector_priority(observation_scores, top_n=5)
+                nigong_pos, nigong_score = _nigong_positions(trade_date.isoformat())
                 decision_table = build_decision_table(
                     momentum_results, bullish_results, permission_data["permission"], sector_states,
+                    positions=nigong_pos,
                 )
+                if not realtime:      # 收盤那輪才記訊號（盤中的進場候選還會變）
+                    try:
+                        n = _nigong_record(decision_table, trade_date.isoformat(), nigong_pos)
+                        logger.info("逆轟進場候選記進成績單 %d 筆", n)
+                    except Exception as exc:
+                        logger.warning("逆轟進場候選記錄失敗：%s", exc)
                 risk_zone = (
                     selloff_risk_zone(momentum_results)
                     if permission_data["permission"] == "defensive" else {}
@@ -1923,6 +1959,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                     price_date=trade_date.isoformat(),
                     chips_date=trade_date.isoformat(),
                     data_mode="intraday" if realtime else "close",
+                    positions=nigong_pos, score=nigong_score,
                 )
             except Exception as exc:
                 logger.warning("逆轟策略頁產生失敗: %s", exc)

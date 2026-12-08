@@ -203,7 +203,8 @@ def determine_final_label(
     優先序（由上到下，符合就回傳，不繼續往下判斷）：
     1. 跌停風險：change_pct <= _LIMIT_DOWN_PCT（流動性風險最急迫，跟其他狀態互斥，
        即使同時符合出場條件命中或其他狀態也只顯示這個）
-    2. 出場條件命中：exit_3_rule_triggered
+    2. 出場條件命中：exit_hit（持有中的逆轟訊號今天碰到 6% 停損／高點回落 20%／滿 60 天，
+       recommend/nigong_track.py；2026-12-09 起取代三原則）
     3. 進場候選：spec §3.4 六項閘門同時成立
     4. 風險升高：strength_tier=="弱" 或 market_permission_state=="defensive"
     5. 續強觀察：strength_tier in {"超強","強"}（但進場閘門未全部成立）
@@ -213,7 +214,7 @@ def determine_final_label(
     if change_pct is not None and change_pct <= _LIMIT_DOWN_PCT:
         return "跌停風險"
 
-    if stock_row.get("exit_3_rule_triggered"):
+    if stock_row.get("exit_hit"):
         return "出場條件命中"
 
     sid = stock_row.get("stock_id")
@@ -240,11 +241,24 @@ def determine_final_label(
     return "等待確認"
 
 
+def _exit_evidence(pos: dict | None) -> list:
+    """出場證據（2026-12-09 起用突破策略出場）：沒有持有中的逆轟訊號就只寫一行。"""
+    if not pos or pos.get("state") not in ("持有中", "出場"):
+        return [("沒有持有中的逆轟訊號" if not pos else "訊號隔天開盤進場（等進場）", False)]
+    return [
+        (f"持有中：{str(pos['entry_date'])[5:10].replace('-', '/')} 進場 {pos['entry']:.2f}", True),
+        (f"收盤跌破停損 {pos['stop']:.2f}（進場 −6%）", pos.get("hit") == "停損"),
+        (f"從持有最高收盤 {pos['peak']:.2f} 回落 20%（{pos['trail']:.2f}）", pos.get("hit") == "回落"),
+        (f"持有 {pos['hold']}／60 天", pos.get("hit") == "到期"),
+    ]
+
+
 def build_decision_table(
     momentum_results: list,
     bullish_new_high_results: list,
     market_permission_state: str,
     sector_states: dict,
+    positions: dict | None = None,
 ) -> list:
     """
     個股決策主表（v2 spec §4/§4.1）。組合 scan_momentum_health() +
@@ -263,7 +277,9 @@ def build_decision_table(
     for row in momentum_results:
         meta_name = row.get("meta_sector")
         sector_state = sector_states.get(meta_name, "等待確認")
-        label = determine_final_label(row, market_permission_state, sector_state, bullish_map)
+        pos = (positions or {}).get(row["stock_id"])
+        label = determine_final_label({**row, "exit_hit": (pos or {}).get("hit")},
+                                      market_permission_state, sector_state, bullish_map)
         confidence = rs_sample_confidence(row.get("rs_sample_count", 0))
         b3_row = bullish_map.get(row["stock_id"])
         rows.append({
@@ -285,11 +301,7 @@ def build_decision_table(
                 ("量能確認（B3量比≥1.5）", bool(b3_row.get("volume_confirmed")) if b3_row else False),
                 ("動能確認：MA5/MA10皆上揚", bool(row.get("entry_confirmed"))),
             ],
-            "exit_evidence": [
-                ("跌破五日線", bool(row.get("below_ma5"))),
-                ("五日線下彎", bool(row.get("ma5_slope_down"))),
-                ("重挫proxy（單日跌幅近似，非完整K棒長黑）", bool(row.get("big_black_proxy"))),
-            ],
+            "exit_evidence": _exit_evidence(pos),
             "ma": {"ma5": row["ma5"], "ma10": row["ma10"], "ma20": row["ma20"], "ma60": row["ma60"]},
         })
 
@@ -439,6 +451,35 @@ def _evidence_list(items: list) -> str:
         for label, passed in items
     )
     return f'<ul class="evidence-list">{lis}</ul>'
+
+
+def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
+    """持有追蹤：逆轟進場候選隔天開盤進場，出場用 6% 停損／高點回落 20%／60 天（回測比三原則好，見 nigong_track）。"""
+    s = score or {}
+    score_txt = (f"實盤已出場 {s['n']} 筆，平均 {s['mean_r']:+.2f}R，勝率 {s['win_rate']:.0%}。"
+                 if s.get("n") else "實盤還沒有出場紀錄。")
+    head = ('<div class="section-head"><h2>持有追蹤</h2>'
+            '<p style="color:var(--ink-3);font-size:.78rem">收盤時的「進場候選」記為訊號，隔天開盤進場；出場用收盤跌破進場價 6%、'
+            '從持有最高收盤回落 20%、或持有滿 60 天（回測平均每筆 +5.06%，原本三原則 +2.11%）。價格用原始價，除權息日可能有落差。'
+            f'{_esc(score_txt)}</p></div>')
+    if not positions:
+        return head + '<div class="ui-empty">目前沒有持有中的逆轟訊號。</div>'
+    rows = []
+    for sid, p in sorted(positions.items(), key=lambda kv: (kv[1].get("hit") is None, kv[1]["signal_date"])):
+        if p.get("state") == "等進場":
+            rows.append(f'<tr><td>{_esc(sid)} {_esc(names.get(sid, ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
+                        '<td colspan="6">等隔天開盤進場</td></tr>')
+            continue
+        status = (f'<strong class="down">出場：{_esc(p["hit"])}</strong>' if p.get("hit") else "持有中")
+        ret = p["close"] / p["entry"] * 100 - 100
+        rows.append(
+            f'<tr><td>{_esc(sid)} {_esc(names.get(sid, ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
+            f'<td class="tabular">{p["entry"]:.2f}</td><td class="tabular">{p["close"]:.2f}</td><td>{_pct_str(ret)}</td>'
+            f'<td class="tabular">{p["stop"]:.2f}</td><td class="tabular">{p["trail"]:.2f}</td>'
+            f'<td class="tabular">{p["hold"]}</td><td>{status}</td></tr>')
+    return (head + '<div class="overflow-wrap"><table class="positions-table"><thead><tr><th>股票</th><th>訊號日</th>'
+            '<th>進場</th><th>收盤</th><th>報酬</th><th>停損</th><th>回落線</th><th>持有天數</th><th>狀態</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
 def _sector_priority_html(sector_priority: list) -> str:
@@ -591,6 +632,8 @@ def generate(
     chips_date: str = None,
     output_path: str = "docs/momentum.html",
     data_mode: str = "close",
+    positions: dict | None = None,
+    score: dict | None = None,
 ) -> bool:
     """
     產生 docs/momentum.html。decision_table 為空時不寫檔、回傳 False（比照
@@ -632,7 +675,7 @@ def generate(
 <a class="skip-link" href="#main-content">跳到主要內容</a>
 {render_topbar("逆轟動能策略", "momentum.html", header_date, data_mode, note=header_note)}
 <main id="main-content" class="ui-main">
-<div class="notice">本頁為全市場動能掃描與決策支援，不是自動交易或個人化投資建議。所有分數與門檻標記為實驗性，尚未回測校準。</div>
+<div class="notice">本頁為全市場動能掃描與決策支援，不是自動交易或個人化投資建議。分數與進場門檻是實驗性的；出場規則有回測（見下方持有追蹤）。</div>
 {page_summary}
 <div class="permission-banner" data-permission="{permission}">
   <h2>市場操作許可：{tier_text}</h2>
@@ -650,6 +693,7 @@ def generate(
 </table>
 </div>
 </section>
+{_positions_html(positions or {}, {r["stock_id"]: r.get("stock_name", "") for r in decision_table}, score)}
 {risk_zone_html}
 {_streak_cards_html(streak_cards)}
 </main>

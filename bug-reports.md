@@ -9374,3 +9374,37 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [x] 需要修改後再確認（🔴 測試會寫 repo 的 docs/）
 - [ ] 可以繼續下一個任務
+
+## [2026-12-09] 報告 - 修 🔴 測試寫 docs/＋harness：盤中漏跑警告、實盤偏離警告、測試禁連網／禁改 docs
+
+驗 commit `3b4241ed`（🔴）、`a1ac5991`（harness），交接 `b3a91ec9`。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無（上一則的 🔴 已修好，見下）
+
+### 🟡 建議改善
+1. docs 防護只抓「新增／改動」，**刪掉** docs 底下的檔抓不到（`docs_changes` 只看 after 的鍵）。目前沒有測試會刪，順手補一行 `before.keys() - after.keys()` 就好。
+2. 盤中輪數「正常約 37」實際上沒那麼多：master scheduler.log 12/04 盤中成功 34 輪（09:24～14:51，09:04／09:14／09:34 沒有紀錄）。
+   門檻 25 夠寬、不會誤報；只是警告文字的「約 37」可以改成「約 34～36」。
+3. （交接已寫）在盤中時間發佈，當天的輪數不完整，收盤會誤報一次，建議在 09:00 前或收盤後發佈。
+
+### ✅ 驗證通過
+- **全套 pytest**：1305 passed, 1 skipped，**exit 0**；跑完 `git status` 乾淨（debug 有 `data/`）。
+- **原本的 🔴**：單獨跑 `test_publish_passes_taiex_below_ma60_days_to_run_daily`，再跑 `tests/test_main.py -k publish`（16 支），`docs/` 都沒變。
+- **docs 防護實測**：暫時放一支測試，同時新增 `docs/_probe_tmp.txt`、改動 `docs/report.html` → 5 個測試都 passed，但整輪 **exit=1**，
+  印出「[docs 防護] … 2 個檔 … _probe_tmp.txt、report.html」。測試檔和 probe 已刪除，report.html 已還原。
+- **禁連網實測**（同一支暫時測試）：本機開 HTTP server，`urllib` 連 127.0.0.1 → 200；`urlopen("https://www.twse.com.tw/")` → RuntimeError；
+  `socket.connect(("8.8.8.8", 53))` → RuntimeError。名稱解析和直接連 IP 兩條路都擋得住。
+- **us_market**：`fetch_quotes` 只有 morning 那裡用預設清單呼叫，先檢查代號不影響正式流程。
+- **實盤偏離（複本真資料）**：`summary().recent` = 20 筆、−1.70R；我另外依出場日自己取最近 20 筆（停損 19、回落 1，出場日 11/18～12/07），算出來同樣是 −1.70。
+  `drift_note` 寫「實盤最近 20 筆平均 −1.70R，明顯差於回測 +1.17R…」；19 筆 → None；剛好 0.0R → None。
+- **盤中漏跑**（tmp 路徑）：沒有檔案 → 0 輪，要警告；記 25 輪 → None；隔天 → 歸 0 重算，要警告；JSON 壞掉 → 當成 0，下一輪重新寫正確的內容。
+  程式：只在 main.py 成功之後記一輪；close 那輪在非交易日判斷之後、拿鎖之前檢查，Telegram 發不出去只記 log，不影響收盤。
+  intraday／close 其餘流程沒動。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 已修好，可以發佈；🟡 1～2 小改，不擋發佈）

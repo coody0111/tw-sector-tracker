@@ -8173,3 +8173,36 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 
 ### 特別注意
 - 明天（12/08）是第一次有晚上重抓；真的要確認 17:00 時富邦有沒有當天資料，可以比 17:00 跟 20:00 那輪抓到的同一段。
+
+## [2026-12-08] 排程與分點回測執行中擋 Windows 閒置睡眠
+
+### 改了什麼
+- 異動檔案：`keep_awake.py`（新）、`scripts/run_scheduled.py`、`scripts/bt_branch_exit.py`、`tests/test_keep_awake.py`（新）、`CLAUDE-developer.md`（harness 表）
+- 起因（Windows 事件紀錄 12/08）：
+  - 02:18 電腦進入睡眠（Application API）。
+  - 之後每次被排程叫醒，沒人碰就幾分鐘睡回去（System Idle）。
+  - 09:05～16:59 一直在睡：盤中排程 09:03 後整天沒跑，分點回測卡住，醒來網路還沒好就連續失敗停掉。
+- 邏輯：`keep_awake()` 用 `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`，離開（含例外）還原成 `ES_CONTINUOUS`；不是 Windows 或 API 失敗就不做事，不影響正事。只擋閒置睡眠，不擋關螢幕和手動睡眠。
+- 套在 `run_scheduled.py` 跟 `bt_branch_exit.py` 的 `__main__`；`main.py` 由排程以子程序呼叫，涵蓋在內。
+- 盤點：
+  - 其他長時間腳本（回補、其他回測）是 Cody 手動開 terminal 跑，人在旁邊，這次沒加。
+  - **執行之間的睡眠擋不了**：盤中排程每 10 分鐘重複觸發，不會叫醒電腦。這要靠交易日不讓電腦睡眠，或改排程／電源設定（需要 Cody 決定，已回報）。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] `keep_awake` 進出跟例外時都會還原
+- [ ] 排程 `__main__` 的退出碼與例外處理行為不變（`sys.exit(code)` 移到 with 外）
+- [ ] 沒有影響其他模組
+
+### 特別注意
+- `powercfg /requests` 要系統管理員權限，非管理員跑不了。
+
+### 實際產出
+真的 Windows API（非管理員）：
+```
+[('0x80000001', '0x80000000'), ('0x80000000', '0x80000001')]
+```
+第一筆：進入時設成「擋睡眠」，回傳的前一個狀態是一般狀態。第二筆：離開時還原，回傳的前一個狀態確認擋睡眠有生效。
+全套 pytest：1278 passed, 1 skipped。

@@ -155,6 +155,31 @@ H1／H2 與 H3 可以交錯進行；同一時間只交一件給 Debugger。
 - [ ] Debugger 驗 9 頁＋存檔頁＋`#stock=`／`#tab-margin`／日期選單；可以的話在桌電 master `docs/` 跑 `python scripts/healthcheck.py` 看「頁首版本」，筆電驗不到就寫明。
 - [ ] Debugger ✅ → Cody 看全站預覽確認 → `git push origin laptop`，告訴 Cody 在 laptop 分支的 hash（桌電照「回到桌電」流程收）。
 
+> 2026-12-09：H2（`734beb8b`＋`9bdb5d04`）Debugger 已通過。Cody 看預覽後提出三點修正，見 spec §10 → 先做 Task 5b，再走 H2b 交接，之後才 push。
+
+### Task 5b：H2 看版修正（spec §10，Cody 2026-12-09 確認）
+
+**Files:**
+- Modify: `export/index_generator.py`（K 棒顏色、`.heat-tile` 底色、K 線區間切換與按需讀取）、`export/heat_section.py`（如底色公式放這裡）、`export/stock_chips_data.py`（JSON 加 12 個月日 K）、`main.py::_publish_stock_chips`（只有在需要時才改：讓新欄位第一次會寫出，例如 JSON `v` 升版即重寫）
+- Test: `tests/test_visual_rules.py`、`tests/test_index_generator.py`、`tests/test_stock_chips_data.py`（或現有對應檔）
+
+- [ ] **Step 1：失敗測試**
+  - `test_candles_use_up_down_colors`：首頁 K 線設定的 up／wickUp 是 `--ui-up`（紅）、down／wickDown 是 `--ui-down`（綠）；量柱顏色不是紅綠。
+  - `test_heat_tiles_have_fixed_cap_background`：fixture 族群今日 +2%、−6%、0% → 方塊底色分別是紅 α=0.14、綠 α=0.25、α=0.03（公式 `min(|v|/4,1)*0.22+0.03`）；切換區間（例如 21 日、cap 18）的底色也照公式。
+  - 改寫 `test_up_down_colors_not_used_as_backgrounds`：只放行 `.heat-tile`、熱力格、K 棒；其他選擇器用紅綠當底色仍失敗（放一個違規 fixture 確認抓得到）。
+  - `test_stock_json_has_12m_ohlcv`：tmp DB 放 300 個交易日 → JSON 日 K 約 12 個月、日期遞增、最後一天＝DB 最新日；只有 100 天的股票就是 100 天。
+  - JS（Node，既有方式）：合併函式「同一天以內嵌為準」、區間切換取最後 N 天、JSON 讀取失敗退回內嵌 60 天且 >3 月按鈕不可用、不拋例外。
+- [ ] **Step 2：** 跑上面測試，失敗。
+- [ ] **Step 3：實作**。計算、排序、熱度公式不動。首頁內嵌的 60 天資料不加長。
+- [ ] **Step 4：** 全套 `python -m pytest -q` 全過；首頁 HTML 大小跟 `9bdb5d04` 同 fixture 比較，增加 < 5%。
+- [ ] **Step 5：Commit**：`fix: K 棒恢復紅綠、族群方塊熱力底色、個股 K 線 3～12 月`
+
+#### 🔁 交接點 H2b
+
+- [ ] 交接單寫盤點：`docs/stocks/*.json` 第一次收盤才會帶到新欄位（之前開頁走退回路徑）；還有沒有其他頁用 K 線或族群方塊。
+- [ ] 實際產出（鐵律 5）：用真資料產 2330 的 JSON＋首頁到 scratchpad，截 1440／390 圖：K 棒紅綠、量柱灰、方塊有底色、預設約 180 根。
+- [ ] Debugger ✅ → Cody 看預覽確認 → 先 `git merge origin/master` 跟上桌電、全套 pytest → `git push origin laptop`。
+
 ### Task 6：熱度 v2 計算
 
 **Files:**

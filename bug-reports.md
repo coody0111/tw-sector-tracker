@@ -9257,3 +9257,36 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（12/08 晚上建議比對 17:00 跟 20:00 抓到的同一段）
+
+## [2026-12-08] 報告 - 排程與分點回測執行中擋 Windows 閒置睡眠
+
+驗 commit `21e0bec2`（交接 `42595cf6`）。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- `run_scheduled.py` 的 `from keep_awake import keep_awake` 放在 `try` 外面。萬一 import 失敗，例外不會寫進 scheduler.log，
+  pythonw 下看不到原因。現在 `keep_awake.py` 跟程式一起進 git，實際上不會發生；想更保險可以把 import 移進 try。不改也行。
+- 交接說「執行之間的睡眠擋不了」（每 10 分鐘的盤中排程叫不醒電腦）是對的。這部分要改電源設定或排程的喚醒設定，**請 Cody 決定**。
+
+### ✅ 驗證通過
+- **全套 pytest**：1278 passed, 1 skipped。
+- **真的呼叫 Windows API（不是假的 setter）**：用真的 `SetThreadExecutionState` 包一層記錄。正常結束：
+  `[(0x80000001 設定, 前狀態 0x80000000), (0x80000000 還原, 前狀態 0x80000001)]`；**body 丟例外**也是同樣兩筆，
+  有還原。`_default_setter()` 在這台拿得到真的 API。回傳值 0x80000000 在 ctypes 預設 c_int 下是負數，但不是 0，
+  所以「回傳 0＝失敗」的判斷沒問題。
+- **排程退出碼不變**：沒給參數、亂給參數 → 印 Usage、exit 1（跟原本 `main()` return 1 一樣）。讓 `main()` 丟例外 →
+  `logger.exception` 有記錄、exit 1，keep_awake 先還原（兩次 setter 呼叫都有）。`sys.exit(code)` 移到 with 外面，
+  SystemExit 本來就不是 Exception，行為跟原本一樣。
+- **回測腳本**：`bt_branch_exit.py --help` → exit 0。argparse 的 SystemExit 會正常穿過 with。
+- **執行緒**：`SetThreadExecutionState` 只對呼叫的那個執行緒有效。這裡是主執行緒設定，主執行緒一直等 main.py 子程序跑完，
+  所以整個執行期間都有效。
+- **沒影響其他模組**：只有兩支腳本的 `__main__` 改了；`import` 這兩支腳本的測試不會執行到這段。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務

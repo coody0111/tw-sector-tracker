@@ -363,6 +363,35 @@ def send_weekly_message(summary: dict, site_url: str) -> None:
 _MODE_LABELS = {"intraday": "盤中監控", "close": "收盤更新", "preopen": "推薦發布", "morning": "開盤前"}
 
 _MORNING_SENT_PATH = _PROJECT_ROOT / "logs" / "morning_sent"
+# 盤中排程今天跑了幾輪（2026-12-09 harness：12/08 電腦睡著、盤中整天沒跑，沒人發現）。09:00～15:00 每 10 分鐘約 37 輪。
+_INTRADAY_RUNS_PATH = _PROJECT_ROOT / "logs" / "intraday_runs.json"
+MIN_INTRADAY_RUNS = 25
+
+
+def record_intraday_run(today: date, path: Path | None = None) -> None:
+    """盤中跑完 main.py 記一輪（換日重算）。path 沒給用 _INTRADAY_RUNS_PATH（呼叫時才讀，測試才導得到 tmp）。"""
+    path = path or _INTRADAY_RUNS_PATH
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        state = {}
+    count = state.get("count", 0) if state.get("date") == today.isoformat() else 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"date": today.isoformat(), "count": count + 1}), encoding="utf-8")
+
+
+def intraday_shortfall_message(today: date, path: Path | None = None) -> str | None:
+    """收盤那輪檢查：盤中少於 MIN_INTRADAY_RUNS 輪 → 警告文字；夠就 None。"""
+    path = path or _INTRADAY_RUNS_PATH
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        state = {}
+    n = state.get("count", 0) if state.get("date") == today.isoformat() else 0
+    if n >= MIN_INTRADAY_RUNS:
+        return None
+    return (f"盤中排程今天只跑了 {n} 輪（正常約 37 輪，至少 {MIN_INTRADAY_RUNS} 輪）。"
+            "電腦可能睡著了或排程有問題，盤中網頁沒更新。")
 _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤，開盤前訊息就沒用了
 
 
@@ -501,6 +530,15 @@ def main() -> int:
         logger.info("非交易日，%s 模式跳過", mode)
         return 0
 
+    if mode == "close":       # 收盤那輪先檢查盤中跑了幾輪（不管這輪成敗都要報）
+        shortfall = intraday_shortfall_message(now.date())
+        if shortfall:
+            logger.warning(shortfall)
+            try:
+                send_telegram_message(shortfall)
+            except Exception as exc:
+                logger.error("盤中漏跑警告發送失敗：%s", exc)
+
     lock = ExecutionLock()
     if not acquire_with_wait(lock, _LOCK_WAIT_SEC.get(mode, 0)):
         logger.info("執行鎖持有中，本次跳過")
@@ -532,6 +570,8 @@ def main() -> int:
             logger.error("main.py 執行失敗（returncode=%d）：%s", result["returncode"], result["stderr"])
             return 1
 
+        if mode == "intraday":
+            record_intraday_run(datetime.now().date())
         summary = load_summary(str(_SUMMARY_PATH))
         if summary is None:
             duration = (datetime.now() - started).total_seconds()

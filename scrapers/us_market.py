@@ -44,7 +44,10 @@ def fetch_quote(symbol: str) -> dict | None:
 
 
 def fetch_quotes(symbols=tuple(ALLOWED_SYMBOLS)) -> dict:
-    """{symbol: quote 或 None}；單一檔失敗記 log、不影響其他檔。"""
+    """{symbol: quote 或 None}；單一檔失敗記 log、不影響其他檔。不在允許清單的先擋，一個都不抓（2026-12-09）。"""
+    bad = [s for s in symbols if s not in ALLOWED_SYMBOLS]
+    if bad:
+        raise ValueError(f"{'、'.join(bad)} 不在 us_market 允許清單（台股要走 TWSE／TPEx 官方）")
     quotes = {}
     for sym in symbols:
         try:

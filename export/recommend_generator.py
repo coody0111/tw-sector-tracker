@@ -8,6 +8,7 @@ from pathlib import Path
 from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
 from recommend.market import ma60_note, margin_note
+from recommend.scorecard import drift_note
 
 RISK = 0.01                      # 每筆風險＝總資金 1%（規格 §11）
 DEFAULT_CAPITAL = 1_000_000
@@ -63,7 +64,8 @@ def _alerts(c: dict) -> str:
 
 # ── 頁首大盤條 ─────────────────────────────────────────────
 
-def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margin: str | None = None) -> str:
+def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margin: str | None = None,
+            drift: str | None = None) -> str:
     h = header or {}
     fail = h.get("fail_rate")
     fail_html = (f'<strong class="num">{_ratio(fail)}</strong><small>近 10 日 <span class="num">{h.get("fail_n", 0)}</span> 筆訊號</small>'
@@ -82,7 +84,8 @@ def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margi
         f'<div class="mcell"><label>加權指數</label>{taiex_html}</div>'
         f'<div class="mcell"><label>今日漲停／跌停</label><strong class="num"><span class="up">{h.get("limit_up", "—")}</span>'
         f' ／ <span class="down">{h.get("limit_down", "—")}</span></strong><small>全部股票</small></div>'
-        '</div>' + (f'<p class="ma60-note">{escape(note)}</p>' if note else '')
+        '</div>' + (f'<p class="ma60-note">{escape(drift)}</p>' if drift else '')
+        + (f'<p class="ma60-note">{escape(note)}</p>' if note else '')
         + (f'<p class="margin-note">{escape(margin)}</p>' if margin else '')
         + '<p class="market-note">加權收在季線下的日子不推薦、不記成績單；其他大盤資訊只給你參考。</p>'
     )
@@ -545,7 +548,8 @@ def render(payload: dict) -> str:
     p = payload
     js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%LOSS%", str(SIZE_LOSS)))
     body = (
-        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"), ma60_note(p), margin_note(p))
+        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"), ma60_note(p), margin_note(p),
+                drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]))
         + _capital()
         + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0)
         + _one_word_section(p.get("one_word") or [])

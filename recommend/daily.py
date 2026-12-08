@@ -9,6 +9,7 @@ from recommend.leaders import leaders
 from recommend.market import market_header
 from recommend.one_word import ALERT as ONE_WORD_ALERT, locked_keys, one_word_list
 from recommend.scorecard import detail, ensure_table, record_signals, refresh, summary
+from recommend.streak_watch import streak_watch
 from recommend.sector_heat import sector_heat
 from recommend.strategies import ALL_STRATEGIES
 from recommend.withdraw import mark_withdrawn, withdraw_reasons
@@ -63,6 +64,7 @@ def build_payload(features: pd.DataFrame, day: pd.Timestamp, keep_days: int = KE
         "invalid": [c for c in cards if c["status"] == "失效"],
         "leaders": lead,
         "one_word": one_word_list(features, day),
+        "streak_watch": streak_watch(features, day),   # 族群連漲觀察名單（不記成績單）
         "heat": sector_heat(features, day),          # 族群熱度（族群績效頁最上方、Telegram 前 5、族群績效排序）
         "signals": signals,
     }

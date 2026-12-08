@@ -163,6 +163,35 @@ def _new_section(groups: list, withdrawn: list | None = None, shareholder_date=N
     return f'<section aria-labelledby="new-h">{head}{body}</section>'
 
 
+# ── 族群連漲觀察 ───────────────────────────────────────────
+
+def _streak_row(r: dict) -> str:
+    return (
+        f'<tr><td>{_e(r["stock_id"])} {_e(r["stock_name"])}</td><td>{_e(r["meta_sector"])}</td>'
+        f'<td class="r num" data-v="{r["sector_streak"]}">{r["sector_streak"]} 天</td>'
+        f'<td class="r num" data-v="{r["sector_chg"]}">{_signed(r["sector_chg"], nd=2)}</td>'
+        f'<td class="r num" data-v="{r["change_pct"]}">{_signed(r["change_pct"], nd=2)}</td>'
+        f'<td class="r num" data-v="{r["vr"]}">{r["vr"]:.2f}</td>'
+        f'<td class="r num" data-v="{r["close"]}">{_price(r["close"])}</td></tr>'
+    )
+
+
+def _streak_section(rows: list) -> str:
+    head = ('<div class="sec-head"><h2 id="streak-h">族群連漲觀察</h2>'
+            f'<span class="count">{len(rows)} 檔</span><span class="hint">族群（等權）連續收漲 ≥ 3 天，成員今天收漲、量 ≥ 前 20 日均量 1.5 倍。'
+            '只是觀察，不是推薦、不記成績單。回測：加權在季線上的好行情，之後 20 日平均 +9.0%（股票池平均 +7.2%）；'
+            '弱勢行情沒有優勢</span></div>')
+    if not rows:
+        return f'<section aria-labelledby="streak-h">{head}<div class="ui-empty">今天沒有族群連漲 3 天以上又帶量上漲的股票。</div></section>'
+    return (
+        f'<section aria-labelledby="streak-h">{head}<div class="table-wrap"><table class="sortable"><thead><tr>'
+        '<th>股票</th><th>族群</th><th class="r" data-sort>族群連漲</th><th class="r" data-sort>族群今天</th>'
+        '<th class="r" data-sort>今天漲幅</th><th class="r" data-sort title="今天量 ÷ 前 20 日均量">量比</th>'
+        '<th class="r" data-sort>收盤</th></tr></thead>'
+        f'<tbody>{"".join(_streak_row(r) for r in rows)}</tbody></table></div></section>'
+    )
+
+
 # ── 一字鎖 ─────────────────────────────────────────────────
 
 def _one_word_row(r: dict) -> str:
@@ -552,6 +581,7 @@ def render(payload: dict) -> str:
                 drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]))
         + _capital()
         + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0)
+        + _streak_section(p.get("streak_watch") or [])
         + _one_word_section(p.get("one_word") or [])
         + _active_section(p.get("active") or [], p.get("invalid") or [])
         + _leaders_section(p.get("leaders"))

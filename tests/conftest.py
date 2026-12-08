@@ -1,4 +1,57 @@
+import socket
+from pathlib import Path
+
 import pytest
+
+# ── 測試不准連外部網路（2026-12-09 harness：12/08 一支測試真的去抓 TWSE）。本機（127.0.0.1／localhost）照常。──
+_LOCAL = {"127.0.0.1", "localhost", "::1", "0.0.0.0", None, ""}
+_real_getaddrinfo, _real_connect = socket.getaddrinfo, socket.socket.connect
+
+
+def _host(address):
+    return address[0] if isinstance(address, tuple) else address
+
+
+def _guard_getaddrinfo(host, *a, **k):
+    if host not in _LOCAL:
+        raise RuntimeError(f"測試不能連外部網路：{host}（請 patch 抓資料的函式）")
+    return _real_getaddrinfo(host, *a, **k)
+
+
+def _guard_connect(self, address):
+    if _host(address) not in _LOCAL:
+        raise RuntimeError(f"測試不能連外部網路：{address}（請 patch 抓資料的函式）")
+    return _real_connect(self, address)
+
+
+socket.getaddrinfo = _guard_getaddrinfo
+socket.socket.connect = _guard_connect
+
+# ── 測試不准改 repo 的 docs/（2026-12-09 Debugger 🔴：一支測試寫了真的 docs/report.html，在 master 跑會蓋掉正式網站） ──
+_DOCS = Path(__file__).resolve().parent.parent / "docs"
+
+
+def docs_snapshot(root: Path) -> dict:
+    if not root.exists():
+        return {}
+    return {f.relative_to(root).as_posix(): (f.stat().st_size, f.stat().st_mtime_ns) for f in root.rglob("*") if f.is_file()}
+
+
+def docs_changes(before: dict, after: dict) -> list:
+    return sorted(k for k in after if before.get(k) != after[k])
+
+
+def pytest_sessionstart(session):
+    session.config._docs_before = docs_snapshot(_DOCS)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    changed = docs_changes(getattr(session.config, "_docs_before", {}), docs_snapshot(_DOCS))
+    if changed:
+        print("\n\n[docs 防護] 測試改了 repo 的 docs/（" + str(len(changed)) + " 個檔，請找出沒 patch 的產生器）："
+              + "、".join(changed[:10]))
+        session.exitstatus = 1
+
 
 
 @pytest.fixture(autouse=True)
@@ -10,6 +63,17 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "FUNDAMENTALS_STAMP_PATH", tmp_path / "fundamentals_last_update.txt")
     # 強勢股分點：publish_recommend／run() 會呼叫 _update_branch_ranges，不能寫真的 DB、連富邦（2026-12-07）
     monkeypatch.setattr(main, "BRANCH_DB_PATH", str(tmp_path / "no_branch_screener.db"))
+    # 加權指數：測試不能真的連 TWSE（2026-12-08 漏 patch 的測試真的去抓了）；要用的測試自己 patch fetch_taiex_history／_taiex_history
+    def _no_taiex(*a, **k):
+        raise RuntimeError("測試不能連 TWSE 抓加權指數，請 patch main.fetch_taiex_history 或 main._taiex_history")
+    monkeypatch.setattr(main, "fetch_taiex_history", _no_taiex)
+    # 盤中跑了幾輪：不能寫真的 logs/intraday_runs.json；預設今天已跑滿、收盤不發漏跑警告（要測的自己傳 path）
+    import json as _json
+    from datetime import date as _date
+    import scripts.run_scheduled as _sr
+    runs = tmp_path / "intraday_runs.json"
+    runs.write_text(_json.dumps({"date": _date.today().isoformat(), "count": 99}), encoding="utf-8")
+    monkeypatch.setattr(_sr, "_INTRADAY_RUNS_PATH", runs)
     # 還原價事件表：測試不能讀到真的 data/corporate_events.csv（要用的測試自己傳 events_path）
     monkeypatch.setattr(recommend.data, "EVENTS_PATH", str(tmp_path / "no_events.csv"))
     # 個股籌碼 JSON：沒給路徑的 publish() 一律讀 tmp 裡不存在的 DB、寫 tmp（2026-11-30 Debugger 🔴：

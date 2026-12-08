@@ -583,9 +583,10 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_backfill_shareholder", lambda weeks=4: calls.append("shareholder"))
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
+    monkeypatch.setattr(m, "generate_report_html", lambda r: None)   # 不能寫真的 docs/report.html（2026-12-09 Debugger 🔴）
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
     monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d, hist=None: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
-    monkeypatch.setattr(m, "_taiex_history", lambda d: None)
+    monkeypatch.setattr(m, "_taiex_history", lambda d: [{"date": d.isoformat(), "close": 100.0}])   # 有訊號日、不足 60 筆不擋
     monkeypatch.setattr(m, "_sync_weekly", lambda push, failures=None: None)
     monkeypatch.setattr(m, "_save_futures_snapshot", lambda: None)
     monkeypatch.setattr(m, "_index_rows", lambda d: [])
@@ -900,6 +901,24 @@ def test_publish_passes_taiex_below_ma60_days_to_run_daily(monkeypatch, tmp_path
     assert seen and "2026-10-23" in seen[0]
 
 
-def test_paused_dates_fail_open_without_taiex():
+def test_taiex_has_day():
     import main as m
-    assert m._paused_dates(None) == frozenset() and m._paused_dates([]) == frozenset()
+    assert m._taiex_has_day([{"date": "2026-10-23", "close": 1.0}], date(2026, 10, 23))
+    assert not m._taiex_has_day([{"date": "2026-10-22", "close": 1.0}], date(2026, 10, 23))
+    assert not m._taiex_has_day(None, date(2026, 10, 23)) and not m._taiex_has_day([], date(2026, 10, 23))
+
+
+@pytest.mark.parametrize("hist", [None, [{"date": "2026-10-22", "close": 100.0}]])
+def test_publish_waits_for_taiex_even_past_deadline(monkeypatch, tmp_path, hist):
+    """鐵律 7（2026-12-08 Cody：沒有數據就等，不要拿舊的）：加權抓不到、或還沒有訊號日那天 → 這輪不發，
+    過了發布期限也一樣；不沿用前一版判斷、不「不擋照發」。"""
+    import recommend.daily as rd
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(trade_date="2026-10-22"))
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: True)
+    monkeypatch.setattr(m, "_taiex_history", lambda d: hist)
+    ran = []
+    monkeypatch.setattr(rd, "run_daily", lambda **kw: ran.append(kw) or {})
+    before = path.read_text(encoding="utf-8")
+    out = m.publish_recommend()
+    assert ran == [] and out["updated"] is False and "加權指數" in out["waiting"]
+    assert path.read_text(encoding="utf-8") == before                     # 前一版原封不動，沒有重發

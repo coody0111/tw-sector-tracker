@@ -211,6 +211,9 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 5. **交接前用真資料組一次實際產出**（2026-12-06）：Telegram 訊息、頁面都用 master 的真 DB／真網站產一次
    （只讀；寫到 scratchpad，不寫 master），貼進交接單「實際產出」。git hook 會擋沒寫的交接。
 6. **東西沒用，先提「修好」的方案，不要先提拿掉**（2026-12-06 Cody：「為啥要停發 而不是去修好他」）。
+7. **資料沒到就等，不拿舊的、不用預設值頂替**（2026-12-08 Cody：「一定會抓到 只是時間的問題而已 沒有數據就等 不要拿舊的」）。
+   外部資料（加權指數、籌碼、集保…）這輪抓不到：這輪不發／不算，等下一輪排程抓到再做；不沿用前一版的判斷、不「抓不到就當沒事」照發。
+   **這是定案，設計時直接照做，不要再拿「抓不到時怎麼辦」去問 Cody。**
 
 **失敗 → 強制對照表**（新的一律 append）
 
@@ -230,6 +233,9 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-05 | Mac 上 githooks 沒有執行權限，守門程式默默沒跑；加權限後內建 Python 3.9 又讀不懂型別註記 | `tests/test_git_guard.py`（hook 權限 100755、3.9 可解析） |
 | 12-06 | 改測試期望值時把註解插在 assert 中間，`in handle(...)` 被吃掉，只剩 assert 非空字串、永遠通過 | `tests/test_no_vacuous_asserts.py`（assert 常數就擋） |
 | 12-08 | 電腦被排程叫醒後幾分鐘又睡回去：分點回測卡 8 小時；盤中排程整天沒跑 | `keep_awake.py`：排程（`run_scheduled.py`）跟分點回測執行中擋睡眠＋`tests/test_keep_awake.py`。**執行之間的睡眠擋不了**：交易日別讓電腦睡眠 |
+| 12-09 | 盤中排程漏跑一整天沒人發現（12/08） | `run_scheduled.intraday_shortfall_message`：收盤那輪數盤中輪數，< 25 輪發 Telegram |
+| 12-09 | 實盤連虧 7 週（56 筆 −1.43R）沒人發現，Cody 叫檢討才看到 | `recommend.scorecard.drift_note`：最近 20 筆平均 R < 0 → 推薦頁＋Telegram 警告 |
+| 12-09 | 測試真的連 TWSE／Yahoo；測試寫了真的 docs/report.html（在 master 跑會蓋掉正式網站） | `tests/conftest.py`：連外部網路直接失敗；pytest 跑完 docs/ 有變動整輪失敗 |
 
 ---
 

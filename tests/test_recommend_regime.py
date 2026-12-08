@@ -52,3 +52,27 @@ def test_ma60_note_says_how_many_were_paused():
     p = {"taiex_above_ma60": False, "taiex_ma60_gap": -0.123, "paused_n": 3}
     assert ma60_note(p) == "加權在季線下（低 12.3%），暫停新倉：今天 3 檔符合條件，不推薦。"
     assert ma60_note({**p, "paused_n": 0}) == "加權在季線下（低 12.3%），暫停新倉。"
+
+
+def test_drop_paused_signals():
+    from recommend.regime import drop_paused
+    sig = pd.DataFrame({"stock_id": ["a", "b"], "date": pd.to_datetime(["2026-11-04", "2026-10-21"])})
+    out = drop_paused(sig, {"2026-11-04"})
+    assert out["stock_id"].tolist() == ["b"]
+
+
+def test_backtest_cli_applies_regime_filter():
+    """13.18 的 BACKTEST_REF 要能用 --backtest-recommend 重現：回測也要套季線濾網。"""
+    import inspect
+    import main
+    src = inspect.getsource(main.backtest_recommend_cli)
+    assert "drop_paused(" in src and "below_ma_dates(" in src
+
+
+def test_fetch_taiex_history_can_pause_between_months(monkeypatch):
+    import scrapers.taiex as tx
+    calls, slept = [], []
+    monkeypatch.setattr(tx, "_fetch_taiex_month", lambda m: calls.append(m) or [])
+    monkeypatch.setattr(tx.time, "sleep", lambda s: slept.append(s))
+    tx.fetch_taiex_history(date(2026, 12, 8), months=3, pause=1.5)
+    assert len(calls) == 3 and slept == [1.5, 1.5]

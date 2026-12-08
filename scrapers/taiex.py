@@ -11,6 +11,7 @@ FMTQIK endpoint（`www.twse.com.tw/rwd/zh/afterTrading/FMTQIK`）回傳「當月
 擋頁（WAF block／IP 限流）是導向 + text/html，一律當擋頁處理，不吞掉錯誤。
 """
 import json
+import time
 import urllib3
 import requests
 from datetime import date
@@ -120,12 +121,15 @@ def _month_start_offset(end_date: date, offset: int) -> date:
     return date(month_index // 12, month_index % 12 + 1, 1)
 
 
-def fetch_taiex_history(end_date: date, months: int = 4) -> list[dict]:
-    """Fetch official monthly TAIEX closes through ``end_date`` in ascending order."""
+def fetch_taiex_history(end_date: date, months: int = 4, pause: float = 0.0) -> list[dict]:
+    """Fetch official monthly TAIEX closes through ``end_date`` in ascending order.
+    pause：每個月之間停幾秒（回測一次抓兩年時用，避免被 TWSE 擋）。"""
     if months < 1:
         raise ValueError("months must be at least 1")
     by_date = {}
     for offset in range(months):
+        if offset and pause:
+            time.sleep(pause)
         for row in _fetch_taiex_month(_month_start_offset(end_date, offset)):
             if row["date"] <= end_date:
                 by_date[row["date"]] = row

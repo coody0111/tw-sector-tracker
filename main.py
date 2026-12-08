@@ -555,9 +555,17 @@ def backtest_recommend_cli(start: str = "2025-01-01", split: str = "2026-01-01")
     bad_days = [d for d in feats["date"].drop_duplicates() if not is_trading_day(d.date().isoformat())]
     end = feats["date"].max() - pd.offsets.BDay(30)
     eps = winner_episodes(feats, start=start, end=str(end.date()))
+    # 加權季線下不推薦（13.18）：回測跟上線一樣濾掉；加權抓不到就報錯，不退回成不濾的結果（鐵律 7）
+    from recommend.regime import below_ma_dates, drop_paused
+    last = feats["date"].max().date()
+    months = (last.year - int(warmup_start[:4])) * 12 + last.month - int(warmup_start[5:7]) + 1
+    paused = below_ma_dates(fetch_taiex_history(last, months=months, pause=1.5))
     for strat in ALL_STRATEGIES:
         sig = strat.scan(feats)
         sig = sig[sig["date"] >= pd.Timestamp(start)]
+        n_all = len(sig)
+        sig = drop_paused(sig, paused)
+        logger.info("%s：加權季線下濾掉 %d 筆訊號", strat.name, n_all - len(sig))
         r = report(run_trades(feats, sig, exclude_dates=bad_days), split_date=split)
         logger.info("=== %s：訊號 %d、已出場 %d、交易日 %d ===", strat.name, len(sig), r["n"], r["days"])
         logger.info("每筆 %.2fR｜勝率 %.0f%%｜賺賠比 %.2f｜PF %.2f｜前5%%占 %.0f%%｜單日最大占 %.0f%%｜最差10%% %.1f%%｜最多連虧 %d",
@@ -699,12 +707,14 @@ def _taiex_history(day: date) -> list | None:
         return None
 
 
-def _paused_dates(hist: list | None) -> frozenset:
-    """加權在季線下的日子：推薦暫停新倉（recommend.regime，2026-12-08 Cody）。抓不到加權就不擋（頁面也不會有季線提醒）。"""
+def _taiex_has_day(hist: list | None, day: date) -> bool:
+    """加權歷史有訊號日那天才能判斷季線；沒有就等下一輪（鐵律 7，2026-12-08 Cody：沒有數據就等，不要拿舊的）。"""
+    return bool(hist) and any(str(r["date"])[:10] == day.isoformat() for r in hist)
+
+
+def _paused_dates(hist: list) -> frozenset:
+    """加權在季線下的日子：推薦暫停新倉（recommend.regime，2026-12-08 Cody）。呼叫端先用 _taiex_has_day 確認有資料。"""
     from recommend.regime import below_ma_dates
-    if not hist:
-        logger.warning("沒有加權指數，季線濾網這次不擋訊號")
-        return frozenset()
     return frozenset(below_ma_dates(hist))
 
 
@@ -764,7 +774,12 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
               and (_weekly_done(prev, day) or past_deadline(datetime.now(), day, is_trading_day))):
             logger.info("個股推薦 %s 已用完整資料發布過、沒有新資料，跳過", day)
         else:
-            out = _run_and_publish(day, prev if same_day else None, push, waiting)
+            hist = _taiex_history(day)
+            if _taiex_has_day(hist, day):
+                out = _run_and_publish(day, prev if same_day else None, push, waiting, hist)
+            else:      # 季線判斷要當天加權；沒有就等，過了發布期限也等（鐵律 7）
+                logger.warning("個股推薦 %s 還沒有當天加權指數，這輪不發（下次排程再試）", day)
+                out["waiting"] = [*waiting, "加權指數"]
     finally:
         weekly_failures: list = []
         out["weekly_chips"] = _sync_weekly(push, weekly_failures)
@@ -997,11 +1012,11 @@ def _build_report(payload: dict, weekly: dict | None = None) -> dict | None:
         return None
 
 
-def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | None = None) -> dict:
-    """prev＝同一訊號日先前發布的版本（沒有就是第一次發布）；missing＝暫定發布時缺的資料。"""
+def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | None, hist: list) -> dict:
+    """prev＝同一訊號日先前發布的版本（沒有就是第一次發布）；missing＝暫定發布時缺的資料；
+    hist＝已確認含訊號日的加權歷史（_taiex_has_day）。"""
     from recommend.daily import run_daily
     prev_new = [c for g in prev.get("new") or [] for c in g["cards"]] if prev else None
-    hist = _taiex_history(day)
     payload = run_daily(day=day.isoformat(), prev_new=prev_new, paused_dates=_paused_dates(hist))
     payload["inputs_complete"] = not missing
     payload["missing"] = missing or []

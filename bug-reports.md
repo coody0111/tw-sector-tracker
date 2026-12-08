@@ -9333,3 +9333,78 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🟡1 請 Cody 決定要不要處理）
+
+## [2026-12-09] 報告 - 推薦：等當天加權指數才發布、回測套季線濾網（複驗 🟡1～3）
+
+驗 commit `6c9d0595`（交接 `4f947992`）。真資料：TWSE FMTQIK 真的抓；回測用 master DB 新複本（12/09 00:02 複製，在 scratchpad 當工作目錄跑）。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- **`tests/test_main.py::test_publish_passes_taiex_below_ma60_days_to_run_daily` 會把假的每日報告寫進 repo 的 `docs/`**
+  （這支測試是上一輪 `6c3a724c` 加的）。
+  重現：乾淨的 debug worktree 跑 `python -m pytest -q tests/test_main.py::test_publish_passes_taiex_below_ma60_days_to_run_daily`
+  → `git status` 出現 `M docs/report.html`、`M docs/reports/index.json`（多了 "2026-10-23"）、`?? docs/reports/2026-10-23.html`。
+  原因：這支測試讓 `run_daily` 回傳有 `trade_date／header／new…` 的 payload，`_run_and_publish` → `_build_report` → `generate_report_html` 就真的寫了。
+  `_publish_env` 有 patch `generate_recommend_html`，**沒有 patch `generate_report_html`**。其他 publish 測試的 payload 不完整，
+  `build_report` 先丟例外被 catch，所以剛好沒寫。
+  影響：在 **master 資料夾**跑 pytest，會蓋掉正式網站的 `docs/report.html`／`docs/reports/index.json`，排程 push 時會把假的 10/23 報告推上網站。
+  我查過：master、dev 現在都乾淨，`git log --all` 沒有任何 commit 含 `docs/reports/2026-10-23.html`，還沒外流。
+  建議：`_publish_env`（或 conftest）patch `main.generate_report_html`，或把報告輸出目錄導到 tmp；
+  加一支測試，跑完確認 repo 的 `docs/` 沒被改（跟 `BRANCH_DB_PATH` 那支同一個想法）。
+- 更正 Developer 的推測：debug worktree 那三個未 commit 的檔案**不是我複本實跑留下的**，是 12/08 23:29 我跑全套 pytest 時這支測試寫的；
+  今天 00:02 跑 pytest 又出現一次，單獨跑這支測試也會重現。已 `git checkout`／刪除還原，沒有 commit。
+
+### 🟡 建議改善
+- 加權指數晚到時，下一次能發的是 22:00／23:30／23:45；再來就是隔天 08:00（20:00 以後 FMTQIK 一定有當天資料，實際上不太會發生）。
+  等待期間只會在 scheduler.log 記「等待資料：加權指數」，不會發 Telegram。符合鐵律 7，只說明實際行為。
+
+### ✅ 驗證通過
+- **全套 pytest**：1295 passed, 1 skipped（但見 🔴）。
+- **等當天加權**：真的連 TWSE（00:0x 時）：`_taiex_history(12/08)` 最後一天是 12/08 → `has_day True`；`_taiex_history(12/09)` 最後一天是 12/08 →
+  `has_day False`，會等。程式：有沒有當天加權的判斷放在 `_run_and_publish` 之前，所以第一次發布、資料更新、過了期限的暫定版三條路都會先過這關；
+  沒有當天加權時，只把 `waiting` 加上「加權指數」，不呼叫 run_daily、不寫 payload。測試 `test_publish_waits_for_taiex_even_past_deadline`
+  （None 和「缺當天」兩種，`past_deadline=True`）會確認前一版 payload 的位元組完全沒變。`stock_chips_ready` 不受影響，個股籌碼 JSON 跟分點照跑。
+- **`--backtest-recommend`**（複本、真的抓 25 個月加權、每月間隔 1.5 秒）：濾掉 117 筆，訊號 2,081、已出場 **2,019**；
+  **1.17R｜勝率 27%｜賺賠比 5.80｜PF 2.13**；樣本內 574 筆 1.25R、PF 2.35，樣本外 1,445 筆 1.14R、PF 2.05；飆股抓到率 46%、踩雷率 22.2%。
+  **跟 `BACKTEST_REF` 和交接數字完全一樣。**（2025-03、04 整月沒有樣本，因為那時加權都在季線下。）
+- conftest 的 `_no_taiex`：測試不能再連 TWSE 抓加權，全套 pytest 通過，沒有漏網的測試。
+
+### 結論
+- [x] 需要修改後再確認（🔴 測試會寫 repo 的 docs/）
+- [ ] 可以繼續下一個任務
+
+## [2026-12-09] 報告 - 修 🔴 測試寫 docs/＋harness：盤中漏跑警告、實盤偏離警告、測試禁連網／禁改 docs
+
+驗 commit `3b4241ed`（🔴）、`a1ac5991`（harness），交接 `b3a91ec9`。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無（上一則的 🔴 已修好，見下）
+
+### 🟡 建議改善
+1. docs 防護只抓「新增／改動」，**刪掉** docs 底下的檔抓不到（`docs_changes` 只看 after 的鍵）。目前沒有測試會刪，順手補一行 `before.keys() - after.keys()` 就好。
+2. 盤中輪數「正常約 37」實際上沒那麼多：master scheduler.log 12/04 盤中成功 34 輪（09:24～14:51，09:04／09:14／09:34 沒有紀錄）。
+   門檻 25 夠寬、不會誤報；只是警告文字的「約 37」可以改成「約 34～36」。
+3. （交接已寫）在盤中時間發佈，當天的輪數不完整，收盤會誤報一次，建議在 09:00 前或收盤後發佈。
+
+### ✅ 驗證通過
+- **全套 pytest**：1305 passed, 1 skipped，**exit 0**；跑完 `git status` 乾淨（debug 有 `data/`）。
+- **原本的 🔴**：單獨跑 `test_publish_passes_taiex_below_ma60_days_to_run_daily`，再跑 `tests/test_main.py -k publish`（16 支），`docs/` 都沒變。
+- **docs 防護實測**：暫時放一支測試，同時新增 `docs/_probe_tmp.txt`、改動 `docs/report.html` → 5 個測試都 passed，但整輪 **exit=1**，
+  印出「[docs 防護] … 2 個檔 … _probe_tmp.txt、report.html」。測試檔和 probe 已刪除，report.html 已還原。
+- **禁連網實測**（同一支暫時測試）：本機開 HTTP server，`urllib` 連 127.0.0.1 → 200；`urlopen("https://www.twse.com.tw/")` → RuntimeError；
+  `socket.connect(("8.8.8.8", 53))` → RuntimeError。名稱解析和直接連 IP 兩條路都擋得住。
+- **us_market**：`fetch_quotes` 只有 morning 那裡用預設清單呼叫，先檢查代號不影響正式流程。
+- **實盤偏離（複本真資料）**：`summary().recent` = 20 筆、−1.70R；我另外依出場日自己取最近 20 筆（停損 19、回落 1，出場日 11/18～12/07），算出來同樣是 −1.70。
+  `drift_note` 寫「實盤最近 20 筆平均 −1.70R，明顯差於回測 +1.17R…」；19 筆 → None；剛好 0.0R → None。
+- **盤中漏跑**（tmp 路徑）：沒有檔案 → 0 輪，要警告；記 25 輪 → None；隔天 → 歸 0 重算，要警告；JSON 壞掉 → 當成 0，下一輪重新寫正確的內容。
+  程式：只在 main.py 成功之後記一輪；close 那輪在非交易日判斷之後、拿鎖之前檢查，Telegram 發不出去只記 log，不影響收盤。
+  intraday／close 其餘流程沒動。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 已修好，可以發佈；🟡 1～2 小改，不擋發佈）

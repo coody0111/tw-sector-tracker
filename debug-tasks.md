@@ -8254,3 +8254,39 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
   頁面：6278 台表科 316.5 買幾股 351（10000 ÷ (316.5 × 9%)）停損價 297.51 停損平均虧 1.0 萬
 ```
 11/04 被擋的 3 檔（1528、2465、2468）實盤都停損。全套 pytest：1290 passed, 1 skipped。
+
+## [2026-12-09] 推薦：等當天加權指數才發布、回測套季線濾網（複驗 🟡1～3）
+
+### 改了什麼
+- 異動檔案：
+  - 程式：`main.py`（`_taiex_has_day`、`publish_recommend`、`_run_and_publish(…, hist)`、`backtest_recommend_cli`）、`recommend/regime.py`（`drop_paused`）、`scrapers/taiex.py`（`fetch_taiex_history(pause=)`）
+  - 測試：`tests/test_main.py`、`tests/test_recommend_regime.py`、`tests/test_weekly_chips.py`、`tests/conftest.py`
+  - 工作流：`CLAUDE-developer.md` 新增鐵律 7
+- Cody 12/08 定案：「一定會抓到 只是時間的問題而已 沒有數據就等 不要拿舊的」。已寫成鐵律 7，以後不再問。
+- 🟡1＋🟡2：加權抓不到，或抓到的歷史裡沒有訊號日 → 這輪不跑推薦，`waiting` 加「加權指數」，前一版 payload 原封不動，過了發布期限也一樣等。不沿用前一版、不「不擋照發」。原本 `_paused_dates` 抓不到就不擋的退路拿掉了。
+- 🟡3：`--backtest-recommend` 抓整段加權（每月停 1.5 秒），濾掉季線下的訊號；抓不到就報錯，不退回成不濾的結果。
+- 盤點：
+  - 測試原本有一支（`test_weekly_chips`）真的去連 TWSE 抓加權 → `conftest` 改成測試一律不准連，要用的測試自己 patch。
+  - 原本發布期限（23:45）後用已到資料發「暫定」的流程沒動，那是籌碼、集保的規則（11/01 Cody）；加權不走暫定，一律等。
+
+### 資料來源相關（如有異動）
+- 加權指數仍是官方 TWSE FMTQIK，只加了每月之間的停頓。
+
+### 請 Debugger 驗證
+- [ ] 加權沒有訊號日 → 不發、不動前一版，過了發布期限也一樣
+- [ ] `--backtest-recommend` 結果跟 `BACKTEST_REF` 一致
+- [ ] 沒有影響其他模組（每週籌碼重跑、個股籌碼 JSON 照常）
+
+### 特別注意
+- 加權還沒出來的那幾輪，個股籌碼 JSON、分點仍照 `stock_chips_ready` 跑，只有推薦在等。
+
+### 實際產出
+真的 TWSE、master DB 只讀：
+```
+has 12/08: True has 12/09: False
+突破策略：加權季線下濾掉 117 筆訊號
+每筆 1.17R｜勝率 27%｜賺賠比 5.80｜PF 2.13｜前5%占 55%｜單日最大占 5%｜最差10% -12.6%｜最多連虧 31
+樣本內 n 574 1.25R PF 2.35｜樣本外 n 1445 1.14R PF 2.05
+飆股抓到率 46%（333 段）｜踩雷率 22.2%｜必考題 都中
+```
+574＋1445＝2,019 筆，跟 `BACKTEST_REF` {27%、5.80、1.17R、2.13} 完全一致。全套 pytest：1295 passed, 1 skipped。

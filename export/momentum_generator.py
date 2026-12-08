@@ -246,7 +246,7 @@ def _exit_evidence(pos: dict | None) -> list:
     if not pos or pos.get("state") not in ("持有中", "出場"):
         return [("沒有持有中的逆轟訊號" if not pos else "訊號隔天開盤進場（等進場）", False)]
     return [
-        (f"持有中：{str(pos['entry_date'])[5:10].replace('-', '/')} 進場 {pos['entry']:.2f}", True),
+        (f"{'出場' if pos.get('hit') else '持有中'}：{str(pos['entry_date'])[5:10].replace('-', '/')} 進場 {pos['entry']:.2f}", True),
         (f"收盤跌破停損 {pos['stop']:.2f}（進場 −6%）", pos.get("hit") == "停損"),
         (f"從持有最高收盤 {pos['peak']:.2f} 回落 20%（{pos['trail']:.2f}）", pos.get("hit") == "回落"),
         (f"持有 {pos['hold']}／60 天", pos.get("hit") == "到期"),
@@ -467,13 +467,13 @@ def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
     rows = []
     for sid, p in sorted(positions.items(), key=lambda kv: (kv[1].get("hit") is None, kv[1]["signal_date"])):
         if p.get("state") == "等進場":
-            rows.append(f'<tr><td>{_esc(sid)} {_esc(names.get(sid, ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
-                        '<td colspan="6">等隔天開盤進場</td></tr>')
+            rows.append(f'<tr><td>{_esc(sid)} {_esc(names.get(sid) or p.get("stock_name", ""))}</td>'
+                        f'<td>{_esc(p["signal_date"][5:])}</td><td colspan="7">等隔天開盤進場</td></tr>')
             continue
         status = (f'<strong class="down">出場：{_esc(p["hit"])}</strong>' if p.get("hit") else "持有中")
         ret = p["close"] / p["entry"] * 100 - 100
         rows.append(
-            f'<tr><td>{_esc(sid)} {_esc(names.get(sid, ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
+            f'<tr><td>{_esc(sid)} {_esc(names.get(sid) or p.get("stock_name", ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
             f'<td class="tabular">{p["entry"]:.2f}</td><td class="tabular">{p["close"]:.2f}</td><td>{_pct_str(ret)}</td>'
             f'<td class="tabular">{p["stop"]:.2f}</td><td class="tabular">{p["trail"]:.2f}</td>'
             f'<td class="tabular">{p["hold"]}</td><td>{status}</td></tr>')

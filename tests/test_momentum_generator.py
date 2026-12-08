@@ -275,7 +275,7 @@ def test_build_decision_table_exit_from_position():
     row = table[0]
     assert row["final_label"] == "出場條件命中"
     assert ("收盤跌破停損 94.00（進場 −6%）", True) in row["exit_evidence"]
-    assert ("持有中：12/01 進場 100.00", True) in row["exit_evidence"]
+    assert ("出場：12/01 進場 100.00", True) in row["exit_evidence"]   # 出場當天第一行寫出場（Debugger 🟡3）
 
 
 def test_build_decision_table_defaults_to_wait_for_confirmation_when_sector_missing_from_states():

@@ -55,7 +55,7 @@ def test_page_shows_streak_watch_table_and_empty_state():
     p["streak_watch"] = [{"stock_id": "2330", "stock_name": "台積電", "meta_sector": "半導體", "sector_streak": 4,
                           "sector_chg": 1.23, "change_pct": 2.5, "vr": 1.8, "close": 1050.0}]
     html = render(p)
-    assert "族群連漲觀察" in html and "2330 台積電" in html and "4 天" in html and "1.80" in html
+    assert "+5.8%" in html and "族群連漲觀察" in html and "2330 台積電" in html and "4 天" in html and "1.80" in html
     p["streak_watch"] = []
     assert "今天沒有族群連漲 3 天以上又帶量上漲的股票" in render(p)
 

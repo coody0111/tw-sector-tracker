@@ -8347,3 +8347,50 @@ docs 防護實測：暫時放一支寫 `docs/_probe.txt` 的測試 → `exit=1`�
 ### 實際產出
 `intraday_shortfall_message(2026-12-08)`：「盤中排程今天只跑了 0 輪（正常約 34 輪，至少 25 輪）。電腦可能睡著了或排程有問題，盤中網頁沒更新。」
 全套 pytest：1305 passed, 1 skipped。
+
+## [2026-12-09] 族群連漲因子＋推薦頁族群連漲觀察＋逆轟出場改用突破策略出場
+
+### 改了什麼
+- 規格：`docs/superpowers/specs/2026-12-09-sector-streak-and-nigong-exit.md`（Cody「go 1 2 3 都做」）
+- 2e519bda（研究）：`research/factors.py` 新增 `sector_up_streak`、`up_with_volume`、`streak3_up_volume`。族群因子的簽名是 `(panel, smap)`，透過 `fx.compute` 分派；`evaluate.event_study`；`run_factor_eval` 多印事件研究；`docs/factor.md` §10。
+- aa4e3da4（推薦頁）：`recommend/streak_watch.py`，payload 加 `streak_watch`；推薦頁在新訊號和一字鎖之間加「族群連漲觀察」表格。不記成績單、不發 Telegram。
+- c060324b（逆轟）：`recommend/nigong_track.py`。
+  - 收盤那輪（`not realtime`）把「進場候選」記進 `recommendations`（strategy＝逆轟）；持有中、等進場的股票不重複記。
+  - `positions()` 用 daily_prices 原始價即時判斷出場：6% 停損、高點回落 20%、60 天。
+  - `determine_final_label` 的出場改看 `exit_hit`，三原則不再觸發；證據欄改列停損線、回落線、持有天數。
+  - 頁面新增「持有追蹤」表和實盤成績。
+  - `main.NIGONG_DB_PATH`，conftest 導到 tmp。
+- 盤點：
+  - `recommendations` 其他讀取點（summary／detail／withdraw）都有帶 strategy，不會混進突破策略成績。
+  - `refresh()` 會把逆轟的列一起用還原價算到出場，這是預期行為。
+  - `signals.py` 第 421 行用 exit_3_rule 判斷強弱分級，沒動。
+
+### 資料來源相關（如有異動）
+- 無新來源。持有追蹤讀 `daily_prices`，是每日流程的官方資料。
+
+### 請 Debugger 驗證
+- [ ] 族群連漲因子沒有前視（測試有，請用真資料抽查一個族群的連漲天數）
+- [ ] 觀察名單：用 DB 複本抽查 10/21，面板族群連漲 4 天，4960／3673／6456 量比 ≥1.5
+- [ ] 逆轟：在 DB 複本插一筆訊號，持有中／停損當天／之後不列，這三種情況都對；收盤才記、盤中不記
+- [ ] 突破策略成績單、推薦頁沒被逆轟的列影響
+- [ ] 逆轟頁其他分頁、標籤沒變（只有出場條件改了）
+
+### 特別注意
+- 上線後要等第一個收盤記到進場候選，持有追蹤才會有資料；隔天開盤才算進場。
+- 觀察名單的回測優勢很小（好行情 +9.0% vs 股票池 +7.2%），頁面上有寫。
+
+### 實際產出
+DB 複本（scratchpad，用完已刪）：
+```
+streak_watch 2026-10-21：3 檔
+  4960 誠美材 面板 連漲4天 族群+2.22% 今天+0.98% 量比6.12
+  3673 TPK-KY 面板 連漲4天 族群+2.22% 今天+4.70% 量比1.74
+  6456 GIS-KY 面板 連漲4天 族群+2.22% 今天+9.94% 量比1.52
+streak_watch 2026-11-27、2026-12-08：0 檔
+逆轟持有（插入 6456@11/12、2330@11/25、3673@12/05，看 12/08）：
+  2330 持有中 11/26 進場 2150 收 2130 −0.93% 停損 2021 回落線 1852 持有 9 天
+  3673 持有中 12/07 進場 51.60 收 50.90 −1.36% 停損 48.50 回落線 41.28 持有 2 天
+  6456：11/16 停損（收 91.4 ≤ 99.64），11/17 起不列
+因子 RankIC（10 日、族群層）sector_up_streak 樣本內 +0.060／樣本外 −0.007
+```
+全套 pytest：1332 passed, 1 skipped。

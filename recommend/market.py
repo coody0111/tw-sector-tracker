@@ -10,11 +10,14 @@ FAIL_MIN_N = 5       # 樣本少於 5 筆不算失敗率
 
 
 def ma60_note(payload: dict) -> str | None:
-    """加權收在季線下的提醒（Cody 2026-11-01 選「標」）：只提醒、不擋訊號，成績單照記；缺資料不提醒。"""
+    """加權收在季線下的提醒（2026-11-01 標；2026-12-08 Cody「go」起真的擋：當天訊號不推薦、不記成績單，見 recommend.regime）。
+    paused_n＝今天被擋的檔數；缺資料不提醒。"""
     if payload.get("taiex_above_ma60") is not False:
         return None
     gap = payload.get("taiex_ma60_gap")
-    return "加權在季線下，暫停新倉。" if gap is None else f"加權在季線下（低 {abs(gap) * 100:.1f}%），暫停新倉。"
+    head = "加權在季線下，暫停新倉" if gap is None else f"加權在季線下（低 {abs(gap) * 100:.1f}%），暫停新倉"
+    n = payload.get("paused_n") or 0
+    return f"{head}：今天 {n} 檔符合條件，不推薦。" if n else f"{head}。"
 
 
 def market_header(features: pd.DataFrame, signals: pd.DataFrame, day: pd.Timestamp) -> dict:

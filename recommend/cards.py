@@ -44,6 +44,7 @@ def build_cards(features: pd.DataFrame, signals: pd.DataFrame, day: pd.Timestamp
             "below_ma60": below60, "alerts": alerts,
             "vr": _round(t.get("vr"), 2), "rng20": _round(t.get("rng20"), 3, 100),
             "ret20_prev": _round(t.get("ret20_prev"), 3, 100),
+            "inst5_pr": _round(_at(f, s.stock_id, s.date, "inst5_pr"), 3),
             "status": "失效" if close <= sig_adj * (1 - STOP) else "有效",
         })
     return cards
@@ -54,10 +55,24 @@ def _round(v, nd: int, scale: float = 1):
     return None if v is None or pd.isna(v) else round(float(v) * scale, nd)
 
 
+def _at(f: pd.DataFrame, sid, day, col: str):
+    """訊號日當天的欄位值（法人百分位排序用）；沒有這欄回 None。"""
+    if col not in f.columns:
+        return None
+    v = f.loc[(f["stock_id"] == sid) & (f["date"] == day), col]
+    return None if v.empty else v.iloc[0]
+
+
+def _rank_key(c: dict):
+    """13.11：路線數多的在前，同數看法人 5 日百分位（兩段都贏隨機；2026-12-08 Cody「go」）。"""
+    pr = c.get("inst5_pr")
+    return (-(c.get("n_routes") or 0), -(pr if pr is not None else -1), str(c.get("stock_id", "")))
+
+
 def group_by_sector(cards: list) -> list:
-    """依族群分組，檔數多的在前，同數依族群名稱。"""
+    """依族群分組，檔數多的在前，同數依族群名稱；組內依路線數→法人百分位排。"""
     groups: dict = {}
     for c in cards:
         groups.setdefault(c["meta_sector"], []).append(c)
     ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-    return [{"sector": k, "count": len(v), "cards": v} for k, v in ordered]
+    return [{"sector": k, "count": len(v), "cards": sorted(v, key=_rank_key)} for k, v in ordered]

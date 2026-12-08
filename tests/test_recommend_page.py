@@ -46,7 +46,7 @@ def test_page_has_all_sections_and_precomputed_order():
                  "近 21 天前 20 名", "在 MA20 之上", "61%", "28%"):
         assert text in html, text
     assert 'data-price="337.5"' in html
-    assert ">493<" in html                         # 100 萬 × 1% ÷ (337.5 × 6%) = 493 股
+    assert ">329<" in html                         # 100 萬 × 1% ÷ (337.5 × 9%) = 329 股（股數照停損平均虧 9%，2026-12-08）
     assert ">317.25<" in html                      # 停損價 337.5 × 0.94
     assert '<span class="chip-cons">拉回中</span>' in html and "族群獨漲" in html
     assert 'href="recommend.html" aria-current="page"' in html
@@ -113,3 +113,24 @@ def test_sector_without_members_is_plain_text():
 def test_distance_from_high_column_is_labelled_21d_with_tooltip():
     html = render(_payload())
     assert ">離 21 日高</th>" in html and "0.0% ＝ 收在 21 日新高" in html and ">離高點<" not in html
+
+
+def test_shares_sized_on_actual_average_stop_loss():
+    """2026-12-08 Cody「go」：停損看收盤、常跳空，實際停損平均虧 8.8%（不是 6%）→ 股數照 9% 算，每次停損平均虧總資金 1%。"""
+    from export.recommend_generator import SIZE_LOSS, _shares
+    assert SIZE_LOSS == 0.09
+    assert _shares(100.0, 1_000_000) == 1111
+    html = render(_payload())
+    assert "SIZE_LOSS=0.09" in html.replace(" ", "") and "平均虧" in html
+
+
+def test_backtest_ref_is_taiex_ma60_filtered():
+    assert BACKTEST_REF == {"win_rate": 0.27, "payoff": 5.80, "mean_r": 1.17, "pf": 2.13}
+
+
+def test_page_says_paused_not_no_match_and_no_longer_claims_never_blocks():
+    """2026-12-08 實際產出：季線下被擋的那天不能寫「沒有股票符合條件」；大盤說明不能再寫「不會擋掉訊號」。"""
+    html = render(_payload(new=[], paused_n=3, taiex_above_ma60=False, taiex_ma60_gap=-0.077))
+    assert "沒有股票符合條件" not in html and "3 檔符合條件" in html
+    assert "不會擋掉訊號" not in html
+    assert "收盤後沒有股票符合條件" in render(_payload(new=[]))

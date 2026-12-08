@@ -584,7 +584,8 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
-    monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
+    monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d, hist=None: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
+    monkeypatch.setattr(m, "_taiex_history", lambda d: None)
     monkeypatch.setattr(m, "_sync_weekly", lambda push, failures=None: None)
     monkeypatch.setattr(m, "_save_futures_snapshot", lambda: None)
     monkeypatch.setattr(m, "_index_rows", lambda d: [])
@@ -609,7 +610,8 @@ def _fake_run_daily(monkeypatch, days, prev_cards, new_ids=("6213", "6672"), wit
     payload = {"trade_date": "2026-10-23", "shareholder_date": "2026-10-16", "header": {}, "active": [], "invalid": [],
                "new": [{"sector": "銅箔基板", "count": len(new_ids), "cards": [{"stock_id": s} for s in new_ids]}],
                "withdrawn": list(withdrawn)}
-    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None: days.append(day) or prev_cards.append(prev_new)
+    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None, paused_dates=frozenset():
+                        days.append(day) or prev_cards.append(prev_new)
                         or dict(payload))
 
 
@@ -882,3 +884,22 @@ def test_run_carries_forward_only_in_realtime():
     import re
     src = inspect.getsource(run)
     assert re.search(r"if realtime and prices_are_new:\s*prices_df, stale_quotes = _carry_forward_quotes\(", src)
+
+
+def test_publish_passes_taiex_below_ma60_days_to_run_daily(monkeypatch, tmp_path):
+    """2026-12-08 Cody「go」：加權季線下的訊號日不推薦——publish 要把季線下日子交給 run_daily。"""
+    import recommend.daily as rd
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(trade_date="2026-10-22"))
+    rows = [{"date": f"2026-07-{i:02d}" if i < 32 else f"2026-08-{i - 31:02d}", "close": 100.0} for i in range(1, 60)]
+    rows.append({"date": "2026-10-23", "close": 90.0})
+    monkeypatch.setattr(m, "_taiex_history", lambda d: rows)
+    seen = []
+    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None, paused_dates=frozenset():
+                        seen.append(paused_dates) or {"trade_date": day, "header": {}, "active": [], "invalid": [], "new": []})
+    m.publish_recommend()
+    assert seen and "2026-10-23" in seen[0]
+
+
+def test_paused_dates_fail_open_without_taiex():
+    import main as m
+    assert m._paused_dates(None) == frozenset() and m._paused_dates([]) == frozenset()

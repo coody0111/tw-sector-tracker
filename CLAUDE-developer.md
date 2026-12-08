@@ -233,6 +233,9 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-05 | Mac 上 githooks 沒有執行權限，守門程式默默沒跑；加權限後內建 Python 3.9 又讀不懂型別註記 | `tests/test_git_guard.py`（hook 權限 100755、3.9 可解析） |
 | 12-06 | 改測試期望值時把註解插在 assert 中間，`in handle(...)` 被吃掉，只剩 assert 非空字串、永遠通過 | `tests/test_no_vacuous_asserts.py`（assert 常數就擋） |
 | 12-08 | 電腦被排程叫醒後幾分鐘又睡回去：分點回測卡 8 小時；盤中排程整天沒跑 | `keep_awake.py`：排程（`run_scheduled.py`）跟分點回測執行中擋睡眠＋`tests/test_keep_awake.py`。**執行之間的睡眠擋不了**：交易日別讓電腦睡眠 |
+| 12-09 | 盤中排程漏跑一整天沒人發現（12/08） | `run_scheduled.intraday_shortfall_message`：收盤那輪數盤中輪數，< 25 輪發 Telegram |
+| 12-09 | 實盤連虧 7 週（56 筆 −1.43R）沒人發現，Cody 叫檢討才看到 | `recommend.scorecard.drift_note`：最近 20 筆平均 R < 0 → 推薦頁＋Telegram 警告 |
+| 12-09 | 測試真的連 TWSE／Yahoo；測試寫了真的 docs/report.html（在 master 跑會蓋掉正式網站） | `tests/conftest.py`：連外部網路直接失敗；pytest 跑完 docs/ 有變動整輪失敗 |
 
 ---
 

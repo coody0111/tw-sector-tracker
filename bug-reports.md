@@ -9119,3 +9119,41 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0）
+- 接續複核結果亦已回覆本次交接對話 `01a24a19-2342-71a3-ad85-f0ebb3402247`。
+
+## [2026-12-07] 筆電：整站改版 H2 Task 5 獨立驗證（734beb8b）
+
+**H2 其餘受驗項目通過，§4.5 的 390px 首頁無溢位條件仍未全部達標。** 長族群名稱會撐寬盤後與盤中首頁，桌電基線 `0b41a962` 可重現相同結果。依 `debug-tasks.md:8053` 唯讀核對 Developer `734beb8b` 的受驗程式、測試及現行 spec §4／§9，§9 檔案 SHA-256 為 `cc8dfa2244cc24fa1ea7697343aa6bec0e200a6fc50365b8910377a7f5e58f90`。
+
+### 🔴 H2-R1 手機首頁長族群名稱造成頁面級捲動（基線已有）
+
+- 在 Chromium 設 390 CSS px，載入獨立 fixture 的 `index.html` 或 `intraday.html`。只要卡片包含「跨週工業集成控制與半導體材料零組件供應鏈」，頁面 `documentElement.clientWidth=375`（15px 垂直捲軸）、`scrollWidth=434`。全部七張卡片延伸到 x=434，頁面可以橫捲 **59px**。熱度表自己的橫捲是預期行為，卡片才是這次把整頁撐寬的來源。1440／1024px 無此溢位。
+- 從 `0b41a962` 的實際首頁產生器與當時共用 UI／個股摘要，同樣產盤後和盤中頁，兩頁量測均為 375／434。確認為既有版面缺陷。位置在 `export/index_generator.py:1169` 的窄版 `.heatgrid { grid-template-columns: 1fr }`。本 fixture 內容區寬 317px，單欄實際被撐成約 404.94px。
+- 兩個單獨控制都能復原。只在暫存 DOM 把長名稱換成「工業集成」，或只將單欄設為 `minmax(0,1fr)` 而保留全名，盤後／盤中及舊新兩版的 `scrollWidth` 都回到 375px。後者 grid track 回到 317px。產品檔案未改。
+- 重現用 `/private/tmp/h2-independent-final-20261207/site/{index,intraday}.html`，最終 H2 與基線對照及圖證 `/private/tmp/h2-independent-audit2-20261207/` 的 `browser-results.json`、`overflow-probe.json`、`mobile-0.png`。驗收建議在獨立 fixture 固定長名稱，區分表內 overflow 和 document overflow。
+
+### ✅ 通過範圍
+
+- **回歸及熱度。** Developer 原 15 個相關測試檔獨立執行 **357 passed／0 failed／0 skipped／5 deselected**，Node 實際執行。排除排程／送達／發佈流程模擬，完整籌碼讀取的是暫存股票池。一則既有 Python escape warning。用獨立行情等資料產 12 個交易日熱度 v2，每日六個排名，全部 payload 與 `0b41a962` 逐值及順序相同。驗焦點可見且提示取門檻 3,000 萬、6／10、中位數與日期的真實 payload；低流動性只顯示總檔數和無分數。
+- **版面與頁首。** 九種主要呈現、週五合併報告及五個其他存檔頁共 15 頁，1440／1024／390px 做 45 組頁首和 45 組畫面驗證。頁首版本 `a9c6748031`、三主入口加四工具、一次一個搜尋框，命中區 ≥44px。工具 Enter／Space、四項 Tab、Esc／點外／Tab 離開的關閉與焦點回復，及實際連往日報均過。畫面維持 `#0b0f14`、等寬數字、無英文裝飾小標。計算 7,220 筆 DOM 文字樣本的 sRGB 對比，最低 **4.576:1**，所驗文字及元件未見超出限用處的琥珀、紅、綠。45 組畫面中的兩組 390px 首頁見 H2-R1；其餘 43 組無頁面級溢位。Chromium 最終 **106／108、0 Runtime 例外**。
+- **搜尋與舊入口。** 頁首索引懶讀，名稱模糊比對與股票代號去重、最多八筆、族群優先。鍵盤與滑鼠從每日存檔（含有／無 base）和舊週報實際導回帶編碼的 `#meta=` 並開側欄。股票到 `#stock=4130` 真正取出暫存 DB 產的個股資料，可展開全部大戶週數、逐日法人，並返回 `#tab-margin`。另測空結果、真 404 及請求拒絕。
+- **週報及存檔。** 以四張桌電基線日報和三張更舊的獨立週報實際 `refresh_pages(tmp)`。七張都換上新版頁首與報告樣式，排除這兩者後餘下 bytes 一致。保留 base、日期選單、正文與原始腳本，無 base 的控制保持原先已定義的相對日期路徑。第二次更新零寫入，暫存 `check_page_shell()` 由 warn 變 ok。舊根目錄 `weekly.html` 實際跳 `reports/2026-12-04.html#weekly`，最新週報連結、舊報告到獨立週報及各自日期導頁可用。首頁、日報／舊週報、籌碼、逆轟的實際表格排序通過，成對榜單仍不顯示排序按鈕。
+- **證據及界線。** pytest 日誌 `/private/tmp/h2-independent-pytest-20261207.log`，fixture 腳本 `/private/tmp/h2-independent-build-20261207.py`。瀏覽器首跑修正了忽略垂直捲軸的寬度比較與 sticky 下的滑鼠命中，再以 clientWidth、實際命中測試完成上述全矩陣。8775 [Developer 預覽](http://127.0.0.1:8775/preview.html) 可開，原 PID 40175 保留。獨立服務已關閉。正式 DB、正式產頁、桌電實際 healthcheck、Safari／實機、排程、Telegram 未執行。Developer 的 31 份已產 HTML 正文副本驗證和全套數量是獨立於本輪 fixture 的交接證據。
+
+### 結論
+
+- [ ] H2 全數放行。請先處理或確認 H2-R1 的既有手機缺陷如何納入 §4.5 驗收。本輪工作區只追加報告，既有報告保留，無 Git 寫入或 push。
+- 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a250db-94e6-7952-9e67-b003376dae6a`。
+
+## [2026-12-07] 筆電：H2-R1 修後獨立複驗（9bdb5d04）
+
+**H2-R1 結案，H2 Task 5 的獨立驗證通過。** 依 Developer `debug-tasks.md:8062` 唯讀驗 `9bdb5d04`（父 `734beb8b`）。原紅見本檔 8732。Cody 的新版全站看版與核准仍待完成。
+
+- `export/index_generator.py` SHA-256 `a7e4dfe8628d7cda1a23036393f27786cac164679134c59a5034dff70273dd86`，`tests/test_visual_rules.py` SHA-256 `57024453af8445b6c4f229be209e97f38c3c66f9b294e8a9cb2142372e7aa21e`，驗前後均符合交接與提交。
+- 沿用自己上一輪原始 fixture，包含「跨週工業集成控制與半導體材料零組件供應鏈」，從本版產生器重產全站至新目錄 `/private/tmp/h2-r1-debugger-20261207/site/`。兩張新首頁與前輪原紅的 HTML 排除同一個 `max-width:520px` CSS 區塊後逐位元一致。
+- **原兩紅均轉綠。** Chromium 390 CSS px，盤後和盤中 document 的 clientWidth／scrollWidth 都從 **375／434** 回到 **375／375**。卡片實寬等於欄與容器的 **317px**，所有卡片在頁內。名稱文字完整，兩行的 Range 矩形都在自身和卡片邊界內。已人工查看盤後、盤中兩張 390px 圖，兩行完整可讀。熱度表容器 clientWidth 341px、scrollWidth 1528px，實際表內 scrollLeft 可移到 120px，整頁 scrollX 仍為 0。兩頁用 Enter 開啟同一長名稱卡片側欄，Escape 可關。
+- 兩模式測 320／390／520／521／1024／1440 共 12 組，頁面都無水平溢位。320px 名稱換成三行且無裁切，520px 能完整容納本 fixture，521px 起沿用較寬模式的多欄與長名單行省略。
+- 原 H2 瀏覽器 **108／108** 全過，加上述 12 組共 **120／120**，0 Runtime 例外。15 個呈現及存檔的三尺寸頁首／對比、四工具鍵盤及滑鼠關閉和焦點、單一搜尋成功／空／404／拒絕、`#meta=`／`#stock=`／`#tab-margin`、舊 weekly 轉址、報告日期、個股展開及排序均通過。7,220 個文字樣本最低 4.576:1。重產七份存檔仍只變更頁首／樣式，更新後暫存 healthcheck 通過。12 日熱度 v2 payload 與桌電基線一致。
+- 重跑先前 15 個相關 pytest 檔案，加本輪新測試，**358 passed／0 failed／0 skipped／5 deselected**，Node 實際跑。一則既有 Python escape warning。Developer 1259／1 skip 是其全套證據，未加進本輪數字。
+- 證據在 `/private/tmp/h2-r1-debugger-20261207/` 的 `browser-results.json`、`pytest.log`、`index-long-name-390.png`、`intraday-long-name-390.png`。8775 原預覽可開，PID 40175 保留。自己的暫存服務與隔離 Chrome 已退出。既有報告保留，無 Git 寫入、正式 DB／產頁／排程／Telegram／push。桌電正式 healthcheck、Safari 與實機仍未驗。
+- 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a2510c-f70a-74f1-9387-564036c9ba47`。

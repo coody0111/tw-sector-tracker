@@ -595,8 +595,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from keep_awake import keep_awake  # 跑的期間電腦別睡（2026-12-08 排程被叫醒幾分鐘就睡回去）
     try:
-        sys.exit(main())
+        with keep_awake():
+            code = main()
+        sys.exit(code)
     except Exception:
         # 排程用 pythonw 跑，stderr 沒地方去——沒接住的例外要寫進 scheduler.log，不然閃退了也查不到
         logger.exception("run_scheduled 未預期錯誤，排程中止")

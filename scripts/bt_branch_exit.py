@@ -212,4 +212,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from keep_awake import keep_awake  # 跑好幾個小時，中途睡著會卡住（2026-12-08）
+    with keep_awake():
+        main()

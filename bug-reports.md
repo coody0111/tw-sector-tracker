@@ -9333,3 +9333,44 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🟡1 請 Cody 決定要不要處理）
+
+## [2026-12-09] 報告 - 推薦：等當天加權指數才發布、回測套季線濾網（複驗 🟡1～3）
+
+驗 commit `6c9d0595`（交接 `4f947992`）。真資料：TWSE FMTQIK 真的抓；回測用 master DB 新複本（12/09 00:02 複製，在 scratchpad 當工作目錄跑）。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- **`tests/test_main.py::test_publish_passes_taiex_below_ma60_days_to_run_daily` 會把假的每日報告寫進 repo 的 `docs/`**
+  （這支測試是上一輪 `6c3a724c` 加的）。
+  重現：乾淨的 debug worktree 跑 `python -m pytest -q tests/test_main.py::test_publish_passes_taiex_below_ma60_days_to_run_daily`
+  → `git status` 出現 `M docs/report.html`、`M docs/reports/index.json`（多了 "2026-10-23"）、`?? docs/reports/2026-10-23.html`。
+  原因：這支測試讓 `run_daily` 回傳有 `trade_date／header／new…` 的 payload，`_run_and_publish` → `_build_report` → `generate_report_html` 就真的寫了。
+  `_publish_env` 有 patch `generate_recommend_html`，**沒有 patch `generate_report_html`**。其他 publish 測試的 payload 不完整，
+  `build_report` 先丟例外被 catch，所以剛好沒寫。
+  影響：在 **master 資料夾**跑 pytest，會蓋掉正式網站的 `docs/report.html`／`docs/reports/index.json`，排程 push 時會把假的 10/23 報告推上網站。
+  我查過：master、dev 現在都乾淨，`git log --all` 沒有任何 commit 含 `docs/reports/2026-10-23.html`，還沒外流。
+  建議：`_publish_env`（或 conftest）patch `main.generate_report_html`，或把報告輸出目錄導到 tmp；
+  加一支測試，跑完確認 repo 的 `docs/` 沒被改（跟 `BRANCH_DB_PATH` 那支同一個想法）。
+- 更正 Developer 的推測：debug worktree 那三個未 commit 的檔案**不是我複本實跑留下的**，是 12/08 23:29 我跑全套 pytest 時這支測試寫的；
+  今天 00:02 跑 pytest 又出現一次，單獨跑這支測試也會重現。已 `git checkout`／刪除還原，沒有 commit。
+
+### 🟡 建議改善
+- 加權指數晚到時，下一次能發的是 22:00／23:30／23:45；再來就是隔天 08:00（20:00 以後 FMTQIK 一定有當天資料，實際上不太會發生）。
+  等待期間只會在 scheduler.log 記「等待資料：加權指數」，不會發 Telegram。符合鐵律 7，只說明實際行為。
+
+### ✅ 驗證通過
+- **全套 pytest**：1295 passed, 1 skipped（但見 🔴）。
+- **等當天加權**：真的連 TWSE（00:0x 時）：`_taiex_history(12/08)` 最後一天是 12/08 → `has_day True`；`_taiex_history(12/09)` 最後一天是 12/08 →
+  `has_day False`，會等。程式：有沒有當天加權的判斷放在 `_run_and_publish` 之前，所以第一次發布、資料更新、過了期限的暫定版三條路都會先過這關；
+  沒有當天加權時，只把 `waiting` 加上「加權指數」，不呼叫 run_daily、不寫 payload。測試 `test_publish_waits_for_taiex_even_past_deadline`
+  （None 和「缺當天」兩種，`past_deadline=True`）會確認前一版 payload 的位元組完全沒變。`stock_chips_ready` 不受影響，個股籌碼 JSON 跟分點照跑。
+- **`--backtest-recommend`**（複本、真的抓 25 個月加權、每月間隔 1.5 秒）：濾掉 117 筆，訊號 2,081、已出場 **2,019**；
+  **1.17R｜勝率 27%｜賺賠比 5.80｜PF 2.13**；樣本內 574 筆 1.25R、PF 2.35，樣本外 1,445 筆 1.14R、PF 2.05；飆股抓到率 46%、踩雷率 22.2%。
+  **跟 `BACKTEST_REF` 和交接數字完全一樣。**（2025-03、04 整月沒有樣本，因為那時加權都在季線下。）
+- conftest 的 `_no_taiex`：測試不能再連 TWSE 抓加權，全套 pytest 通過，沒有漏網的測試。
+
+### 結論
+- [x] 需要修改後再確認（🔴 測試會寫 repo 的 docs/）
+- [ ] 可以繼續下一個任務

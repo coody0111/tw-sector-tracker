@@ -85,6 +85,70 @@ FACTORS: dict[str, Callable[[dict[str, pd.DataFrame]], pd.DataFrame]] = {
     "regime_momentum": regime_momentum,
 }
 
+# --- 族群連漲（2026-12-09 Cody：「族群連續收漲、漲一天量能有上去就要觀察」）------------------
+# 族群因子要用 stock→族群 對應，簽名是 (panel, smap)；個股欄位拿到的是所屬族群的值（族群層中位數＝族群值本身）。
+SECTOR_MIN_MEMBERS = 5      # 當天有報酬的成員少於 5 檔，族群報酬不算
+UP_VOLUME_RATIO = 1.5       # 帶量：當天量 ≥ 前 20 日均量 × 1.5（跟推薦頁觀察名單同一口徑）
+STREAK_MIN = 3
+
+
+def sector_daily_return(panel: dict[str, pd.DataFrame], smap: pd.Series) -> pd.DataFrame:
+    """族群等權日報酬（date×族群）。"""
+    r = _daily_returns(panel)
+    cols = [c for c in r.columns if c in smap.index]
+    groups = smap.reindex(cols)
+    mean = r[cols].T.groupby(groups).mean().T
+    n = r[cols].notna().T.groupby(groups).sum().T
+    return mean.where(n >= SECTOR_MIN_MEMBERS)
+
+
+def up_streak(ret: pd.DataFrame) -> pd.DataFrame:
+    """連續收漲天數：今天漲 → 連續幾天漲（含今天）；今天沒漲或沒資料 → 0。"""
+    up = ret > 0
+    c = up.cumsum()
+    return (c - c.where(~up).ffill().fillna(0)).astype(float).where(ret.notna() | up)
+
+
+def _broadcast(sec: pd.DataFrame, panel: dict[str, pd.DataFrame], smap: pd.Series) -> pd.DataFrame:
+    """族群值攤回每檔成員；不在對應表的股票是 NaN。"""
+    cols = panel["close"].columns
+    groups = smap.reindex(cols)
+    out = pd.DataFrame({c: sec[g] if isinstance(g, str) and g in sec.columns else float("nan")
+                        for c, g in zip(cols, groups)}, index=panel["close"].index)
+    return out
+
+
+def up_with_volume(panel: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """個股今天收漲且量 ≥ 前 20 日均量 × 1.5 → 1，否則 0；資料不足 NaN。"""
+    r = _daily_returns(panel)
+    v = panel["volume"]
+    vr = v / v.shift(1).rolling(20).mean()
+    flag = ((r > 0) & (vr >= UP_VOLUME_RATIO)).astype(float)
+    return flag.where(r.notna() & vr.notna())
+
+
+def sector_up_streak(panel, smap) -> pd.DataFrame:
+    return _broadcast(up_streak(sector_daily_return(panel, smap)), panel, smap)
+
+
+def streak3_up_volume(panel, smap) -> pd.DataFrame:
+    """族群連漲 ≥ 3 天，而且個股今天帶量收漲 → 1。"""
+    streak = sector_up_streak(panel, smap)
+    flag = up_with_volume(panel)
+    return (flag * (streak >= STREAK_MIN)).where(flag.notna() & streak.notna())
+
+
+SECTOR_FACTORS: dict[str, Callable[[dict[str, pd.DataFrame], pd.Series], pd.DataFrame]] = {
+    "sector_up_streak": sector_up_streak,
+    "up_with_volume": lambda p, smap: up_with_volume(p),
+    "streak3_up_volume": streak3_up_volume,
+}
+
+
+def compute(name: str, panel: dict[str, pd.DataFrame], smap: pd.Series) -> pd.DataFrame:
+    return SECTOR_FACTORS[name](panel, smap) if name in SECTOR_FACTORS else FACTORS[name](panel)
+
+
 # 每個因子需要哪些欄位。跑之前用 factor_data.usable_factors 檢查覆蓋率，
 # 免得像 range_pos 那樣（high/low 在 2026-07 前全 NULL）整段算出一堆 NaN 還不自知。
 REQUIRES: dict[str, tuple[str, ...]] = {
@@ -96,6 +160,9 @@ REQUIRES: dict[str, tuple[str, ...]] = {
     "volume_ratio_5over20": ("volume",),
     "range_pos": ("high", "low", "close"),
     "regime_momentum": ("close",),
+    "sector_up_streak": ("close",),
+    "up_with_volume": ("close", "volume"),
+    "streak3_up_volume": ("close", "volume"),
 }
 
 

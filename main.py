@@ -689,11 +689,30 @@ def _latest_heat() -> dict | None:
         return None
 
 
-def _taiex_vs_ma20(day: date) -> dict:
-    """推薦頁頁首的加權指數 vs MA20（收盤流程不再跑推薦，這裡自己抓；失敗就留空）。"""
+def _taiex_history(day: date) -> list | None:
+    """到 day 為止的加權收盤（由舊到新）；抓不到回 None。"""
     try:
         # months 是含當月的日曆月：4 個月在過年後的月初湊不滿 60 筆（2025-04-08 只有 59 筆），5 個月歷史最少 72 筆
-        hist = [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+        return [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+    except Exception as exc:
+        logger.warning("加權指數抓取失敗：%s", exc)
+        return None
+
+
+def _paused_dates(hist: list | None) -> frozenset:
+    """加權在季線下的日子：推薦暫停新倉（recommend.regime，2026-12-08 Cody）。抓不到加權就不擋（頁面也不會有季線提醒）。"""
+    from recommend.regime import below_ma_dates
+    if not hist:
+        logger.warning("沒有加權指數，季線濾網這次不擋訊號")
+        return frozenset()
+    return frozenset(below_ma_dates(hist))
+
+
+def _taiex_vs_ma20(day: date, hist: list | None = None) -> dict:
+    """推薦頁頁首的加權指數 vs MA20（收盤流程不再跑推薦，這裡自己抓；失敗就留空）。hist：已抓好的 _taiex_history。"""
+    try:
+        if hist is None:
+            hist = _taiex_history(day) or []
         if len(hist) < 20:
             return {}
         closes = [r["close"] for r in hist[-20:]]
@@ -982,10 +1001,11 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     """prev＝同一訊號日先前發布的版本（沒有就是第一次發布）；missing＝暫定發布時缺的資料。"""
     from recommend.daily import run_daily
     prev_new = [c for g in prev.get("new") or [] for c in g["cards"]] if prev else None
-    payload = run_daily(day=day.isoformat(), prev_new=prev_new)
+    hist = _taiex_history(day)
+    payload = run_daily(day=day.isoformat(), prev_new=prev_new, paused_dates=_paused_dates(hist))
     payload["inputs_complete"] = not missing
     payload["missing"] = missing or []
-    payload.update(_taiex_vs_ma20(day))
+    payload.update(_taiex_vs_ma20(day, hist))
     try:
         from recommend.market import market_margin_ratio
         payload["margin_ratio"] = market_margin_ratio(day)          # 大盤融資維持率(估)，只顯示（2026-11-03）

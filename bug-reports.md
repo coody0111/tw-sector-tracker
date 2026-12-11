@@ -9157,3 +9157,15 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 - 重跑先前 15 個相關 pytest 檔案，加本輪新測試，**358 passed／0 failed／0 skipped／5 deselected**，Node 實際跑。一則既有 Python escape warning。Developer 1259／1 skip 是其全套證據，未加進本輪數字。
 - 證據在 `/private/tmp/h2-r1-debugger-20261207/` 的 `browser-results.json`、`pytest.log`、`index-long-name-390.png`、`intraday-long-name-390.png`。8775 原預覽可開，PID 40175 保留。自己的暫存服務與隔離 Chrome 已退出。既有報告保留，無 Git 寫入、正式 DB／產頁／排程／Telegram／push。桌電正式 healthcheck、Safari 與實機仍未驗。
 - 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a2510c-f70a-74f1-9387-564036c9ba47`。
+
+## [2026-12-10] 筆電：H2b Task 5b 獨立驗證（cd015f50）
+
+**H2b 獨立驗證通過，未發現阻擋缺陷，可交 Cody 看全站新版預覽。** 依 `debug-tasks.md:8070`、spec §10 與計畫 Task 5b，驗已快轉的 `laptop-debug` `cd015f50`。同版重複通知併為一件。
+
+- **方塊與排序。** 用八族群、96 檔暫存行情產頁。Chromium 三寬度（1440／1024／390）與盤後／盤中六組逐次切今日／3／5／7／14／21 日，實測 cap 4／7／9／11／15／18；正負半 cap、正負超 cap、零 0.03 灰及累積缺值顯示「—」與原底色符合驗算。切期間時今日漲幅排序的 DOM 順序與數字屬性相同，改選近五日排序後再切區間，該順序也維持。1,344 筆文字實際前景及合成背景對比，最低 **4.576:1**。背景 `#0b0f14`，各組無整頁橫捲，390px 的前輪長族群名稱仍完整換行。
+- **K 線與鍵盤。** 本機隔離 Chrome 實際載入交接的 Lightweight Charts **5.2.0**，由原套件渲染 canvas，觀測其真實系列資料、顏色與價格標線，並人工查看 1440／390 圖。漲／平盤實體與影線紅 `#ff5a5f`，跌綠 `#22c55e`，量柱和最新價標線為灰 `#8a96a3`。各組透過 Enter 從族群方塊、股票列開圖，預設 9 月 180 根，鍵盤選 3／6／12／9 月依序測 60／120／240／180 根，日期與獨立 DB 查得的有效交易日相符。按鈕 ≥44×44px，Escape 可退出個股及族群側欄。
+- **按需讀取與備援。** 首頁載入無個股 JSON 或圖表套件請求。每次開個股只有一筆個股 JSON，由圖表及籌碼摘要共用，換區間不重抓。盤後同日照內嵌，盤中控制另給收盤價 +1、量 +803，最新 K／量柱與灰價線皆用內嵌值，日期無重複。新上市 fixture 只有 37 根，9／12 月都畫全部 37 根。HTTP 404、實際網路拒絕和舊 v1 JSON 各驗一次，仍顯示內嵌 60 根與盤中最新價量，6／9／12 月停用並提示「長期資料尚未產生」。共 **16／16** 組瀏覽器檢查通過，0 Runtime 例外。
+- **同日升版及原始價。** 在暫存 DB／CSV 先用 `9bdb5d04` 真實產生器發布 v1，再用現版發布。日期 key、96 檔計數相同，`_meta` 與個股升成 v2，下一輪同 v2／同 key 跳過且所有 JSON 雜湊不變。逆序 seed 資料仍輸出遞增交易日，長歷史 262 根、短歷史 37 根、缺一根 OHLC 的對照 261 根。法人日期較行情晚，年窗仍取行情最新日。暫存 DB／CSV 前後 SHA 不變。另唯讀查交接中的暫存真資料副本，2330 的 243 根原始 OHLCV 與已產 JSON 逐列相同，末筆 2026-10-22，開／高 2435、低／收 2385、量 22930，副本 SHA 不變。
+- **內嵌與檔案大小。** 同一 96 檔 fixture、同一產製時間，與 `9bdb5d04` 比對兩模式各自的 `const STOCKS`，原始文字逐位元相同且仍為最多 60 個日期。盤後 565,798→572,050 bytes（+1.105%），盤中 566,207→572,459 bytes（+1.104%），均小於 5%。
+- **回歸及證據。** 相關七個 pytest 檔案 **201 passed／0 failed／0 skipped**，Node 實際執行，一則既有 harness 跳脫警告。Developer 的 1268／1 Windows-only skip 為其全套結果。獨立產頁及證據 `/private/tmp/h2b-debugger-final-20261210/`，包括 `manifest.json`、`browser-results.json`、`chart-1440.png`、`chart-390.png`、`tiles-390.png`。pytest 日誌 `/private/tmp/h2b-debugger-pytest-20261210.log`。隔離 Chrome 與本輪 8785 已退出。正式 DB、正式產頁／排程、Safari／實機及真實上線未驗。工作區只有本報告追加，無 Git 寫入或 push。
+- 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a25ba1-d1f2-7e42-bd9b-25dd2bd6ef64`。

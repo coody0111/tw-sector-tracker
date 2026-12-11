@@ -180,6 +180,30 @@ H1／H2 與 H3 可以交錯進行；同一時間只交一件給 Debugger。
 - [ ] 實際產出（鐵律 5）：用真資料產 2330 的 JSON＋首頁到 scratchpad，截 1440／390 圖：K 棒紅綠、量柱灰、方塊有底色、預設約 180 根。
 - [ ] Debugger ✅ → Cody 看預覽確認 → 先 `git merge origin/master` 跟上桌電、全套 pytest → `git push origin laptop`。
 
+> 2026-12-11：H2b（`cd015f50`）Debugger 已通過。Cody 看預覽後再提籌碼顏色，見 spec §11 → 先做 Task 5c，H2b＋H2c 一起給 Cody 看後才 push。
+
+### Task 5c：籌碼顏色（spec §11，Cody 2026-12-11 確認）
+
+**Files:**
+- Modify: `export/stock_chips_view.py`（方向柱紅綠、燈號琥珀、維持率 < 130% 琥珀）、`export/chips_generator.py`（方向長條／增減欄位）、`export/patterns_generator.py`（外資／投信連買連賣）、`export/ui_theme.py`（如需要共用 class）
+- Test: `tests/test_visual_rules.py`、`tests/test_stock_chips.py` 或現有對應檔
+
+- [ ] **Step 1：失敗測試**
+  - `test_chip_bars_paint_by_direction`：方向柱 +／−／0 分別是 `--ui-up`／`--ui-down`／灰。
+  - `test_lit_signals_use_accent`：亮起的燈號、維持率 129% 用琥珀；沒亮的燈號、維持率 131% 不是琥珀。
+  - `test_pattern_inst_streak_colors`：外資+3 日、投信+2 日紅；外資−3 日、投信−2 日綠；不出現金色 `#F0BB55`。
+  - 更新 `test_accent_only_on_allowed_selectors` 與紅綠底色檢查的白名單，只加 §11 列的選擇器；各放一個違規 fixture 確認仍抓得到。
+- [ ] **Step 2：** 跑上面測試，失敗。
+- [ ] **Step 3：實作**。數字、排序、燈號門檻不動。
+- [ ] **Step 4：** 全套 `python -m pytest -q` 全過。
+- [ ] **Step 5：Commit**：`fix: 籌碼方向紅綠、亮燈琥珀、形態法人連買連賣上色`
+
+#### 🔁 交接點 H2c
+
+- [ ] 交接單盤點：還有哪些頁有籌碼方向圖形或燈號（每日報告的本週籌碼、推薦頁、逆轟），一併套或寫明為何不套；存檔靠 `refresh_pages()` 只換頁首，舊存檔正文顏色不變要寫明。
+- [ ] 實際產出（鐵律 5）：真資料產 2330 個股籌碼、chips.html、patterns.html，1440／390 截圖。
+- [ ] Debugger ✅ → 產 H2b＋H2c 合併預覽給 Cody → Cody 確認 → `git merge origin/master`、全套 pytest → `git push origin laptop`。
+
 ### Task 6：熱度 v2 計算
 
 **Files:**

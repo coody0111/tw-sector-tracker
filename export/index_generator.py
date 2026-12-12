@@ -2095,12 +2095,13 @@ function _holderChgTd(v) {{
 
 // 融資/融券維持率(估)：低於130%(法規追繳門檻)視為警示，用警示色+粗體+文字徽章明確標示。
 // 融資/融券兩欄共用同一套門檻邏輯(見docs/adr/0002-margin-maintenance-ratio-is-an-estimate.md)。
-function _maintTd(v) {{
+function _maintTd(v, isFinancing = false) {{
   if (v === null || v === undefined) return '<td class="num tabular">─</td>';
   const isDanger = v < 130;
-  const style = isDanger ? 'color:var(--down);font-weight:700' : 'color:var(--ink-2)';
-  const badge = isDanger ? ' <span class="maint-badge">追繳risk</span>' : '';
-  return `<td class="num tabular" style="${{style}}">${{v.toFixed(1)}}%${{badge}}</td>`;
+  const alertClass = isFinancing ? scMaintenanceClass(v) : '';
+  const style = alertClass ? 'font-weight:700' : isDanger ? 'color:var(--down);font-weight:700' : 'color:var(--ink-2)';
+  const badge = isDanger ? ` <span class="maint-badge${{alertClass ? ' ' + alertClass : ''}}">追繳risk</span>` : '';
+  return `<td class="num tabular${{alertClass ? ' ' + alertClass : ''}}" style="${{style}}">${{v.toFixed(1)}}%${{badge}}</td>`;
 }}
 
 function renderStockListItem(s) {{
@@ -2121,7 +2122,7 @@ function renderStockListItem(s) {{
     + `${{_holderPctTd(s.holder_pct)}}`
     + `${{_holderChgTd(s.holder_week_chg)}}`
     + `${{_plainPctTd(s.financed_pct)}}`
-    + `${{_maintTd(s.maintenance_est)}}`
+    + `${{_maintTd(s.maintenance_est, true)}}`
     + `${{_plainPctTd(s.shorted_pct)}}`
     + `${{_maintTd(s.short_maintenance_est)}}`
     + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll7)}}${{_rollTd(s.roll10)}}${{_rollTd(s.roll14)}}</tr>`;

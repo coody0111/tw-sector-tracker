@@ -118,11 +118,12 @@ def _trust_streak_badge(s: int) -> str:
 
 def _ratio_bar(ratio: float) -> str:
     w = int(ratio * 100)
+    direction = "up" if ratio > 0 else "flat"
     pct_txt = f"{ratio*100:.0f}%"
     return (
         f"<div style='display:flex;align-items:center;gap:6px'>"
         f"<div style='flex:1;height:4px;background:var(--ui-surface-2);border-radius:2px'>"
-        f"<div style='height:4px;width:{w}%;background:var(--ui-muted);border-radius:2px'></div></div>"
+        f"<div class='chip-ratio-fill {direction}' style='width:{w}%'></div></div>"
         f"<span style='color:var(--ui-text);font-size:.7rem;font-weight:700;min-width:30px'>{pct_txt}</span>"
         f"</div>"
     )
@@ -469,12 +470,12 @@ def _holder_card_html(row: dict, rank: int, max_abs_week_chg: float) -> str:
     """單張大戶持倉卡片：排名/名稱/收盤、週變化發散長條(依max_abs_week_chg動態縮放)、
     次要指標(連增減週數/張數變化/1000張以上)一行小字、近N週趨勢SVG走勢圖。"""
     week_chg = row.get("week_chg") or 0.0
-    direction = "up" if week_chg >= 0 else "down"
+    direction = "up" if week_chg > 0 else "down" if week_chg < 0 else "flat"
     bar_pct = abs(week_chg) / max_abs_week_chg * 50 if max_abs_week_chg > 0 else 0
     streak = row.get("streak") or 0
     streak_txt = f"大戶連增{streak}週" if streak > 0 else (f"大戶連減{abs(streak)}週" if streak < 0 else "")
     streak_pill = (
-        f'<span class="hc-streak-pill {direction}">{streak_txt}</span>' if streak_txt else ""
+        f'<span class="hc-streak-pill {"up" if week_chg >= 0 else "down"}">{streak_txt}</span>' if streak_txt else ""
     )
 
     price_cls = "up" if (row.get("change_pct") or 0) >= 0 else "down"
@@ -785,12 +786,17 @@ _CSS = SHARED_CSS + """
   .hc-divbar{flex:1;height:7px;background:var(--ui-surface-2);border-radius:3px;position:relative;overflow:hidden}
   .hc-divbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--ui-border-strong)}
   .hc-divbar span{position:absolute;top:0;bottom:0;border-radius:2px}
-  .hc-divbar span.up{left:50%;background:var(--ui-text)}
-  .hc-divbar span.down{right:50%;background:var(--ui-muted)}
+  .hc-divbar span.up{left:50%;background:var(--ui-up)}
+  .hc-divbar span.down{right:50%;background:var(--ui-down)}
+  .hc-divbar span.flat{left:50%;min-width:2px;transform:translateX(-50%);background:var(--ui-muted);z-index:1}
+  .chip-ratio-fill{height:4px;border-radius:2px;background:var(--ui-muted)}
+  .chip-ratio-fill.up{background:var(--ui-up)}
+  .chip-ratio-fill.flat{min-width:2px}
   .hc-week{font-family:ui-monospace,monospace;font-weight:800;font-size:.66rem;flex-shrink:0;width:46px;
-    text-align:center;padding:3px 0;border-radius:8px;border:1px solid}
-  .hc-week.up{color:var(--ui-up);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
-  .hc-week.down{color:var(--ui-down);background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
+    text-align:center;padding:3px 0;border-radius:8px;border:1px solid var(--ui-border-strong);
+    background:var(--ui-surface-2);color:var(--ui-muted)}
+  .hc-week.up{color:var(--ui-up)}
+  .hc-week.down{color:var(--ui-down)}
   .hc-abs{font-family:ui-monospace,monospace;font-size:.64rem;color:var(--ui-muted);flex-shrink:0;width:38px;text-align:right}
   .hc-badges{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;font-family:ui-monospace,monospace;font-size:.64rem;color:var(--ui-muted)}
   .hc-badges b{color:var(--ui-text);font-weight:700}

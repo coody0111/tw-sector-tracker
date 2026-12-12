@@ -23,17 +23,21 @@ function scLots(v) {
 function scColor(v) {
   return v > 0 ? 'var(--ui-up)' : v < 0 ? 'var(--ui-down)' : 'var(--ui-ink-2)';
 }
+function scMaintenanceClass(value) {
+  return Number.isFinite(value) && value < 130 ? 'margin-maint-alert' : '';
+}
 // 正負長條：正的往上、負的往下、null 是灰色細線（沒資料，不當 0）
-function scBars(values, height, titles, label, paint = value => value > 0 ? 'var(--ui-text)' : 'var(--ui-muted)') {
+function scBars(values, height, titles, label) {
   const nums = values.filter(v => v !== null && v !== undefined).map(Math.abs);
   const max = Math.max(...nums, 0) || 1;
   const half = height / 2;
   const cols = values.map((v, i) => {
     const t = titles && titles[i] ? ` title="${scEsc(titles[i])}"` : '';
-    if (v === null || v === undefined) return `<span${t}><i style="top:${half - 1}px;height:2px;background:var(--ui-border)"></i></span>`;
+    if (v === null || v === undefined) return `<span${t}><i class="sc-bar-missing" style="top:${half - 1}px;height:2px"></i></span>`;
     const h = Math.max(1, Math.abs(v) / max * (half - 2));
     const top = v >= 0 ? half - h : half;
-    return `<span${t}><i style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px;background:${paint(v === 0 ? 1 : v)}"></i></span>`;
+    const direction = v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+    return `<span${t}><i class="sc-bar-${direction}" style="top:${top.toFixed(1)}px;height:${h.toFixed(1)}px"></i></span>`;
   }).join('');
   return `<div class="sc-bars" role="img" aria-label="${scEsc(label || '')}" style="height:${height}px;grid-template-columns:repeat(${values.length},minmax(0,1fr))">`
     + `<b class="sc-zero" style="top:${half}px"></b>${cols}</div>`;
@@ -71,12 +75,17 @@ _SHARED_CSS = """
 .sc-bars{position:relative;display:grid;gap:2px}
 .sc-bars span{position:relative;min-width:0}
 .sc-bars i{position:absolute;left:0;right:0;border-radius:2px}
+.sc-bars i.sc-bar-up{background:var(--ui-up)}
+.sc-bars i.sc-bar-down{background:var(--ui-down)}
+.sc-bars i.sc-bar-flat{background:var(--ui-muted)}
+.sc-bars i.sc-bar-missing{background:var(--ui-border)}
+.margin-maint-alert{color:var(--ui-accent)}
 .sc-zero{position:absolute;left:0;right:0;border-top:1px dashed var(--ui-border-strong)}
 .sc-line{display:block;width:100%}
 """
 
 STOCK_CARD_CSS = _SHARED_CSS + """
-.sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-muted);font-size:.74rem;white-space:nowrap}
+.sc-sig{display:inline-flex;align-items:center;padding:1px 8px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-accent);font-size:.74rem;white-space:nowrap}
 .sc-mini{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ui-border)}
 .sc-mini-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
 .sc-mini-head b{font-size:.9rem}
@@ -124,16 +133,17 @@ function renderStockChipsMini(p) {
   const row = (name, chart, text) => `<div class="sc-mini-row"><b>${name}</b><div>${chart}</div><div>${text}</div></div>`;
   const inst = p.inst || {};
   const m = p.margin || {};
-  const barPaint = value => value > 0 ? 'var(--ui-text)' : 'var(--ui-muted)';
+  const maintenance = `${m.maintenance_est ?? '—'}%`;
+  const alert = scMaintenanceClass(m.maintenance_est);
   const rows = [
-    weeks.length ? row('大戶', scBars(weeks.map(w => w.chg), 44, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '大戶近 8 週每週增減', barPaint),
+    weeks.length ? row('大戶', scBars(weeks.map(w => w.chg), 44, weeks.map(w => `${w.date} ${scSigned(w.chg, 2)}`), '大戶近 8 週每週增減'),
       `本週 <b style="color:${scColor(last.chg)}">${scSigned(last.chg, 2)}</b><br>4 週累計 <b style="color:${scColor(s.w4)}">${scSigned(s.w4, 2)}</b> · ${scPct(last.pct)}`) : '',
-    days.length ? row('外資', scBars(days.map(d => d.foreign), 44, days.map(d => `${d.date} ${scLots(d.foreign)}`), '外資近 20 日每日買賣超', barPaint),
+    days.length ? row('外資', scBars(days.map(d => d.foreign), 44, days.map(d => `${d.date} ${scLots(d.foreign)}`), '外資近 20 日每日買賣超'),
       `<b>${scStreakText(inst.foreign_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.foreign_20)}`) : '',
-    days.length ? row('投信', scBars(days.map(d => d.trust), 44, days.map(d => `${d.date} ${scLots(d.trust)}`), '投信近 20 日每日買賣超', barPaint),
+    days.length ? row('投信', scBars(days.map(d => d.trust), 44, days.map(d => `${d.date} ${scLots(d.trust)}`), '投信近 20 日每日買賣超'),
       `<b>${scStreakText(inst.trust_streak, '連買', '連賣')}</b><br>20 日 ${scLots(inst.trust_20)}`) : '',
     mdays.length ? row('融資', scLine(mdays.map(d => d.margin), 44, '融資餘額近 20 日', 'var(--ui-muted)'),
-      `${(m.balance ?? 0).toLocaleString('en-US')} 張 · 佔比 ${m.financed_pct ?? '—'}%<br>維持率（估）${m.maintenance_est ?? '—'}%`) : '',
+      `${(m.balance ?? 0).toLocaleString('en-US')} 張 · 佔比 ${m.financed_pct ?? '—'}%<br>維持率（估）${alert ? `<span class="${alert}">${maintenance}</span>` : maintenance}`) : '',
   ].join('');
   return `<section class="sc-mini" aria-label="籌碼摘要">
     <div class="sc-mini-head"><b>籌碼</b><small>集保 ${scEsc(asof.holder || '—')} · 法人 ${scEsc(asof.inst || '—')} · 融資 ${scEsc(asof.margin || '—')}</small>
@@ -175,9 +185,11 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-sig.on{background:var(--ui-surface-2);border-color:var(--ui-border-strong)}
 .skv-sig div{display:flex;align-items:center;gap:8px}
 .skv-sig .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ui-ink-3);box-sizing:border-box}
-.skv-sig.on .dot{background:var(--ui-muted);border-color:var(--ui-muted)}
+.skv-sig.on .dot{background:var(--ui-accent)}
 .skv-sig b{font-size:.95rem}.skv-sig:not(.on) b{color:var(--ui-ink-2)}
-.skv-sig em{margin-left:auto;font-style:normal;font-size:.7rem;color:var(--ui-ink-3)}.skv-sig.on em{color:var(--ui-muted);font-weight:700}
+.skv-sig em{margin-left:auto;font-style:normal;font-size:.7rem;color:var(--ui-ink-3)}
+.skv-sig.on b,.skv-sig.on em,.skv-peer-signals{color:var(--ui-accent)}
+.skv-sig.on em{font-weight:700}
 .skv-sig p{margin:0;font-size:.76rem;color:var(--ui-ink-2)}
 .skv-observe{font-size:.7rem;padding:1px 7px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2)}
 .skv-label{font-size:.76rem;color:var(--ui-ink-2)}
@@ -254,8 +266,9 @@ async function showStockView(id) {
   }
 }
 
-function _skvStat(label, value, color, note) {
-  return `<div class="skv-stat"><span>${label}</span><b style="color:${color || 'inherit'}">${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+function _skvStat(label, value, color, note, valueClass = '') {
+  const attrs = valueClass ? ` class="${valueClass}"` : color ? ` style="color:${color}"` : '';
+  return `<div class="skv-stat"><span>${label}</span><b${attrs}>${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
 }
 
 function _skvAxis(labels, every) {
@@ -321,7 +334,7 @@ function _skvMargin(p) {
     <div class="skv-stats">
       ${_skvStat('融資餘額', last.margin.toLocaleString('en-US') + ' 張', null, `${days.length} 日高點 ${max.toLocaleString('en-US')}（${peak.date.slice(5)}）`)}
       ${_skvStat('融資佔比', (m.financed_pct ?? '—') + '%', null, '融資股數 ÷ 發行股數')}
-      ${_skvStat('融資維持率（估）', maint === null ? '—' : maint + '%', maint !== null && maint < 130 ? 'var(--ui-muted)' : null, '估計值，130% 追繳')}
+      ${_skvStat('融資維持率（估）', maint === null ? '—' : maint + '%', null, '估計值，130% 追繳', scMaintenanceClass(maint))}
       ${_skvStat('融券餘額 · 券資比', `${last.short.toLocaleString('en-US')} 張 · ${m.short_ratio ?? '—'}%`, null, '')}
     </div>
     <div class="skv-label">融資餘額（張）</div>
@@ -368,7 +381,8 @@ function _skvPeers(p, rows) {
     + _SKV_COLS.map(([k, , fmt]) => k === 'inst_ratio' && r.low_volume
       ? `<td style="color:var(--ui-ink-3)" title="20 日均量 ${r.avg_vol20 ?? '—'} 張">${fmt(r[k])} <small>量少</small></td>`
       : `<td style="color:${scColor(r[k])}">${fmt(r[k])}</td>`).join('')
-    + `<td class="l" style="color:var(--ui-muted);font-size:.76rem">${(r.signals || []).map(k => _SKV_SIG_NAMES[k] || k).join(' · ') || '—'}</td></tr>`).join('');
+    + `<td class="l" style="color:var(--ui-muted);font-size:.76rem">${r.signals?.length
+      ? `<span class="skv-peer-signals">${r.signals.map(k => scEsc(_SKV_SIG_NAMES[k] || k)).join(' · ')}</span>` : '—'}</td></tr>`).join('');
   return `<section class="skv-card" aria-labelledby="skv-peer-h">
     <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
       <small style="font-size:.82rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>

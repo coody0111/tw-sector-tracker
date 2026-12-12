@@ -10,9 +10,10 @@ from export import chips_generator, momentum_generator, patterns_generator, reco
 from export import report_generator, watchlist_generator
 from export.heat_section import _cell_style
 from export.index_generator import generate
-from export.stock_chips_view import STOCK_VIEW_CSS, STOCK_VIEW_HTML
+from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS, STOCK_VIEW_CSS, STOCK_VIEW_HTML, STOCK_VIEW_JS
 from export.ui_theme import SHARED_CSS
 from recommend.report import build_report
+from tests.test_chips_generator import _SAMPLE_SH_ROW
 from tests.test_daily_report import CHIPS, _payload as report_payload
 from tests.test_momentum_generator import _sample_decision_row
 from tests.test_patterns_generator import _SAMPLE
@@ -89,33 +90,56 @@ def _inline_styles(page):
     yield from (match[2].lower() for match in re.finditer(r'\bstyle=(["\'])(.*?)\1', page, re.S))
 
 
-def test_accent_only_on_allowed_selectors(page):
+def _assert_allowed_accent(page):
     allowed = {'.ui-nav-link.active', '.ui-tools-btn.active', '.btn-primary', '.hx-score'}
+    signal_text = {'.skv-sig.on b', '.skv-sig.on em', '.sc-sig', '.skv-peer-signals', '.margin-maint-alert'}
     for selectors, declarations in _rules(page):
         declarations = re.sub(r'--ui-accent\s*:\s*#f0b429\s*(?:;|$)', '', declarations)
-        if _ACCENT.search(declarations):
-            assert set(selectors) <= allowed, declarations
+        if not _ACCENT.search(declarations) or set(selectors) <= allowed:
+            continue
+        for prop, value in re.findall(r'([\w-]+)\s*:\s*([^;]+)', declarations):
+            if _ACCENT.search(value):
+                assert (
+                    (prop == "color" and set(selectors) <= signal_text)
+                    or (prop in ("background", "background-color") and selectors == [".skv-sig.on .dot"])
+                ), (selectors, declarations)
     assert not any(_ACCENT.search(style) for style in _inline_styles(page))
 
 
+def test_accent_only_on_allowed_selectors(page):
+    _assert_allowed_accent(page)
+
+
+@pytest.mark.parametrize("violation", [
+    '<style>.skv-sig.on{background:var(--ui-accent)}</style>',
+    '<style>.sc-sig{border-color:var(--ui-accent)}</style>',
+    '<style>.skv-sig:not(.on) b{color:var(--ui-accent)}</style>',
+])
+def test_accent_guard_detects_unapproved_signal_paint(violation):
+    with pytest.raises(AssertionError):
+        _assert_allowed_accent(violation)
+
+
 def _assert_neutral_paint(page):
-    def check(declarations, allow_heat=False):
+    def check(declarations, allow_direction=False):
         for prop, paint in _DIRECTION_PAINT.findall(declarations):
-            if not (allow_heat and prop in ("background", "background-color")):
+            if not (allow_direction and prop in ("background", "background-color")):
                 assert not _DIRECTION.search(paint), paint
 
+    allowed = {'.heat-tile', '.sc-bars i.sc-bar-up', '.sc-bars i.sc-bar-down',
+               '.hc-divbar span.up', '.hc-divbar span.down', '.chip-ratio-fill.up'}
     for selectors, declarations in _rules(page):
-        check(declarations, allow_heat=selectors == [".heat-tile"])
+        check(declarations, allow_direction=set(selectors) <= allowed)
     tiles = re.compile(r'<article class="heat-tile"[^>]*>')
     heat_table = re.compile(r'<table class="hx-table">.*?</table>', re.S)
     cells = re.compile(r"<td\b[^>]*>")
     for tile in tiles.findall(page):
         for style in _inline_styles(tile):
-            check(style, allow_heat=True)
+            check(style, allow_direction=True)
     for table in heat_table.findall(page):
         for cell in cells.findall(table):
             for style in _inline_styles(cell):
-                check(style, allow_heat=True)
+                check(style, allow_direction=True)
     other_paint = heat_table.sub(lambda match: cells.sub("", match[0]), tiles.sub("", page))
     for style in _inline_styles(other_paint):
         check(style)
@@ -130,10 +154,91 @@ def test_up_down_colors_not_used_as_backgrounds(page):
     '<p style="background:var(--ui-down)">資料</p>',
     '<article class="heat-tile" style="border-color:var(--ui-up)">族群</article>',
     '<table class="hx-table"><tr><td><a style="background:var(--ui-up)">族群</a></td></tr></table>',
+    '<style>.sc-bars i.sc-bar-up{border-color:var(--ui-up)}</style>',
+    '<style>.sc-bars i{background:var(--ui-up)}</style>',
 ])
 def test_direction_color_guard_detects_paint_outside_exceptions(violation):
     with pytest.raises(AssertionError):
         _assert_neutral_paint(violation)
+
+
+def _run_chip_view_js(checks):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("需要 Node 執行頁面 JavaScript")
+    env = """
+const assert = require('node:assert/strict');
+const window = {addEventListener(){}};
+const document = {body:{classList:{contains:()=>false}}};
+const location = {hash:''};
+"""
+    result = subprocess.run([node, "-"], input=env + CHIPS_RENDER_JS + STOCK_CARD_JS + STOCK_VIEW_JS + checks,
+                            text=True, encoding="utf-8", capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_chip_bars_paint_by_direction():
+    for css in (STOCK_VIEW_CSS, STOCK_CARD_CSS):
+        rules = {selector: style for selectors, style in _rules(f"<style>{css}</style>") for selector in selectors}
+        assert "background:var(--ui-up)" in rules[".sc-bars i.sc-bar-up"]
+        assert "background:var(--ui-down)" in rules[".sc-bars i.sc-bar-down"]
+        assert "background:var(--ui-muted)" in rules[".sc-bars i.sc-bar-flat"]
+    _run_chip_view_js("""
+const bars = scBars([10,-7,0,null],44,['買超','賣超','持平','缺值'],'籌碼增減');
+assert.deepEqual(Array.from(bars.matchAll(/class="sc-bar-(up|down|flat|missing)"/g),x=>x[1]),['up','down','flat','missing']);
+assert.doesNotMatch(scColumns([100,90],44,[],'融資餘額'), /sc-bar-up|sc-bar-down/);
+const mini = renderStockChipsMini({inst:{days:[{foreign:100,trust:-20},{foreign:0,trust:20}]}});
+assert.match(mini, /sc-bar-up/);
+assert.match(mini, /sc-bar-down/);
+assert.match(mini, /sc-bar-flat/);
+""")
+
+
+def test_complete_chips_direction_bars():
+    for value, direction in ((1.0, "up"), (-1.0, "down"), (0.0, "flat")):
+        row = {**_SAMPLE_SH_ROW, "week_chg": value}
+        card = chips_generator._holder_card_html(row, 1, 2.0)
+        assert f'<span class="{direction}" style="width:{abs(value) * 25:.1f}%"' in card
+    assert "chip-ratio-fill up' style='width:50%'" in chips_generator._ratio_bar(0.5)
+    assert "chip-ratio-fill flat' style='width:0%'" in chips_generator._ratio_bar(0.0)
+    rules = {selector: style for selectors, style in _rules(f"<style>{chips_generator._CSS}</style>")
+             for selector in selectors}
+    for direction, color in (("up", "up"), ("down", "down"), ("flat", "muted")):
+        assert f"background:var(--ui-{color})" in rules[f".hc-divbar span.{direction}"]
+    assert "background:var(--ui-up)" in rules[".chip-ratio-fill.up"]
+    assert "background:var(--ui-muted)" in rules[".chip-ratio-fill"]
+
+
+def test_lit_signals_use_accent():
+    css = STOCK_VIEW_CSS
+    assert re.search(r'\.skv-sig\.on \.dot\s*\{[^}]*background:var\(--ui-accent\)', css)
+    assert re.search(r'\.margin-maint-alert\s*\{[^}]*color:var\(--ui-accent\)', css)
+    _run_chip_view_js("""
+const signals=[{on:true,name:'有亮'},{on:false,name:'未點亮'}];
+assert.match(_skvSignals({signals}), /skv-sig on"><div>.*有亮/);
+assert.match(_skvSignals({signals}), /skv-sig"><div>.*未點亮/);
+assert.doesNotMatch(renderStockChipsMini({signals}), /未點亮/);
+for (const ratio of [129,130,131,null]) {
+  const margin={maintenance_est:ratio,days:[{date:'2026-12-10',margin:100,short:2}]};
+  assert.equal(_skvMargin({margin}).includes('margin-maint-alert'), ratio === 129);
+  assert.equal(renderStockChipsMini({margin}).includes('margin-maint-alert'), ratio === 129);
+}
+const stock={stock_id:'2330',sector:'晶圓代工'};
+const row={stock_id:'2330',name:'台積電',signals:['margin_chase']};
+assert.match(_skvPeers(stock,[row]), /skv-peer-signals[^>]*>融資追高/);
+assert.doesNotMatch(_skvPeers(stock,[{...row, signals:[]}]), /skv-peer-signals/);
+""")
+
+
+def test_pattern_inst_streak_colors(tmp_path):
+    path = tmp_path / "patterns.html"
+    rows = [{**_SAMPLE[0], "inst_streak_foreign": 3, "inst_streak_trust": 2},
+            {**_SAMPLE[1], "inst_streak_foreign": -3, "inst_streak_trust": -2}]
+    patterns_generator.generate(date(2026, 12, 4), rows, str(path))
+    html = path.read_text(encoding="utf-8")
+    for label, direction in (("外資+3日", "up"), ("投信+2日", "up"), ("外資-3日", "down"), ("投信-2日", "down")):
+        assert re.search(rf"color:var\(--ui-{direction}\)[^>]*>{re.escape(label)}<", html)
+    assert "#F0BB55" not in html
 
 
 def test_heat_tiles_have_fixed_cap_background(homepage):

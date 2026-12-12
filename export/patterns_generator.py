@@ -74,14 +74,14 @@ def _pattern_badges(patterns: list[str]) -> str:
 
 def _inst_label(f: int, t: int) -> str:
     parts = []
-    if f > 0:
-        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>外資+{f}日</span>")
-    elif f < 0:
-        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>外資{f}日</span>")
-    if t > 0:
-        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>投信+{t}日</span>")
-    elif t < 0:
-        parts.append(f"<span style='color:var(--ui-muted);font-size:.7rem'>投信{t}日</span>")
+    for name, streak in (("外資", f), ("投信", t)):
+        if streak > 0:
+            direction, label = "up", f"+{streak}"
+        elif streak < 0:
+            direction, label = "down", str(streak)
+        else:
+            continue
+        parts.append(f"<span style='color:var(--ui-{direction});font-size:.7rem'>{name}{label}日</span>")
     return " ".join(parts) or "<span style='color:var(--ui-muted);font-size:.7rem'>─</span>"
 
 

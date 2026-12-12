@@ -9169,3 +9169,16 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 - **內嵌與檔案大小。** 同一 96 檔 fixture、同一產製時間，與 `9bdb5d04` 比對兩模式各自的 `const STOCKS`，原始文字逐位元相同且仍為最多 60 個日期。盤後 565,798→572,050 bytes（+1.105%），盤中 566,207→572,459 bytes（+1.104%），均小於 5%。
 - **回歸及證據。** 相關七個 pytest 檔案 **201 passed／0 failed／0 skipped**，Node 實際執行，一則既有 harness 跳脫警告。Developer 的 1268／1 Windows-only skip 為其全套結果。獨立產頁及證據 `/private/tmp/h2b-debugger-final-20261210/`，包括 `manifest.json`、`browser-results.json`、`chart-1440.png`、`chart-390.png`、`tiles-390.png`。pytest 日誌 `/private/tmp/h2b-debugger-pytest-20261210.log`。隔離 Chrome 與本輪 8785 已退出。正式 DB、正式產頁／排程、Safari／實機及真實上線未驗。工作區只有本報告追加，無 Git 寫入或 push。
 - 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a25ba1-d1f2-7e42-bd9b-25dd2bd6ef64`。
+
+## [2026-12-12] 筆電：H2c Task 5c 獨立驗證（966acceb）
+
+**H2c §11 驗收通過。** 驗證 `laptop-debug` 的 `966acceb9d0191aa4c8c0b97423fee7f3c17896a`，開始時工作區乾淨。依交接 `debug-tasks.md:8079`、spec §11 及 plan Task 5c，用獨立暫存 DuckDB／CSV、實際產生器及 Chromium 驗證。可交 Developer 產 H2b＋H2c 合併預覽供 Cody 確認。
+
+- **個股方向與缺值。** 1440／390px 的盤後、盤中首頁摘要，以及完整籌碼頁 `#stock=`，驗 400／1000 張大戶、外資、投信及自營商各適用圖組。實測正紅 `#ff5a5f`、負綠 `#22c55e`，柱分列零線上下。零為 `#8a96a3`、1px 且提示為實際 0，缺值為 `#222b36`、2px 細線且提示「—」。融資餘額線／柱維持中性灰，完整籌碼的融資背離正負數字及配色與 H2b 一致。
+- **燈號與維持率。** 切換四檔 fixture 的實際籌碼頁及首頁側欄，129% 琥珀 `#f0b429`，130%／131% 與缺值無警示。首頁列表融資 129.0% 及追繳標記為琥珀，融券 129.0% 維持原綠。亮燈文字、小點、同族群列和首頁摘要呈琥珀，未亮維持灰階，首頁摘要僅列亮燈。警示卡底色中性，抽測最小文字對比 6.029:1。完整個股缺值顯示「—」，首頁摘要沿用 H2b 的「—%」。
+- **完整籌碼排行及形態。** 兩寬度核對外資家數 70／30／0% 的順序、寬度與中性底槽，零比例保留灰色標記。兩個大戶榜合計九張卡的順序、計算寬度、週增減數字及底色均與 H2b 一致，正負及零換成紅／綠／灰。形態做多候選實測「外資+7日／投信-3日」和「外資-6日／投信+4日」對應紅綠，零為灰色破折號，卡底中性且兩寬無整頁橫捲。
+- **H2b 回歸。** Chromium 以 Lightweight Charts 5.2.0 實跑盤後／盤中 × 1440／1024／390px 的六期 cap、排序、K 棒和 3／6／9／12 月。1,344 筆方塊文字最小對比 4.576:1。量柱與最新價線維持灰，開圖一次共用 JSON、同日採內嵌、37 根短歷史、404／拒絕／v1 回到內嵌 60 根及 v1→v2 同日升版均通過。96 檔同 fixture 的內嵌資料與 H2b 前基線逐位元相同，兩模式 HTML 均約增加 1.21%，低於 5%。暫存 DB 及 CSV 雜湊前後相同。
+- **存檔。** 從舊版 Git 歷史唯讀取得 34 個日報、週報、日期索引及舊入口檔案，在暫存執行 `refresh_pages()`。31 份換頁首、0 失敗、正文逐位元相同，餘三個檔案完全相同，第二次 refresh 無變更。Chromium 實測相對 base、存檔搜尋根、`weekly.html` 到 2026-12-04 日報 `#weekly`、週五標籤與日報／週報選日可用。日報法人排行長條和「本週籌碼」依交接沿用原報告樣式。
+- **既有問題，交 Claude Code 確認 §4.5 修正期程。** 把 Developer 同資料的基線及新版形態 HTML 複製到獨立本機服務，於 390px 實際開啟研究總覽中同時有正負法人標籤的卡片。兩版都是 `clientWidth=390 / scrollWidth=560`，預設做多候選皆 390／390；兩版溢位元素相同。四檔獨立小 fixture 的兩版研究總覽皆 390／390。這項實際資料窄版差異早於 H2c，不列入本次 §11 驗收缺陷。
+- **證據及界線。** 定向 pytest **340 passed、0 skipped**，Node 實跑，1 則既有跳脫警告。Chromium **28／28**，0 Runtime 例外，含 H2b 16 組、H2c 10 組及基線／存檔兩組。暫存目錄 `/private/tmp/h2c-independent-20261212/` 留有 `browser-results.json`、兩份 manifest 及 1440／390 截圖。日誌 `/private/tmp/h2c-independent-pytest-20261212.log`。隔離 Chromium 及本次 8789 服務已退出。未重跑 Developer 全套、未重產其真資料；未驗 Safari／實機或正式流程。只追加本報告，未改產品、正式 DB、正式產頁或 Git。
+- 已成功排入 Developer 對話 `01a1a6c9-1435-7613-a4de-cf09df876574`，queue ID `01a26928-b903-7ab2-a6eb-1c5e05e15fdc`。

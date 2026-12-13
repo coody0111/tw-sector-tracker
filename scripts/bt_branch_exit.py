@@ -20,6 +20,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from research.verdict import grade, grade_diff  # noqa: E402
 from processors.branch_exit import BASE_DAYS, LOOKBACK_DAYS, PERIODS, classify, find_swing  # noqa: E402
 from recommend.data import EVENTS_PATH, adj_multiplier, event_factors  # noqa: E402
 from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range  # noqa: E402
@@ -162,13 +163,28 @@ def run(db_path: str, max_requests: int = 3000, start: date | None = None, event
     return {"samples": samples, "requests": fetcher.requests, "incomplete": incomplete}
 
 
-def summarize(rows: pd.DataFrame, title: str) -> str:
-    """rows：date, group, ret → 逐年＋全部的 n／平均／中位數表。"""
+def _fmt_t(t: float) -> str:
+    return "—" if pd.isna(t) else f"{t:.2f}"
+
+
+def summarize(rows: pd.DataFrame, title: str, diff: tuple[str, str] | None = None) -> str:
+    """rows：date, group, ret → 逐年＋全部的 n／平均／中位數／t／等級表（research.verdict，鐵律 8）。
+    t＝平均 ≠ 0 的按月群集 t（原始 20 日報酬，不是超額；大盤漲的年份每組都會偏正）。
+    diff=(A, B)：表下面多一行「A − B」差距的等級（全部年份，同一條迴歸的按月群集 t）。"""
     rows = rows.dropna(subset=["ret"]).assign(year=lambda d: d["date"].map(lambda x: str(x.year)))
-    lines = [f"### {title}", "", "| 年 | 組 | n | 平均 | 中位數 |", "|---|---|---|---|---|"]
+    lines = [f"### {title}", "", "| 年 | 組 | n | 平均 | 中位數 | t | 等級 |", "|---|---|---|---|---|---|---|"]
     for year, part in [*rows.groupby("year"), ("全部", rows)]:
         for grp, g in part.groupby("group"):
-            lines.append(f"| {year} | {grp} | {len(g)} | {g['ret'].mean():.2%} | {g['ret'].median():.2%} |")
+            v = grade(g["ret"], g["date"])
+            lines.append(f"| {year} | {grp} | {len(g)} | {g['ret'].mean():.2%} | {g['ret'].median():.2%} "
+                         f"| {_fmt_t(v['t'])} | {v['label']} |")
+    if diff is not None:
+        a, b = diff
+        v = grade_diff(rows["ret"], rows["date"], rows["group"] == a)
+        if v["n_a"] and v["n_b"]:
+            lines += ["", f"- **{a} − {b}**（全部年份）：差 {v['mean']:.2%}，t={_fmt_t(v['t'])}，"
+                          f"前半 {v['first_half_mean']:.2%}／後半 {v['second_half_mean']:.2%}，等級：**{v['label']}**"
+                          f"（n 取較少那組 {v['n']}）"]
     return "\n".join(lines) + "\n"
 
 
@@ -178,15 +194,17 @@ def report(result: dict) -> str:
             f"- 樣本 {len(df)} 個（每週最後一個交易日 × 符合強勢股篩選的股票），之後 {FORWARD_DAYS} 個交易日報酬。",
             f"- 這次打富邦 {result['requests']} 次；分點沒抓齊、略過 {result['incomplete']} 個樣本"
             + ("（**未完成**：再跑一次會從快取續抓）" if result["incomplete"] else "") + "。",
-            "- 注意：同一檔連續幾週都入選時報酬區間重疊，樣本不獨立；沒做顯著性檢定。", ""]
+            "- t 是按月群集 t（同月樣本殘差先加總，同一檔連續幾週重疊不會灌大 t）；等級照 research/verdict.py："
+            "只有「可信」能說有用，其他只能說「方向一致、沒證實」或「沒有證據」。", ""]
     if df.empty:
         return "\n".join(head) + "沒有樣本。\n"
     bottom = df[df["bottom_n"] > 0].assign(group=lambda d: d["bottom_exit"].map(lambda n: "離場≥1家" if n else "沒離場"))
     push = df[df["pushers_n"] > 0].assign(
         group=lambda d: (d["pushers_exit"] / d["pushers_n"]).map(lambda r: "離場過半" if r >= 0.5 else "未過半"))
-    return ("\n".join(head) + summarize(bottom, "① 底部收籌碼分點") + "\n" + summarize(push, "② 上漲段推升分點")
-            + "\n" + summarize(_literal(df, "bottom"), "③ 照 §8 字面：離場 vs 續抱（底部收籌碼分點）")
-            + "\n" + summarize(_literal(df, "pushers"), "④ 照 §8 字面：離場 vs 續抱（上漲段推升分點）"))
+    return ("\n".join(head) + summarize(bottom, "① 底部收籌碼分點", ("離場≥1家", "沒離場"))
+            + "\n" + summarize(push, "② 上漲段推升分點", ("離場過半", "未過半"))
+            + "\n" + summarize(_literal(df, "bottom"), "③ 照 §8 字面：離場 vs 續抱（底部收籌碼分點）", ("離場", "續抱"))
+            + "\n" + summarize(_literal(df, "pushers"), "④ 照 §8 字面：離場 vs 續抱（上漲段推升分點）", ("離場", "續抱")))
 
 
 def _literal(df: pd.DataFrame, who: str) -> pd.DataFrame:

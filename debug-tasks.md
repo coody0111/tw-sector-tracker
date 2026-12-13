@@ -8086,3 +8086,433 @@ TWSE 1,085 檔 / 2026-07），但 TPEx 整批一筆都沒進去，資料處於�
 - **證據。** `/private/tmp/tw-h2c-20261211/` 的 `stock-2330-chips-{1440,390}.png`、`stock-2330-institutional-{1440,390}.png`、`home-2330-chips-{1440,390}.png`、`chips-foreign-{1440,390}.png`、`chips-holder-{1440,390}.png`、`chips-holder-decrease-{1440,390}.png` 與 `patterns-sell-{1440,390}.png`。真頁資料摘要 `real-output.json`，程式與瀏覽器證據 `build.py`、`browser.mjs`、`chips-browser-results.json`、`browser-results.json`。
 - **Developer 驗證。** 新增方向、琥珀、法人連買／連賣和非法底色測試，舊版本定向測試先見紅。本機 pytest 1,277 passed、1 個 Windows-only 跳過、3 則既有警告，Node 實跑。Chromium 1440／390 兩寬各核對 254 個個股圖柱、47 個家數比例、70 個週增減條、536 筆法人標籤與 47 個首頁摘要柱。新色文字抽測對比最低 5.950:1，0 Runtime 例外。H2b 兩盤別 × 1440／1024／390 及 404 退回通過，日 K 預設 180 根、長歷史按需載入、量柱灰、六期 cap 基線、日期覆蓋仍通過。Safari、實機與正式桌電流程待驗。
 - H2b 報告 `6de690dc` 的 12 行原文已合入 `e5de3020`。請用獨立 fixture 驗 §11.4，尤其零與缺值、紅綠灰方向、亮／未亮、129／130／131、外資及投信正負、警示中性色背景、量柱及舊存檔。驗證從自己的 laptop-debug 工作樹進行，報告 append 到 `bug-reports.md` 並回 Developer `01a1a6c9-1435-7613-a4de-cf09df876574`。H2c 通過後由 Developer 產 H2b＋H2c 預覽，Cody 確認後再合桌電基線及推送。
+## [2026-12-07] ui-ux-pro-max skill 進 git
+
+### 改了什麼
+- commit：705a592b、6a89318a
+- 異動檔案：.claude/skills/ui-ux-pro-max/（28 個檔：SKILL.md、scripts 3 支、data 24 個 CSV）, .gitignore
+- Cody 要 commit。這個 skill 原本只在 master 資料夾、沒進 git（master `git status` 一直有 `?? .claude/skills/ui-ux-pro-max/`）；CLAUDE.md 設計原則指定 UI 要用它。
+- .gitignore 最上面 `data/` 會擋 skill 的 data/ 資料表 → 加 `!.claude/skills/*/data/` 例外。專案的 `data/`（DB）照樣忽略（`git check-ignore data/screener.db` 仍命中）。
+- 盤點：git_guard 擋 commit `data/` 只看路徑開頭，不擋 `.claude/skills/*/data/`（test_git_guard 20 passed、實際 commit 成功）。__pycache__ 照樣忽略。
+- 發佈時：master 資料夾那份未追蹤的同內容資料夾要先移走才能 merge（diff -r 確認跟 dev 完全一樣）。
+
+### 實際產出
+- 全套 pytest：1232 passed, 1 skipped（skill 腳本不在 tests 範圍、資料來源邊界測試沒擋）。
+- `git ls-files .claude/skills/ui-ux-pro-max | wc -l` = 28；`git check-ignore -q data/screener.db` 仍忽略。
+
+### 請 Debugger 驗證
+- [ ] skill 檔案齊全（跟 master 資料夾那份一致，不含 __pycache__），沒有機敏資訊
+- [ ] .gitignore 例外沒有讓專案 data/、DB、logs 被追蹤
+- [ ] pytest：Developer bash 跑 1232 passed, 1 skipped
+
+## [2026-12-07] skill 進 git 🟡 修正：.gitignore 收窄、SKILL.md 路徑
+
+### 改了什麼
+- commit：0cdb1295（.gitignore）、d2f4c9c4（SKILL.md）
+- 異動檔案：.gitignore, .claude/skills/ui-ux-pro-max/SKILL.md
+- .gitignore 例外從 `!.claude/skills/*/data/` 收窄成 `!.claude/skills/ui-ux-pro-max/data/`。
+- SKILL.md 12 處 `python3 skills/ui-ux-pro-max/…` 改成 `python .claude/skills/ui-ux-pro-max/…`（Windows 是 python；路徑以 repo 根目錄為準）。
+- 🟡 `--persist` 會在目前資料夾建 design-system/：不改 skill 程式；專案沒有在用 --persist，記在這裡。
+
+### 實際產出
+- 放一個 `.claude/skills/other/data/secret.db` → `git check-ignore` 命中（忽略）；ui-ux-pro-max/data/colors.csv 不忽略；data/screener.db 仍忽略（測完已刪暫存檔）。
+- 在 repo 根目錄照 SKILL.md 新路徑跑 `python .claude/skills/ui-ux-pro-max/scripts/search.py "line chart" --domain chart` → Found: 3 results。
+- 全套 pytest：1232 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 別的 skill 的 data/ 不會被追蹤；ui-ux-pro-max 的 24 個 CSV 仍追蹤
+- [ ] SKILL.md 指令照抄能跑
+
+## [2026-12-07] 強勢股分點離場（個股籌碼頁「分點」區塊＋回測腳本）
+
+規格 `docs/superpowers/specs/2026-12-07-branch-exit.md`（Cody 12/07 確認；同日更正底部 20 日、驗收 49 檔）、
+計畫 `docs/superpowers/plans/2026-12-07-branch-exit.md`。commit `39ac0344`～`2a280157`。
+
+### 改了什麼
+- 異動檔案：`scrapers/fubon_branch.py`（新）、`storage/branch_ranges.py`（新）、`processors/branch_exit.py`（新）、
+  `scripts/bt_branch_exit.py`（新）、`screener/database.py`（init_db 建 `branch_ranges`）、`main.py`
+  （`_update_branch_ranges`，收盤那輪在 `_publish_stock_chips` 前）、`export/stock_chips_data.py`（`branch` 欄位、
+  data_key 加 branch、行情回看 200→260 日並帶 high/low）、`export/stock_chips_view.py`（`_skvBranch`）。
+- 測試：`test_fubon_branch`、`test_branch_ranges_store`、`test_branch_exit`、`test_main_branch`、`test_bt_branch_exit`、
+  `test_stock_chips_branch_view`（node 實跑 JS）、`test_stock_chips_data`（加 4 個）、`test_data_source_boundary`（富邦邊界）、
+  `test_main`（收盤段順序）。
+- 邏輯：強勢股篩選（120 日漲 ≥30%、20 日均成交值 ≥3,000 萬、離高點 ≤−10%、高點在近 20 日、上漲 ≥10 日）→ 切底部（低點前
+  20 交易日）／上漲段／拉回＋反彈 → 每段抓富邦前 15 買超賣超 → ① 底部收籌碼 ② 上漲段推升 → 離場／減碼／續抱／進出不大。
+- 收盤補抓：抓富邦期間不佔 DB 讀寫連線（每段抓到才短暫寫入）；某檔失敗換下一檔、不重試；連續 5 次失敗整輪停；一輪上限 400 次。
+- 盤點（同一問題還會出現在哪）：個股籌碼 JSON 只有 `stock_chips_data.publish()` 一個產生點（收盤那輪＋推薦發布那幾輪，
+  後者用已存的分點、不抓富邦）；已產生的舊 `docs/stocks/*.json` 因 data_key 多了 branch，第一次收盤會全部重產。沒有其他頁面用分點。
+
+### 資料來源相關
+- 上市／上櫃行情：一律官方 `daily_prices`（TWSE／TPEx 每日流程），只用來篩強勢股、切期間。
+- 富邦分點（非官方，Cody 同意的例外）：只准 `scrapers/fubon_branch.py`（邊界測試擋），那支檔不准有行情欄位。
+- 富邦會擋 python-requests 預設 User-Agent（403）。Cody 選擇帶**誠實標明身分的 UA**（`tw-sector-tracker/1.0 ...`），
+  不冒充瀏覽器；有測試擋「沒帶 UA」與「Mozilla」。不經 FinMind／yfinance。
+
+### 請 Debugger 驗證
+- [ ] 主要功能邏輯正確（對照規格 §3～§6；7717 對照 §2）
+- [ ] 上市/上櫃資料來源沒有混用；富邦只在 fubon_branch.py
+- [ ] 富邦失敗（逾時／403／改版）→ 只有分點區塊顯示「分點資料暫時抓不到」，其他欄位、其他頁面照常
+- [ ] 舊 DB 沒有 `branch_ranges` 表 → 個股籌碼照常產
+- [ ] 回測腳本：`--max-requests` 用完停、再跑從快取續抓不重抓；樣本只取 2024 起（Cody 12/07）
+- [ ] 沒有影響其他模組（全套 pytest：1268 passed, 1 skipped）
+
+### 實際產出（master 真 DB 複本，寫在 scratchpad，沒動 master）
+- `_update_branch_ranges`：強勢股 **49 檔**，新抓 147 段、失敗 0，148 秒（真的連富邦）。第一次用預設 UA 全部 403，
+  熔斷在連續 5 次後停止（5 秒）——這就是加 UA 測試的原因。
+- `publish()`：49 個 JSON 有 `branch`、0 個 error；2330 沒有 `branch`。
+- 7717：低點 11/06（315）→ 高點 12/02（739），+134.6%、18 日，離高點 −10.7%；
+  三段 底部 10/07～11/06、上漲段 11/09～12/02、拉回＋反彈 12/03～12/07。
+  ① 底部收籌碼：台灣摩根士丹利 +38／+379／−102 → 減碼（只有這一家；凱基-台北用 20 日底部掉出前 15，規格已更正）。
+  ② 推升 15 家：離場 3（港商野村 172→−94、凱基-信義 58→−56、凱基-台北 48→−75）、減碼 4（高盛 670→−57、瑞銀 392→−176、
+  大摩、摩根大通）、續抱 3（康和、統一、永豐金證券）、進出不大 5。
+- 頁面：master `docs/` 複本換上新 view JS，headless Chrome 開 `chips.html#stock=7717` 有分點區塊（三大法人之後、董監之前）、
+  2330 沒有。截圖 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\chips_7717.png`。
+- 回測空跑（不打富邦）：2024 起 11,994 個樣本、需約 22,471 個區間 ≈ 6 小時，`--max-requests 3000` 分 7～8 次跑。
+
+### 特別注意
+- 規格驗收原寫 55 檔：另 6 檔（2471、6416、6614、6829、7765、7767）當天才創高、收盤已離高點 10%+，高點後沒有交易日，
+  依 §4 不算。規格已更正為 49。
+- 第一次收盤會多 ~2.5 分鐘抓富邦，之後每天只新抓「拉回＋反彈」那段（約 50 次、1 分鐘）。
+- 回測要 Cody 在 master 資料夾自己跑（會寫 `data/screener.db` 的 branch_ranges）：`python scripts/bt_branch_exit.py --max-requests 3000`。
+
+## [2026-12-07] 強勢股分點離場：修 Debugger 🟡1～4（複驗）
+
+對應 `bug-reports.md`「[2026-12-07] 報告 - 強勢股分點離場」的 🟡。commit `f7012ba0`、`e369b32c`。🟡5 不改（說明即可）。
+
+### 改了什麼
+- 🟡1（Cody 選「晚上推薦那輪重抓」）：`main._update_branch_ranges(..., refresh_latest=True)`：迄日＝最新交易日的「拉回＋反彈」，
+  上次抓的時間早於當天 19:00（`BRANCH_REFRESH_HOUR`）就重抓；`publish_recommend` 在 `_publish_stock_chips` 前呼叫。
+  晚上抓過就不再抓；個股籌碼 data_key 含 branch 的 fetched_at，重抓後會重產。`storage/branch_ranges.fetched_at()` 新增。
+- **順手抓到的測試隔離問題**：`publish_recommend` 的舊測試會呼叫 `_update_branch_ranges`，原本預設 `data/screener.db` →
+  在 dev 跑 pytest 建出了 `data/screener.db`（在 master 跑就會寫真 DB、甚至連富邦）。改成 `BRANCH_DB_PATH` 呼叫當下才讀，
+  `tests/conftest.py` 導到 tmp；`test_default_db_path_is_isolated_in_tests` 擋。dev 建出的檔已刪。
+- 🟡2：回測 20 日報酬用還原價 `aclose`（`recommend.data.adj_multiplier／event_factors`，同個股籌碼）；篩強勢股仍用原始價。
+- 🟡3（Cody 選「都列」）：報告多 ③④「照 §8 字面：離場 vs 續抱」（有離場沒續抱 vs 有續抱沒離場，兩種都有的不算），① ② 不變。
+- 🟡4：`run(start=)` 篩樣本日 ≥ 2024-01-01；底部早於富邦起點另由 `fubon_earliest` 擋。`--start` 意義改成樣本日。
+- 規格 §7、§8 記上決定。
+
+### 資料來源相關
+- 沒變：行情 `daily_prices`；分點只經 `scrapers/fubon_branch.py`；還原用的除權息事件表是既有官方 `data/corporate_events.csv`。
+
+### 請 Debugger 驗證
+- [ ] 🟡1：晚上那輪只重抓「迄日＝最新交易日、19:00 前抓的」拉回段，抓過不再抓；一般收盤不受影響
+- [ ] 在 master 資料夾的情境跑 pytest 不會碰 `data/screener.db`（conftest 隔離）
+- [ ] 🟡2～4：回測報酬是還原價、樣本日從 2024-01 起、③④ 分組正確
+- [ ] 全套 pytest：1273 passed, 1 skipped
+
+### 實際產出（master DB 複本，scratchpad）
+- 把 49 段迄日 12/07 的 fetched_at 改成 17:01 → 一般收盤 `{'stocks': 49, 'fetched': 0}`；晚上那輪 `refresh_latest=True`
+  `{'stocks': 49, 'fetched': 49, 'failed': 0}`（真的連富邦，49 秒）；再跑一次 `fetched: 0`。
+- 回測空跑（不打富邦）：樣本 14,050 個，第一個 2024-01-05、最後 2026-12-07（之前第一個是 2024-03-08）。
+  2330 還原價有 1,629／1,683 天跟原始收盤不同（有套到除權息）。
+- 跑完全套 pytest，dev 沒有再出現 `data/screener.db`。
+
+### 特別注意
+- 明天（12/08）是第一次有晚上重抓；真的要確認 17:00 時富邦有沒有當天資料，可以比 17:00 跟 20:00 那輪抓到的同一段。
+
+## [2026-12-08] 排程與分點回測執行中擋 Windows 閒置睡眠
+
+### 改了什麼
+- 異動檔案：`keep_awake.py`（新）、`scripts/run_scheduled.py`、`scripts/bt_branch_exit.py`、`tests/test_keep_awake.py`（新）、`CLAUDE-developer.md`（harness 表）
+- 起因（Windows 事件紀錄 12/08）：
+  - 02:18 電腦進入睡眠（Application API）。
+  - 之後每次被排程叫醒，沒人碰就幾分鐘睡回去（System Idle）。
+  - 09:05～16:59 一直在睡：盤中排程 09:03 後整天沒跑，分點回測卡住，醒來網路還沒好就連續失敗停掉。
+- 邏輯：`keep_awake()` 用 `SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED)`，離開（含例外）還原成 `ES_CONTINUOUS`；不是 Windows 或 API 失敗就不做事，不影響正事。只擋閒置睡眠，不擋關螢幕和手動睡眠。
+- 套在 `run_scheduled.py` 跟 `bt_branch_exit.py` 的 `__main__`；`main.py` 由排程以子程序呼叫，涵蓋在內。
+- 盤點：
+  - 其他長時間腳本（回補、其他回測）是 Cody 手動開 terminal 跑，人在旁邊，這次沒加。
+  - **執行之間的睡眠擋不了**：盤中排程每 10 分鐘重複觸發，不會叫醒電腦。這要靠交易日不讓電腦睡眠，或改排程／電源設定（需要 Cody 決定，已回報）。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] `keep_awake` 進出跟例外時都會還原
+- [ ] 排程 `__main__` 的退出碼與例外處理行為不變（`sys.exit(code)` 移到 with 外）
+- [ ] 沒有影響其他模組
+
+### 特別注意
+- `powercfg /requests` 要系統管理員權限，非管理員跑不了。
+
+### 實際產出
+真的 Windows API（非管理員）：
+```
+[('0x80000001', '0x80000000'), ('0x80000000', '0x80000001')]
+```
+第一筆：進入時設成「擋睡眠」，回傳的前一個狀態是一般狀態。第二筆：離開時還原，回傳的前一個狀態確認擋睡眠有生效。
+全套 pytest：1278 passed, 1 skipped。
+
+## [2026-12-08] 推薦：加權季線下暫停新倉、族群內依路線數排序、股數照 9% 算
+
+### 改了什麼
+- 異動檔案：
+  - 程式：`recommend/regime.py`（新）、`recommend/daily.py`、`recommend/cards.py`、`recommend/market.py`、`main.py`（`_taiex_history`／`_paused_dates`／`_taiex_vs_ma20(day, hist)`）、`export/recommend_generator.py`
+  - 測試：`tests/test_recommend_regime.py`（新）、`tests/test_recommend_cards.py`、`tests/test_main.py`、`tests/test_recommend_page.py`
+  - 規格：§9、§11、C12、新增 13.18
+- 依據（規格 13.18）：
+  - 上線實盤 56 筆 −1.43R；同一批訊號用 repo 回測重算是 −1.39R，程式跟回測一致。
+  - 加權季線下 112 筆：2025 −0.91R、2026 −1.44R；季線上 +1.25R、+1.14R。均線改 40、90、120 結果都一樣。
+  - 停損出場平均虧 −8.8%。
+  - Cody 2026-12-08「go」。
+- 邏輯：
+  1. 訊號日加權收盤 ≤ 60 日均線（含當天）的日子，訊號不推薦、不記成績單；頁首的失敗率等照原本全部訊號算。抓不到加權就不擋，只記 warning。頁面、Telegram 寫「暫停新倉：今天 N 檔符合條件，不推薦」（`paused_n`）。
+  2. 族群內卡片依路線數由多到少、法人 5 日百分位由高到低排（13.11）；卡片新增 `inst5_pr`。
+  3. 股數＝總資金 × 1% ÷（價 × 9%），伺服器端 `_shares` 跟頁面 JS 一致；卡片「最多虧」改成「停損平均虧」。`BACKTEST_REF` 換成季線上的 2,019 筆。
+- 盤點：
+  - 推薦頁、Telegram、每日報告都從 payload 的 `new` 來，上游已經濾掉。
+  - 頁面原本寫「大盤資訊只給你參考，不會擋掉訊號」、被擋那天寫「收盤後沒有股票符合條件」，這兩句是實際產出抓到的，已改。
+  - **沒改**：`--backtest-recommend` 指令還不會套季線濾網（它沒有加權歷史），`BACKTEST_REF` 是用 scratchpad 腳本算的（13.18 列了腳本）。
+  - 歷史成績單不動：已記的 11～12 月季線下訊號照留。
+
+### 資料來源相關（如有異動）
+- 加權指數用既有的官方 TWSE FMTQIK（`scrapers/taiex.py`），5 個月一次，跟原本頁首用的同一份，沒有多抓。
+
+### 請 Debugger 驗證
+- [ ] 季線下判斷（收盤 ≤ 均線、不足 60 筆不判斷），保留期 3 天內每一天各自判斷
+- [ ] 被擋的訊號沒進 `recommendations`，`paused_n` 只算今天
+- [ ] 卡片排序、股數（頁面 JS 跟伺服器端 329 股一致）
+- [ ] 沒有影響其他模組（每日報告、Telegram）
+
+### 特別注意
+- 被擋的日子 `withdrawn` 比對：集保更新重跑時，前一版的卡片如果當天被季線擋掉（前一版不可能有，因為同一天判斷相同），不會誤報撤回。請確認。
+
+### 實際產出
+用真 DB 只讀組 payload＋頁面＋Telegram，輸出在 scratchpad `review/recommend_*.html`：
+```
+== 2026-12-08: 季線下=True paused_n=0 new=0
+  TG: ['12/08 推薦', 'MA20上 32%｜失敗率 71%｜加權<MA20｜漲停 39 跌停 3', '加權在季線下（低 12.3%），暫停新倉。']
+== 2026-11-04: 季線下=True paused_n=3 new=0
+  TG: [..., '加權在季線下（低 7.7%），暫停新倉：今天 3 檔符合條件，不推薦。']
+  頁面：今天沒有新訊號 加權在季線下，暫停新倉：3 檔符合條件，不推薦。
+== 2026-10-21: 季線下=False paused_n=0 new=2
+  AI伺服器 [('6278', 4, 0.999)]  電子製造服務 [('1569', 3, 0.996)]
+  頁面：6278 台表科 316.5 買幾股 351（10000 ÷ (316.5 × 9%)）停損價 297.51 停損平均虧 1.0 萬
+```
+11/04 被擋的 3 檔（1528、2465、2468）實盤都停損。全套 pytest：1290 passed, 1 skipped。
+
+## [2026-12-09] 推薦：等當天加權指數才發布、回測套季線濾網（複驗 🟡1～3）
+
+### 改了什麼
+- 異動檔案：
+  - 程式：`main.py`（`_taiex_has_day`、`publish_recommend`、`_run_and_publish(…, hist)`、`backtest_recommend_cli`）、`recommend/regime.py`（`drop_paused`）、`scrapers/taiex.py`（`fetch_taiex_history(pause=)`）
+  - 測試：`tests/test_main.py`、`tests/test_recommend_regime.py`、`tests/test_weekly_chips.py`、`tests/conftest.py`
+  - 工作流：`CLAUDE-developer.md` 新增鐵律 7
+- Cody 12/08 定案：「一定會抓到 只是時間的問題而已 沒有數據就等 不要拿舊的」。已寫成鐵律 7，以後不再問。
+- 🟡1＋🟡2：加權抓不到，或抓到的歷史裡沒有訊號日 → 這輪不跑推薦，`waiting` 加「加權指數」，前一版 payload 原封不動，過了發布期限也一樣等。不沿用前一版、不「不擋照發」。原本 `_paused_dates` 抓不到就不擋的退路拿掉了。
+- 🟡3：`--backtest-recommend` 抓整段加權（每月停 1.5 秒），濾掉季線下的訊號；抓不到就報錯，不退回成不濾的結果。
+- 盤點：
+  - 測試原本有一支（`test_weekly_chips`）真的去連 TWSE 抓加權 → `conftest` 改成測試一律不准連，要用的測試自己 patch。
+  - 原本發布期限（23:45）後用已到資料發「暫定」的流程沒動，那是籌碼、集保的規則（11/01 Cody）；加權不走暫定，一律等。
+
+### 資料來源相關（如有異動）
+- 加權指數仍是官方 TWSE FMTQIK，只加了每月之間的停頓。
+
+### 請 Debugger 驗證
+- [ ] 加權沒有訊號日 → 不發、不動前一版，過了發布期限也一樣
+- [ ] `--backtest-recommend` 結果跟 `BACKTEST_REF` 一致
+- [ ] 沒有影響其他模組（每週籌碼重跑、個股籌碼 JSON 照常）
+
+### 特別注意
+- 加權還沒出來的那幾輪，個股籌碼 JSON、分點仍照 `stock_chips_ready` 跑，只有推薦在等。
+
+### 實際產出
+真的 TWSE、master DB 只讀：
+```
+has 12/08: True has 12/09: False
+突破策略：加權季線下濾掉 117 筆訊號
+每筆 1.17R｜勝率 27%｜賺賠比 5.80｜PF 2.13｜前5%占 55%｜單日最大占 5%｜最差10% -12.6%｜最多連虧 31
+樣本內 n 574 1.25R PF 2.35｜樣本外 n 1445 1.14R PF 2.05
+飆股抓到率 46%（333 段）｜踩雷率 22.2%｜必考題 都中
+```
+574＋1445＝2,019 筆，跟 `BACKTEST_REF` {27%、5.80、1.17R、2.13} 完全一致。全套 pytest：1295 passed, 1 skipped。
+
+## [2026-12-09] 修 🔴 測試寫 docs/＋harness：盤中漏跑警告、實盤偏離警告、測試禁連網／禁改 docs
+
+### 改了什麼
+- 🔴（3b4241ed）：`tests/test_main.py::_publish_env` patch `generate_report_html`，不再寫真的 `docs/report.html`、`docs/reports/`。
+- harness（a1ac5991）。依據：Cody「Lauren Tan 有什麼可以優化」，我提 1～3，Debugger 這次 🔴 加了第 4 項。
+  1. **盤中漏跑**：`run_scheduled.record_intraday_run` 盤中跑完 main.py 記一輪，寫 `logs/intraday_runs.json`、換日重算。收盤（close）那輪拿鎖之前先檢查 `intraday_shortfall_message`，今天 < 25 輪（正常約 37）就發 Telegram，不管這輪收盤成敗。
+  2. **實盤偏離回測**：`scorecard.summary` 加 `recent`，是依出場日最近 20 筆已出場的平均 R；`drift_note` 在平均 R < 0 時回警告文字（不滿 20 筆不判斷），放在推薦頁大盤區最上面和 Telegram 推薦訊息標題下。
+  3. **測試禁連網**：`conftest` 換掉 `socket.getaddrinfo`／`socket.socket.connect`，連非本機直接 RuntimeError。這一擋就抓到 `test_fetch_quote_refuses_taiwan_symbols` 真的打了 Yahoo（`^SOX`）→ 改 `us_market.fetch_quotes` 先檢查全部代號，有不允許的就整批不抓。
+  4. **測試禁改 docs/**：`pytest_sessionstart` 記錄 repo `docs/` 每個檔的大小和修改時間，`pytest_sessionfinish` 比對，有新增或改動就印出檔名、整輪 exit 1。
+- 盤點：
+  - `intraday_runs.json` 預設路徑原本在函式定義時就固定，測試寫到了 dev 的 `logs/`（gitignored，已刪）→ 改成呼叫時才讀，`conftest` 導到 tmp，預設今天 99 輪。
+  - `drift_note` 現在就會觸發（真資料 −1.70R），而且季線下不出新訊號，警告會掛一陣子，這是預期的。
+
+### 資料來源相關（如有異動）
+- 無新來源。`us_market` 只是提早檢查代號。
+
+### 請 Debugger 驗證
+- [ ] 原本的 🔴 測試不再寫 `docs/`（在 debug 有 data 的環境跑）
+- [ ] docs 防護：故意寫 docs 的測試會讓 pytest exit 1
+- [ ] 禁連網不影響本機連線
+- [ ] 排程 intraday／close 流程和既有通知不變
+
+### 特別注意
+- 發佈時間如果在盤中，當天的盤中輪數會不完整，收盤可能誤報一次。最好在 09:00 前發佈。
+
+### 實際產出
+master DB 只讀：
+```
+recent: {'n': 20, 'mean_r': -1.7}
+drift: 實盤最近 20 筆平均 −1.70R，明顯差於回測 +1.17R，策略可能失效，請檢查。
+12/08 盤中: 盤中排程今天只跑了 0 輪（正常約 37 輪，至少 25 輪）。電腦可能睡著了或排程有問題，盤中網頁沒更新。
+```
+docs 防護實測：暫時放一支寫 `docs/_probe.txt` 的測試 → `exit=1`，印出「[docs 防護] 測試改了 repo 的 docs/（1 個檔…）：_probe.txt」（測試檔和 probe 已刪）。
+全套 pytest：1305 passed, 1 skipped。
+
+## [2026-12-09] harness 🟡1～2：docs 防護抓刪檔、盤中輪數說明
+
+### 改了什麼
+- 異動檔案：`tests/conftest.py`、`tests/test_harness_alerts.py`、`scripts/run_scheduled.py`
+- 🟡1：`docs_changes` 改成比對前後兩份清單的聯集，新增、改動、刪除都抓得到；測試補了刪檔的情況。
+- 🟡2：警告文字「正常約 37 輪」改成「約 34 輪」（你 12/04 實測）。門檻 25 不變。
+- 🟡3（盤中發佈會誤報）：這次是 00:xx 發佈的，沒有影響，不改。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] 刪掉 docs 裡的檔 → pytest exit 1
+- [ ] 沒有影響其他模組
+
+### 特別注意
+- 無
+
+### 實際產出
+`intraday_shortfall_message(2026-12-08)`：「盤中排程今天只跑了 0 輪（正常約 34 輪，至少 25 輪）。電腦可能睡著了或排程有問題，盤中網頁沒更新。」
+全套 pytest：1305 passed, 1 skipped。
+
+## [2026-12-09] 族群連漲因子＋推薦頁族群連漲觀察＋逆轟出場改用突破策略出場
+
+### 改了什麼
+- 規格：`docs/superpowers/specs/2026-12-09-sector-streak-and-nigong-exit.md`（Cody「go 1 2 3 都做」）
+- 2e519bda（研究）：`research/factors.py` 新增 `sector_up_streak`、`up_with_volume`、`streak3_up_volume`。族群因子的簽名是 `(panel, smap)`，透過 `fx.compute` 分派；`evaluate.event_study`；`run_factor_eval` 多印事件研究；`docs/factor.md` §10。
+- aa4e3da4（推薦頁）：`recommend/streak_watch.py`，payload 加 `streak_watch`；推薦頁在新訊號和一字鎖之間加「族群連漲觀察」表格。不記成績單、不發 Telegram。
+- c060324b（逆轟）：`recommend/nigong_track.py`。
+  - 收盤那輪（`not realtime`）把「進場候選」記進 `recommendations`（strategy＝逆轟）；持有中、等進場的股票不重複記。
+  - `positions()` 用 daily_prices 原始價即時判斷出場：6% 停損、高點回落 20%、60 天。
+  - `determine_final_label` 的出場改看 `exit_hit`，三原則不再觸發；證據欄改列停損線、回落線、持有天數。
+  - 頁面新增「持有追蹤」表和實盤成績。
+  - `main.NIGONG_DB_PATH`，conftest 導到 tmp。
+- 盤點：
+  - `recommendations` 其他讀取點（summary／detail／withdraw）都有帶 strategy，不會混進突破策略成績。
+  - `refresh()` 會把逆轟的列一起用還原價算到出場，這是預期行為。
+  - `signals.py` 第 421 行用 exit_3_rule 判斷強弱分級，沒動。
+
+### 資料來源相關（如有異動）
+- 無新來源。持有追蹤讀 `daily_prices`，是每日流程的官方資料。
+
+### 請 Debugger 驗證
+- [ ] 族群連漲因子沒有前視（測試有，請用真資料抽查一個族群的連漲天數）
+- [ ] 觀察名單：用 DB 複本抽查 10/21，面板族群連漲 4 天，4960／3673／6456 量比 ≥1.5
+- [ ] 逆轟：在 DB 複本插一筆訊號，持有中／停損當天／之後不列，這三種情況都對；收盤才記、盤中不記
+- [ ] 突破策略成績單、推薦頁沒被逆轟的列影響
+- [ ] 逆轟頁其他分頁、標籤沒變（只有出場條件改了）
+
+### 特別注意
+- 上線後要等第一個收盤記到進場候選，持有追蹤才會有資料；隔天開盤才算進場。
+- 觀察名單的回測優勢很小（好行情 +9.0% vs 股票池 +7.2%），頁面上有寫。
+
+### 實際產出
+DB 複本（scratchpad，用完已刪）：
+```
+streak_watch 2026-10-21：3 檔
+  4960 誠美材 面板 連漲4天 族群+2.22% 今天+0.98% 量比6.12
+  3673 TPK-KY 面板 連漲4天 族群+2.22% 今天+4.70% 量比1.74
+  6456 GIS-KY 面板 連漲4天 族群+2.22% 今天+9.94% 量比1.52
+streak_watch 2026-11-27、2026-12-08：0 檔
+逆轟持有（插入 6456@11/12、2330@11/25、3673@12/05，看 12/08）：
+  2330 持有中 11/26 進場 2150 收 2130 −0.93% 停損 2021 回落線 1852 持有 9 天
+  3673 持有中 12/07 進場 51.60 收 50.90 −1.36% 停損 48.50 回落線 41.28 持有 2 天
+  6456：11/16 停損（收 91.4 ≤ 99.64），11/17 起不列
+因子 RankIC（10 日、族群層）sector_up_streak 樣本內 +0.060／樣本外 −0.007
+```
+全套 pytest：1332 passed, 1 skipped。
+
+## [2026-12-09] 族群連漲／逆轟 🟡1～4
+
+### 改了什麼
+- 異動檔案：recommend/streak_watch.py、export/recommend_generator.py、export/momentum_generator.py、main.py、research/factors.py、規格補記，以及測試
+- 🟡1：頁面引用的數字用頁面同一口徑（`_sector_streaks`：流動性夠的成員、還原價）重算。2025 起、加權在季線上的日子，之後 20 日平均：連漲3＋帶量 +5.8%、股票池 +3.2%、只看帶量漲 +4.6%。說明文字和 docstring 都已更新，研究口徑的數字頁面不再引用。
+- 🟡2：研究面板是原始價，這次沒改，在 docstring 和規格補記寫明這個限制（其他價格因子也是同一個限制）。
+- 🟡3：出場當天，證據第一行改寫「出場：MM/DD 進場 價」。
+- 🟡4：`_nigong_positions` 用 `_load_universe_map` 補股名，持有追蹤表在掃描結果沒有這檔時改用這個股名。等進場那列的 colspan 改成 7（表格有 9 欄）。
+
+### 資料來源相關（如有異動）
+- 無
+
+### 請 Debugger 驗證
+- [ ] 頁面數字跟你自己用頁面口徑算的一致（+5.8／+3.2／+4.6）
+- [ ] 出場當天的證據、股名補值
+
+### 特別注意
+- 無
+
+### 實際產出
+頁面口徑重算（master DB 只讀，2025-01 起，加權在季線上的日子）：
+```
+20日%   全部 3.17   帶量漲 4.64   連漲3+帶量 5.82   （n 133415／15582／5147）
+好段季線上：7.38／9.12／9.93；26/6後季線上：−5.74／−7.33／−8.43
+```
+全套 pytest：1333 passed, 1 skipped。
+
+## [2026-12-13] 請 Debugger 實作：回測結論分級（research/verdict.py）＋鐵律 7「結論不准說滿」
+
+**Cody 12/13 指定由 Debugger 實作（例外授權改程式）**：在 debug 分支 commit 後告訴 Developer，Developer `git merge debug` 收回 dev、review 後發佈。
+
+### 為什麼
+12/13 平台突破 vs 創波段高爆量回測（scratchpad 研究，沒進程式），Developer 對 Cody 說了「季線濾網有用」「隔天開低是買點」「最穩」。
+Cody 要求重新 review 後才發現：
+- 程式錯：`~newhigh`／`~ran` 遇缺值（新股沒 120／60 日歷史）變 True，新股混進組；B 子組各自去重複，子組加總 > 母組。
+- 沒做顯著性：修正後按月群集 t 只有 B2（季線上、第一次帶量創 120 日高、前 60 日漲 <30%）t=2.69，其他都 <2。
+Cody：「把話容易說滿的錯誤點記錄在工作流上面」。鐵律 1：只寫文件不算修好，要有程式強制。
+
+### 要做什麼
+1. **新增 `research/verdict.py`**（純函式，不連網、不碰 DB）：
+   - `grade(values, dates, split=None) -> dict`：values＝每筆樣本的報酬（或超額報酬），dates＝訊號日。
+     回傳 `n`、`mean`、`t`（按「月」群集的 t：每月殘差加總平方和開根號 / n）、`first_half_mean`、`second_half_mean`
+     （split 預設樣本日期中位數；兩半各自平均）、`label`。
+   - `label` 規則（常數放檔案最上面）：
+     - n < 30 → 「樣本太少」
+     - 兩半平均正負號不同 → 「沒有證據」
+     - |t| ≥ 2 且兩半同號且 n ≥ 100 → 「可信」
+     - 其他 → 「方向一致、沒證實」
+   - `grade_table(df, value_col, date_col, group_cols)`：依組別算 grade，回傳 DataFrame（含 label 欄），給報表用。
+2. **`scripts/bt_branch_exit.py` 的 `summarize()` 報表加「t」「等級」欄**（對 20 日報酬；③④ 的「離場 vs 續抱」另外對差距給一行等級即可，做法自己決定，寫清楚）。
+3. **`CLAUDE-developer.md`**：
+   - 「鐵律」加第 7 條：**研究／回測結論不准說滿（2026-12-13）**——報結論前先自查程式（取反條件遇缺值、去重複／分組先後、未來資料、
+     倖存者偏差、抽一筆手算）；每個結論附 `research.verdict` 的等級；只有「可信」能說「有用／比較好」，其他只能說「方向一致、沒證實」或「沒有證據」；
+     不替沒證實的結果編原因。
+   - 「失敗 → 強制對照表」append 一列：`| 12-13 | 回測沒自查程式、沒做顯著性就說「有用／最穩／買點」，Cody 追問才發現兩個程式錯、結論只剩一個站得住 | research/verdict.py 等級欄（回測報表必附）＋鐵律 7 |`
+   - 改完 `CLAUDE-developer.md` 也同步本地 `CLAUDE.md`（dev 資料夾那份由 Developer 自己 cp，你不用動）。
+4. **測試** `tests/test_research_verdict.py`：四種 label 各一個案例、月群集（同月多筆不會讓 t 變大很多：同一個月複製 10 份樣本，t 不應跟獨立樣本一樣暴增）、
+   缺值處理（values 有 NaN 要先丟掉並反映在 n）。`bt_branch_exit` 報表有等級欄的測試。
+5. 全套 `python -m pytest -q` 要過；只動上面這些檔。
+
+### 實際產出（Developer 12/13 用真 DB 唯讀算的，給你對數字用）
+腳本 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\bt_platform_vs_high.py`，輸出 `...\scratchpad\bt_pv_review.txt`。
+季線上、20 日超額、按月群集 t：
+```
+A 窄平台量縮後突破（沒過波段高）  n=523  −0.50%  t=−0.76
+B 創波段高爆量（全部）           n=1198 +1.11%  t=1.26
+B 收高檔                         n=860  +1.43%  t=1.46
+B 隔天開低                       n=199  +1.08%  t=0.48
+B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t≥2
+```
+做好的 `grade()` 對這幾組應該給：B2「可信」（前半 2020-23 +1.04／後半 2024-26 +1.91 同號）；A「方向一致、沒證實」或「沒有證據」（看兩半：前半 −1.00、後半 +0.13 → 不同號 → 沒有證據）。
+
+### 請 Debugger 驗證（實作完自己驗，報告寫進 bug-reports.md）
+- [ ] label 規則照上面，邊界（t 剛好 2、n 剛好 30／100）有測
+- [ ] 群集 t 不會因為同月重複樣本膨脹
+- [ ] bt_branch_exit 報表有等級欄，舊的 `test_bt_branch_exit.py` 還過
+- [ ] 鐵律 7 跟對照表那列有寫、是 append 不是改舊列
+
+## [2026-12-14] 桌電接手：第 1 期 H2／H2b／H2c
+
+- Cody 已確認 H2b＋H2c 合併預覽。筆電獨立驗收見 `bug-reports.md` 的 H2／H2-R1／H2b／H2c 段落。本次將桌電 `origin/master` `99e45d1c` 合入 `laptop`；兩邊的報告和交接原文均保留，產出頁面與個股 JSON 的 Git 版本與桌電基線逐位元相同。
+- **合併處理。** 個股 JSON 同時保留 v2、最近一年原始 OHLCV 和桌電強勢股分點欄位。桌電的分點辨識仍讀 260 日曆天的資料，分點抓取時間仍會觸發快取重產。分點「減碼」及「也是底部收籌碼」原是琥珀色，依 §11 的配色限制改為灰文字。分點判定、數字和排序沿用桌電版本。
+- **實際產出。** 用筆電 2026-10-22 的暫存資料庫副本重產 1,041 份個股 JSON，所有 OHLCV 都與 Cody 已核准的筆電預覽逐列相同。2330 仍為 243 根，第二次同 key 沒重產。資料庫副本和來源 SHA 均一致。全套 pytest 1,403 passed、1 個 Windows-only 跳過、3 則既有警告。H2b v1 升 v2、同一 JSON 同時有 K 線與分點、分點重產和分點中性色測試皆通過。
+- **桌電驗收。** 桌電 Developer 依 CLAUDE 的收件流程先審查 `origin/laptop`、合入 `dev`，再交桌電 Debugger。請用桌電資料在暫存產頁核對首頁、籌碼與形態，實測個股 K 線 3／6／9／12 月、方向色／燈號、分點資料並存及舊存檔，核對正式桌電的頁首 healthcheck。桌電 Debugger 通過後才發佈到 `master`。
+- **既有差異。** 390px 形態「研究總覽」在同實際資料的舊版與新版都會橫向溢位（390／560），預設「做多候選」正常。請分列記錄，修正期程待 Claude Code 確認。

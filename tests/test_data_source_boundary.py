@@ -29,6 +29,11 @@ YAHOO_STRINGS = ("finance.yahoo.com",)
 YAHOO_ALLOWED_FILES = {"scrapers/us_market.py"}
 SOURCE_ALLOWED_DEFS = {"scrapers/chips.py": {"FINMIND_TOKEN"}}  # token 從 .env 讀，定義在這
 
+# 富邦分點（2026-12-07 Cody 同意的例外，規格 2026-12-07-branch-exit.md §7）：只准 scrapers/fubon_branch.py，
+# 只抓分點；那支檔不准出現行情欄位（不准拿來抓股價）。只放一個字串：同一網址含兩個字串會被記兩次。
+FUBON_STRINGS = ("fbs.com.tw",)
+FUBON_ALLOWED_FILES = {"scrapers/fubon_branch.py"}
+
 
 def _py_files():
     for p in sorted(ROOT.rglob("*.py")):
@@ -54,7 +59,7 @@ def _names(node):
         for a in node.names:
             yield from a.name.split(".")
     elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-        for s in SOURCE_STRINGS + YAHOO_STRINGS:
+        for s in SOURCE_STRINGS + YAHOO_STRINGS + FUBON_STRINGS:
             if s in node.value:
                 yield s
 
@@ -80,6 +85,9 @@ def _violations():
             if name in YAHOO_STRINGS:
                 if rel not in YAHOO_ALLOWED_FILES:
                     bad.append(f"{rel}:{line} 用到 Yahoo 行情（只准 scrapers/us_market.py 抓美股／ADR）")
+            elif name in FUBON_STRINGS:
+                if rel not in FUBON_ALLOWED_FILES:
+                    bad.append(f"{rel}:{line} 用到富邦分點來源（只准 scrapers/fubon_branch.py）")
             elif name in SOURCE_NAMES or name in SOURCE_STRINGS:
                 if rel in SOURCE_ALLOWED_FILES or name in SOURCE_ALLOWED_DEFS.get(rel, set()):
                     continue
@@ -140,3 +148,22 @@ def test_us_market_has_no_taiwan_symbols():
     assert not bad, f"scrapers/us_market.py 出現台股代號 {bad}；台股走 TWSE／TPEx 官方"
     from scrapers.us_market import ALLOWED_SYMBOLS
     assert not [s for s in ALLOWED_SYMBOLS if s.upper().endswith((".TW", ".TWO"))]
+
+
+def test_boundary_detects_fubon_outside_branch_scraper(tmp_path, monkeypatch):
+    (tmp_path / "scrapers").mkdir()
+    (tmp_path / "scrapers" / "twse.py").write_text("U = 'https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm'\n",
+                                                  encoding="utf-8")
+    (tmp_path / "scrapers" / "fubon_branch.py").write_text("U = 'https://fubon-ebrokerdj.fbs.com.tw/z'\n",
+                                                          encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    assert _violations() == ["scrapers/twse.py:1 用到富邦分點來源（只准 scrapers/fubon_branch.py）"]
+
+
+def test_fubon_scraper_fetches_no_prices():
+    """fubon_branch 只抓分點：檔案裡不能有行情欄位名稱（close／open／high／low／volume）。"""
+    tree = ast.parse((ROOT / "scrapers" / "fubon_branch.py").read_text(encoding="utf-8"))
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {
+        n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    bad = names & {"close", "open", "high", "low", "volume", "daily_prices"}
+    assert not bad, f"scrapers/fubon_branch.py 出現行情欄位 {bad}；股價只走 TWSE／TPEx 官方"

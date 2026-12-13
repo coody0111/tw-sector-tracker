@@ -91,7 +91,7 @@ th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
 .empty{padding:13px 14px;background:var(--ui-panel);border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius)}
 .rp .alert{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid var(--ui-accent);border-radius:4px;color:var(--ui-accent);font-size:.72rem}
 @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}.rp-picker{justify-content:flex-start}}
-</style></head><body><header class="ui-topbar" data-ui="4d22425f10"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">每日報告</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html" aria-current="page">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票代號或名稱" placeholder="搜尋股票代號或名稱" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="股票搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-02（週三）｜更新 12/02 22:00</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+</style></head><body><header class="ui-topbar" data-ui="bc780e397b"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">每日報告</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html" aria-current="page">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-02（週三）｜更新 12/02 22:00</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
 (function(){
   const tools = document.querySelector('.ui-tools');
   if (!tools) return;
@@ -131,15 +131,16 @@ th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
       return response.json();
     }).then(data => {
       if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-      const stocks = new Map();
-      for (const members of Object.values(data)) {
+      const stocks = new Map(), sectors = [];
+      for (const [sector, members] of Object.entries(data)) {
         if (!Array.isArray(members)) continue;
+        if (sector) sectors.push(sector);
         for (const stock of members) {
           if (stock && typeof stock.stock_id === 'string' && stock.stock_id &&
               typeof stock.name === 'string' && !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, stock);
         }
       }
-      return [...stocks.values()];
+      return {stocks: [...stocks.values()], sectors};
     }).catch(() => null);
     return request;
   }
@@ -152,23 +153,29 @@ th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
     active = -1;
   }
   async function update() {
-    const stocks = await readIndex();
+    const index = await readIndex();
     if (document.activeElement !== input) return;
     const query = input.value.trim().toLocaleLowerCase('zh-TW');
     close();
-    const matches = query && stocks ? stocks.filter(stock =>
-      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 8) : [];
+    // 族群（連到族群績效）在前，股票（連到個股籌碼）在後，最多 8 筆
+    const sectorMatches = query && index ? index.sectors.filter(name =>
+      name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 3).map(name =>
+      ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
+    const stockMatches = query && index ? index.stocks.filter(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).map(stock =>
+      ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
+    const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {
-      if (stocks === null || query) {
-        status.textContent = stocks === null ? '搜尋資料尚未產生' : '找不到符合的股票';
+      if (index === null || query) {
+        status.textContent = index === null ? '搜尋資料尚未產生' : '找不到符合的股票或族群';
         status.hidden = false;
       }
       return;
     }
-    options = matches.map((stock, index) => {
+    options = matches.map((match, index) => {
       const link = document.createElement('a');
-      link.href = root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id);
-      link.textContent = stock.stock_id + ' ' + stock.name;
+      link.href = match.href;
+      link.textContent = match.text;
       link.id = 'ui-stock-option-' + index;
       link.tabIndex = -1;
       link.setAttribute('role', 'option');

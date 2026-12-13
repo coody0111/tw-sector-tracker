@@ -66,6 +66,20 @@ def refresh(con, features: pd.DataFrame) -> int:
     return len(open_rows)
 
 
+RECENT_N = 20       # 實盤 vs 回測：最近 20 筆已出場（2026-12-09 harness：實盤連虧 7 週沒人發現）
+DRIFT_FLOOR = 0.0   # 最近 20 筆平均 R 低於 0 就警告（回測 +1.17R）
+
+
+def drift_note(s: dict, backtest_r: float) -> str | None:
+    """最近 RECENT_N 筆已出場平均 R < DRIFT_FLOOR → 警告文字；不滿 RECENT_N 筆不判斷。"""
+    r = (s or {}).get("recent") or {}
+    if r.get("n", 0) < RECENT_N or r.get("mean_r") is None or r["mean_r"] >= DRIFT_FLOOR:
+        return None
+    sign = "−" if r["mean_r"] < 0 else "+"
+    return (f"實盤最近 {r['n']} 筆平均 {sign}{abs(r['mean_r']):.2f}R，明顯差於回測 +{backtest_r:.2f}R，"
+            "策略可能失效，請檢查。")
+
+
 def summary(con, strategy: str) -> dict:
     """已出場的成績總覽＋持有中筆數＋分型態／按月（按推薦月份）。"""
     df = con.execute("SELECT * FROM recommendations WHERE strategy = ?", [strategy]).df()
@@ -77,6 +91,8 @@ def summary(con, strategy: str) -> dict:
     closed = closed.assign(month=pd.to_datetime(closed["signal_date"]).dt.strftime("%Y-%m"))
     out["by_type"] = [{"type": k, **_core(g)} for k, g in closed.groupby("type")]
     out["by_month"] = [{"month": k, **_core(g)} for k, g in closed.groupby("month")]
+    last = closed.sort_values(["exit_date", "signal_date", "stock_id"]).tail(RECENT_N)
+    out["recent"] = {"n": len(last), "mean_r": None if last.empty else round(float(last["r_multiple"].mean()), 2)}
     return out
 
 

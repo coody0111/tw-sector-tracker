@@ -50,3 +50,19 @@ def test_card_uses_adjusted_since_and_shows_adjusted_signal_close():
     assert c["since_signal_pct"] == 0.0
     plain = build_cards(_feat([100.0] * 70 + [110.0, 100.0]), _sig("6672", sig_day), today)[0]
     assert plain["status"] == "失效" and plain["signal_close_adj"] is None
+
+
+def test_group_by_sector_sorts_cards_by_routes_then_inst_percentile():
+    """13.11：路線數→法人百分位兩段都贏隨機（2026-12-08 Cody「go」：照這個排）。"""
+    cards = [{"meta_sector": "PCB", "stock_id": "a", "n_routes": 1, "inst5_pr": 0.99},
+             {"meta_sector": "PCB", "stock_id": "b", "n_routes": 3, "inst5_pr": 0.91},
+             {"meta_sector": "PCB", "stock_id": "c", "n_routes": 3, "inst5_pr": 0.97},
+             {"meta_sector": "PCB", "stock_id": "d", "n_routes": 2, "inst5_pr": None}]
+    assert [c["stock_id"] for c in group_by_sector(cards)[0]["cards"]] == ["c", "b", "d", "a"]
+
+
+def test_card_carries_inst_percentile():
+    f = _feat([100.0] * 72)
+    f["inst5_pr"] = 0.955
+    c = build_cards(f, _sig("6672", f["date"].iloc[-1]), f["date"].iloc[-1])[0]
+    assert c["inst5_pr"] == 0.955

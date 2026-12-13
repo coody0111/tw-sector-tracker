@@ -555,9 +555,17 @@ def backtest_recommend_cli(start: str = "2025-01-01", split: str = "2026-01-01")
     bad_days = [d for d in feats["date"].drop_duplicates() if not is_trading_day(d.date().isoformat())]
     end = feats["date"].max() - pd.offsets.BDay(30)
     eps = winner_episodes(feats, start=start, end=str(end.date()))
+    # 加權季線下不推薦（13.18）：回測跟上線一樣濾掉；加權抓不到就報錯，不退回成不濾的結果（鐵律 7）
+    from recommend.regime import below_ma_dates, drop_paused
+    last = feats["date"].max().date()
+    months = (last.year - int(warmup_start[:4])) * 12 + last.month - int(warmup_start[5:7]) + 1
+    paused = below_ma_dates(fetch_taiex_history(last, months=months, pause=1.5))
     for strat in ALL_STRATEGIES:
         sig = strat.scan(feats)
         sig = sig[sig["date"] >= pd.Timestamp(start)]
+        n_all = len(sig)
+        sig = drop_paused(sig, paused)
+        logger.info("%s：加權季線下濾掉 %d 筆訊號", strat.name, n_all - len(sig))
         r = report(run_trades(feats, sig, exclude_dates=bad_days), split_date=split)
         logger.info("=== %s：訊號 %d、已出場 %d、交易日 %d ===", strat.name, len(sig), r["n"], r["days"])
         logger.info("每筆 %.2fR｜勝率 %.0f%%｜賺賠比 %.2f｜PF %.2f｜前5%%占 %.0f%%｜單日最大占 %.0f%%｜最差10%% %.1f%%｜最多連虧 %d",
@@ -689,11 +697,32 @@ def _latest_heat() -> dict | None:
         return None
 
 
-def _taiex_vs_ma20(day: date) -> dict:
-    """推薦頁頁首的加權指數 vs MA20（收盤流程不再跑推薦，這裡自己抓；失敗就留空）。"""
+def _taiex_history(day: date) -> list | None:
+    """到 day 為止的加權收盤（由舊到新）；抓不到回 None。"""
     try:
         # months 是含當月的日曆月：4 個月在過年後的月初湊不滿 60 筆（2025-04-08 只有 59 筆），5 個月歷史最少 72 筆
-        hist = [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+        return [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+    except Exception as exc:
+        logger.warning("加權指數抓取失敗：%s", exc)
+        return None
+
+
+def _taiex_has_day(hist: list | None, day: date) -> bool:
+    """加權歷史有訊號日那天才能判斷季線；沒有就等下一輪（鐵律 7，2026-12-08 Cody：沒有數據就等，不要拿舊的）。"""
+    return bool(hist) and any(str(r["date"])[:10] == day.isoformat() for r in hist)
+
+
+def _paused_dates(hist: list) -> frozenset:
+    """加權在季線下的日子：推薦暫停新倉（recommend.regime，2026-12-08 Cody）。呼叫端先用 _taiex_has_day 確認有資料。"""
+    from recommend.regime import below_ma_dates
+    return frozenset(below_ma_dates(hist))
+
+
+def _taiex_vs_ma20(day: date, hist: list | None = None) -> dict:
+    """推薦頁頁首的加權指數 vs MA20（收盤流程不再跑推薦，這裡自己抓；失敗就留空）。hist：已抓好的 _taiex_history。"""
+    try:
+        if hist is None:
+            hist = _taiex_history(day) or []
         if len(hist) < 20:
             return {}
         closes = [r["close"] for r in hist[-20:]]
@@ -745,11 +774,18 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
               and (_weekly_done(prev, day) or past_deadline(datetime.now(), day, is_trading_day))):
             logger.info("個股推薦 %s 已用完整資料發布過、沒有新資料，跳過", day)
         else:
-            out = _run_and_publish(day, prev if same_day else None, push, waiting)
+            hist = _taiex_history(day)
+            if _taiex_has_day(hist, day):
+                out = _run_and_publish(day, prev if same_day else None, push, waiting, hist)
+            else:      # 季線判斷要當天加權；沒有就等，過了發布期限也等（鐵律 7）
+                logger.warning("個股推薦 %s 還沒有當天加權指數，這輪不發（下次排程再試）", day)
+                out["waiting"] = [*waiting, "加權指數"]
     finally:
         weekly_failures: list = []
         out["weekly_chips"] = _sync_weekly(push, weekly_failures)
         # 籌碼資料有新的（個股籌碼 JSON 真的重寫了）才重產籌碼分析頁，兩樣一起 push 一次（2026-12-01 Cody）
+        if stock_chips_ready:     # 17:00 那輪富邦可能還沒有當天分點，晚上重抓當天那段（失敗只記 log）
+            _update_branch_ranges(False, refresh_latest=True)
         if stock_chips_ready and _publish_stock_chips(push=False):
             _rebuild_chips_page(chips_day)
             if push:
@@ -850,6 +886,131 @@ def _sync_weekly(push: bool, push_failures: list | None = None) -> dict | None:
     return None
 
 
+BRANCH_MAX_REQUESTS = 400          # 一輪最多打富邦幾次（55 檔 × 3 段 ≈ 165；第一天全新也夠）
+BRANCH_MAX_CONSECUTIVE_FAILS = 5   # 連續失敗幾次就整輪停（富邦掛了，不要每檔等 20 秒逾時）
+# 17:00 收盤那輪抓的時候，富邦不一定有當天分點（Debugger 🟡1）：迄日＝最新交易日的「拉回＋反彈」那段，
+# 在晚上推薦那輪（refresh_latest）重抓一次——上次抓的時間早於當天這個鐘點才重抓（Cody 2026-12-07）。
+BRANCH_REFRESH_HOUR = 19
+BRANCH_DB_PATH = "data/screener.db"   # 呼叫當下才讀：tests/conftest.py 會導到 tmp，測試不能碰真的 DB
+NIGONG_DB_PATH = "data/screener.db"   # 逆轟持有追蹤（同上，測試導到 tmp）
+
+
+def _nigong_positions(day: str) -> tuple[dict, dict | None]:
+    """逆轟持有追蹤：(持有中／今天出場的部位, 實盤成績)。讀不到就回空的，頁面照常產生。"""
+    from recommend.nigong_track import STRATEGY, positions
+    from recommend.scorecard import ensure_table, summary
+    try:
+        con = connect_rw(NIGONG_DB_PATH)
+        try:
+            ensure_table(con)
+            from screener.signals import _load_universe_map
+            names = _load_universe_map()
+            pos = {sid: {**p, "stock_name": names.get(str(sid), {}).get("stock_name", "")}   # 不在掃描結果的也有股名
+                   for sid, p in positions(con, day).items()}
+            return pos, summary(con, STRATEGY)
+        finally:
+            con.close()
+    except Exception as exc:
+        logger.warning("逆轟持有追蹤讀取失敗：%s", exc)
+        return {}, None
+
+
+def _nigong_record(decision_table: list, day: str, positions: dict) -> int:
+    """收盤那輪把進場候選記進成績單（持有中／等進場的不重複記）。"""
+    from recommend.nigong_track import record_candidates
+    held = {sid for sid, p in positions.items() if p.get("state") in ("持有中", "等進場")}
+    con = connect_rw(NIGONG_DB_PATH)
+    try:
+        return record_candidates(con, decision_table, day, held)
+    finally:
+        con.close()
+
+
+def _branch_period_needed(con, sid: str, period: str, start, end, latest, refresh_latest: bool) -> bool:
+    from storage import branch_ranges as br
+    if not br.has_range(con, sid, start, end):
+        return True
+    if not (refresh_latest and period == "after" and end == latest):
+        return False
+    return br.fetched_at(con, sid, start, end) < datetime.combine(end, datetime.min.time()).replace(
+        hour=BRANCH_REFRESH_HOUR)
+
+
+def _branch_todo(db_path: str, refresh_latest: bool = False) -> tuple[int, list]:
+    """強勢股的三段區間裡要抓的 → (強勢股檔數, [(股號, [(段, 起, 迄), ...]), ...])：沒抓過的，加上
+    refresh_latest 時當天傍晚前抓的「拉回＋反彈」。只開一下連線就關，抓富邦的幾分鐘不佔 DB（Telegram 查股也要用）。"""
+    from processors.branch_exit import PERIODS, find_swing
+    from storage import branch_ranges as br
+    con = connect_rw(db_path)
+    try:
+        br.ensure_table(con)
+        px = con.execute("SELECT stock_id, date, high, low, close, volume FROM daily_prices "
+                         "WHERE date >= (SELECT max(date) FROM daily_prices) - INTERVAL 260 DAY").df()
+        px["date"] = pd.to_datetime(px["date"]).dt.date
+        latest = px["date"].max()
+        stocks, todo = 0, []
+        for sid, g in px.groupby("stock_id"):
+            swing = find_swing(g)
+            if swing is None:
+                continue
+            stocks += 1
+            need = [(p, *swing["periods"][p]) for p in PERIODS
+                    if _branch_period_needed(con, sid, p, *swing["periods"][p], latest, refresh_latest)]
+            if need:
+                todo.append((sid, need))
+        return stocks, todo
+    finally:
+        con.close()
+
+
+def _save_branch_range(db_path: str, sid: str, start, end, rows: list) -> None:
+    from storage import branch_ranges as br
+    con = connect_rw(db_path)
+    try:
+        br.save_range(con, sid, start, end, rows, datetime.now())
+    finally:
+        con.close()
+
+
+def _update_branch_ranges(realtime: bool, db_path: str | None = None,
+                          max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False) -> dict:
+    """強勢股分點（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
+    存 branch_ranges；晚上推薦那輪 refresh_latest=True，重抓當天的「拉回＋反彈」。
+    某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
+    失敗只記 log，不影響頁面與推薦。回傳 {"stocks", "fetched", "failed"}。"""
+    out = {"stocks": 0, "fetched": 0, "failed": 0}
+    if realtime:
+        return out
+    db_path = db_path or BRANCH_DB_PATH
+    from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range
+    try:
+        out["stocks"], todo = _branch_todo(db_path, refresh_latest)
+        streak = 0
+        for sid, need in todo:
+            for period, start, end in need:
+                if out["fetched"] + out["failed"] >= max_requests:
+                    logger.warning("分點：這輪已打 %d 次富邦，剩下的下次收盤再抓", max_requests)
+                    return out
+                try:
+                    rows = fetch_range(sid, start, end)
+                except (FubonFetchError, FubonLayoutError) as exc:
+                    out["failed"] += 1
+                    streak += 1
+                    logger.warning("分點 %s %s 抓不到：%s", sid, period, exc)
+                    if streak >= BRANCH_MAX_CONSECUTIVE_FAILS:
+                        logger.error("分點：富邦連續 %d 次失敗，這輪停止（下次收盤再試）", streak)
+                        return out
+                    break                                    # 規格 §7：該檔這次失敗，換下一檔
+                streak = 0
+                _save_branch_range(db_path, sid, start, end, rows)
+                out["fetched"] += 1
+    except Exception as exc:
+        logger.error("分點更新失敗（下次收盤重試）：%s", exc)
+    finally:
+        logger.info("分點：強勢股 %d 檔，新抓 %d 段、失敗 %d 段", out["stocks"], out["fetched"], out["failed"])
+    return out
+
+
 def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
     """個股籌碼 JSON（2026-11-30 Cody，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）：
     收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
@@ -883,14 +1044,15 @@ def _build_report(payload: dict, weekly: dict | None = None) -> dict | None:
         return None
 
 
-def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | None = None) -> dict:
-    """prev＝同一訊號日先前發布的版本（沒有就是第一次發布）；missing＝暫定發布時缺的資料。"""
+def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | None, hist: list) -> dict:
+    """prev＝同一訊號日先前發布的版本（沒有就是第一次發布）；missing＝暫定發布時缺的資料；
+    hist＝已確認含訊號日的加權歷史（_taiex_has_day）。"""
     from recommend.daily import run_daily
     prev_new = [c for g in prev.get("new") or [] for c in g["cards"]] if prev else None
-    payload = run_daily(day=day.isoformat(), prev_new=prev_new)
+    payload = run_daily(day=day.isoformat(), prev_new=prev_new, paused_dates=_paused_dates(hist))
     payload["inputs_complete"] = not missing
     payload["missing"] = missing or []
-    payload.update(_taiex_vs_ma20(day))
+    payload.update(_taiex_vs_ma20(day, hist))
     try:
         from recommend.market import market_margin_ratio
         payload["margin_ratio"] = market_margin_ratio(day)          # 大盤融資維持率(估)，只顯示（2026-11-03）
@@ -1777,9 +1939,17 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                     for meta_name, data in observation_scores.items()
                 }
                 sector_priority = build_sector_priority(observation_scores, top_n=5)
+                nigong_pos, nigong_score = _nigong_positions(trade_date.isoformat())
                 decision_table = build_decision_table(
                     momentum_results, bullish_results, permission_data["permission"], sector_states,
+                    positions=nigong_pos,
                 )
+                if not realtime:      # 收盤那輪才記訊號（盤中的進場候選還會變）
+                    try:
+                        n = _nigong_record(decision_table, trade_date.isoformat(), nigong_pos)
+                        logger.info("逆轟進場候選記進成績單 %d 筆", n)
+                    except Exception as exc:
+                        logger.warning("逆轟進場候選記錄失敗：%s", exc)
                 risk_zone = (
                     selloff_risk_zone(momentum_results)
                     if permission_data["permission"] == "defensive" else {}
@@ -1793,6 +1963,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                     price_date=trade_date.isoformat(),
                     chips_date=trade_date.isoformat(),
                     data_mode="intraday" if realtime else "close",
+                    positions=nigong_pos, score=nigong_score,
                 )
             except Exception as exc:
                 logger.warning("逆轟策略頁產生失敗: %s", exc)
@@ -1803,6 +1974,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("docs/momentum.html 沒有更新（decision_table 為空，可能是當天無掃描命中或資料源失敗）")
 
         if not realtime:
+            _update_branch_ranges(realtime)      # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
 
         # git_pushed 要反映 _push_html() 實際有沒有推成功，不是「有沒有呼叫 push」這個

@@ -75,6 +75,13 @@ def _fmt(v, unit: str, nd: int) -> str:
     return "—" if v is None else f"{v:+.{nd}f}{unit}"
 
 
+def _drift(payload: dict) -> str | None:
+    """實盤明顯差於回測的警告（recommend.scorecard.drift_note），放在訊息最上面。"""
+    from export.recommend_generator import BACKTEST_REF, STRATEGY
+    from recommend.scorecard import drift_note
+    return drift_note((payload.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"])
+
+
 def compose_recommend_message(payload: dict, taiex_above_ma20: bool | None, site_url: str, label: str = "",
                               include_sectors: bool = True) -> str:
     """parse_mode=HTML：表格放 <pre>，所有內容都做 HTML 跳脫。label：空白（第一次發布）或「資料更新」。
@@ -104,7 +111,7 @@ def compose_recommend_message(payload: dict, taiex_above_ma20: bool | None, site
     if total > shown:
         lines.append(f"另 {total - shown} 檔見頁面")
     body = f"<pre>{escape(chr(10).join(lines))}</pre>" if total else escape("今天沒有新訊號")
-    note = ma60_note(payload)
+    note = "\n".join(x for x in (_drift(payload), ma60_note(payload)) if x)
     head = escape(f"{_title(d, label)}\n{'｜'.join(market)}" + (f"\n{note}" if note else ""))
     lock = one_word_line(payload)
     if lock:

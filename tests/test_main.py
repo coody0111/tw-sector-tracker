@@ -583,8 +583,10 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_backfill_shareholder", lambda weeks=4: calls.append("shareholder"))
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
+    monkeypatch.setattr(m, "generate_report_html", lambda r: None)   # 不能寫真的 docs/report.html（2026-12-09 Debugger 🔴）
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
-    monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
+    monkeypatch.setattr(m, "_taiex_vs_ma20", lambda d, hist=None: {"taiex_above_ma20": False, "taiex_ma20_gap": -0.039})
+    monkeypatch.setattr(m, "_taiex_history", lambda d: [{"date": d.isoformat(), "close": 100.0}])   # 有訊號日、不足 60 筆不擋
     monkeypatch.setattr(m, "_sync_weekly", lambda push, failures=None: None)
     monkeypatch.setattr(m, "_save_futures_snapshot", lambda: None)
     monkeypatch.setattr(m, "_index_rows", lambda d: [])
@@ -609,7 +611,8 @@ def _fake_run_daily(monkeypatch, days, prev_cards, new_ids=("6213", "6672"), wit
     payload = {"trade_date": "2026-10-23", "shareholder_date": "2026-10-16", "header": {}, "active": [], "invalid": [],
                "new": [{"sector": "銅箔基板", "count": len(new_ids), "cards": [{"stock_id": s} for s in new_ids]}],
                "withdrawn": list(withdrawn)}
-    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None: days.append(day) or prev_cards.append(prev_new)
+    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None, paused_dates=frozenset():
+                        days.append(day) or prev_cards.append(prev_new)
                         or dict(payload))
 
 
@@ -790,7 +793,9 @@ def test_run_only_publishes_stock_chips_outside_realtime():
     """盤中（realtime）不產個股籌碼 JSON（2026-11-30 Debugger 🟡：沒有測試）。"""
     import re
     src = inspect.getsource(run)
-    assert re.search(r"if not realtime:\s*_publish_stock_chips\(push=False\)", src)
+    # 2026-12-07：同一個 if 裡先補強勢股分點（_update_branch_ranges），個股籌碼 JSON 才帶得到
+    assert re.search(r"if not realtime:\s*_update_branch_ranges\(realtime\)[^\n]*\n\s*_publish_stock_chips\(push=False\)",
+                     src)
 
 
 def _stock_chips_calls(monkeypatch, m):
@@ -880,3 +885,40 @@ def test_run_carries_forward_only_in_realtime():
     import re
     src = inspect.getsource(run)
     assert re.search(r"if realtime and prices_are_new:\s*prices_df, stale_quotes = _carry_forward_quotes\(", src)
+
+
+def test_publish_passes_taiex_below_ma60_days_to_run_daily(monkeypatch, tmp_path):
+    """2026-12-08 Cody「go」：加權季線下的訊號日不推薦——publish 要把季線下日子交給 run_daily。"""
+    import recommend.daily as rd
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(trade_date="2026-10-22"))
+    rows = [{"date": f"2026-07-{i:02d}" if i < 32 else f"2026-08-{i - 31:02d}", "close": 100.0} for i in range(1, 60)]
+    rows.append({"date": "2026-10-23", "close": 90.0})
+    monkeypatch.setattr(m, "_taiex_history", lambda d: rows)
+    seen = []
+    monkeypatch.setattr(rd, "run_daily", lambda day=None, prev_new=None, paused_dates=frozenset():
+                        seen.append(paused_dates) or {"trade_date": day, "header": {}, "active": [], "invalid": [], "new": []})
+    m.publish_recommend()
+    assert seen and "2026-10-23" in seen[0]
+
+
+def test_taiex_has_day():
+    import main as m
+    assert m._taiex_has_day([{"date": "2026-10-23", "close": 1.0}], date(2026, 10, 23))
+    assert not m._taiex_has_day([{"date": "2026-10-22", "close": 1.0}], date(2026, 10, 23))
+    assert not m._taiex_has_day(None, date(2026, 10, 23)) and not m._taiex_has_day([], date(2026, 10, 23))
+
+
+@pytest.mark.parametrize("hist", [None, [{"date": "2026-10-22", "close": 100.0}]])
+def test_publish_waits_for_taiex_even_past_deadline(monkeypatch, tmp_path, hist):
+    """鐵律 7（2026-12-08 Cody：沒有數據就等，不要拿舊的）：加權抓不到、或還沒有訊號日那天 → 這輪不發，
+    過了發布期限也一樣；不沿用前一版判斷、不「不擋照發」。"""
+    import recommend.daily as rd
+    m, path, calls = _publish_env(monkeypatch, tmp_path, _prev_payload(trade_date="2026-10-22"))
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: True)
+    monkeypatch.setattr(m, "_taiex_history", lambda d: hist)
+    ran = []
+    monkeypatch.setattr(rd, "run_daily", lambda **kw: ran.append(kw) or {})
+    before = path.read_text(encoding="utf-8")
+    out = m.publish_recommend()
+    assert ran == [] and out["updated"] is False and "加權指數" in out["waiting"]
+    assert path.read_text(encoding="utf-8") == before                     # 前一版原封不動，沒有重發

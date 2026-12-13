@@ -484,6 +484,8 @@ def init_db() -> None:
             PRIMARY KEY (stock_id, date)
         )
     """)
+    from storage.branch_ranges import ensure_table as _ensure_branch_ranges  # 強勢股分點（2026-12-07）
+    _ensure_branch_ranges(con)
     con.close()
 
 

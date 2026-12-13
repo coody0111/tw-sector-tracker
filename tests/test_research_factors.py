@@ -168,3 +168,62 @@ def test_blend_average_moves_toward_the_second_signal():
 
     out = fx.blend_average(main, cond, w=0.5).iloc[0]
     assert out.nunique() == 1                     # 完全反向、各半 -> 全部打平
+
+
+# --- 族群連漲（2026-12-09）--------------------------------------------------------
+
+
+def _smap(p, k=3):
+    cols = list(p["close"].columns)
+    return pd.Series({c: f"G{i % k}" for i, c in enumerate(cols)})
+
+
+def test_up_streak_counts_and_resets():
+    idx = pd.bdate_range("2025-01-01", periods=7)
+    r = pd.DataFrame({"G": [0.01, 0.02, -0.01, 0.01, 0.01, 0.01, 0.0]}, index=idx)
+    assert fx.up_streak(r)["G"].tolist() == [1, 2, 0, 1, 2, 3, 0]
+
+
+def test_sector_daily_return_needs_five_members():
+    p = _panel(n_days=5, n_stocks=8)
+    smap = pd.Series({c: ("BIG" if i < 5 else "SMALL") for i, c in enumerate(p["close"].columns)})
+    sec = fx.sector_daily_return(p, smap)
+    assert sec["BIG"].iloc[1:].notna().all() and sec["SMALL"].isna().all()
+
+
+def test_sector_factor_broadcasts_to_members():
+    p = _panel(n_days=30, n_stocks=15)
+    smap = _smap(p)
+    f = fx.sector_up_streak(p, smap)
+    members = [c for c in p["close"].columns if smap[c] == "G0"]
+    assert (f[members].nunique(axis=1, dropna=False) <= 1).all()
+
+
+def test_up_with_volume_flag():
+    idx = pd.bdate_range("2025-01-01", periods=23)
+    close = pd.DataFrame({"A": [100.0] * 21 + [101.0, 102.0]}, index=idx)
+    vol = pd.DataFrame({"A": [1000.0] * 21 + [1600.0, 1000.0]}, index=idx)
+    f = fx.up_with_volume({"close": close, "volume": vol})
+    assert f["A"].iloc[21] == 1.0 and f["A"].iloc[22] == 0.0 and f["A"].iloc[:20].isna().all()
+
+
+@pytest.mark.parametrize("name", sorted(fx.SECTOR_FACTORS))
+def test_sector_factor_does_not_peek_into_the_future(name):
+    p = _panel(n_days=90, n_stocks=15, seed=3)
+    smap = _smap(p)
+    t = 75
+    full = fx.compute(name, p, smap)
+    partial = fx.compute(name, {k: v.iloc[: t + 1].copy() for k, v in p.items()}, smap)
+    a, b = full.iloc[t], partial.iloc[t]
+    assert a.isna().equals(b.isna())
+    pd.testing.assert_series_equal(a.dropna(), b.dropna(), check_names=False)
+
+
+def test_event_study_splits_hit_and_miss():
+    idx = pd.bdate_range("2025-01-01", periods=4)
+    flag = pd.DataFrame({"A": [1.0, 0.0, 1.0, 0.0]}, index=idx)
+    fwd = pd.DataFrame({"A": [0.10, 0.0, 0.20, -0.10]}, index=idx)
+    out = ev.event_study(flag, {10: fwd}, idx[2])
+    assert out.loc[("in_sample", "命中"), "fwd10%"] == pytest.approx(10.0)
+    assert out.loc[("out_sample", "沒命中"), "fwd10%"] == pytest.approx(-10.0)
+    assert out.loc[("out_sample", "命中"), "n"] == 1

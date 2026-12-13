@@ -8,13 +8,16 @@ from pathlib import Path
 from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
 from recommend.market import ma60_note, margin_note
+from recommend.scorecard import drift_note
 
 RISK = 0.01                      # 每筆風險＝總資金 1%（規格 §11）
 DEFAULT_CAPITAL = 1_000_000
 CAPITAL_KEY = "tw-recommend-capital-v1"
 STRATEGY = "突破策略"
-# 回測對照：成交值 ≥ 1 億＋還原價（含上市、上櫃除權息事件；規格 13.16，2025-01 起，已出場 2,066 筆；2026-10-27）
-BACKTEST_REF = {"win_rate": 0.26, "payoff": 5.70, "mean_r": 1.09, "pf": 2.04}
+# 回測對照：成交值 ≥ 1 億＋還原價＋加權季線上才推薦（規格 13.18，2025-01～2026-12 已出場 2,019 筆；2026-12-08）
+BACKTEST_REF = {"win_rate": 0.27, "payoff": 5.80, "mean_r": 1.17, "pf": 2.13}
+# 股數用的每股虧損：停損看收盤、突破股常一天跌超過 6%，回測停損平均虧 8.8%（13.18）→ 照 9% 算，每次停損平均虧總資金 1%
+SIZE_LOSS = 0.09
 ROUTE_LABELS = (("法人", "法人大買"), ("外資", "外資大增"), ("投信", "投信持續"), ("大戶", "大戶大增"))
 TYPE_LABELS = {"整理": ("整理型", "box"), "續攻": ("續攻型", "run")}
 
@@ -47,7 +50,7 @@ def _ratio(v, nd: int = 0) -> str:
 
 
 def _shares(price: float, capital: float = DEFAULT_CAPITAL) -> int:
-    return int(capital * RISK // (price * STOP)) if price else 0
+    return int(capital * RISK // (price * SIZE_LOSS)) if price else 0
 
 
 def _type_chip(t: str) -> str:
@@ -61,7 +64,8 @@ def _alerts(c: dict) -> str:
 
 # ── 頁首大盤條 ─────────────────────────────────────────────
 
-def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margin: str | None = None) -> str:
+def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margin: str | None = None,
+            drift: str | None = None) -> str:
     h = header or {}
     fail = h.get("fail_rate")
     fail_html = (f'<strong class="num">{_ratio(fail)}</strong><small>近 10 日 <span class="num">{h.get("fail_n", 0)}</span> 筆訊號</small>'
@@ -80,9 +84,10 @@ def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margi
         f'<div class="mcell"><label>加權指數</label>{taiex_html}</div>'
         f'<div class="mcell"><label>今日漲停／跌停</label><strong class="num"><span class="up">{h.get("limit_up", "—")}</span>'
         f' ／ <span class="down">{h.get("limit_down", "—")}</span></strong><small>全部股票</small></div>'
-        '</div>' + (f'<p class="ma60-note">{escape(note)}</p>' if note else '')
+        '</div>' + (f'<p class="ma60-note">{escape(drift)}</p>' if drift else '')
+        + (f'<p class="ma60-note">{escape(note)}</p>' if note else '')
         + (f'<p class="margin-note">{escape(margin)}</p>' if margin else '')
-        + '<p class="market-note">大盤資訊只給你參考，不會擋掉訊號。</p>'
+        + '<p class="market-note">加權收在季線下的日子不推薦、不記成績單；其他大盤資訊只給你參考。</p>'
     )
 
 
@@ -95,7 +100,8 @@ def _capital() -> str:
         f'{DEFAULT_CAPITAL * RISK:,.0f}</b> 元</span><span>停損 <b class="num">{STOP:.0%}</b></span>'
         f'<span>出場：最高收盤回落 <b class="num">{TRAIL:.0%}</b>，最多 {MAX_HOLD} 天</span></div>'
         '<span class="capital-hint" id="capital-hint">只存在你的瀏覽器，不會上傳。股數以收盤價估算，'
-        f'停損請用實際買進價 × {1 - STOP:.2f}。</span></div></div>'
+        f'停損請用實際買進價 × {1 - STOP:.2f}。停損看收盤，常一天跌過 {STOP:.0%}，回測停損平均虧約 {SIZE_LOSS:.0%}，'
+        '股數照這個算。</span></div></div>'
     )
 
 
@@ -124,7 +130,7 @@ def _card(c: dict) -> str:
         '<div class="order">'
         f'<div><label>買幾股</label><strong class="shares num">{shares:,}</strong><small class="amount">約 {shares * price / 1e4:.1f} 萬</small></div>'
         f'<div><label>停損價</label><strong class="stop num">{price * (1 - STOP):.2f}</strong><small>−{STOP:.0%}</small></div>'
-        f'<div><label>最多虧</label><strong class="loss num">{DEFAULT_CAPITAL * RISK / 1e4:.1f} 萬</strong><small>總資金 {RISK:.0%}</small></div>'
+        f'<div><label>停損平均虧</label><strong class="loss num">{DEFAULT_CAPITAL * RISK / 1e4:.1f} 萬</strong><small>總資金 {RISK:.0%}</small></div>'
         '</div>'
         f'<div class="foot">{_alerts(c)}{top}{"".join(f"<span>{_e(x)}</span>" for x in extra)}'
         f'<span>+24% 參考價 <b class="num t24">{price * 1.24:.1f}</b></span></div>'
@@ -142,18 +148,48 @@ def _withdrawn_block(withdrawn: list, shareholder_date) -> str:
     return f'<div class="withdrawn"><strong>資料更新後撤回 {len(withdrawn)} 檔</strong>{when}<ul>{rows}</ul></div>'
 
 
-def _new_section(groups: list, withdrawn: list | None = None, shareholder_date=None) -> str:
+def _new_section(groups: list, withdrawn: list | None = None, shareholder_date=None, paused_n: int = 0) -> str:
     n = sum(g["count"] for g in groups)
     head = ('<div class="sec-head"><h2 id="new-h">今日新訊號</h2>'
             f'<span class="count">{n} 檔</span><span class="hint">突破策略：漲停＋創 90 日高＋籌碼任一路線，明天開盤買</span></div>'
             + _withdrawn_block(withdrawn or [], shareholder_date))
     if not groups:
-        return f'<section aria-labelledby="new-h">{head}<div class="ui-empty"><strong>今天沒有新訊號</strong>收盤後沒有股票符合條件。</div></section>'
+        why = (f'加權在季線下，暫停新倉：{paused_n} 檔符合條件，不推薦。' if paused_n else '收盤後沒有股票符合條件。')
+        return f'<section aria-labelledby="new-h">{head}<div class="ui-empty"><strong>今天沒有新訊號</strong>{why}</div></section>'
     body = "".join(
         f'<div class="sector"><div class="sector-head">{_e(g["sector"])} <span class="n">{g["count"]} 檔</span></div>'
         f'<div class="cards">{"".join(_card(c) for c in g["cards"])}</div></div>'
         for g in groups)
     return f'<section aria-labelledby="new-h">{head}{body}</section>'
+
+
+# ── 族群連漲觀察 ───────────────────────────────────────────
+
+def _streak_row(r: dict) -> str:
+    return (
+        f'<tr><td>{_e(r["stock_id"])} {_e(r["stock_name"])}</td><td>{_e(r["meta_sector"])}</td>'
+        f'<td class="r num" data-v="{r["sector_streak"]}">{r["sector_streak"]} 天</td>'
+        f'<td class="r num" data-v="{r["sector_chg"]}">{_signed(r["sector_chg"], nd=2)}</td>'
+        f'<td class="r num" data-v="{r["change_pct"]}">{_signed(r["change_pct"], nd=2)}</td>'
+        f'<td class="r num" data-v="{r["vr"]}">{r["vr"]:.2f}</td>'
+        f'<td class="r num" data-v="{r["close"]}">{_price(r["close"])}</td></tr>'
+    )
+
+
+def _streak_section(rows: list) -> str:
+    head = ('<div class="sec-head"><h2 id="streak-h">族群連漲觀察</h2>'
+            f'<span class="count">{len(rows)} 檔</span><span class="hint">族群（等權）連續收漲 ≥ 3 天，成員今天收漲、量 ≥ 前 20 日均量 1.5 倍。'
+            '只是觀察，不是推薦、不記成績單。回測（2025 起，加權在季線上的日子）：之後 20 日平均 +5.8%，'
+            '股票池平均 +3.2%、只看帶量上漲 +4.6%；季線下沒有穩定優勢</span></div>')
+    if not rows:
+        return f'<section aria-labelledby="streak-h">{head}<div class="ui-empty">今天沒有族群連漲 3 天以上又帶量上漲的股票。</div></section>'
+    return (
+        f'<section aria-labelledby="streak-h">{head}<div class="table-wrap"><table class="sortable"><thead><tr>'
+        '<th>股票</th><th>族群</th><th class="r" data-sort>族群連漲</th><th class="r" data-sort>族群今天</th>'
+        '<th class="r" data-sort>今天漲幅</th><th class="r" data-sort title="今天量 ÷ 前 20 日均量">量比</th>'
+        '<th class="r" data-sort>收盤</th></tr></thead>'
+        f'<tbody>{"".join(_streak_row(r) for r in rows)}</tbody></table></div></section>'
+    )
 
 
 # ── 一字鎖 ─────────────────────────────────────────────────
@@ -487,7 +523,7 @@ table.mini{font-size:.76rem}table.mini th,table.mini td{padding:5px 8px}table.mi
 
 PAGE_JS = r"""
 (function(){
-  var KEY=%KEY%, RISK=%RISK%, STOP=%STOP%, input=document.getElementById("capital");
+  var KEY=%KEY%, RISK=%RISK%, SIZE_LOSS=%LOSS%, input=document.getElementById("capital");
   function fmt(n){return Math.round(n).toLocaleString("en-US")}
   function read(){try{return localStorage.getItem(KEY)}catch(e){return null}}
   function save(v){try{localStorage.setItem(KEY,v)}catch(e){}}
@@ -496,14 +532,14 @@ PAGE_JS = r"""
     var risk=capital()*RISK;
     document.getElementById("risk").textContent=fmt(risk);
     document.querySelectorAll(".card[data-price]").forEach(function(card){
-      var p=Number(card.dataset.price), shares=Math.floor(risk/(p*STOP));
+      var p=Number(card.dataset.price), shares=Math.floor(risk/(p*SIZE_LOSS));
       card.querySelector(".shares").textContent=fmt(shares);
       card.querySelector(".amount").textContent="約 "+(shares*p/10000).toFixed(1)+" 萬";
       card.querySelector(".loss").textContent=(risk/10000).toFixed(1)+" 萬";
     });
     document.querySelectorAll(".row-price[data-price]").forEach(function(tr){
       var p=Number(tr.dataset.price);
-      tr.querySelector(".shares").textContent=fmt(Math.floor(risk/(p*STOP)));
+      tr.querySelector(".shares").textContent=fmt(Math.floor(risk/(p*SIZE_LOSS)));
     });
   }
   var saved=read(); if(saved){input.value=saved}
@@ -537,11 +573,13 @@ PAGE_JS = r"""
 
 def render(payload: dict) -> str:
     p = payload
-    js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%STOP%", str(STOP)))
+    js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%LOSS%", str(SIZE_LOSS)))
     body = (
-        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"), ma60_note(p), margin_note(p))
+        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"), ma60_note(p), margin_note(p),
+                drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]))
         + _capital()
-        + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"))
+        + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0)
+        + _streak_section(p.get("streak_watch") or [])
         + _one_word_section(p.get("one_word") or [])
         + _active_section(p.get("active") or [], p.get("invalid") or [])
         + _leaders_section(p.get("leaders"))

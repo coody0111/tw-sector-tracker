@@ -8421,3 +8421,54 @@ streak_watch 2026-11-27、2026-12-08：0 檔
 好段季線上：7.38／9.12／9.93；26/6後季線上：−5.74／−7.33／−8.43
 ```
 全套 pytest：1333 passed, 1 skipped。
+
+## [2026-12-13] 請 Debugger 實作：回測結論分級（research/verdict.py）＋鐵律 7「結論不准說滿」
+
+**Cody 12/13 指定由 Debugger 實作（例外授權改程式）**：在 debug 分支 commit 後告訴 Developer，Developer `git merge debug` 收回 dev、review 後發佈。
+
+### 為什麼
+12/13 平台突破 vs 創波段高爆量回測（scratchpad 研究，沒進程式），Developer 對 Cody 說了「季線濾網有用」「隔天開低是買點」「最穩」。
+Cody 要求重新 review 後才發現：
+- 程式錯：`~newhigh`／`~ran` 遇缺值（新股沒 120／60 日歷史）變 True，新股混進組；B 子組各自去重複，子組加總 > 母組。
+- 沒做顯著性：修正後按月群集 t 只有 B2（季線上、第一次帶量創 120 日高、前 60 日漲 <30%）t=2.69，其他都 <2。
+Cody：「把話容易說滿的錯誤點記錄在工作流上面」。鐵律 1：只寫文件不算修好，要有程式強制。
+
+### 要做什麼
+1. **新增 `research/verdict.py`**（純函式，不連網、不碰 DB）：
+   - `grade(values, dates, split=None) -> dict`：values＝每筆樣本的報酬（或超額報酬），dates＝訊號日。
+     回傳 `n`、`mean`、`t`（按「月」群集的 t：每月殘差加總平方和開根號 / n）、`first_half_mean`、`second_half_mean`
+     （split 預設樣本日期中位數；兩半各自平均）、`label`。
+   - `label` 規則（常數放檔案最上面）：
+     - n < 30 → 「樣本太少」
+     - 兩半平均正負號不同 → 「沒有證據」
+     - |t| ≥ 2 且兩半同號且 n ≥ 100 → 「可信」
+     - 其他 → 「方向一致、沒證實」
+   - `grade_table(df, value_col, date_col, group_cols)`：依組別算 grade，回傳 DataFrame（含 label 欄），給報表用。
+2. **`scripts/bt_branch_exit.py` 的 `summarize()` 報表加「t」「等級」欄**（對 20 日報酬；③④ 的「離場 vs 續抱」另外對差距給一行等級即可，做法自己決定，寫清楚）。
+3. **`CLAUDE-developer.md`**：
+   - 「鐵律」加第 7 條：**研究／回測結論不准說滿（2026-12-13）**——報結論前先自查程式（取反條件遇缺值、去重複／分組先後、未來資料、
+     倖存者偏差、抽一筆手算）；每個結論附 `research.verdict` 的等級；只有「可信」能說「有用／比較好」，其他只能說「方向一致、沒證實」或「沒有證據」；
+     不替沒證實的結果編原因。
+   - 「失敗 → 強制對照表」append 一列：`| 12-13 | 回測沒自查程式、沒做顯著性就說「有用／最穩／買點」，Cody 追問才發現兩個程式錯、結論只剩一個站得住 | research/verdict.py 等級欄（回測報表必附）＋鐵律 7 |`
+   - 改完 `CLAUDE-developer.md` 也同步本地 `CLAUDE.md`（dev 資料夾那份由 Developer 自己 cp，你不用動）。
+4. **測試** `tests/test_research_verdict.py`：四種 label 各一個案例、月群集（同月多筆不會讓 t 變大很多：同一個月複製 10 份樣本，t 不應跟獨立樣本一樣暴增）、
+   缺值處理（values 有 NaN 要先丟掉並反映在 n）。`bt_branch_exit` 報表有等級欄的測試。
+5. 全套 `python -m pytest -q` 要過；只動上面這些檔。
+
+### 實際產出（Developer 12/13 用真 DB 唯讀算的，給你對數字用）
+腳本 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\bt_platform_vs_high.py`，輸出 `...\scratchpad\bt_pv_review.txt`。
+季線上、20 日超額、按月群集 t：
+```
+A 窄平台量縮後突破（沒過波段高）  n=523  −0.50%  t=−0.76
+B 創波段高爆量（全部）           n=1198 +1.11%  t=1.26
+B 收高檔                         n=860  +1.43%  t=1.46
+B 隔天開低                       n=199  +1.08%  t=0.48
+B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t≥2
+```
+做好的 `grade()` 對這幾組應該給：B2「可信」（前半 2020-23 +1.04／後半 2024-26 +1.91 同號）；A「方向一致、沒證實」或「沒有證據」（看兩半：前半 −1.00、後半 +0.13 → 不同號 → 沒有證據）。
+
+### 請 Debugger 驗證（實作完自己驗，報告寫進 bug-reports.md）
+- [ ] label 規則照上面，邊界（t 剛好 2、n 剛好 30／100）有測
+- [ ] 群集 t 不會因為同月重複樣本膨脹
+- [ ] bt_branch_exit 報表有等級欄，舊的 `test_bt_branch_exit.py` 還過
+- [ ] 鐵律 7 跟對照表那列有寫、是 append 不是改舊列

@@ -116,3 +116,23 @@ def test_report_has_literal_exit_vs_hold_groups():
     assert "③ 照 §8 字面：離場 vs 續抱（底部收籌碼分點）" in md
     assert "| 2025 | 離場 | 1 | -10.00% |" in md and "| 2025 | 續抱 | 1 | 10.00% |" in md   # 3 號兩種都有：不算
     assert "④ 照 §8 字面：離場 vs 續抱（上漲段推升分點）" in md
+
+
+def test_summarize_has_t_and_grade_columns_and_diff_line():
+    """鐵律 8（2026-12-13）：回測報表必附 research.verdict 的 t／等級。"""
+    rows = pd.DataFrame({"date": [date(2025, 3, 7), date(2025, 3, 14), date(2026, 1, 9)],
+                         "group": ["離場", "續抱", "離場"], "ret": [-0.1, 0.05, 0.02]})
+    md = bt.summarize(rows, "底部收籌碼", ("離場", "續抱"))
+    assert "| 年 | 組 | n | 平均 | 中位數 | t | 等級 |" in md
+    assert "| 2025 | 離場 | 1 | -10.00% | -10.00% | — | 樣本太少 |" in md
+    assert "- **離場 − 續抱**（全部年份）" in md and "等級：**樣本太少**" in md
+
+
+def test_report_grades_every_section():
+    rows = [dict(date=date(2025, 3, 7), stock_id="1", bottom_n=1, bottom_exit=1, bottom_hold=0,
+                 pushers_n=2, pushers_exit=2, pushers_hold=0, ret=-0.1),
+            dict(date=date(2025, 4, 7), stock_id="2", bottom_n=1, bottom_exit=0, bottom_hold=1,
+                 pushers_n=2, pushers_exit=0, pushers_hold=2, ret=0.1)]
+    md = bt.report({"samples": rows, "requests": 0, "incomplete": 0})
+    assert md.count("| t | 等級 |") == 4 and md.count("等級：**") == 4
+    assert "沒做顯著性檢定" not in md

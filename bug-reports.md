@@ -9681,3 +9681,47 @@ scratchpad/b3w 跑；指數實打 TWSE／TPEx 官方。沒有寫 master。
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0 項；請 Developer 發佈 master 後照上面再跑一次 healthcheck）
+
+## [2026-12-14] 報告 - 族群熱度說明改成精簡模塊＋熱度表左右對齊（23a950ac）
+
+**驗法**：沙盒是上次 H2 驗證的 master 12/11 資料複本（`scratchpad\h2\new`），程式＝957b5e45，只把 `export/heat_section.py` 換成 23a950ac 版，
+斷網、用存下的收盤價重跑 `main.run(2026-12-11)` 產 index（CSS 也跟著重產，不是手貼）。重產前的 index 留作對照（before）。
+headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，用 CDP 送真的 Tab／Enter／Space 按鍵。master `data/` 只讀，沒寫。
+截圖：`C:\Users\Cody\AppData\Local\Temp\claude\c12d3a16a9a0a20b\c79c9842-112a-416a-9bd2-64af96546d31\scratchpad\hx\out\`（before-*／after-*／after-*-open.png，數字在 results.json）。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- **（請 Cody 決定）「+3.8%（全部 +1.4%）」現在放在模塊第一行粗體旁，比原本藏在一長段灰字裡更顯眼，但還沒過 research.verdict 分級**（交接自己也有寫）。
+  照鐵律 8，回測數字上首頁應附等級（可信／方向一致、沒證實…）。建議下一輪用 verdict 重跑熱度回測，把等級寫在數字後面，或者分級出來之前先拿掉這句。這次不擋。
+- `_chips()` 那行 `"".join(...)         or '<span …>沒有</span>'` 中間有一大段空白，看起來是換行被吃掉，功能正確，可以順手整理成兩行。
+- 熱度還沒算、只有漲幅時（`heat` 沒有 sectors），面板仍然只有第一行重點、沒有進榜／掉出列。跟改之前的 hx-note 行為一樣，不是這次造成的。
+
+### ✅ 驗證通過
+- **左右切齊**（`.hx` 外框、標題列、hx-brief、hx-wrap 跟下方 ranking-section、market-section 的左右邊，單位 px）：
+  | 寬 | 改前 hx-wrap | 改後 hx-brief／hx-wrap | 下方 ranking-section |
+  |---|---|---|---|
+  | 1440 | 42–1383 | 26–1399 | 26–1399 |
+  | 1024 | 34–975 | 18–991 | 18–991 |
+  | 390 | 16–374 | 12–378 | 12–378 |
+  改前內縮 16px（手機 4px），改後三種寬度都完全切齊。1440 寬時表格剛好放得下（hx-wrap scrollWidth＝clientWidth＝1371），不必橫捲。
+- **390 不橫向溢位**：改後頁面 scrollWidth＝clientWidth＝390，「怎麼算」展開後也一樣是 390。表格在 hx-wrap 裡捲動（1340／364），面板膠囊會自動換行（截圖 after-390-open）。1024 也沒有溢位（1009／1009）。
+- **模塊內容**（12/11 真資料）：第一行重點有成分與權重（50／25／25）＋回測數字。進榜前 10 有 6 個膠囊，依序是電子製造服務 #2、面板 #4、其他電子 #5、PMIC #7、AI伺服器 #8、電子通路 #10。
+  掉出前 10 也有 6 個膠囊，依序是 PCB #2→#22、測試介面 #3→#27、雲端/系統整合 #4→#18、AI晶片 #6→#13、通訊IC #9→#15、銅箔基板 #10→#31，最後註明「跟 2026-12-04 比」。
+  「怎麼算」預設是收合的。舊的 hx-note 已經不在。
+- **鍵盤**：Tab 可以移到 summary，`:focus-visible` 成立，文字變成 ink（rgb 231,236,242），外框是 2px solid。按 Enter 展開、再按一次 Enter 收合，Space 也能展開。
+- **對比**（面板底色 rgb 17,22,29）：ink 文字 15.29:1；ink-3 文字（進榜前 10 標籤、名次 small、summary、展開後的條列）6.03:1，都 ≥ 4.5:1。
+- **邊界**：沒有進榜／掉出時兩列都顯示「沒有」。盤中模式標題仍然有「漲幅盤中，未收盤確認」。族群名稱有跳脫（`<x>&` → `&lt;x&gt;&amp;`）。
+  沒有熱度也沒有漲幅時只顯示 hx-empty，不會出現 hx-brief。
+- **test_visual_rules／test_ui_theme 沒被繞過**：這兩個檔這次沒改，新 CSS 全部用 var(--…)，沒有寫死色碼。test_heat_page＋visual_rules＋ui_theme 共 83 passed。
+- 頁面上 0 個 JS 錯誤。
+- 全套 pytest：1405 passed, 1 skipped。
+  （另外：我第一次跑時設了 PYTHONIOENCODING=utf-8，結果 2 個起子行程的測試因為 cp950 解碼失敗；拿掉環境變數重跑就全過，跟這次改動無關。）
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🔴 0；「+3.8%」要不要先附分級，請 Cody 決定）

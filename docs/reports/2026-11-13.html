@@ -16,7 +16,7 @@ table,.num{font-variant-numeric:tabular-nums}
 
 /* 頁內 sticky 元素須讓出頁首實際高度，由頁首的 ResizeObserver 更新。 */
 :root{--ui-sans:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;--ui-mono:ui-monospace,"Cascadia Code","Roboto Mono",monospace;--ui-serif:Georgia,"Iowan Old Style","Source Serif 4","Noto Serif TC",serif;--ui-topbar-h:60px;--ui-sticky-top:var(--ui-topbar-h);--ui-gutter:26px;--ui-max:1612px}
-body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;line-height:1.55}
+body{margin:0;background:var(--ui-bg);color:var(--ui-ink);font-family:var(--ui-sans);font-size:14px;font-variant-numeric:tabular-nums;line-height:1.55}
 button,input,select{font-family:inherit}
 /* 頁首一律 border-box：沒有全域 reset 的頁面（report／weekly）按鈕會變 44px、頁首 72px（2026-11-30 Cody「每一個點進去都怪怪的」） */
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
@@ -66,32 +66,32 @@ button,input,select{font-family:inherit}
 .ui-sort{all:unset;cursor:pointer;white-space:inherit}.ui-sort:hover,.ui-sort:focus-visible{color:var(--ui-ink);text-decoration:underline}
 th[aria-sort=ascending] .ui-sort::after{content:" ▲";font-size:.8em}th[aria-sort=descending] .ui-sort::after{content:" ▼";font-size:.8em}
 th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
-/*/ui-shell*/
+/*/ui-shell*//*report-styles*/
 .rp{max-width:980px;margin:0 auto;display:grid;gap:40px;font-size:15px;line-height:1.65}
 .rp section{min-width:0}
-.rp h2{margin:0 0 14px;padding-bottom:7px;border-bottom:1px solid var(--ui-border);font-size:1.1rem;font-weight:800}
+.rp h2{margin:0 0 14px;padding-bottom:7px;border-bottom:1px solid var(--ui-border);font-size:1.125rem;font-weight:800}
 .rp h3{margin:0 0 8px;color:var(--ui-ink-2);font-size:.8rem;font-weight:700}
 .rp h3.sub{margin-top:16px}
-.rp-h1{margin:10px 0 16px;font:800 clamp(1.7rem,5vw,2.5rem)/1.25 var(--ui-serif);text-wrap:balance}
+.rp .rp-h1{margin:10px 0 16px;font:800 clamp(1.7rem,5vw,2.5rem)/1.25 var(--ui-sans);text-wrap:balance}
 .rp-picker{display:flex;align-items:center;justify-content:flex-end;gap:8px;color:var(--ui-ink-2);font-size:.8rem}
 .rp-picker select{min-height:44px;padding:0 10px;color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);font:inherit;cursor:pointer}
-.rp-picker select:focus-visible{outline:3px solid var(--ui-accent);outline-offset:2px}
+.rp-picker select:focus-visible{outline:3px solid var(--ui-muted);outline-offset:2px}
 .tone{display:inline-block;padding:2px 9px;border:1px solid var(--ui-border-strong);border-radius:4px;color:var(--ui-ink-2);font-size:.76rem;font-weight:700}
-.tone.bull{border-color:var(--ui-up);color:var(--ui-up)}.tone.bear{border-color:var(--ui-down);color:var(--ui-down)}
-.provisional{margin-left:6px;border-color:var(--ui-accent);color:var(--ui-accent)}
+.provisional{margin-left:6px;border-style:dashed}
 .points{margin:0;padding:0;list-style:none;display:grid;gap:9px;max-width:68ch}.points li{padding-left:13px;border-left:2px solid var(--ui-border-strong);font-variant-numeric:tabular-nums}
 .up{color:var(--ui-up)}.down{color:var(--ui-down)}
-.rp a{color:var(--ui-accent)}
+.rp a{color:var(--ui-ink);text-underline-offset:3px}
+.rp .tw+.stats{margin-top:18px}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 22px}.stat span{display:block;color:var(--ui-ink-2);font-size:.76rem}.stat b{display:block;font-size:1.35rem;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}.stat b i{font-style:normal}.stat em{font-style:normal;font-size:.76rem;color:var(--ui-ink-2)}
 .sum{display:flex;flex-wrap:wrap;gap:6px 26px;margin-bottom:16px;font-variant-numeric:tabular-nums}.sum b{font-size:1.05rem}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.8em;gap:8px;align-items:center;min-height:27px;font-size:.84rem}.bar b{text-align:right;font-variant-numeric:tabular-nums}.track{height:9px;background:var(--ui-panel-2);border-radius:2px;overflow:hidden}.track i{display:block;height:100%}.track i.up{background:var(--ui-up)}.track i.down{background:var(--ui-down)}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.8em;gap:8px;align-items:center;min-height:27px;font-size:.84rem}.bar b{text-align:right;font-variant-numeric:tabular-nums}.track{height:9px;background:var(--ui-panel-2);border-radius:2px;overflow:hidden}.track i{display:block;height:100%}.track i.up{background:var(--ui-text)}.track i.down{background:var(--ui-muted)}
 .note{margin:10px 0 0;color:var(--ui-ink-3);font-size:.76rem}
-.tw{overflow-x:auto}.rp table{width:100%;border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}.rp th,.rp td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--ui-border);white-space:nowrap}.rp thead th{color:var(--ui-ink-3);font-size:.74rem;font-weight:600}.rp tbody th{font-weight:700}.rp .r{text-align:right}.hot{color:var(--ui-accent);font-weight:800}.lead{color:var(--ui-ink-2)}
+.tw{overflow-x:auto}.rp table{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}.rp th,.rp td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--ui-border);white-space:nowrap}.rp thead th{color:var(--ui-ink-3);font-size:.74rem;font-weight:600}.rp tbody th{font-weight:700}.rp .r{text-align:right}.hot{color:var(--ui-muted);font-weight:800}.lead{color:var(--ui-ink-2)}
 .empty{padding:13px 14px;background:var(--ui-panel);border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius)}
-.rp .alert{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid var(--ui-accent);border-radius:4px;color:var(--ui-accent);font-size:.72rem}
+.rp .alert{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid var(--ui-border-strong);border-radius:4px;color:var(--ui-ink-2);font-size:.72rem}
 @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}.rp-picker{justify-content:flex-start}}
-</style></head><body><header class="ui-topbar" data-ui="bc780e397b"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">每日報告</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html" aria-current="page">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-11-13（週五）｜更新 11/14 20:36</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+/*/report-styles*/</style></head><body><header class="ui-topbar" data-ui="a9c6748031"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">每日報告</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html" aria-current="page">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-11-13（週五）｜更新 11/14 20:36</span></div></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
 (function(){
   const tools = document.querySelector('.ui-tools');
   if (!tools) return;

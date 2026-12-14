@@ -108,3 +108,27 @@ def test_section_css_colors_up_down_inside_hx():
     from export.heat_section import HEAT_SECTION_CSS
     for rule in (".hx .up{color:var(--up)}", ".hx .down{color:var(--down)}", ".hx .muted{color:var(--ink-3)}"):
         assert rule in HEAT_SECTION_CSS                        # index 沒有全域 .up/.down（bug-reports 2026-11-02）
+
+
+def test_brief_module_is_compact():
+    """2026-12-14 Cody：說明文字要重新想放什麼、版面精簡、用一個模塊包住。
+    一行重點＋進榜／掉出＋「怎麼算」收合；長段說明不再整段攤開。"""
+    html = render_section(_heat())
+    assert html.count('class="hx-brief"') == 1
+    brief = html[html.index('class="hx-brief"'):html.index('class="hx-wrap"')]
+    lead = brief[:brief.index('class="hx-mv"')]
+    assert "法人買超占比 50%" in lead
+    assert "+3.8%" not in lead                                   # 回測分級「沒有證據」，不放第一行（鐵律 8，12/14 Cody）
+    assert "進榜" in brief and "掉出" in brief and "#4 → #12" in brief
+    how = brief[brief.index("<details"):brief.index("</details>")]
+    assert "<summary" in how and "怎麼算" in how
+    for detail in ("3,000 萬", "還原價", "等權", "不計入熱度", "點欄位排序", "+3.8%", "11 個月", "沒有證據"):
+        assert detail in how, detail                             # 技術細節收進「怎麼算」
+    assert 'class="hx-note"' not in html                          # 舊的一整段說明拿掉
+
+
+def test_section_has_no_side_padding():
+    """熱度表要跟下面的大盤、族群 Top 10 面板左右對齊（2026-12-14 Cody：沒有跟熱力圖對齊）。"""
+    from export.heat_section import HEAT_SECTION_CSS
+    assert ".hx{margin:0 0 8px;padding:0 0 8px}" in HEAT_SECTION_CSS
+    assert "padding:0 4px" not in HEAT_SECTION_CSS and "padding:0 16px" not in HEAT_SECTION_CSS

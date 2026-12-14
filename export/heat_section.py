@@ -15,13 +15,19 @@ from pathlib import Path
 START, END = "<!--heat-section:start-->", "<!--heat-section:end-->"
 
 HEAT_SECTION_CSS = r"""
-.hx{margin:0 0 8px;padding:0 16px 8px}
+.hx{margin:0 0 8px;padding:0 0 8px}
 .hx .section-head{padding:18px 0 6px;align-items:flex-end}
 .hx .up{color:var(--up)}.hx .down{color:var(--down)}.hx .muted{color:var(--ink-3)}
 .hx-table td[style] .up{color:color-mix(in srgb,var(--up) 88%,var(--ui-text))}
-.hx-note{margin:0 0 10px;color:var(--ink-2);font-size:.78125rem;line-height:1.55}
-.hx-movers{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 10px;font-size:.8rem;color:var(--ink-2)}
-.hx-movers b{color:var(--ink);font-weight:650}
+.hx-brief{display:grid;gap:8px;margin:0 0 10px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius);font-size:.8125rem;color:var(--ink-2);line-height:1.5}
+.hx-lead{margin:0;color:var(--ink)}.hx-lead b{font-weight:650}
+.hx-mv{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hx-mv-k{min-width:4.5em;color:var(--ink-3);font-size:.75rem}
+.hx-chip{padding:1px 8px;border:1px solid var(--border-2);border-radius:999px;color:var(--ink);white-space:nowrap}
+.hx-chip small{margin-left:4px;color:var(--ink-3);font-size:.72rem}
+.hx-how summary{cursor:pointer;color:var(--ink-3);font-size:.75rem;width:max-content}
+.hx-how summary:hover,.hx-how summary:focus-visible{color:var(--ink)}
+.hx-how ul{margin:6px 0 0;padding-left:1.2em}
 .hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
 .hx-table{width:100%;border-collapse:collapse;font-size:.875rem;white-space:nowrap}
 .hx-table th{position:sticky;top:0;padding:8px 10px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
@@ -38,7 +44,6 @@ button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decorati
 .hx-name.off{cursor:default;color:var(--ink-2)}.hx-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}
 .hx-pull{color:var(--ink-2)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
-@media(max-width:768px){.hx{padding:0 4px 8px}}
 """
 
 def _e(v) -> str:
@@ -156,12 +161,31 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
             f'{heat_cells}{ret_cells}{chip_cells}</tr>')
 
 
+def _chips(items: list, label) -> str:
+    return "".join(f'<span class="hx-chip">{_e(x["sector"])}<small>{label(x)}</small></span>' for x in items)         or '<span class="hx-mv-k">沒有</span>'
+
+
 def _movers(heat: dict) -> str:
-    entered = "、".join(f'<b>{_e(s["sector"])}</b>（#{s["rank"]}）' for s in heat.get("heating") or []) or "沒有"
-    left = "、".join(f'<b>{_e(s["sector"])}</b>（#{s["prev_rank"]} → {"#" + str(s["rank"]) if s.get("rank") else "不在排行"}）'
-                     for s in heat.get("cooling") or []) or "沒有"
     since = _e(heat.get("compare_date") or "")
-    return f'<div class="hx-movers"><span>跟 {since} 比，進榜：{entered}</span><span>掉出：{left}</span></div>'
+    entered = _chips(heat.get("heating") or [], lambda x: f'#{x["rank"]}')
+    left = _chips(heat.get("cooling") or [],
+                  lambda x: f'#{x["prev_rank"]} → {"#" + str(x["rank"]) if x.get("rank") else "不在排行"}')
+    return (f'<div class="hx-mv"><span class="hx-mv-k">進榜前 10</span>{entered}</div>'
+            f'<div class="hx-mv"><span class="hx-mv-k">掉出前 10</span>{left}<span class="hx-mv-k">（跟 {since} 比）</span></div>')
+
+
+HOW = ('<details class="hx-how"><summary>怎麼算</summary><ul>'
+       '<li>三項各取百分位再加權成 0～100；只算前 20 日平均成交值 3,000 萬以上的成分股（族群至少 5 檔），用還原價。</li>'
+       '<li>用中位數：一兩檔大漲股拉不動整個族群。每晚籌碼到齊後算一次。</li>'
+       '<li>今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。</li>'
+       '<li>外資變化、大戶週增只顯示，不計入熱度。</li>'
+       '<li>點欄位排序，點族群名稱看成員。</li></ul></details>')
+
+
+def _brief(heat: dict, sectors: list) -> str:
+    lead = ('<p class="hx-lead"><b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%。'
+            '熱度前 20% 的族群，之後 20 天平均 +3.8%（全部族群 +1.4%；2025-01～2026-12 回測）。</p>')
+    return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}</div>'
 
 
 def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False) -> str:
@@ -185,12 +209,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     else:
         ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
         body = (
-            '<p class="hx-note">熱度＝成分股 21 日漲幅中位數（25%）、上漲家數比例（25%）、法人買超占比（50%）的百分位加權（0～100），'
-            '只算前 20 日平均成交值 3,000 萬以上的成分股（族群至少 5 檔）、用還原價，晚上籌碼到齊後算一次。'
-            '用中位數，一兩檔大漲股拉不動整個族群。回測（2025-01～2026-12）：熱度前 20% 的族群之後 20 天平均 +3.8%（全部族群 +1.4%）。'
-            '今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。外資變化、大戶週增只顯示、不計入熱度。'
-            '點欄位排序，點族群名稱看成員。</p>'
-            + (_movers(heat) if sectors else "")
+            _brief(heat, sectors)
             + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th><th class="r">熱度</th>'
             f'<th class="r">名次變化</th>{ret_head}'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th><th class="r">買超家數</th>'

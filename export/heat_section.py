@@ -162,7 +162,8 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
 
 
 def _chips(items: list, label) -> str:
-    return "".join(f'<span class="hx-chip">{_e(x["sector"])}<small>{label(x)}</small></span>' for x in items)         or '<span class="hx-mv-k">沒有</span>'
+    chips = "".join(f'<span class="hx-chip">{_e(x["sector"])}<small>{label(x)}</small></span>' for x in items)
+    return chips or '<span class="hx-mv-k">沒有</span>'
 
 
 def _movers(heat: dict) -> str:
@@ -179,12 +180,15 @@ HOW = ('<details class="hx-how"><summary>怎麼算</summary><ul>'
        '<li>用中位數：一兩檔大漲股拉不動整個族群。每晚籌碼到齊後算一次。</li>'
        '<li>今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。</li>'
        '<li>外資變化、大戶週增只顯示，不計入熱度。</li>'
-       '<li>點欄位排序，點族群名稱看成員。</li></ul></details>')
+       '<li>點欄位排序，點族群名稱看成員。</li>'
+       # 2026-12-14 用 research.verdict 重算：熱度要集保股本算市值，資料 2025-12-12 才有；前半多賺、後半沒有 → 沒有證據（鐵律 8）
+       '<li>回測（2025-12～2026-11，只有 11 個月）：熱度前 20% 的族群之後 20 天平均 +3.8%（全部族群 +1.4%），'
+       '但 2026 下半年沒有優勢，分級「沒有證據」，參考就好。</li></ul></details>')
 
 
 def _brief(heat: dict, sectors: list) -> str:
-    lead = ('<p class="hx-lead"><b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%。'
-            '熱度前 20% 的族群，之後 20 天平均 +3.8%（全部族群 +1.4%；2025-01～2026-12 回測）。</p>')
+    lead = ('<p class="hx-lead"><b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
+            '</p>')
     return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}</div>'
 
 

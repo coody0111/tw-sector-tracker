@@ -116,11 +116,13 @@ def test_brief_module_is_compact():
     html = render_section(_heat())
     assert html.count('class="hx-brief"') == 1
     brief = html[html.index('class="hx-brief"'):html.index('class="hx-wrap"')]
-    assert "法人買超占比 50%" in brief and "+3.8%" in brief          # 一行重點：怎麼組成、有沒有用
+    lead = brief[:brief.index('class="hx-mv"')]
+    assert "法人買超占比 50%" in lead
+    assert "+3.8%" not in lead                                   # 回測分級「沒有證據」，不放第一行（鐵律 8，12/14 Cody）
     assert "進榜" in brief and "掉出" in brief and "#4 → #12" in brief
     how = brief[brief.index("<details"):brief.index("</details>")]
     assert "<summary" in how and "怎麼算" in how
-    for detail in ("3,000 萬", "還原價", "等權", "不計入熱度", "點欄位排序"):
+    for detail in ("3,000 萬", "還原價", "等權", "不計入熱度", "點欄位排序", "+3.8%", "11 個月", "沒有證據"):
         assert detail in how, detail                             # 技術細節收進「怎麼算」
     assert 'class="hx-note"' not in html                          # 舊的一整段說明拿掉
 

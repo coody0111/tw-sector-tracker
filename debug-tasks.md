@@ -8589,3 +8589,26 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 用登記檔的名單自己重算 P4 與期中四題（不要用我的腳本）
 - [ ] 母體 528 檔裡哪一檔 12/04 沒價，處理方式（我用有價的 527 檔平均）是否合理
 - [ ] 文件沒有說滿（P4 只是一題一時點；期中寫明不是結論）
+
+## [2026-12-15] 籌碼回測腳本＋待開發清單搬進 repo（Cody 要去筆電開發）
+
+### 改了什麼
+- 新增 `待開發.md`（repo 根目錄，commit 9593c666＋50789534）：籌碼研究已測結論分級表、籌碼待決定事項、預先登記 1/4 到期、日週月 K、Cody 對籌碼研究的要求（筆電的 Claude 讀不到桌電記憶）。
+- 新增 `research/chips_backtests/`：12/13～12/15 的 8 支回測／抓分點腳本，原本在 Claude scratchpad、路徑寫死；改用 `_paths.py`（ROOT／DATA＝`TW_DATA_DIR`／WORK＝`TW_RESEARCH_WORK`，預設 `research/output/chips_backtests`，gitignore）＋README。
+- `research/2026-12-13-branch-exit-backtest.md`、`research/2026-12-06-heat-v2-backtest.md`：從 master 的 notes/（gitignore）複製進來，內容沒改。
+- 沒動任何正式流程程式；腳本都只讀 DB。分點原始資料（富邦，576 檔×52 段，zip 11MB）不進 git，放桌電 `Desktop/筆電搬運-籌碼回測資料/`。
+
+### 資料來源相關
+- 無異動。`fetch_*.py` 只用既有 `scrapers.fubon_branch`（每秒 1 次）。
+
+### 實際產出
+- 從新位置跑（`TW_DATA_DIR`＝master data 只讀、`TW_RESEARCH_WORK`＝scratchpad 原始資料）：
+  - `bt_branch_b1b2.py`：B1 前 20% +0.19% t 0.56 沒有證據；B2 +0.24% t 0.25 沒有證據——跟搬之前完全一樣。
+  - `bt_bigholder.py`：DB 多一週（46 週），(c) 全部 20 日 +2.70% t 1.86 沒有證據、★崩跌週 +1.83% 方向一致沒證實；等級跟搬之前一樣。
+- 全套 pytest：1405 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 8 支腳本沒有殘留寫死的使用者路徑；`_paths.py` 預設值合理、WORK 在 gitignore 底下
+- [ ] 挑一支（建議 bt_branch_b1b2 或 bt_bigholder）自己跑一次，數字跟上面一致
+- [ ] `待開發.md` 的數字與分級跟腳本輸出／`research/2026-12-14-chips-answers.md` 一致，沒有說滿
+- [ ] 沒有把原始分點資料或 DB 加進 git

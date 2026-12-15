@@ -9829,3 +9829,94 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🔴 0；🟡1 文字更正、🟡2 補註記建議順手改；🟡4 請 Cody 決定）
+
+## [2026-12-15] 報告 - 籌碼回測腳本＋待開發清單搬進 repo（9593c666＋50789534）
+
+**驗法**：
+- 把桌電 `Desktop/筆電搬運-籌碼回測資料/chips_backtests_work.zip` 解壓到我的 scratchpad，當作 `TW_RESEARCH_WORK`。
+  `TW_DATA_DIR` 指 master `data`（只讀）。這樣模擬筆電照 README 解壓、從 repo 根目錄跑腳本的情況。
+- 跑了 bt_branch_b1b2、bt_bigholder、bt_platform_vs_high 三支，沒有連富邦。
+
+### 🔴 程式問題（需立刻修）
+- **bt_branch_b1b2.py 照 README 跑會直接失敗**
+  - 位置：`research/chips_backtests/bt_branch_b1b2.py` 第 45 行，`load_panel(db_path=S + "screener.db", ...)`。
+    `S` 是 WORK 資料夾，所以腳本到 WORK 裡找 DB，而不是 DATA。
+  - 重現：照 README，把 zip 解壓當 WORK、`TW_DATA_DIR` 指 master data，執行 `python research/chips_backtests/bt_branch_b1b2.py`。
+    結果是 `IOException: Cannot open database "…\work\screener.db" in read-only mode: database does not exist`。
+    zip 裡只有 b2_events.csv、biweekly_branch.jsonl、sec_branch.json、taiex_full.pkl，沒有 DB。
+  - Developer 那邊跑得過，是因為它的 WORK（舊 scratchpad）剛好放了一份 DB 複本；到了筆電一定會失敗。
+  - 改法：一行，`S + "screener.db"` 改成 `M + "screener.db"`（M＝DATA），跟其他腳本一致。
+    我只在記憶體裡替換這一行重跑，沒有改 repo，數字見下。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. **B1 的等級剛好卡在邊界，表格要註明資料截止日**
+   - 用 12/11 的 DB 快照跑：前 20% +0.19%，t 0.56，前半 −0.03、後半 +0.42，n 377，等級「沒有證據」，跟表格完全一樣。
+   - 用 master 現在的 DB 跑（多一段，49 → 50 段）：+0.19%，t 0.57，前半 **+0.10**、後半 +0.30，n 383，等級變成「方向一致、沒證實」。
+   - 兩個等級都不能當依據，不影響「別用」的結論，但多一段資料就會翻。
+2. **大戶題的表格數字是 45 週版本**，現在 DB 是 46 週。(c) 全部：表格寫 +2.85% t 1.93，現在跑是 +2.70% t 1.86；
+   連 3 週：表格寫 −0.12%，現在是 −0.11%。等級都沒變。
+   建議第一段表格加一欄或一行註明「資料到 ____」，不然到筆電重跑時數字會對不上。
+3. `_paths.py` import 時就會 `WORK.mkdir`。不影響結果，只是 import 有副作用。（WORK 預設在 `research/output/` 底下，已在 .gitignore 第 21 行。）
+
+### ✅ 驗證通過
+- **沒有寫死使用者路徑**：8 支腳本＋README 用 grep 找 `Users|Cody|AppData|scratchpad|C:\|/c/|Desktop` 都沒找到。路徑全部經過 `_paths.py`
+  （ROOT＝往上兩層、DATA＝`TW_DATA_DIR`（預設 ROOT/data）、WORK＝`TW_RESEARCH_WORK`（預設 research/output/chips_backtests））。
+  `git check-ignore` 確認 `research/output/chips_backtests/` 有被忽略。
+- **都只讀 DB**：每個 `duckdb.connect` 都有 `read_only=True`，load_panel 也用 `allow_writable_fallback=False`。
+  輸出只寫到 WORK（b2_events.csv、分點 jsonl／json）。fetch_* 用既有的 `scrapers.fubon_branch`（每秒 1 次），可以續抓，不寫 DB。
+- **沒把資料加進 git**：兩個 commit 只加了 .md 跟 .py，沒有 db／zip／csv／pkl／json。repo 裡也沒有任何被追蹤的 .db／.zip／.pkl。
+- **重跑數字**：
+  - **bt_bigholder**：46 週、崩跌週 8 週。(c) 全部 +2.70% t 1.86，沒有證據；★崩跌週 +1.83% t 1.15，方向一致、沒證實；連 3 週全部 −0.11%，方向一致、沒證實。
+    跟交接寫的完全一樣。
+  - **bt_branch_b1b2**（修好 DB 路徑後，用 12/11 快照）：B1 +0.19% t 0.56、B2 +0.24% t 0.25，都是沒有證據，跟交接一樣。
+  - **bt_platform_vs_high**：「B2 創波段高帶量」n 1274、t 2.69，跟表格寫的「可信 t 2.69」一致，也跟 bug-reports 12/13 那份一致。
+- **待開發.md 的數字對得上來源**：
+  - 分點離場 ①～④ 的差、t、等級，跟 `research/2026-12-13-branch-exit-backtest.md` 逐字一致。
+  - 熱度那列、P1～P5 期中、6108／6141，跟 12/14 的對答案文件以及我的報告一致。
+- **待開發.md 沒有說滿**：
+  - 只有「可信」那幾列加粗。
+  - 「沒有證據」「方向一致、沒證實」的列都沒有寫原因。
+  - 限制（大戶約 51 週、富邦只有前 15 名、倖存者偏差）都有寫。
+  - 需要決定的事都標了「待 Cody 決定」。
+- 全套 pytest：1405 passed, 1 skipped（這次沒動程式，只當回歸檢查）。
+
+### 結論
+- [x] 需要修改後再確認（🔴 1：bt_branch_b1b2 的 DB 路徑，一行；改完我再跑一次）
+- [ ] 可以繼續下一個任務
+
+## [2026-12-15] 報告 - 修：籌碼回測腳本 b1b2 DB 路徑（1ebb1e57＋ade3f42f）
+
+**驗法**：沒有在記憶體裡做任何替換，直接照 README 從 repo 根目錄跑 `python research/chips_backtests/bt_branch_b1b2.py`。
+- `TW_RESEARCH_WORK`＝解壓後的 `chips_backtests_work.zip`，裡面沒有 DB。
+- `TW_DATA_DIR`＝master 12/11 資料複本，只讀。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無（上一份的 🔴 已修好）
+
+### 🟡 建議改善
+- 無新增。
+
+### ✅ 驗證通過
+- **b1b2 照 README 能跑**：第 45 行改成 `M + "screener.db"`（M＝DATA），WORK 裡沒有 DB 也能跑完。
+  結果：B1 前 20% +0.19% t 0.56，前半 −0.03／後半 +0.42，n 377，沒有證據；B2 +0.24% t 0.25，n 752，沒有證據。跟上一份報告、待開發.md 一致。
+- **新測試 `tests/test_research_chips_paths.py` 會擋舊寫法**：
+  - 我把舊的那一行 `db_path=S + "screener.db"` 拿去套測試的 regex，確認會被判失敗。
+  - 3 個測試全過：至少 8 支腳本、沒有寫死路徑、DB 只從 DATA 讀。
+- **待開發.md**：
+  - 新增「資料截止」段（DB 複本 12/09、大戶 45 週、分點 52 段）。
+  - 大戶那列補上 46 週的 +2.70% t 1.86。
+  - B1 那列標了「卡在邊界」，也寫明多一段資料前半會翻成 +0.10，跟我實測一致。
+  - 等級欄沒有往上調。
+- CLAUDE-developer.md 踩雷表多了一列，ade3f42f 把這列搬回表格裡面，表格格式沒有被打斷。
+- 全套 pytest：1408 passed, 1 skipped（多了 3 個新測試）。
+  第一次跑因為殘留 PYTHONIOENCODING 環境變數，有 2 個測試失敗；這跟之前遇過的情況一樣，拿掉環境變數重跑就全過。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（全部 ✅；照 Cody 指定推 laptop、不發佈 master）

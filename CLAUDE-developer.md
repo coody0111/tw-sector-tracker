@@ -243,6 +243,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-09 | 實盤連虧 7 週（56 筆 −1.43R）沒人發現，Cody 叫檢討才看到 | `recommend.scorecard.drift_note`：最近 20 筆平均 R < 0 → 推薦頁＋Telegram 警告 |
 | 12-09 | 測試真的連 TWSE／Yahoo；測試寫了真的 docs/report.html（在 master 跑會蓋掉正式網站） | `tests/conftest.py`：連外部網路直接失敗；pytest 跑完 docs/ 有變動整輪失敗 |
 | 12-13 | 回測沒自查程式、沒做顯著性就說「有用／最穩／買點」，Cody 追問才發現兩個程式錯、結論只剩一個站得住 | research/verdict.py 等級欄（回測報表必附）＋鐵律 8 |
+| 12-15 | 研究腳本搬進 repo，b1b2 從原始資料夾讀 DB，桌電剛好有複本跑得過、筆電一定壞 | `tests/test_research_chips_paths.py`（不准寫死路徑、DB 只從 DATA 讀） |
 
 ---
 

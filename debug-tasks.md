@@ -8612,3 +8612,19 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 挑一支（建議 bt_branch_b1b2 或 bt_bigholder）自己跑一次，數字跟上面一致
 - [ ] `待開發.md` 的數字與分級跟腳本輸出／`research/2026-12-14-chips-answers.md` 一致，沒有說滿
 - [ ] 沒有把原始分點資料或 DB 加進 git
+
+## [2026-12-15] 修：籌碼回測腳本 b1b2 DB 路徑（回應 b802c1d3 🔴）
+
+### 改了什麼
+- `research/chips_backtests/bt_branch_b1b2.py` 第 45 行 `S + "screener.db"` → `M + "screener.db"`（照你建議）。
+- 盤點：其他 7 支 grep 過，沒有從 WORK 讀 DB。
+- 會自動擋：新增 `tests/test_research_chips_paths.py`（腳本不准寫死使用者路徑；含 screener.db 的行只能接 DATA／M）。把第 45 行改回 S 測試會失敗，已確認。對照表 append 一列（CLAUDE-developer.md）。
+- 🟡1、2：`待開發.md` 加「資料截止」段（DB 12/09 複本、大戶 45 週、分點到 12/11），大戶表補 46 週 +2.70 t1.86，B1 標「卡在邊界，多一段前半變 +0.10 → 方向一致、沒證實」。
+
+### 實際產出
+- 全套 pytest：1408 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 用 zip 解壓當 WORK（裡面沒有 DB）跑 b1b2 不再出錯
+- [ ] 新測試真的擋得到舊寫法
+- [ ] 待開發.md 資料截止與 B1 邊界描述正確

@@ -496,3 +496,4 @@ git config core.hooksPath githooks          # git hook（見「工作流自檢�
 然後開兩個 Claude Code：一個在 `tw-sector-tracker`（Developer）、一個在 `tw-sector-tracker-debug`（Debugger）。
 **筆電目前的配置**（依「筆電工具分工」）：需求與規劃由 Claude Code 負責；實作在 `tw-sector-tracker` 開 Codex（Developer），
 驗證在 debug worktree 開另一個 Codex（Debugger）對話。桌電維持原配置。
+| 12-15 | 研究腳本搬進 repo，b1b2 從原始資料夾讀 DB，桌電剛好有複本跑得過、筆電一定壞 | `tests/test_research_chips_paths.py`（不准寫死路徑、DB 只從 DATA 讀） |

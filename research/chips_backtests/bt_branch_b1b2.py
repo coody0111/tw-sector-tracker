@@ -42,7 +42,7 @@ ends = N.groupby("k")["end"].first()
 print("段數", len(periods), periods[0], "～", periods[-1], " 外資分點列占比", round(N["foreign"].mean(), 3))
 
 # ---- 價格：段落結束後下一交易日收盤進場，20 日後
-p = load_panel(db_path=S + "screener.db", universe_path=M + "stock_universe.csv", events_path=M + "corporate_events.csv",
+p = load_panel(db_path=M + "screener.db", universe_path=M + "stock_universe.csv", events_path=M + "corporate_events.csv",
                allow_writable_fallback=False)
 p = p[p["stock_id"].isin(N["sid"].unique())].sort_values(["stock_id", "date"])
 p["aclose"] = p["close"] * p["adj"]

@@ -9886,3 +9886,37 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 結論
 - [x] 需要修改後再確認（🔴 1：bt_branch_b1b2 的 DB 路徑，一行；改完我再跑一次）
 - [ ] 可以繼續下一個任務
+
+## [2026-12-15] 報告 - 修：籌碼回測腳本 b1b2 DB 路徑（1ebb1e57＋ade3f42f）
+
+**驗法**：沒有在記憶體裡做任何替換，直接照 README 從 repo 根目錄跑 `python research/chips_backtests/bt_branch_b1b2.py`。
+- `TW_RESEARCH_WORK`＝解壓後的 `chips_backtests_work.zip`，裡面沒有 DB。
+- `TW_DATA_DIR`＝master 12/11 資料複本，只讀。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無（上一份的 🔴 已修好）
+
+### 🟡 建議改善
+- 無新增。
+
+### ✅ 驗證通過
+- **b1b2 照 README 能跑**：第 45 行改成 `M + "screener.db"`（M＝DATA），WORK 裡沒有 DB 也能跑完。
+  結果：B1 前 20% +0.19% t 0.56，前半 −0.03／後半 +0.42，n 377，沒有證據；B2 +0.24% t 0.25，n 752，沒有證據。跟上一份報告、待開發.md 一致。
+- **新測試 `tests/test_research_chips_paths.py` 會擋舊寫法**：
+  - 我把舊的那一行 `db_path=S + "screener.db"` 拿去套測試的 regex，確認會被判失敗。
+  - 3 個測試全過：至少 8 支腳本、沒有寫死路徑、DB 只從 DATA 讀。
+- **待開發.md**：
+  - 新增「資料截止」段（DB 複本 12/09、大戶 45 週、分點 52 段）。
+  - 大戶那列補上 46 週的 +2.70% t 1.86。
+  - B1 那列標了「卡在邊界」，也寫明多一段資料前半會翻成 +0.10，跟我實測一致。
+  - 等級欄沒有往上調。
+- CLAUDE-developer.md 踩雷表多了一列，ade3f42f 把這列搬回表格裡面，表格格式沒有被打斷。
+- 全套 pytest：1408 passed, 1 skipped（多了 3 個新測試）。
+  第一次跑因為殘留 PYTHONIOENCODING 環境變數，有 2 個測試失敗；這跟之前遇過的情況一樣，拿掉環境變數重跑就全過。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（全部 ✅；照 Cody 指定推 laptop、不發佈 master）

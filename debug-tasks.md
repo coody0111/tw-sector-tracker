@@ -8589,3 +8589,97 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 用登記檔的名單自己重算 P4 與期中四題（不要用我的腳本）
 - [ ] 母體 528 檔裡哪一檔 12/04 沒價，處理方式（我用有價的 527 檔平均）是否合理
 - [ ] 文件沒有說滿（P4 只是一題一時點；期中寫明不是結論）
+
+## [2026-12-15] 籌碼回測腳本＋待開發清單搬進 repo（Cody 要去筆電開發）
+
+### 改了什麼
+- 新增 `待開發.md`（repo 根目錄，commit 9593c666＋50789534）：籌碼研究已測結論分級表、籌碼待決定事項、預先登記 1/4 到期、日週月 K、Cody 對籌碼研究的要求（筆電的 Claude 讀不到桌電記憶）。
+- 新增 `research/chips_backtests/`：12/13～12/15 的 8 支回測／抓分點腳本，原本在 Claude scratchpad、路徑寫死；改用 `_paths.py`（ROOT／DATA＝`TW_DATA_DIR`／WORK＝`TW_RESEARCH_WORK`，預設 `research/output/chips_backtests`，gitignore）＋README。
+- `research/2026-12-13-branch-exit-backtest.md`、`research/2026-12-06-heat-v2-backtest.md`：從 master 的 notes/（gitignore）複製進來，內容沒改。
+- 沒動任何正式流程程式；腳本都只讀 DB。分點原始資料（富邦，576 檔×52 段，zip 11MB）不進 git，放桌電 `Desktop/筆電搬運-籌碼回測資料/`。
+
+### 資料來源相關
+- 無異動。`fetch_*.py` 只用既有 `scrapers.fubon_branch`（每秒 1 次）。
+
+### 實際產出
+- 從新位置跑（`TW_DATA_DIR`＝master data 只讀、`TW_RESEARCH_WORK`＝scratchpad 原始資料）：
+  - `bt_branch_b1b2.py`：B1 前 20% +0.19% t 0.56 沒有證據；B2 +0.24% t 0.25 沒有證據——跟搬之前完全一樣。
+  - `bt_bigholder.py`：DB 多一週（46 週），(c) 全部 20 日 +2.70% t 1.86 沒有證據、★崩跌週 +1.83% 方向一致沒證實；等級跟搬之前一樣。
+- 全套 pytest：1405 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 8 支腳本沒有殘留寫死的使用者路徑；`_paths.py` 預設值合理、WORK 在 gitignore 底下
+- [ ] 挑一支（建議 bt_branch_b1b2 或 bt_bigholder）自己跑一次，數字跟上面一致
+- [ ] `待開發.md` 的數字與分級跟腳本輸出／`research/2026-12-14-chips-answers.md` 一致，沒有說滿
+- [ ] 沒有把原始分點資料或 DB 加進 git
+
+## [2026-12-15] 修：籌碼回測腳本 b1b2 DB 路徑（回應 b802c1d3 🔴）
+
+### 改了什麼
+- `research/chips_backtests/bt_branch_b1b2.py` 第 45 行 `S + "screener.db"` → `M + "screener.db"`（照你建議）。
+- 盤點：其他 7 支 grep 過，沒有從 WORK 讀 DB。
+- 會自動擋：新增 `tests/test_research_chips_paths.py`（腳本不准寫死使用者路徑；含 screener.db 的行只能接 DATA／M）。把第 45 行改回 S 測試會失敗，已確認。對照表 append 一列（CLAUDE-developer.md）。
+- 🟡1、2：`待開發.md` 加「資料截止」段（DB 12/09 複本、大戶 45 週、分點到 12/11），大戶表補 46 週 +2.70 t1.86，B1 標「卡在邊界，多一段前半變 +0.10 → 方向一致、沒證實」。
+
+### 實際產出
+- 全套 pytest：1408 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 用 zip 解壓當 WORK（裡面沒有 DB）跑 b1b2 不再出錯
+- [ ] 新測試真的擋得到舊寫法
+- [ ] 待開發.md 資料截止與 B1 邊界描述正確
+
+## [2026-12-16] 期貨／選擇權結算日提醒（頁首細列＋Telegram）
+
+### 改了什麼
+- 規格：`docs/superpowers/specs/2026-12-16-settlement-calendar.md`（Cody 12-16 定：全部商品都列、頁首細列、前一天晚上＋當天早上）。
+- 新增 `processors/settlement_calendar.py`（純函式：台指月結／週三選／週五選、假日順延、美股月選（耶穌受難日、六月節觀察日提前到週四）、MSCI 生效日前一台股交易日、晨報／收盤提醒文字；同一天同一類只列一次）。
+- 新增 `scrapers/market_calendar.py`：證交所 OpenAPI 開休市日、MSCI 官方 `ir_dates.csv`。
+- 新增 `export/settlement_data.py`：產 `data/settlement_calendar.json`＋`docs/settlement.json`；任一來源抓不到丟例外、兩個檔都不動（鐵律 7）。今年剩下的休市日用 `config.TAIWAN_HOLIDAYS`（OpenAPI 已換成 2027）。
+- `main.py`：收盤那輪 `_publish_settlement_calendar()`（在 `_publish_stock_chips` 後面）；`_push_html` 加 `docs/settlement.json`。
+- `export/ui_theme.py`：頁首 `ui-settle` 細列＋`_SETTLE_JS`（讀 `{root}settlement.json`，用瀏覽器台北日期挑每類最近一個；13:30 後台股類換下一個；今天／前一交易日變強調色＋●；讀不到整條隱藏）。`UI_VERSION` 因 JS 進 hash 自動升版 → `refresh_pages()` 會換舊頁頁首。
+- `scripts/run_scheduled.py`：08:00 晨報標題下加「今天結算：…」、17:00 收盤摘要加「結算提醒｜下個交易日 …」；讀不到行事曆不加、記 log。
+- `tests/test_visual_rules.py`：`.ui-settle-item.soon` 加進可用強調色的文字白名單（只准 color）。
+- 盤點（鐵律 2）：頁首走 `topbar_html` 的全部頁（含 reports／weekly 存檔，由 refresh_pages 換）；不寫死在 HTML，存檔不會顯示過期日期。
+- 會自動擋：`tests/test_settlement_calendar.py`（11）、`tests/test_settlement_publish.py`（7）、`tests/test_source_hygiene.py`（控制字元；這次 CSS `\25CF` 被寫成 0x15，截圖才發現）。對照表 append 一列。
+
+### 資料來源相關
+- 新外部來源：證交所 OpenAPI（官方）、MSCI 官方 CSV。都不是行情來源，不碰上市／上櫃價量。
+
+### 實際產出
+- 真資料（12/16 抓證交所＋MSCI）：126 個事件，2026-12-16～2027-12-31。
+  12/16 台指月結、12/18 週五選＋美股月選、12/28（一）週五選（12/25 休市順延）、2027-01-04（一）週五選（1/1 休）、
+  2/11（四）週三選＋週五選（春節，只列一次）、9/16 台指月結（中秋順延）、6/17 美股月選（六月節觀察日）、MSCI 2/26、5/27、8/31。
+- Telegram：12/16 晨報「今天結算：台指月結 13:30，到期那組今天沒有夜盤」；12/17 收盤「結算提醒｜下個交易日 12/18（五）：週五選 13:30、美股月選擇權到期（美東，台灣隔天清晨）」；12/24 收盤「…12/28（一）：週五選 13:30」。
+- 頁首（headless Chrome 假台北時間截圖，scratchpad `settle/shot_*.png`）：
+  12/16 10:00「● 台指月結 今天 13:30 · 週五選 12/18(五) · 美股月選 12/18(五) · 週三選 12/23(三) · MSCI 尾盤 2/26(五)」；
+  12/16 14:00 換成下一個 1/20；12/17「● 週五選 明天 12/18(五)」「● 美股月選 明天」；12/24「● 週五選 下個交易日 12/28(一)」。
+  375px：細列自己左右滑（scrollWidth 584 > 351），整頁沒有橫向捲動。
+- 全套 pytest：1426 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 用期交所官網核對幾個順延日（12/28、2027-01-04、2/11、9/16）；週契約遇長假是不是真的順延（我只照契約規格原文）
+- [ ] MSCI「生效日前一台股交易日尾盤」口徑、美股 6/17 是否正確
+- [ ] 抓不到時兩個檔都不動、Telegram 不加那行
+- [ ] 頁首：本機 file:// 開時整條隱藏、各頁 root（reports／weekly 用 ../）讀得到；手機無橫向捲動
+- [ ] 發佈後 master `docs/` healthcheck「頁首版本」✅、線上 settlement.json 讀得到（要等收盤那輪產）
+
+## [2026-12-16] 修：結算日提醒（回應 77679799 🔴1＋🟡2、3、4）
+
+### 改了什麼
+- 🔴1 `processors/settlement_calendar.tw_events`：週契約順延後落在月結日就不列（2026 春節 202602F2／F3 沒掛）。
+  新測試 `test_weekly_that_lands_on_monthly_day_is_not_listed`：2026-02-12～22＋2/27 休市 → 2/23 只有台指月結；2/11 W2、2/25 W4、3/2 F4 照列。
+- 🟡2 `export/settlement_data.publish`：證交所休市列存 `data/twse_holidays.json`，每輪跟新抓的以 Date 合併（新的為準），這輪全部成功才寫回。
+  測試 `test_holiday_cache_keeps_this_year_after_api_moves_on`：第二輪 API 只回 2028，2027-12-31 補假仍在、週五選不會列 12/31。
+- 🟡3 `scrapers/market_calendar.check_twse_holidays`：少於 10 列、缺日期／名稱、沒有春節 → ValueError（鐵律 7，這輪不更新）。測試涵蓋你那筆空名稱。
+- 🟡4：126 是我在「同一天同一類只列一次」之前算的；現在真資料重算 125，跟你一致。
+- 🟡1：記進 `待開發.md`，2027-01-22 收盤後查 202702W1／F1。🟡5 記錄備查。
+
+### 實際產出
+- 真資料（12/16 證交所＋MSCI）重算：125 筆；12/28 週五選、2/11 週三選＋週五選照舊。
+- 全套 pytest：1429 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 18 個月 optIndxFSP 回測現在 100% 對上（含 2026-02-23 只剩月結）
+- [ ] 快取合併：換年情境、快取壞掉時只用新資料
+- [ ] 殘缺資料擋得住、正常資料照收

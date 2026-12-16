@@ -13,14 +13,15 @@ STOCK_CHART_CSS = """
 .tv-chart{width:100%;height:360px}
 .tv-chart-status{position:absolute;z-index:2;inset:0;display:grid;place-items:center;background:var(--ui-surface-2);color:var(--ui-ink-3);font-family:var(--ui-sans);font-size:.78rem}
 .tv-chart-status[hidden]{display:none}
-.tv-attribution{display:inline-flex;margin-top:5px;color:var(--ui-ink-3);font-size:.75rem;text-decoration:none}
+.tv-attribution{display:inline-flex;margin-top:5px;margin-left:auto;order:1;color:var(--ui-ink-3);font-size:.75rem;text-decoration:none}
 .tv-attribution:hover{color:var(--ui-ink-2);text-decoration:underline}
 .tv-chart-ranges[hidden]{display:none}
 .tv-chart-ranges button:not(:disabled):hover{border-color:var(--ui-muted)}
 .tv-chart-caption{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-top:6px;font-size:.8rem;color:var(--ui-ink-2)}
-.tv-chart-caption output{display:block;color:var(--ui-text);font-variant-numeric:tabular-nums}
+.tv-chart-caption output{display:block;color:var(--ui-text);font-variant-numeric:tabular-nums;text-wrap:balance}
 .tv-chart-caption output:empty,.tv-chart-history-status:empty{display:none}
 @media(max-width:820px){.tv-chart{height:300px}}
+@media(max-width:820px){.tv-chart-caption output{order:2;flex-basis:100%}}
 @media(max-width:540px){.tv-chart-ranges button{flex:1;min-width:44px;padding-inline:3px}}
 """
 
@@ -187,10 +188,11 @@ async function renderStockKChart(root, {s = {}, payload}) {
     let userSelected = false;
     let adjMissing = false;
 
-    function describeEvent({time}) {
+    function describeEvent({time, hoveredObjectId}) {
       // Lightweight Charts 可能回傳原始 ISO 字串，也可能給 BusinessDay。
       const day = time?.year ? [time.year, time.month, time.day].map(n => String(n).padStart(2, '0')).join('-') : time;
-      eventText.textContent = period === 'day' ? stockEventText(events.get(day)) : '';
+      const row = events.get(hoveredObjectId) || events.get(day);
+      eventText.textContent = period === 'day' ? stockEventText(row) : '';
     }
     chart.subscribeCrosshairMove(describeEvent);
     chart.subscribeClick(describeEvent);
@@ -220,7 +222,7 @@ async function renderStockKChart(root, {s = {}, payload}) {
       status.hidden = visible.length > 0;
       if (daily) {
         markers.setMarkers(visible.filter(p => events.has(p.time)).map(p => ({
-          time:p.time, position:'aboveBar', shape:'circle', size:0,
+          id:p.time, time:p.time, position:'aboveBar', shape:'circle', size:0,
           color:color('--ui-text'), text:events.get(p.time)[1],
         })));
       }

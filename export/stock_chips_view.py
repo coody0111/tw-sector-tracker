@@ -159,6 +159,7 @@ body.stock-mode .workspace{grid-template-columns:minmax(0,1fr)}
 body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
 .skv>*{min-width:0}
+.skv>.tv-chart-shell{margin:0}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .skv a{color:var(--ui-ink);text-decoration:underline;text-underline-offset:3px}
 .skv-crumb{font-size:.76rem;color:var(--ui-ink-2)}
@@ -209,6 +210,7 @@ STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite
 STOCK_VIEW_JS = r"""
 // chips.html#stock=代號：個股籌碼頁（2026-11-30）。資料點開才讀 stocks/<代號>.json＋stocks/_sectors.json。
 let _skvSectors = null, _skvSort = {key: 'inst_ratio', asc: false}, _skvPayload = null, _skvAllWeeks = false;
+let _skvRequest = 0;
 const _SKV_ID = /^[0-9A-Za-z]{1,10}$/;
 
 function _skvHashId() {
@@ -218,6 +220,9 @@ function _skvHashId() {
 
 function hideStockView() {
   if (!document.body.classList.contains('stock-mode')) return;
+  _skvRequest++;
+  destroyStockChart();
+  _skvPayload = null;
   document.body.classList.remove('stock-mode');
   const v = document.getElementById('stock-view');
   if (v) { v.hidden = true; v.innerHTML = ''; }
@@ -239,6 +244,9 @@ function _skvShell(inner) {
 async function showStockView(id) {
   const v = document.getElementById('stock-view');
   if (!v) return;
+  const request = ++_skvRequest;
+  destroyStockChart();
+  _skvPayload = null;
   document.body.classList.add('stock-mode');
   v.hidden = false;
   if (!_SKV_ID.test(id)) {
@@ -250,14 +258,16 @@ async function showStockView(id) {
   try {
     const [res, sectors] = await Promise.all([fetch('stocks/' + id + '.json', {cache: 'no-cache'}), _skvSectorsData()]);
     if (!res.ok) throw new Error(res.status);
-    _skvPayload = await res.json();
+    const payload = await res.json();
     jsonRead = true;
+    if (request !== _skvRequest || _skvHashId() !== id) return;
+    _skvPayload = payload;
     _skvAllWeeks = false;
-    if (_skvHashId() !== id) return;          // 載入時又換了股票
-    v.innerHTML = _skvShell(renderStockView(_skvPayload, sectors[_skvPayload.sector] || []));
+    v.innerHTML = _skvShell(renderStockView(payload, sectors[payload.sector] || []));
+    renderStockKChart(v, {payload});
     window.scrollTo(0, 0);
   } catch (e) {
-    if (_skvHashId() !== id) return;
+    if (request !== _skvRequest || _skvHashId() !== id) return;
     const message = !jsonRead && location.protocol === 'file:' ? SC_FILE_HISTORY_ERROR
       : `找不到「${scEsc(id)}」的籌碼資料，請用上方搜尋框查其他個股`;
     v.innerHTML = _skvShell(`<div class="skv-empty">${message}</div>`);
@@ -314,7 +324,7 @@ function _skvHolder(p) {
     <div class="skv-table-wrap"><table><caption class="skv-note" style="text-align:left;padding-bottom:6px">逐週明細（新到舊）</caption>
       <thead><tr><th>週</th><th>大戶比例</th><th>週增減</th><th>千張比例</th><th>千張週增減</th><th>大戶人數</th><th>人數增減</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-    ${weeks.length > 8 ? `<button type="button" class="skv-more" onclick="_skvAllWeeks=!_skvAllWeeks;_skvRerender()">${_skvAllWeeks ? '只看前 8 週' : `展開全部 ${weeks.length} 週`}</button>` : ''}
+    ${weeks.length > 8 ? `<button type="button" class="skv-more" onclick="skvToggleWeeks()">${_skvAllWeeks ? '只看前 8 週' : `展開全部 ${weeks.length} 週`}</button>` : ''}
     <p class="skv-note">單週增減只當原始資料：2026-11-09 回測（45 週）單週沒有預測力。價量籌碼對照列出 4 週累計。股東總人數尚未收錄。</p>
   </section>`;
 }
@@ -388,7 +398,9 @@ function _skvPeers(p, rows) {
 
 function skvSortBy(key) {
   _skvSort = _skvSort.key === key ? {key, asc: !_skvSort.asc} : {key, asc: false};
-  _skvRerender();
+  // 局部更新，保留 K 線的週期、捲動位置與圖表實例。
+  const section = document.getElementById('skv-peer-h').closest('section');
+  section.outerHTML = _skvPeers(_skvPayload, _skvSectors[_skvPayload.sector]);
 }
 
 function _skvInst(p) {
@@ -498,13 +510,13 @@ function renderStockView(p, sectorRows) {
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
+    ${stockKChartHTML(p.name)}
     ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;
 }
 
-function _skvRerender() {
-  const v = document.getElementById('stock-view');
-  if (!v || !_skvPayload) return;
-  v.innerHTML = _skvShell(renderStockView(_skvPayload, (_skvSectors || {})[_skvPayload.sector] || []));
+function skvToggleWeeks() {
+  _skvAllWeeks = !_skvAllWeeks;
+  document.getElementById('skv-holder-h').closest('section').outerHTML = _skvHolder(_skvPayload);
 }
 
 function _skvRoute() {

@@ -10,6 +10,7 @@ from export import chips_generator, momentum_generator, patterns_generator, reco
 from export import report_generator, watchlist_generator
 from export.heat_section import _cell_style
 from export.index_generator import generate
+from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS, STOCK_VIEW_CSS, STOCK_VIEW_HTML, STOCK_VIEW_JS
 from export.ui_theme import SHARED_CSS
 from recommend.report import build_report
@@ -170,7 +171,7 @@ const window = {addEventListener(){}};
 const document = {body:{classList:{contains:()=>false}}};
 const location = {hash:''};
 """
-    result = subprocess.run([node, "-"], input=env + CHIPS_RENDER_JS + STOCK_CARD_JS + STOCK_VIEW_JS + checks,
+    result = subprocess.run([node, "-"], input=env + CHIPS_RENDER_JS + STOCK_CHART_JS + STOCK_CARD_JS + STOCK_VIEW_JS + checks,
                             text=True, encoding="utf-8", capture_output=True)
     assert result.returncode == 0, result.stderr
 
@@ -236,6 +237,57 @@ for (const ratio of [129,130,131,null]) {
   assert.equal(_skvMargin({margin}).includes('margin-maint-alert'), ratio === 129);
   assert.equal(renderStockChipsMini({margin}).includes('margin-maint-alert'), ratio === 129);
 }
+""")
+
+
+def test_index_and_chips_share_one_chart_program(homepage, tmp_path):
+    path = tmp_path / "chips.html"
+    chips_generator.generate(date(2026, 12, 16), {"族群": {"foreign_net_today": 100}}, {}, output_path=str(path))
+    for page in (homepage, path.read_text(encoding="utf-8")):
+        assert page.count(STOCK_CHART_JS) == page.count(STOCK_CHART_CSS) == 1
+        assert page.count("LightweightCharts.createChart(") == 1
+        assert page.count("lightweight-charts@5.2.0") == 1
+        assert 'href="https://www.tradingview.com/"' in page
+
+
+def test_stock_view_reuses_payload_and_releases_chart_on_switch_or_exit():
+    _run_chip_view_js("""
+const view = {};
+let active = false, removed = 0, disconnected = 0;
+document.getElementById = () => view;
+document.body.classList = {
+  add(){active=true}, remove(){active=false}, contains(){return active}
+};
+window.scrollTo = () => {};
+const fetched = [], rendered = [];
+global.fetch = async path => {
+  fetched.push(path);
+  const id = path.split('/')[1].split('.')[0];
+  return {ok:true, json:async()=>id==='_sectors' ? {} : {stock_id:id,name:'<公司>',close:100,ohlcv:[[id]]}};
+};
+renderStockKChart = (root, {payload}) => {
+  assert.equal(root,view);
+  rendered.push(payload.ohlcv[0][0]);
+  _stockChart = {remove(){removed++}};
+  _stockChartResizeObserver = {disconnect(){disconnected++}};
+};
+async function run() {
+  for (const id of ['6669','6176']) {
+    location.hash = '#stock='+id;
+    await showStockView(id);
+    const html = view.innerHTML, top=html.indexOf('class="tv-chart-shell"');
+    assert.ok(top > html.indexOf('class="skv-head"') && top < html.indexOf('價量籌碼對照'));
+    assert.ok(html.includes('圖表技術由 TradingView 提供') && !html.includes('<公司>'));
+  }
+  assert.deepEqual(rendered, ['6669','6176']);
+  assert.deepEqual(fetched, ['stocks/6669.json','stocks/_sectors.json','stocks/6176.json']);
+  assert.equal(removed,1);
+  assert.equal(disconnected,1);
+  hideStockView();
+  assert.equal(removed,2);
+  assert.equal(disconnected,2);
+}
+run().catch(error => {console.error(error);process.exitCode=1;});
 """)
 
 

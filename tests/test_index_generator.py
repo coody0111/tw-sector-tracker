@@ -1671,6 +1671,10 @@ async function run() {
   assert.match(details.textContent,/除權息.*事件前收盤 100.*參考價 40.*漲跌基準 50/);
   written.tap({time:dates.at(-1)});
   assert.match(details.textContent,/上櫃除權息.*66.*61/);
+  // 手機上相鄰 K 線很密，點在標記文字邊緣時仍應以命中的標記為準。
+  const reduction = written.markers.find(m=>m.text==='減');
+  written.tap({time:dates[111],hoveredObjectId:reduction.id});
+  assert.match(details.textContent,/減資.*80.*90/);
   written.move({});
   assert.equal(details.textContent, '');
   buttons[0].click();

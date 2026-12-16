@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 import json
 
+from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_VIEW_CSS, STOCK_VIEW_HTML, STOCK_VIEW_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
@@ -1400,7 +1401,7 @@ def generate(
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>台股籌碼面板 {date_str}</title>
-  <style>{_CSS}{STOCK_VIEW_CSS}</style>
+  <style>{_CSS}{STOCK_VIEW_CSS}{STOCK_CHART_CSS}</style>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到籌碼內容</a>
@@ -1500,7 +1501,7 @@ def generate(
   </div>
   </div>
   {_TAB_JS}
-  <script>{CHIPS_RENDER_JS}{STOCK_VIEW_JS}</script>
+  <script>{CHIPS_RENDER_JS}{STOCK_CHART_JS}{STOCK_VIEW_JS}</script>
   <script>
   {exch_js_var}
   // 在個股代號旁加上市/上櫃 badge

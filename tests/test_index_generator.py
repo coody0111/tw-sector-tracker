@@ -1557,7 +1557,10 @@ def test_generate_renders_lazy_lightweight_chart_with_project_ohlc_data(tmp_path
     assert "function ensureLightweightCharts()" in html
     assert "LightweightCharts.CandlestickSeries" in html
     assert "LightweightCharts.HistogramSeries" in html
-    assert "mountStockChart(s, stockData);" in html
+    assert "renderStockKChart(backdrop, {s, payload:stockData})" in html
+    for period, label in (("day", "日 K"), ("wk", "週 K"), ("mo", "月 K")):
+        assert f'data-chart-period="{period}"' in html and f'>{label}</button>' in html
+    assert html.count("function renderStockKChart(") == 1
     assert "function buildCandlestick" not in html
     assert "圖表技術由 TradingView 提供" in html
     # 回歸（2026-09-17）：opens/highs/lows/closes 某天缺OHLC只有收盤價時是null，
@@ -1611,11 +1614,16 @@ const buttons = [3,6,9,12].map(months => ({
   setAttribute(key,value){this[key] = value}, addEventListener(_,fn){this.click = fn}
 }));
 const ranges = {querySelectorAll:()=>buttons};
-const container = {isConnected:true, clientWidth:500, clientHeight:360};
+const periods = ['day','wk','mo'].map(chartPeriod => ({
+  dataset:{chartPeriod}, setAttribute(k,v){this[k]=v}, addEventListener(_,fn){this.click=fn}
+}));
+const details = {}, periodNote = {};
+const container = {isConnected:true, clientWidth:500, clientHeight:360, setAttribute(k,v){this[k]=v}};
 const status = {setAttribute(){}};
-const document = {getElementById:id => ({
-  stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note
-})[id]};
+const document = {querySelector:key => ({
+  '#stockTvChart':container, '#stockTvChartStatus':status, '#stockChartRanges':ranges,
+  '#stockChartHistoryStatus':note, '#stockChartPeriodStatus':periodNote, '#stockChartEvent':details
+})[key], querySelectorAll:()=>periods};
 const written = {};
 const series = name => ({
   setData:data => written[name] = data,
@@ -1623,24 +1631,29 @@ const series = name => ({
   createPriceLine:options => {written.guideStyle=options; return {applyOptions:values => written.guide=values};}
 });
 const chart = {addSeries:(name, options) => {written[name+'Options']=options; return series(name)},
-  timeScale:()=>({fitContent(){}})};
+  timeScale:()=>({fitContent(){}}), remove(){},
+  subscribeClick(fn){written.tap=fn}, subscribeCrosshairMove(fn){written.move=fn}};
 const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
+  createSeriesMarkers:()=>({setMarkers:rows=>written.markers=rows}),
   ColorType:{Solid:0}, CrosshairMode:{Normal:0}}};
 const getComputedStyle = () => ({getPropertyValue:name=>name});
 const location = {protocol:'https:'};
 async function run() {
+  const payload = {ohlcv:history, wk:[[dates[0],31,35,29,32,310]], mo:[[dates[0],41,45,39,42,410]],
+    events:[[dates[15],'面','變更面額',22,11,11],[dates[110],'減','減資',80,90,90],
+            [dates[220],'除','除權息',100,40,50],[dates.at(-1),'除','上櫃除權息',66,61,61]]};
   global.fetch = async path => {
     assert.equal(path, 'stocks/1000.json');
-    return {ok:true,json:async()=>({ohlcv:history})};
+    return {ok:true,json:async()=>payload};
   };
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(written.ohlc.length, 180);
   assert.equal(written.ohlc[0].time, dates.at(-180));
   assert.equal(written.ohlc.at(-2).close, 201);
   assert.equal(written.ohlc.at(-1).time, dates.at(-1));
   assert.equal(written.ohlc.at(-1).close, 201);
   assert.equal(written.ohlcOptions.priceLineVisible, false);
-  assert.equal(written.guideStyle.color, '--ink-2');
+  assert.equal(written.guideStyle.color, '--ui-ink-2');
   assert.equal(written.guide.price, 201);
   assert.equal(written.volume.at(-1).value, 6000);
   assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);
@@ -1652,27 +1665,59 @@ async function run() {
     assert.equal(written.ohlc[0].time, dates.at(-count));
     assert.equal(buttons[index]['aria-pressed'], 'true');
   }
+  assert.deepEqual(written.markers.map(m=>m.text), ['面','減','除','除']);
+  assert.ok(written.markers.every(m=>m.position==='aboveBar'));
+  written.move({time:dates[220]});
+  assert.match(details.textContent,/除權息.*事件前收盤 100.*參考價 40.*漲跌基準 50/);
+  written.tap({time:dates.at(-1)});
+  assert.match(details.textContent,/上櫃除權息.*66.*61/);
+  written.move({});
+  assert.equal(details.textContent, '');
+  buttons[0].click();
+  assert.deepEqual(written.markers.map(m=>m.time), [dates[220],dates.at(-1)]);
+  for (const [i, close, volume, text] of [[1,32,310,'最後一根：本週進行中'],[2,42,410,'最後一根：本月進行中']]) {
+    periods[i].click();
+    assert.equal(ranges.hidden,true);
+    assert.equal(periods[i]['aria-pressed'],'true');
+    assert.equal(periods[0]['aria-pressed'],'false');
+    assert.deepEqual(written.ohlc.map(p=>p.close),[close]);
+    assert.equal(written.volume[0].value,volume);
+    assert.deepEqual(written.markers,[]);
+    written.tap({time:dates[220]});
+    assert.equal(details.textContent,'');
+    assert.ok(periodNote.textContent.includes(text)&&periodNote.textContent.includes('還原價'));
+  }
+  periods[0].click();
+  assert.equal(ranges.hidden,false);
+  assert.equal(written.ohlc.length,60);
+  assert.equal(written.markers.length,2);
+  await renderStockKChart(document,{payload:{...payload,events:[],adj_missing:true}});
+  assert.equal(written.ohlc.length,180);
+  periods[1].click();
+  assert.ok(periodNote.textContent.includes('還原資料缺，週／月 K 為原始價'));
+  assert.doesNotMatch(periodNote.textContent,/還原價/);
   for (const response of [
       async()=>{throw new Error('offline')}, async()=>({ok:false}), async()=>({ok:true,json:async()=>({v:1})})
   ]) {
     global.fetch = response;
-    await mountStockChart(stock, fetchStockChipsPayload('1000'));
+    await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
     assert.equal(written.ohlc.length, 60);
     assert.equal(buttons[0]['aria-pressed'], 'true');
     assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
+    assert.deepEqual(periods.map(b=>b.disabled),[false,true,true]);
     assert.equal(note.textContent, '長期資料尚未產生');
   }
   location.protocol = 'file:';
   global.fetch = async()=>{throw new Error('file fetch rejected')};
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(written.ohlc.length, 60);
   assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
   assert.equal(note.textContent, '本機開檔讀不到 6～12 個月的長歷史，網站上正常。');
   global.fetch = async()=>({ok:true,json:async()=>({v:1})});
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(note.textContent, '長期資料尚未產生');
   global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(written.ohlc.length, 100);
 }
 run().catch(error => {console.error(error); process.exitCode=1;});

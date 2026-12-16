@@ -250,10 +250,16 @@ _HEADER_SEARCH_JS = r"""
   function fold(text) {
     return String(text).trim().toLocaleLowerCase('zh-TW').replace(/\s+/g, '').replace(/[淩臺峯羣裏綫]/g, c => VARIANTS[c]);
   }
-  // 股名包含輸入，或輸入是「股名＋公司全名的其餘部分」（凌華科技、台積電公司）都算
-  function nameMatches(name, query) {
-    const n = fold(name);
-    return n.includes(query) || (n.length >= 2 && query.startsWith(n));
+  // 先找「代號開頭／股名包含輸入」；完全沒有才把輸入當公司全名（凌華科技、台積電公司），
+  // 找「輸入以股名開頭」的，股名長的排前面（12-16 Debugger：宏碁資訊不能被宏碁搶走第一個）
+  function stockMatchesFor(stocks, query) {
+    const direct = stocks.filter(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || fold(stock.name).includes(query));
+    // 股名或代號完全相同的排第一（打「南亞」第一個是南亞，不是南亞科）
+    const exact = stock => stock.stock_id.toLowerCase() === query || fold(stock.name) === query;
+    if (direct.length) return direct.filter(exact).concat(direct.filter(stock => !exact(stock)));
+    return stocks.filter(stock => { const n = fold(stock.name); return n.length >= 2 && query.startsWith(n); })
+      .sort((a, b) => fold(b.name).length - fold(a.name).length);
   }
   function close() {
     results.hidden = status.hidden = true;
@@ -272,8 +278,7 @@ _HEADER_SEARCH_JS = r"""
     const sectorMatches = query && index ? index.sectors.filter(name =>
       fold(name).includes(query)).slice(0, 3).map(name =>
       ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
-    const stockMatches = query && index ? index.stocks.filter(stock =>
-      stock.stock_id.toLowerCase().startsWith(query) || nameMatches(stock.name, query)).map(stock =>
+    const stockMatches = query && index ? stockMatchesFor(index.stocks, query).map(stock =>
       ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
     const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {

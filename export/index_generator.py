@@ -1168,7 +1168,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .research-empty{padding:18px 12px;color:var(--ink-3);font-size:.7rem}
 .sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,92vw);padding:14px 20px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
 .sector-drawer.open{transform:translateX(0);visibility:visible;transition:transform .22s ease-out}
-.drawer-top{position:sticky;top:-14px;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:12px 0;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.drawer-top{position:sticky;top:-14px;z-index:3;display:flex;align-items:center;justify-content:flex-end;padding:12px 0;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
 .drawer-close{min-height:38px;padding:0 12px;border:1px solid var(--border);border-radius:4px;background:var(--panel-2);color:var(--ink-2);cursor:pointer}
 .sector-drawer .detail-panel{display:block;margin:0;padding:18px 0 0;border:0;border-radius:0;background:transparent}
 .drawer-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -1540,7 +1540,7 @@ def generate(
 </main>
 
 <aside class="sector-drawer" id="sectorDrawer" aria-hidden="true" aria-labelledby="drawerTitle">
-  <div class="drawer-top"><span>族群詳情</span><button type="button" class="drawer-close" id="drawerClose" onclick="closeSectorDrawer()" aria-label="關閉族群詳情">關閉</button></div>
+  <div class="drawer-top"><button type="button" class="drawer-close" id="drawerClose" onclick="closeSectorDrawer()" aria-label="關閉族群詳情">關閉</button></div>
   <div id="drawerContent"></div>
 </aside>
 

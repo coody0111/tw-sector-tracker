@@ -245,6 +245,16 @@ _HEADER_SEARCH_JS = r"""
     }).catch(() => null);
     return request;
   }
+  // 異體字（淩／臺…）當同一字；股名和輸入都先折一次（2026-12-16：打「淩華」找不到凌華）
+  const VARIANTS = {'淩':'凌','臺':'台','峯':'峰','羣':'群','裏':'裡','綫':'線'};
+  function fold(text) {
+    return String(text).trim().toLocaleLowerCase('zh-TW').replace(/\s+/g, '').replace(/[淩臺峯羣裏綫]/g, c => VARIANTS[c]);
+  }
+  // 股名包含輸入，或輸入是「股名＋公司全名的其餘部分」（凌華科技、台積電公司）都算
+  function nameMatches(name, query) {
+    const n = fold(name);
+    return n.includes(query) || (n.length >= 2 && query.startsWith(n));
+  }
   function close() {
     results.hidden = status.hidden = true;
     results.replaceChildren();
@@ -256,14 +266,14 @@ _HEADER_SEARCH_JS = r"""
   async function update() {
     const index = await readIndex();
     if (document.activeElement !== input) return;
-    const query = input.value.trim().toLocaleLowerCase('zh-TW');
+    const query = fold(input.value);
     close();
     // 族群（連到族群績效）在前，股票（連到個股籌碼）在後，最多 8 筆
     const sectorMatches = query && index ? index.sectors.filter(name =>
-      name.toLocaleLowerCase('zh-TW').includes(query)).slice(0, 3).map(name =>
+      fold(name).includes(query)).slice(0, 3).map(name =>
       ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
     const stockMatches = query && index ? index.stocks.filter(stock =>
-      stock.stock_id.toLowerCase().startsWith(query) || stock.name.toLocaleLowerCase('zh-TW').includes(query)).map(stock =>
+      stock.stock_id.toLowerCase().startsWith(query) || nameMatches(stock.name, query)).map(stock =>
       ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
     const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {

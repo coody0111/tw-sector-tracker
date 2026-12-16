@@ -296,3 +296,20 @@ def test_sortable_cell_values_parse_like_the_pages():
 def test_sort_button_does_not_force_nowrap():
     """表頭按鈕跟著 th 換行；nowrap 會在手機上把逆轟策略主表從 366 撐到 411 px（Debugger 2026-12-03）。"""
     assert ".ui-sort{all:unset;cursor:pointer;white-space:inherit}" in SHARED_CSS
+
+
+def test_header_search_folds_variants_and_full_company_name():
+    """2026-12-16 Cody：搜「凌華」找不到。實測：打異體字「淩華」或全名「凌華科技」都找不到 → 異體字折成同字、全名也算。"""
+    _run_header_search("", r"""data['工業電腦']=[{stock_id:'6166',name:'凌華'},{stock_id:'2330',name:'台積電'}];
+await listeners.focus();
+const texts=()=>results.children.map(c=>c.textContent);
+await type('凌華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('淩華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('凌華科技'); assert.deepEqual(texts(),['6166 凌華']);
+await type(' 凌 華 '); assert.deepEqual(texts(),['6166 凌華']);
+await type('臺積電'); assert.deepEqual(texts(),['2330 台積電']);
+await type('冠西電股份有限公司'); assert.deepEqual(texts(),['2466 冠西電']);
+await type('凌華電子'); assert.deepEqual(texts(),['6166 凌華']);
+await type('華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('科技'); assert.equal(results.children.length,0);
+""")

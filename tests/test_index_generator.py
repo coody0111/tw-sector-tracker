@@ -2183,3 +2183,12 @@ def test_stale_quotes_mark_sector_card(tmp_path):
     net = grid.split('data-meta-name="網通設備"')[1].split("</article>")[0]
     assert "10:00 報價" in ai and "沒抓到 2 檔" in ai
     assert "報價</span>" not in net
+
+
+def test_sector_drawer_has_no_redundant_title_label():
+    """2026-12-16 Cody：族群點進去的抽屜上方「族群詳情」是贅字，拿掉（關閉鈕留著、靠右）。"""
+    import inspect
+    from export import index_generator
+    src = inspect.getsource(index_generator)
+    assert "<span>族群詳情</span>" not in src
+    assert '<div class="drawer-top"><button type="button" class="drawer-close"' in src

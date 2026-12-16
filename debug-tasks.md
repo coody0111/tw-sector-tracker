@@ -8700,3 +8700,24 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] pages.yml 改動正確；模擬 _site 檢查通過
 - [ ] 發佈後 Deploy Pages 成功、線上 index.html data-ui＝最新、settlement.json 200、頁首細列出現（順便補上一則的「發佈後未驗」）
+
+## [2026-12-16] 頁首搜尋找不到凌華＋族群抽屜拿掉「族群詳情」
+
+### 改了什麼
+- 異動檔案：export/ui_theme.py（`_HEADER_SEARCH_JS`）、export/index_generator.py、tests/test_ui_theme.py、tests/test_index_generator.py、CLAUDE-developer.md
+- Cody：「凌華會找不到在上面的bar」。線上實測打「凌華」「6166」找得到；打異體字「淩華」（三點水）、全名「凌華科技」→「找不到符合的股票或族群」。
+  - 搜尋前把輸入跟股名都折一次：去空白、異體字（淩→凌、臺→台、峯→峰、羣→群、裏→裡、綫→線）。
+  - 輸入以股名開頭（凌華科技、台積電公司、聯發科技、鴻海精密）也算命中；股名至少 2 字才用這條，避免單字股名亂中。
+- Cody：族群點進去的抽屜上方「族群詳情」是贅字 → 拿掉，關閉鈕靠右（`justify-content:flex-end`）。
+- 盤點：搜尋只有頁首這一份 JS（每頁共用）；族群詳情字樣只在 index_generator 抽屜（heat_section 的 title 提示是說明文字，留著）。
+- 會自動擋：新測試（沒修正時會失敗，已確認）＋對照表 append。
+
+### 實際產出
+- 用新頁首＋master 真的 `docs/stocks/_sectors.json` 起本機頁面，headless Chrome 打字：
+  凌華/淩華/凌華科技/6166 → 6166 凌華；臺積電/台積電公司 → 2330 台積電；聯發科技 → 2454 聯發科；鴻海精密 → 2317 鴻海。
+- 全套 pytest：1432 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 異體字、全名、空白都找得到；原本的代號、部分股名、族群搜尋不受影響；不會多出亂中的結果
+- [ ] 族群抽屜上方沒有「族群詳情」，關閉鈕還在、可用
+- [ ] 發佈後線上搜尋「淩華」找得到（Cody 授權：驗過自動發佈）

@@ -1060,6 +1060,17 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .tv-chart{width:100%;height:480px}
 .tv-chart-macd-legend{position:absolute;z-index:1;left:4px;top:0;margin:0;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel-2) 88%,transparent);pointer-events:none;color:var(--ink-2);font-family:var(--mono);font-size:.72rem;white-space:nowrap}
 .tv-chart-note{margin:4px 0 0;color:var(--ink-3);font-size:.72rem}
+.tv-macd-params{font-size:.78rem;color:var(--ink-2)}
+.tv-macd-params summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;list-style:none}
+.tv-macd-params summary::-webkit-details-marker{display:none}
+.tv-macd-params summary:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
+.tv-macd-params[open] summary{border-color:var(--ink-2)}
+.tv-macd-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
+.tv-macd-form label{display:flex;align-items:center;gap:4px}
+.tv-macd-form input{width:4.5em;min-height:44px;padding:4px 6px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-family:var(--mono)}
+.tv-macd-form input:focus-visible,.tv-macd-form button:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
+.tv-macd-form button{min-height:44px;padding:4px 10px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.tv-macd-error{flex-basis:100%;margin:0;color:var(--ink)}
 .tv-chart-status{position:absolute;z-index:2;inset:0;display:grid;place-items:center;background:var(--panel-2);color:var(--ink-3);font-family:var(--sans);font-size:.78rem}
 .tv-chart-status[hidden]{display:none}
 .tv-attribution{display:inline-flex;margin-top:5px;color:var(--ink-3);font-size:.62rem;text-decoration:none}
@@ -1917,9 +1928,11 @@ async function mountStockChart(s, stockData) {{
     const fmtMacd = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
     // 只有內嵌的短資料時暖機不夠、數字不準（12-16 Debugger：60 根算出 1.91，正確 2.19）→ 長期資料到了才畫
     let macdReady = false;
-    const macdText = row => !macdReady ? 'MACD(12,26,9)  MACD 需要長期資料'
-      : row ? `MACD(12,26,9)  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
-      : 'MACD(12,26,9)  資料不足';
+    let macdParams = loadMacdParams();
+    const macdName = () => `MACD(${{macdParams.fast}},${{macdParams.slow}},${{macdParams.signal}})`;
+    const macdText = row => !macdReady ? `${{macdName()}}  MACD 需要長期資料`
+      : row ? `${{macdName()}}  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
+      : `${{macdName()}}  資料不足`;
     let lastMacd = null;
     function placeMacdLegend() {{
       const pricePane = chart.panes()[0];
@@ -1948,7 +1961,8 @@ async function mountStockChart(s, stockData) {{
       }})));
       // MACD 用全部歷史算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
       const macdRows = macdReady
-        ? computeMacd(points.map(point => point.close)).slice(-visible.length || points.length) : [];
+        ? computeMacd(points.map(point => point.close), macdParams.fast, macdParams.slow, macdParams.signal)
+            .slice(-visible.length || points.length) : [];
       const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i] || null}}));
       oscSeries.setData(macdVisible.map(({{time, row}}) => row
         ? {{time, value: row.osc, color: row.osc >= 0 ? upColor : downColor}} : {{time}}));
@@ -1971,6 +1985,36 @@ async function mountStockChart(s, stockData) {{
         showRange(Number(button.dataset.chartMonths));
       }});
     }});
+    // MACD 參數面板：不合法就不套用、說明原因；合法就存起來並重畫
+    const paramsBox = document.getElementById('stockMacdParams');
+    if (paramsBox) {{
+      const inputs = [...paramsBox.querySelectorAll('input[data-macd]')];
+      const label = paramsBox.querySelector('[data-macd-label]');
+      const error = paramsBox.querySelector('.tv-macd-error');
+      const syncParams = () => {{
+        inputs.forEach(input => {{ input.value = String(macdParams[input.dataset.macd]); }});
+        if (label) label.textContent = `${{macdParams.fast}}/${{macdParams.slow}}/${{macdParams.signal}}`;
+      }};
+      const useParams = next => {{
+        macdParams = next; saveMacdParams(next); syncParams();
+        if (error) error.hidden = true;
+        showRange(selected);
+      }};
+      const applyInputs = () => {{
+        const next = parseMacdParams(Object.fromEntries(inputs.map(input => [input.dataset.macd, Number(input.value)])));
+        if (!next) {{
+          if (error) {{ error.textContent = '要是 2～100 的整數，而且快線要小於慢線；這次沒有套用。'; error.hidden = false; }}
+          return;
+        }}
+        useParams(next);
+      }};
+      paramsBox.querySelector('[data-macd-apply]')?.addEventListener('click', applyInputs);
+      paramsBox.querySelector('[data-macd-reset]')?.addEventListener('click', () => useParams({{...MACD_DEFAULT}}));
+      inputs.forEach(input => input.addEventListener('keydown', event => {{
+        if (event.key === 'Enter') {{ event.preventDefault(); applyInputs(); }}
+      }}));
+      syncParams();
+    }}
     showRange(3);
     _stockChart = chart;
     if ('ResizeObserver' in window) {{
@@ -2358,6 +2402,17 @@ function openStockCard(sid) {{
             <button type="button" data-chart-months="9" aria-pressed="false" disabled>9 個月</button>
             <button type="button" data-chart-months="12" aria-pressed="false" disabled>12 個月</button>
           </div>
+          <details id="stockMacdParams" class="tv-macd-params">
+            <summary>MACD 參數 <span data-macd-label>12/26/9</span></summary>
+            <div class="tv-macd-form">
+              <label>快線<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="fast" aria-label="MACD 快線天數"></label>
+              <label>慢線<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="slow" aria-label="MACD 慢線天數"></label>
+              <label>訊號<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="signal" aria-label="MACD 訊號線天數"></label>
+              <button type="button" data-macd-apply>套用</button>
+              <button type="button" data-macd-reset>回預設 12/26/9</button>
+              <p class="tv-macd-error" role="alert" hidden></p>
+            </div>
+          </details>
           <p id="stockChartHistoryStatus" class="tv-chart-history-status" role="status">正在讀取較長日 K…</p>
         </div>
         <div class="tv-chart-plot">
@@ -2365,7 +2420,7 @@ function openStockCard(sid) {{
           <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K、成交量與 MACD"></div>
           <p id="stockMacdLegend" class="tv-chart-macd-legend" aria-live="off"></p>
         </div>
-        <p class="tv-chart-note">MACD(12,26,9)：DIF＝EMA12−EMA26、MACD＝DIF 的 EMA9、柱＝DIF−MACD；用原始收盤價算，除權息日會有落差。</p>
+        <p class="tv-chart-note">MACD：DIF＝快線 EMA−慢線 EMA、MACD＝DIF 的訊號線 EMA、柱＝DIF−MACD；預設 12/26/9，參數存在這台瀏覽器；用原始收盤價算，除權息日會有落差。</p>
         <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       </div>
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}

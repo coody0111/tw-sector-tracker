@@ -67,3 +67,53 @@ def test_browser_macd_matches_python_bar_by_bar():
         else:
             for k in ("dif", "macd", "osc"):
                 assert a[k] == pytest.approx(b[k], rel=1e-12, abs=1e-12)
+
+
+def _node_eval(expr_js):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    script = MACD_JS + "\nprocess.stdout.write(JSON.stringify(" + expr_js + "));"
+    return json.loads(subprocess.run([node, "-e", script], check=True, capture_output=True, text=True).stdout)
+
+
+def test_parse_macd_params_rules():
+    """2026-12-17 Cody：參數要能自己調。整數 2～100、快線 < 慢線，不合法回 null（不套用）。"""
+    got = _node_eval("""[
+      parseMacdParams({fast:6, slow:13, signal:5}),
+      parseMacdParams({fast:'12', slow:'26', signal:'9'}),
+      parseMacdParams({fast:26, slow:12, signal:9}),
+      parseMacdParams({fast:12, slow:12, signal:9}),
+      parseMacdParams({fast:1, slow:26, signal:9}),
+      parseMacdParams({fast:12, slow:101, signal:9}),
+      parseMacdParams({fast:12.5, slow:26, signal:9}),
+      parseMacdParams({fast:12, slow:26}),
+      parseMacdParams(null)]""")
+    assert got == [{"fast": 6, "slow": 13, "signal": 5}, {"fast": 12, "slow": 26, "signal": 9},
+                   None, None, None, None, None, None, None]
+
+
+def test_load_macd_params_falls_back_to_default():
+    got = _node_eval("""(() => {
+      const store = {};
+      global.localStorage = {getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }};
+      const out = [loadMacdParams()];
+      saveMacdParams({fast:6, slow:13, signal:5}); out.push(loadMacdParams());
+      store[MACD_STORAGE_KEY] = '{壞掉'; out.push(loadMacdParams());
+      store[MACD_STORAGE_KEY] = JSON.stringify({fast:30, slow:10, signal:9}); out.push(loadMacdParams());
+      delete global.localStorage; out.push(loadMacdParams());
+      return out; })()""")
+    d = {"fast": 12, "slow": 26, "signal": 9}
+    assert got == [d, {"fast": 6, "slow": 13, "signal": 5}, d, d, d]
+
+
+def test_custom_params_match_python():
+    closes = [100 + math.sin(i / 4) * 8 + i * 0.1 for i in range(120)]
+    js = _node_eval(f"computeMacd({json.dumps(closes)}, 6, 13, 5)")
+    py = macd(closes, 6, 13, 5)
+    first = next(i for i, r in enumerate(py) if r is not None)
+    assert first == 13 + 5 - 2
+    for a, b in zip(js, py):
+        assert (a is None) == (b is None)
+        if b:
+            assert a["dif"] == pytest.approx(b["dif"]) and a["osc"] == pytest.approx(b["osc"])

@@ -974,8 +974,20 @@ def _save_branch_range(db_path: str, sid: str, start, end, rows: list) -> None:
         con.close()
 
 
+def _close_exit_alerts(fresh_after, trade_date, universe):
+    if not fresh_after:
+        return []
+    try:
+        from notifications.exit_alerts import collect
+        return collect(BRANCH_DB_PATH, fresh_after, trade_date, universe)
+    except Exception:
+        logger.exception("分點離場提醒略過，本輪收盤摘要照常發送")
+        return []
+
+
 def _update_branch_ranges(realtime: bool, db_path: str | None = None,
-                          max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False) -> dict:
+                          max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False,
+                          fresh_after: set | None = None) -> dict:
     """強勢股分點（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
     存 branch_ranges；晚上推薦那輪 refresh_latest=True，重抓當天的「拉回＋反彈」。
     某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
@@ -1006,6 +1018,8 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                 streak = 0
                 _save_branch_range(db_path, sid, start, end, rows)
                 out["fetched"] += 1
+                if fresh_after is not None and period == "after" and rows:
+                    fresh_after.add(sid)
     except Exception as exc:
         logger.error("分點更新失敗（下次收盤重試）：%s", exc)
     finally:
@@ -1504,6 +1518,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     flow_watch = []
     flow_watch_missing: list = []
     chips_html_written = False
+    exit_alerts = []
+    fresh_after = set()
     push_succeeded = False
     push_failures: list = []  # _push_html 真的失敗的原因（排程拿去發 Telegram）
     recommend_payload = None
@@ -1991,8 +2007,10 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("docs/momentum.html 沒有更新（decision_table 為空，可能是當天無掃描命中或資料源失敗）")
 
         if not realtime:
-            _update_branch_ranges(realtime)      # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
+            _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
+            if summary_path:
+                exit_alerts = _close_exit_alerts(fresh_after, trade_date, universe_df)
             _publish_settlement_calendar()       # 頁首「結算」細列＋Telegram 提醒用（盤中不產）
 
         # git_pushed 要反映 _push_html() 實際有沒有推成功，不是「有沒有呼叫 push」這個
@@ -2021,6 +2039,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             started_at=_started_at, finished_at=_finished_at, warnings=_run_warnings,
         )
         summary["push_failed"] = "、".join(push_failures) or None
+        if exit_alerts:
+            summary["exit_alerts"] = exit_alerts
         try:
             Path(summary_path).parent.mkdir(parents=True, exist_ok=True)
             with open(summary_path, "w", encoding="utf-8") as f:

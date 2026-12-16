@@ -108,3 +108,16 @@ def build_payload(swing: dict, ranges: dict, asof: date | None = None) -> dict:
     if any(ranges.get(k) is None for k in PERIODS):
         return {**head, "error": "分點資料暫時抓不到"}
     return {**head, **classify(ranges["base"], ranges["rally"], ranges["after"])}
+
+
+def exit_triggers(payload_branch) -> list:
+    """①③ 合併為底部一次，④ 推升一次。只看逐家分類，不使用過半比例。"""
+    if not payload_branch or payload_branch.get("error"):
+        return []
+    result = []
+    for kind in ("bottom", "pushers"):
+        brokers = [row["broker"] for row in payload_branch.get(kind) or []
+                   if row.get("status") == "離場" and row.get("broker")]
+        if brokers:
+            result.append({"kind": kind, "brokers": brokers})
+    return result

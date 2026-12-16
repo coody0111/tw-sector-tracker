@@ -313,7 +313,19 @@ def compose_close_message(summary: dict, site_url: str) -> str:
         lines.append(f"網站已更新：{site_url}")
     else:
         lines.append("網站未推送")
+    for alert in summary.get("exit_alerts", []):
+        lines.extend(["", alert["text"]])
     return "\n".join(lines)
+
+
+def send_close_message(summary, site_url, close_day):
+    msg = with_line_after_title(compose_close_message(summary, site_url), settlement_line("tomorrow", close_day))
+    if send_telegram_message(msg) and summary.get("exit_alerts"):
+        from notifications.exit_alerts import mark_sent
+        try:
+            mark_sent(summary["exit_alerts"])
+        except OSError:
+            logger.exception("分點提醒已發送，但無法記錄波段")
 
 
 def send_recommend_message(summary: dict, site_url: str) -> None:
@@ -641,8 +653,7 @@ def main() -> int:
                         close_day = date.fromisoformat(str(summary.get("trade_date") or "")[:10])
                     except ValueError:
                         close_day = now.date()
-                    send_telegram_message(with_line_after_title(compose_close_message(summary, site_url),
-                                                                settlement_line("tomorrow", close_day)))
+                    send_close_message(summary, site_url, close_day)
                     # 個股推薦不在收盤發（當天籌碼還沒公布），改由 preopen（推薦發布）排程發
                 except TelegramConfigError as exc:
                     logger.error("Telegram 設定缺失，無法通知：%s", exc)

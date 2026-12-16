@@ -1632,7 +1632,7 @@ const chart = {addSeries:(name, options, pane) => {
   panes:()=>[{getHeight:()=>300}, {setHeight:h=>written.macdHeight=h}],
   subscribeCrosshairMove:cb=>written.crosshair=cb,
   timeScale:()=>({fitContent(){}})};
-const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
+const window = {LightweightCharts:{createChart:()=>{macdLines=0; return chart}, CandlestickSeries:'ohlc', HistogramSeries:'volume',
   LineSeries:'line', LineStyle:{Dashed:2}, ColorType:{Solid:0}, CrosshairMode:{Normal:0}},
   matchMedia:() => ({matches:false})};
 const getComputedStyle = () => ({getPropertyValue:name=>name});
@@ -1677,6 +1677,9 @@ async function run() {
     assert.equal(buttons[0]['aria-pressed'], 'true');
     assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
     assert.equal(note.textContent, '長期資料尚未產生');
+    // 只有內嵌短資料時暖機不夠、數字不準 → MACD 不畫（12-16 Debugger 🟡1）
+    assert.ok(written.dif.every(p=>!('value' in p)) && written.osc.every(p=>!('value' in p)));
+    assert.equal(legend.textContent, 'MACD(12,26,9)  MACD 需要長期資料');
   }
   global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
   await mountStockChart(stock, fetchStockChipsPayload('1000'));

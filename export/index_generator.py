@@ -1915,8 +1915,10 @@ async function mountStockChart(s, stockData) {{
     if (macdPane) macdPane.setHeight(window.matchMedia('(max-width:820px)').matches ? 90 : 110);
     const macdLegend = document.getElementById('stockMacdLegend');
     const fmtMacd = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
-    const macdText = row => row
-      ? `MACD(12,26,9)  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
+    // 只有內嵌的短資料時暖機不夠、數字不準（12-16 Debugger：60 根算出 1.91，正確 2.19）→ 長期資料到了才畫
+    let macdReady = false;
+    const macdText = row => !macdReady ? 'MACD(12,26,9)  MACD 需要長期資料'
+      : row ? `MACD(12,26,9)  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
       : 'MACD(12,26,9)  資料不足';
     let lastMacd = null;
     function placeMacdLegend() {{
@@ -1945,8 +1947,9 @@ async function mountStockChart(s, stockData) {{
         color: volumeColor,
       }})));
       // MACD 用全部歷史算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
-      const macdRows = computeMacd(points.map(point => point.close)).slice(-visible.length || points.length);
-      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i]}}));
+      const macdRows = macdReady
+        ? computeMacd(points.map(point => point.close)).slice(-visible.length || points.length) : [];
+      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i] || null}}));
       oscSeries.setData(macdVisible.map(({{time, row}}) => row
         ? {{time, value: row.osc, color: row.osc >= 0 ? upColor : downColor}} : {{time}}));
       difSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.dif}} : {{time}}));
@@ -1983,6 +1986,7 @@ async function mountStockChart(s, stockData) {{
     const history = stockHistoryPoints(payload?.ohlcv);
     if (history.length) {{
       points = mergeStockChartPoints(s, history);
+      macdReady = true;
       buttons.forEach(button => {{ button.disabled = false; }});
       historyStatus.textContent = '';
       showRange(userSelected ? selected : 9);

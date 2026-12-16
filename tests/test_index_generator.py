@@ -1665,14 +1665,14 @@ async function run() {
   assert.ok(written.dif.every(p=>Number.isFinite(p.value)));
   assert.ok(written.osc.every(p=>p.color === (p.value >= 0 ? '--ui-up' : '--ui-down')));
   assert.equal(written.macdHeight, 110);
-  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF -?\s?[0-9.]+  MACD /);
+  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF\u00a0-?[0-9.]+  MACD\u00a0/);
   assert.equal(legend.style.top, '304px');
   // 參數：預設 12/26/9 → 改 6/13/5 套用（存起來、數字跟著變）→ 不合法不套用 → 回預設
   assert.deepEqual(macdInputs.map(i=>i.value), ['12','26','9']);
   const before = legend.textContent;
   ['6','13','5'].forEach((v, i) => { macdInputs[i].value = v; });
   applyBtn.listeners.click();
-  assert.match(legend.textContent, /^MACD\(6,13,5\)  DIF /);
+  assert.match(legend.textContent, /^MACD\(6,13,5\)  DIF\u00a0/);
   assert.notEqual(legend.textContent.slice(14), before.slice(15));
   assert.equal(paramLabel.textContent, '6/13/5');
   assert.deepEqual(JSON.parse(store['tw.macdParams']), {fast:6, slow:13, signal:5});
@@ -1682,9 +1682,16 @@ async function run() {
   assert.equal(paramError.hidden, false);
   assert.match(legend.textContent, /^MACD\(6,13,5\)/);
   resetBtn.listeners.click();
-  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF /);
+  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF\u00a0/);
   assert.equal(paramError.hidden, true);
   assert.deepEqual(macdInputs.map(i=>i.value), ['12','26','9']);
+  // 手機：省掉前綴、名稱跟數字用不換行空白、子圖 90px（12-17 Debugger 🟡1／🟡2）
+  window.matchMedia = () => ({matches:true});
+  global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history})});
+  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  assert.match(legend.textContent, /^DIF -?[0-9.]+ MACD -?[0-9.]+ OSC -?[0-9.]+$/);
+  assert.equal(written.macdHeight, 90);
+  window.matchMedia = () => ({matches:false});
   assert.equal(written.guide.price, 201);
   assert.equal(written.volume.at(-1).value, 6000);
   assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);

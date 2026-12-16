@@ -1613,9 +1613,19 @@ const container = {isConnected:true, clientWidth:500, clientHeight:360};
 const status = {setAttribute(){}};
 const document = {getElementById:id => ({
   stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note,
-  stockMacdLegend:legend
+  stockMacdLegend:legend, stockMacdParams:paramsBox
 })[id]};
 const legend = {style:{}, textContent:''};
+// MACD 參數面板（2026-12-17）
+const el = extra => ({listeners:{}, hidden:true, textContent:'', value:'',
+  addEventListener(type, cb){ this.listeners[type]=cb; }, ...extra});
+const macdInputs = ['fast','slow','signal'].map(key => el({dataset:{macd:key}}));
+const applyBtn = el({}), resetBtn = el({}), paramLabel = el({}), paramError = el({});
+const paramsBox = {querySelectorAll:()=>macdInputs, querySelector:q => ({
+  '[data-macd-label]':paramLabel, '.tv-macd-error':paramError,
+  '[data-macd-apply]':applyBtn, '[data-macd-reset]':resetBtn})[q]};
+const store = {};
+global.localStorage = {getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }};
 global.requestAnimationFrame = cb => cb();
 
 const written = {};
@@ -1657,6 +1667,24 @@ async function run() {
   assert.equal(written.macdHeight, 110);
   assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF -?\s?[0-9.]+  MACD /);
   assert.equal(legend.style.top, '304px');
+  // 參數：預設 12/26/9 → 改 6/13/5 套用（存起來、數字跟著變）→ 不合法不套用 → 回預設
+  assert.deepEqual(macdInputs.map(i=>i.value), ['12','26','9']);
+  const before = legend.textContent;
+  ['6','13','5'].forEach((v, i) => { macdInputs[i].value = v; });
+  applyBtn.listeners.click();
+  assert.match(legend.textContent, /^MACD\(6,13,5\)  DIF /);
+  assert.notEqual(legend.textContent.slice(14), before.slice(15));
+  assert.equal(paramLabel.textContent, '6/13/5');
+  assert.deepEqual(JSON.parse(store['tw.macdParams']), {fast:6, slow:13, signal:5});
+  assert.equal(written.dif.length, 180);
+  macdInputs[0].value = '20';  // 快線 > 慢線
+  macdInputs[0].listeners.keydown({key:'Enter', preventDefault(){}});
+  assert.equal(paramError.hidden, false);
+  assert.match(legend.textContent, /^MACD\(6,13,5\)/);
+  resetBtn.listeners.click();
+  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF /);
+  assert.equal(paramError.hidden, true);
+  assert.deepEqual(macdInputs.map(i=>i.value), ['12','26','9']);
   assert.equal(written.guide.price, 201);
   assert.equal(written.volume.at(-1).value, 6000);
   assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);

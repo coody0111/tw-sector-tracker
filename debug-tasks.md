@@ -8793,3 +8793,50 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 沒有長期資料時不畫、提示字正確；正常載入不會先閃錯的數字
 - [ ] 上一則其他項目沒退步；驗過可發佈
+
+## [2026-12-17] MACD 參數可以自己調
+
+### 改了什麼
+- Cody 12-17：「照建議 做吧 可以讓我客製化」。規格補在 `docs/superpowers/specs/2026-12-16-macd.md` 最下面「12-17 改」。
+- 異動檔案：export/macd_js.py、export/index_generator.py、tests/test_macd.py、tests/test_index_generator.py、spec
+  - `macd_js.py` 新增 `parseMacdParams`（整數 2～100、快線 < 慢線，不合法回 null）、`loadMacdParams`（讀不到、壞掉、不合法就用預設）、`saveMacdParams`（localStorage `tw.macdParams`，存不了就只套用這次）。
+  - K 線上方加「MACD 參數 x/x/x」（`<details>`），三格＋套用＋回預設，Enter 也能套用。
+  - 套用後存起來、照目前區間重畫；子圖數字、暖機長度都跟著參數。
+  - 不合法就不套用，`role=alert` 說原因。
+  - 說明文字改成不寫死 12/26/9。
+- 測試：參數規則 9 種、讀寫 5 種、6/13/5 JS＝Python；圖表 mock 走完「改 6/13/5 → 存起來 → 不合法不套用 → 回預設」。
+- 盤點：只有這一張 K 線。
+
+### 實際產出
+- 線上首頁副本套同樣改動，配真的 stocks，headless 1440／375：
+  - 預設 `MACD(12,26,9) DIF 2.19 MACD -0.07 OSC 2.26`
+  - 改 6/13/5 → `MACD(6,13,5) DIF 3.66 MACD 3.39 OSC 0.27`（Python 同參數算一樣），localStorage 有存
+  - 重新整理再開 → 還是 6/13/5
+  - 快線改 30 → 錯誤訊息出現，數字不變
+  - 回預設 → 回到 2.19
+  - 不左右捲動，console 沒錯誤
+- 新增的行逐行對過產生器輸出，都找得到。
+- 全套 pytest：1444 passed, 1 skipped（間距 CSS 修正後相關測試 165 passed）。
+
+### 請 Debugger 驗證
+- [ ] 參數規則、存讀、重新整理後保留、不合法不套用、回預設
+- [ ] 數字跟 Python 同參數一致；暖機長度跟參數走
+- [ ] 鍵盤：Tab 到按鈕、Enter 套用；手機版排版
+- [ ] 驗過可發佈（Cody 授權），首頁照昨天方式提前換新或等排程
+
+## [2026-12-17] 修：手機 MACD 數字列超出圖（Debugger 🟡1）
+
+### 改了什麼
+- 異動檔案：export/index_generator.py（只有 `.tv-chart-macd-legend` 的 CSS）
+- 原本 `white-space:nowrap` → 改成 `white-space:normal; max-width:calc(100% - 80px); overflow-wrap:anywhere`。太長就換行，而且不會蓋到右邊價格刻度。
+- 🟡2（參數很大時最左邊跟看盤軟體有落差）、🟡3（1e1 當 10）：不改。🟡2 已轉告 Cody。
+
+### 實際產出
+- 首頁副本＋真的 stocks，2330：
+  - 375 寬：預設跟 50/100/100 都是數字列右緣 263 ≤ 圖右緣 339，卡片 scrollWidth 353＝clientWidth 353；數字列 2 行、高 38px。
+  - 1440 寬：1 行，跟以前一樣。
+- 全套 pytest 全過（見下方 commit 前跑的結果）。
+
+### 請 Debugger 驗證
+- [ ] 375／390 寬，預設跟大參數都不左右捲動，OSC 沒被切
+- [ ] 桌機沒退步；驗過可發佈

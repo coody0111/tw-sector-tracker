@@ -24,6 +24,24 @@ function macdEma(values, n) {
   return out;
 }
 
+// 參數（2026-12-17 Cody：要能自己調）：整數 2～100、快線 < 慢線；不合法回 null（不套用）
+const MACD_DEFAULT = Object.freeze({fast: 12, slow: 26, signal: 9});
+const MACD_STORAGE_KEY = 'tw.macdParams';
+function parseMacdParams(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = {fast: Number(raw.fast), slow: Number(raw.slow), signal: Number(raw.signal)};
+  const ok = Object.values(p).every(v => Number.isInteger(v) && v >= 2 && v <= 100);
+  return ok && p.fast < p.slow ? p : null;
+}
+// 存在這台瀏覽器；讀不到、壞掉或不合法就用預設
+function loadMacdParams() {
+  try { return parseMacdParams(JSON.parse(localStorage.getItem(MACD_STORAGE_KEY))) || {...MACD_DEFAULT}; }
+  catch (error) { return {...MACD_DEFAULT}; }
+}
+function saveMacdParams(params) {
+  try { localStorage.setItem(MACD_STORAGE_KEY, JSON.stringify(params)); } catch (error) { /* 無痕模式存不了就只套用這次 */ }
+}
+
 // 每根回 {dif, macd, osc}；訊號線算不出來的暖機段回 null（不畫不準的值）。OSC = DIF − MACD（不乘 2）。
 function computeMacd(closes, fast = 12, slow = 26, signal = 9) {
   const ef = macdEma(closes, fast), es = macdEma(closes, slow);

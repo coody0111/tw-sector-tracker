@@ -1612,18 +1612,29 @@ const ranges = {querySelectorAll:()=>buttons};
 const container = {isConnected:true, clientWidth:500, clientHeight:360};
 const status = {setAttribute(){}};
 const document = {getElementById:id => ({
-  stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note
+  stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note,
+  stockMacdLegend:legend
 })[id]};
+const legend = {style:{}, textContent:''};
+global.requestAnimationFrame = cb => cb();
+
 const written = {};
 const series = name => ({
   setData:data => written[name] = data,
   priceScale:()=>({applyOptions(){}}),
   createPriceLine:options => {written.guideStyle=options; return {applyOptions:values => written.guide=values};}
 });
-const chart = {addSeries:(name, options) => {written[name+'Options']=options; return series(name)},
+// MACD 子圖在 pane 1：osc（柱）、dif、signal（線）分開記
+let macdLines = 0;
+const chart = {addSeries:(name, options, pane) => {
+    const key = pane === 1 ? (name === 'volume' ? 'osc' : (macdLines++ ? 'signal' : 'dif')) : name;
+    written[key+'Options']=options; return series(key)},
+  panes:()=>[{getHeight:()=>300}, {setHeight:h=>written.macdHeight=h}],
+  subscribeCrosshairMove:cb=>written.crosshair=cb,
   timeScale:()=>({fitContent(){}})};
-const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
-  ColorType:{Solid:0}, CrosshairMode:{Normal:0}}};
+const window = {LightweightCharts:{createChart:()=>{macdLines=0; return chart}, CandlestickSeries:'ohlc', HistogramSeries:'volume',
+  LineSeries:'line', LineStyle:{Dashed:2}, ColorType:{Solid:0}, CrosshairMode:{Normal:0}},
+  matchMedia:() => ({matches:false})};
 const getComputedStyle = () => ({getPropertyValue:name=>name});
 async function run() {
   global.fetch = async path => {
@@ -1638,6 +1649,14 @@ async function run() {
   assert.equal(written.ohlc.at(-1).close, 201);
   assert.equal(written.ohlcOptions.priceLineVisible, false);
   assert.equal(written.guideStyle.color, '--ink-2');
+  // MACD：跟 K 線同一段日期、用全部歷史算（9 個月有足夠暖機，沒有空白）、柱子正紅負綠、數字標在子圖上方
+  assert.equal(written.osc.length, 180); assert.equal(written.dif.length, 180); assert.equal(written.signal.length, 180);
+  assert.deepEqual(written.dif.map(p=>p.time), written.ohlc.map(p=>p.time));
+  assert.ok(written.dif.every(p=>Number.isFinite(p.value)));
+  assert.ok(written.osc.every(p=>p.color === (p.value >= 0 ? '--ui-up' : '--ui-down')));
+  assert.equal(written.macdHeight, 110);
+  assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF -?\s?[0-9.]+  MACD /);
+  assert.equal(legend.style.top, '304px');
   assert.equal(written.guide.price, 201);
   assert.equal(written.volume.at(-1).value, 6000);
   assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);
@@ -1658,6 +1677,9 @@ async function run() {
     assert.equal(buttons[0]['aria-pressed'], 'true');
     assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
     assert.equal(note.textContent, '長期資料尚未產生');
+    // 只有內嵌短資料時暖機不夠、數字不準 → MACD 不畫（12-16 Debugger 🟡1）
+    assert.ok(written.dif.every(p=>!('value' in p)) && written.osc.every(p=>!('value' in p)));
+    assert.equal(legend.textContent, 'MACD(12,26,9)  MACD 需要長期資料');
   }
   global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
   await mountStockChart(stock, fetchStockChipsPayload('1000'));

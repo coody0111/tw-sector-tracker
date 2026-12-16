@@ -1,0 +1,69 @@
+"""MACD：Python 參考實作、手算、跟瀏覽器 JS 逐根一致（spec 2026-12-16-macd.md）。"""
+import json
+import math
+import random
+import shutil
+import subprocess
+
+import pytest
+
+from export.macd_js import MACD_JS
+from processors.indicators import ema, macd
+
+
+def test_ema_seeds_with_simple_average_then_smooths():
+    out = ema([1, 2, 3, 4], 3)
+    assert out[:2] == [None, None]
+    assert out[2] == pytest.approx(2.0)           # (1+2+3)/3
+    assert out[3] == pytest.approx(0.5 * 4 + 0.5 * 2.0)  # α = 2/(3+1)
+
+
+def test_ema_skips_leading_none():
+    assert ema([None, None, 3, 3, 3], 3) == [None, None, None, None, 3.0]
+
+
+def test_macd_warmup_is_slow_plus_signal_minus_two_bars():
+    closes = [100 + i for i in range(60)]
+    rows = macd(closes)
+    first = next(i for i, r in enumerate(rows) if r is not None)
+    assert first == 26 + 9 - 2  # 第 34 根（index 33）才有值，前 33 根不畫
+    assert all(r is None for r in rows[:first])
+
+
+def test_macd_constant_price_is_zero_and_osc_is_dif_minus_signal():
+    rows = macd([50.0] * 40)
+    assert rows[-1] == {"dif": 0.0, "macd": 0.0, "osc": 0.0}
+    rows = macd([100 + math.sin(i / 3) * 5 for i in range(80)])
+    for r in rows[33:]:
+        assert r["osc"] == pytest.approx(r["dif"] - r["macd"])  # 台灣券商口徑，不乘 2
+
+
+def test_macd_rising_trend_has_positive_dif():
+    rows = macd([100 * 1.01 ** i for i in range(60)])
+    assert rows[-1]["dif"] > 0 and rows[-1]["macd"] > 0
+
+
+def test_macd_short_series_is_all_none():
+    assert macd([1.0] * 33) == [None] * 33
+
+
+def test_browser_macd_matches_python_bar_by_bar():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    rng = random.Random(7)
+    closes, p = [], 80.0
+    for _ in range(242):
+        p *= 1 + rng.uniform(-0.04, 0.04)
+        closes.append(round(p, 2))
+    script = MACD_JS + "\nprocess.stdout.write(JSON.stringify(computeMacd(JSON.parse(process.argv[1]))));"
+    js = json.loads(subprocess.run([node, "-e", script, json.dumps(closes)], check=True,
+                                   capture_output=True, text=True).stdout)
+    py = macd(closes)
+    assert len(js) == len(py) == 242
+    for a, b in zip(js, py):
+        if b is None:
+            assert a is None
+        else:
+            for k in ("dif", "macd", "osc"):
+                assert a[k] == pytest.approx(b[k], rel=1e-12, abs=1e-12)

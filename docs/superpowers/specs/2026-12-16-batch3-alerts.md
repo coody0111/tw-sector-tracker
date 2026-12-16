@@ -1,6 +1,6 @@
 # 第三批：提醒與標示（2026-12-16）
 
-狀態：Cody 12-16 確認 Q2～Q5、Q17～Q23（Q21 選 b，Q22、Q23 選 a）。**Q24（提醒範圍＝持有中 ∪ Telegram 自選）交給 Codex 前要再確認一次。**
+狀態：Cody 12-16 確認 Q2～Q5、Q17～Q23（Q21 選 b，Q22、Q23 選 a）。Q24（提醒範圍＝持有中 ∪ Telegram 自選）Cody 12-16 確認。
 來源：`待開發.md` 第五段「12-16 定案」；分點離場回測 `research/2026-12-13-branch-exit-backtest.md`；
 大戶回測 `research/chips_backtests/bt_bigholder.py`；平台突破 `research/chips_backtests/bt_platform_vs_high.py`。
 
@@ -24,7 +24,7 @@
 
 ## B. 分點離場出場提醒（Q3、Q17、Q24）
 
-- **範圍**：推薦「持有中」部位 ∪ Telegram 自選清單（Q24，待確認）。
+- **範圍**：推薦「持有中」部位 ∪ Telegram 自選清單（Q24）。
   只有符合強勢股篩選（`processors/branch_exit.find_swing` 不是 None）的股票才有訊號。
 - **觸發**（只看可信的 ①③④）：
   - 底部收籌碼分點有 ≥1 家狀態是「離場」→ 底部離場（對應 ①、③）

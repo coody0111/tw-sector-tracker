@@ -10058,3 +10058,30 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（發佈後我再驗線上）
+
+## [2026-12-16] 報告 - 結算日提醒＋Pages 修正：發佈後線上驗證（master 1433cbbc）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 無
+
+### ✅ 驗證通過
+- **GitHub Actions Deploy Pages**：run 49818967392（Merge branch 'dev'）success；前一次 49816991641 是交接說的那次失敗。
+- **線上檔案**：
+  - `index.html`、`settlement.json`（application/json）、`heat.html`、`reports/2026-12-16.html`、`weekly/2026-12-04.html` 全部 200。
+  - settlement.json：generated 2026-12-16、horizon 2027-12-31、125 筆，跟 master 一致。
+- **線上 data-ui**：index、report、chips、recommend、reports/2026-12-15、weekly/2026-12-04 都是 `b2be6d0cb1`（＝UI_VERSION）。
+  `weekly.html` 沒有 data-ui，是因為它本來就是導到 reports/2026-12-11.html#weekly 的跳轉頁，沒有頁首。
+- **線上頁首細列**（headless Chrome 開真網站，用假台北時間）：
+  - 12/16 22:30 首頁：「週五選 12/18(五) · 美股月選 12/18(五) · 週三選 12/23(三) · 台指月結 1/20(三) · MSCI 尾盤 2/26(五)」，沒有亮的項目，跟 Developer 看到的一樣。
+  - 12/17 18:00 reports/2026-12-16，375 寬：「● 週五選 明天 12/18(五)」「● 美股月選 明天」。
+  - 12/24 18:00 weekly/2026-12-04，390 寬：「● 週五選 下個交易日 12/28(一)」。
+  - 12/16 10:00 heat，1024 寬：「● 台指月結 今天 13:30」。
+  - 手機上整頁 scrollWidth＝clientWidth，細列自己橫向捲；title 提示有出現；console 沒有錯誤。
+- 上兩則報告的「發佈後未驗」到這裡補齊。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務

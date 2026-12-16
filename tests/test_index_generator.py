@@ -1,6 +1,7 @@
 import pandas as pd
 
 from export.index_generator import classify_tier, classify_temp, build_stock_detail_data
+from export.stock_chips_view import CHIPS_RENDER_JS
 
 
 def test_classify_tier_superweak_when_streak_very_negative():
@@ -1595,6 +1596,7 @@ def test_stock_chart_merges_lazy_history_and_switches_windows(tmp_path):
     html = output_path.read_text(encoding="utf-8")
     js = html.split("const LIGHTWEIGHT_CHARTS_SRC =", 1)[1].split("// meta是CARD_META", 1)[0]
     helper = html.split("async function fetchStockChipsPayload(", 1)[-1].split("async function loadStockChipsMini(", 1)[0]
+    assert "location.protocol === 'file:'" in html
     assert "async function fetchStockChipsPayload(" in html
     script = """
 const assert = require('node:assert/strict');
@@ -1625,6 +1627,7 @@ const chart = {addSeries:(name, options) => {written[name+'Options']=options; re
 const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
   ColorType:{Solid:0}, CrosshairMode:{Normal:0}}};
 const getComputedStyle = () => ({getPropertyValue:name=>name});
+const location = {protocol:'https:'};
 async function run() {
   global.fetch = async path => {
     assert.equal(path, 'stocks/1000.json');
@@ -1659,6 +1662,15 @@ async function run() {
     assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
     assert.equal(note.textContent, '長期資料尚未產生');
   }
+  location.protocol = 'file:';
+  global.fetch = async()=>{throw new Error('file fetch rejected')};
+  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  assert.equal(written.ohlc.length, 60);
+  assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
+  assert.equal(note.textContent, '本機開檔讀不到 6～12 個月的長歷史，網站上正常。');
+  global.fetch = async()=>({ok:true,json:async()=>({v:1})});
+  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  assert.equal(note.textContent, '長期資料尚未產生');
   global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
   await mountStockChart(stock, fetchStockChipsPayload('1000'));
   assert.equal(written.ohlc.length, 100);
@@ -1666,7 +1678,8 @@ async function run() {
 run().catch(error => {console.error(error); process.exitCode=1;});
 """
     result = subprocess.run([node, "-"], input=(
-        "const LIGHTWEIGHT_CHARTS_SRC =" + js + "async function fetchStockChipsPayload(" + helper + script
+        CHIPS_RENDER_JS + "const LIGHTWEIGHT_CHARTS_SRC =" + js +
+        "async function fetchStockChipsPayload(" + helper + script
     ), text=True, encoding="utf-8", capture_output=True)
     assert result.returncode == 0, result.stderr
 

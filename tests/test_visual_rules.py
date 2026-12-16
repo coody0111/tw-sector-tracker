@@ -239,6 +239,25 @@ for (const ratio of [129,130,131,null]) {
 """)
 
 
+def test_stock_view_fetch_failure_distinguishes_file_and_website():
+    _run_chip_view_js("""
+const view = {};
+document.getElementById = () => view;
+document.body.classList.add = () => {};
+location.hash = '#stock=2330';
+global.fetch = async () => { throw new Error('fetch failed'); };
+async function run() {
+  location.protocol = 'file:';
+  await showStockView('2330');
+  assert.match(view.innerHTML, /本機開檔讀不到 6～12 個月的長歷史，網站上正常。/);
+  location.protocol = 'https:';
+  await showStockView('2330');
+  assert.match(view.innerHTML, /找不到「2330」的籌碼資料，請用上方搜尋框查其他個股/);
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
+""")
+
+
 def test_pattern_inst_streak_colors(tmp_path):
     path = tmp_path / "patterns.html"
     rows = [{**_SAMPLE[0], "inst_streak_foreign": 3, "inst_streak_trust": 2},

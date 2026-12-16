@@ -1943,7 +1943,8 @@ async function mountStockChart(s, stockData) {{
       historyStatus.textContent = '';
       showRange(userSelected ? selected : 9);
     }} else {{
-      historyStatus.textContent = '長期資料尚未產生';
+      historyStatus.textContent = payload == null && location.protocol === 'file:'
+        ? SC_FILE_HISTORY_ERROR : '長期資料尚未產生';
     }}
     if (!points.length) status.textContent = '走勢資料不足';
   }} catch (error) {{

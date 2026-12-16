@@ -8,6 +8,8 @@
 """
 
 CHIPS_RENDER_JS = r"""
+const SC_FILE_HISTORY_ERROR = '本機開檔讀不到 6～12 個月的長歷史，網站上正常。';
+
 function scEsc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
@@ -243,16 +245,21 @@ async function showStockView(id) {
     return;
   }
   v.innerHTML = _skvShell(`<div class="skv-empty">${scEsc(id)} 籌碼載入中…</div>`);
+  let jsonRead = false;
   try {
     const [res, sectors] = await Promise.all([fetch('stocks/' + id + '.json', {cache: 'no-cache'}), _skvSectorsData()]);
     if (!res.ok) throw new Error(res.status);
     _skvPayload = await res.json();
+    jsonRead = true;
     _skvAllWeeks = false;
     if (_skvHashId() !== id) return;          // 載入時又換了股票
     v.innerHTML = _skvShell(renderStockView(_skvPayload, sectors[_skvPayload.sector] || []));
     window.scrollTo(0, 0);
   } catch (e) {
-    v.innerHTML = _skvShell(`<div class="skv-empty">找不到「${scEsc(id)}」的籌碼資料，請用上方搜尋框查其他個股</div>`);
+    if (_skvHashId() !== id) return;
+    const message = !jsonRead && location.protocol === 'file:' ? SC_FILE_HISTORY_ERROR
+      : `找不到「${scEsc(id)}」的籌碼資料，請用上方搜尋框查其他個股`;
+    v.innerHTML = _skvShell(`<div class="skv-empty">${message}</div>`);
   }
 }
 

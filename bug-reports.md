@@ -10029,3 +10029,32 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務
+
+## [2026-12-16] 報告 - 修：Pages 部署沒帶 settlement.json（commit 684d5c47）
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- （觀察，不擋）`cp docs/settlement.json _site/` 沒有條件，docs 沒有這個檔時 Prepare 會直接失敗。
+  不過那種情況下頁首連結本來就斷，check_pages_site 也會擋；master 現在已經追蹤這個檔（`git ls-files` 有），所以這樣寫可以接受。
+
+### ✅ 驗證通過
+- **模擬部署**：
+  - 用 `git archive abfe9482 docs`（master 已推的內容）照新 Prepare 步驟組 _site，`check_pages_site.py`：**✅ 1096 個檔案通過**。
+  - 把 settlement.json 拿掉（等於舊的 workflow）重跑，就出現「→ settlement.json」斷連結，跟 Actions 失敗的原因一樣。
+- **新測試**：
+  - 在 pages.yml 字串裡拿掉那行 cp 再跑測試邏輯，`docs/settlement.json` 不在裡面，測試會失敗（註解只寫 settlement.json，不寫 docs/ 前綴，不會誤判通過）。
+  - `tests/test_check_pages_site.py` 12 passed。
+- **master docs 現況**（abfe9482）：
+  - index.html 的 data-ui＝`b2be6d0cb1`＝目前的 UI_VERSION。
+  - settlement.json 是 12/16 產的，horizon 到 2027-12-31，125 筆，跟我重算的一致。
+  - `healthcheck.py --data-dir <master>/data`「頁首版本」✅ 全部最新。
+- `python -m pytest -q`：**1430 passed, 1 skipped**。
+
+### 未驗（發佈後補，這份報告之後另外 append）
+- Deploy Pages 成功、線上 index.html data-ui、線上 settlement.json 200、線上頁首細列。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（發佈後我再驗線上）

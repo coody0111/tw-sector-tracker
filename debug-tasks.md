@@ -8739,3 +8739,37 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 🔴1 那 7 檔第一個是自己、9 檔沒有多出結果
 - [ ] 上一則其他項目沒退步；驗過可發佈（Cody 授權自動發佈）
+
+## [2026-12-16] 個股 K 線加 MACD
+
+### 改了什麼
+- 規格：`docs/superpowers/specs/2026-12-16-macd.md`（Cody 12-16「照建議」定案：只做 MACD、固定 12/26/9、預設顯示、OSC＝DIF−MACD 不乘 2、只畫圖不回測）。
+- 新檔：
+  - `processors/indicators.py`：Python 參考實作（`ema`、`macd`）。
+  - `export/macd_js.py`：瀏覽器版 `computeMacd`，同一套算法。
+  - `tests/test_macd.py`：手算、暖機長度、OSC＝DIF−MACD；242 根隨機價 JS 跟 Python 逐根一致。
+- `export/index_generator.py`（個股詳情 K 線）：
+  - MACD 子圖：pane 1，高 110px（手機 90px）。DIF 實線、MACD 虛線，OSC 柱子正紅負綠。左上角有數字，滑鼠移到哪根就顯示那天。
+  - 用全部歷史算再切區間，暖機段留空不畫。
+  - 圖高 360→480（手機 300→400）。下方加一行算法說明＋「原始價計算，除權息日會有落差」。
+  - 不標交叉、不加燈號。
+- `tests/test_index_generator.py`：圖表 mock 補 pane／LineSeries，加 MACD 斷言（筆數、日期對齊 K 線、柱子顏色、子圖高度、數字位置）。
+- 資料來源：沒動，還是 `docs/stocks/<代號>.json` 的 `ohlcv`（收盤從 DB 產，上市 TWSE／上櫃 TPEx）。
+- 盤點：全站只有這一張 K 線（籌碼頁還沒有 K 線）；日週月 K 未做，月 K 的「資料不足」等那張再接（寫在 待開發.md）。
+
+### 實際產出
+- 線上首頁副本套同樣改動，配 master 真的 `docs/stocks/`，headless Chrome 開個股卡片：
+  - 6166 DIF 2.19／MACD −0.07／OSC 2.26
+  - 2330 DIF −65.30／MACD −50.33／OSC −14.97
+  - 8299（上櫃）DIF −46.11／MACD −33.33／OSC −12.78
+  - Python 用同一份 ohlcv 獨立算，數字一模一樣。
+  - 切 3／12 個月數字不變（全歷史算）。12 個月最前面 33 根留空。
+  - 1440／375 寬都不左右捲動，console 沒錯誤。
+- **跟券商看盤軟體比 < 1% 沒驗**（我們都打不開券商軟體）→ 請 Cody 抽一檔看。
+- 全套 pytest：1441 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] MACD 算法對（可自己用 pandas ewm(adjust=False) 從 SMA 起算對一檔）；暖機段不畫
+- [ ] 子圖顯示、滑鼠移動數字跟著變、切區間正常、手機不左右捲動
+- [ ] 舊功能（K 線、成交量、區間按鈕、長期資料讀取失敗提示）沒退步
+- [ ] 驗過可發佈（Cody 授權自動發佈）；首頁要等排程重產才上線

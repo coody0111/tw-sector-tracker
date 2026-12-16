@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from export.macd_js import MACD_JS
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
@@ -1056,7 +1057,9 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .tv-chart-ranges button:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
 .tv-chart-history-status{margin:0;color:var(--ink-2);font-size:.78rem}
 .tv-chart-plot{position:relative}
-.tv-chart{width:100%;height:360px}
+.tv-chart{width:100%;height:480px}
+.tv-chart-macd-legend{position:absolute;z-index:1;left:4px;top:0;margin:0;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel-2) 88%,transparent);pointer-events:none;color:var(--ink-2);font-family:var(--mono);font-size:.72rem;white-space:nowrap}
+.tv-chart-note{margin:4px 0 0;color:var(--ink-3);font-size:.72rem}
 .tv-chart-status{position:absolute;z-index:2;inset:0;display:grid;place-items:center;background:var(--panel-2);color:var(--ink-3);font-family:var(--sans);font-size:.78rem}
 .tv-chart-status[hidden]{display:none}
 .tv-attribution{display:inline-flex;margin-top:5px;color:var(--ink-3);font-size:.62rem;text-decoration:none}
@@ -1181,7 +1184,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
 .indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
 @media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.research-grid{grid-template-columns:1fr 1fr}.research-column.research{grid-column:1/-1}.page-shell{padding-inline:18px}}
-@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}.tv-chart{height:300px}}
+@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}.tv-chart{height:400px}}
 @media (max-width:520px){
   .heatgrid{grid-template-columns:minmax(0,1fr)}
   .ht-name{white-space:normal;overflow-wrap:anywhere}
@@ -1785,6 +1788,7 @@ const LIGHTWEIGHT_CHARTS_SRC = 'https://cdn.jsdelivr.net/npm/lightweight-charts@
 let _lightweightChartsPromise = null;
 let _stockChart = null;
 let _stockChartResizeObserver = null;
+{MACD_JS}
 
 function ensureLightweightCharts() {{
   if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
@@ -1897,6 +1901,35 @@ async function mountStockChart(s, stockData) {{
     volumes.priceScale().applyOptions({{scaleMargins: {{top: 0.78, bottom: 0}}}});
     const volumeColor = color('--ink-2');
     const upColor = color('--ui-up');
+    const downColor = color('--ui-down');
+    // MACD 子圖（pane 1）：只畫線跟數字，不標交叉（spec 2026-12-16-macd.md）
+    const lineOpts = {{lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false}};
+    const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {{
+      priceLineVisible: false, lastValueVisible: false, priceFormat: {{type: 'price', precision: 2, minMove: 0.01}},
+    }}, 1);
+    const difSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: color('--ink')}}, 1);
+    const sigSeries = chart.addSeries(LightweightCharts.LineSeries, {{
+      ...lineOpts, color: color('--ink-2'), lineStyle: LightweightCharts.LineStyle.Dashed,
+    }}, 1);
+    const macdPane = chart.panes()[1];
+    if (macdPane) macdPane.setHeight(window.matchMedia('(max-width:820px)').matches ? 90 : 110);
+    const macdLegend = document.getElementById('stockMacdLegend');
+    const fmtMacd = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
+    const macdText = row => row
+      ? `MACD(12,26,9)  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
+      : 'MACD(12,26,9)  資料不足';
+    let lastMacd = null;
+    function placeMacdLegend() {{
+      const pricePane = chart.panes()[0];
+      if (macdLegend && pricePane) macdLegend.style.top = (pricePane.getHeight() + 4) + 'px';
+    }}
+    chart.subscribeCrosshairMove(param => {{
+      if (!macdLegend) return;
+      const dif = param.seriesData?.get(difSeries), sig = param.seriesData?.get(sigSeries);
+      const hovered = (dif && Number.isFinite(dif.value) && sig && Number.isFinite(sig.value))
+        ? {{dif: dif.value, macd: sig.value, osc: dif.value - sig.value}} : null;
+      macdLegend.textContent = macdText(param.time === undefined ? lastMacd : hovered);
+    }});
     let points = mergeStockChartPoints(s, []);
     let selected = 3;
     let userSelected = false;
@@ -1911,6 +1944,16 @@ async function mountStockChart(s, stockData) {{
         value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
         color: volumeColor,
       }})));
+      // MACD 用全部歷史算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
+      const macdRows = computeMacd(points.map(point => point.close)).slice(-visible.length || points.length);
+      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i]}}));
+      oscSeries.setData(macdVisible.map(({{time, row}}) => row
+        ? {{time, value: row.osc, color: row.osc >= 0 ? upColor : downColor}} : {{time}}));
+      difSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.dif}} : {{time}}));
+      sigSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.macd}} : {{time}}));
+      lastMacd = macdVisible.length ? macdVisible[macdVisible.length - 1].row : null;
+      if (macdLegend) macdLegend.textContent = macdText(lastMacd);
+      requestAnimationFrame(placeMacdLegend);
       const last = visible[visible.length - 1];
       priceGuide.applyOptions({{price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last}});
       if (visible.length) chart.timeScale().fitContent();
@@ -1931,6 +1974,7 @@ async function mountStockChart(s, stockData) {{
       _stockChartResizeObserver = new ResizeObserver(entries => {{
         const width = Math.floor(entries[0].contentRect.width);
         if (width > 0) chart.applyOptions({{width}});
+        requestAnimationFrame(placeMacdLegend);
       }});
       _stockChartResizeObserver.observe(container);
     }}
@@ -2314,8 +2358,10 @@ function openStockCard(sid) {{
         </div>
         <div class="tv-chart-plot">
           <div id="stockTvChartStatus" class="tv-chart-status" role="status">K 線載入中…</div>
-          <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K 與成交量"></div>
+          <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K、成交量與 MACD"></div>
+          <p id="stockMacdLegend" class="tv-chart-macd-legend" aria-live="off"></p>
         </div>
+        <p class="tv-chart-note">MACD(12,26,9)：DIF＝EMA12−EMA26、MACD＝DIF 的 EMA9、柱＝DIF−MACD；用原始收盤價算，除權息日會有落差。</p>
         <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       </div>
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}

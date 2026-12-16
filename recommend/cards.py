@@ -76,3 +76,12 @@ def group_by_sector(cards: list) -> list:
         groups.setdefault(c["meta_sector"], []).append(c)
     ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     return [{"sector": k, "count": len(v), "cards": sorted(v, key=_rank_key)} for k, v in ordered]
+
+
+def mark_platform_cards(groups, day, history):
+    """只加在當日推薦卡，排序完成後才標註，不加入 alerts 或交易訊號。"""
+    from screener.platform_breakout import today_ids
+    cards = [c for group in groups for c in group["cards"]]
+    hits = today_ids({c["stock_id"] for c in cards}, day, history)
+    for card in cards:
+        card["platform_breakout"] = card["stock_id"] in hits

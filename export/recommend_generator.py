@@ -5,6 +5,7 @@
 from html import escape
 from pathlib import Path
 
+from export.platform_badge import platform_badge
 from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
 from recommend.market import ma60_note, margin_note
@@ -126,7 +127,7 @@ def _card(c: dict) -> str:
         f'<div class="c-head"><span class="c-id">{_e(c["stock_id"])}</span><span class="c-name">{_e(c["stock_name"])}</span>'
         f'{_type_chip(c.get("type"))}</div>'
         f'<div class="price"><span class="close num">{_price(price)}</span><span class="chg num">{_signed(c.get("change_pct"))}</span>{vr}</div>'
-        f'<div class="routes">{routes}</div>'
+        f'<div class="routes">{routes}</div>{platform_badge(c)}'
         '<div class="order">'
         f'<div><label>買幾股</label><strong class="shares num">{shares:,}</strong><small class="amount">約 {shares * price / 1e4:.1f} 萬</small></div>'
         f'<div><label>停損價</label><strong class="stop num">{price * (1 - STOP):.2f}</strong><small>−{STOP:.0%}</small></div>'

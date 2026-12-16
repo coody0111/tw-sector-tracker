@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote as _q
 
+from export.platform_badge import platform_badge
 from export.ui_theme import SHARED_CSS, render_topbar
 
 _BULLISH = {"雙底", "頭肩底", "收斂三角", "上升三角", "下降楔型", "多頭拐點", "VCP突破"}
@@ -147,6 +148,7 @@ def _stock_row(r: dict) -> str:
         f"<div class='ui-card-meta'>{r['meta_sector']} · 收盤 <strong>{price_str or '─'}</strong> {_pct(r['change_pct'])}</div>"
         f"<div class='ui-card-stats'><span>量 {r['vol_ratio']:.1f}x</span>{_composite_badge(comp)} {spark}</div>"
         f"<div class='ui-card-stats'><span>{_pattern_badges(r['patterns'])}</span>{gap}</div>"
+        f"{platform_badge(r)}"
         f"<details class='pattern-detail'><summary>展開證據與交易計畫</summary>"
         f"<div class='ui-card-detail'>訊號 {_signal_info_cell(r)} · 大戶 {_holder_cell(lv_pct, sh_streak)} · 法人 {_inst_label(r['inst_streak_foreign'], r['inst_streak_trust'])}</div>"
         f"</details></article>"

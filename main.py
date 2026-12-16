@@ -1083,6 +1083,8 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     payload = run_daily(day=day.isoformat(), prev_new=prev_new, paused_dates=_paused_dates(hist))
     payload["inputs_complete"] = not missing
     payload["missing"] = missing or []
+    from recommend.cards import mark_platform_cards
+    mark_platform_cards(payload.get("new") or [], day, hist)
     payload.update(_taiex_vs_ma20(day, hist))
     try:
         from recommend.market import market_margin_ratio
@@ -1752,6 +1754,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         # 避免重複抓本月 FMTQIK。歷史抓取失敗時，下面仍退回原本的單日 API。
         market_context = analyze_market_history(pd.DataFrame(), as_of=trade_date)
         taiex = None
+        taiex_history = []
         try:
             taiex_history = fetch_taiex_history(trade_date, months=4)
             market_context = analyze_market_history(pd.DataFrame(taiex_history), as_of=trade_date)
@@ -1949,6 +1952,10 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             for row in inst_results:
                 if row["stock_id"] in comp_map:
                     row["composite_score"] = comp_map[row["stock_id"]]
+            from screener.platform_breakout import today_ids
+            platform = today_ids({r["stock_id"] for r in pattern_results}, trade_date, taiex_history)
+            for row in pattern_results:
+                row["platform_breakout"] = row["stock_id"] in platform
             generate_patterns_html(trade_date, pattern_results, "docs/patterns.html",
                                    data_mode="intraday" if realtime else "close")
             logger.info("HTML generated → docs/patterns.html")

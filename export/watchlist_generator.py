@@ -9,9 +9,56 @@ from typing import Any, Iterable, Optional
 import pandas as pd
 
 from export.ui_theme import SHARED_CSS, render_topbar
+from processors.branch_exit import BACKTEST
 
 
 WATCHLIST_KEY = "tw-sector-watchlist-v1"
+
+
+_BRANCH_JS = """
+function exitTriggers(branch) {
+  if (!branch || branch.error) return [];
+  const out = [];
+  for (const kind of ['bottom','pushers']) {
+    const brokers = (branch[kind] || []).filter(r=>r.status==='離場' && r.broker).map(r=>r.broker);
+    if (brokers.length) out.push({kind, brokers});
+  }
+  return out;
+}
+async function loadBranch(el) {
+  const id = el.dataset.branchId;
+  if (location.protocol==='file:' || !/^[0-9A-Za-z]+$/.test(id)) return;
+  try {
+    const response = await fetch('stocks/'+id+'.json');
+    if (!response.ok) return;
+    const {branch} = await response.json();
+    const bt = branch?.backtest || watchBacktest;
+    el.innerHTML = exitTriggers(branch).map(({kind,brokers})=>{
+      const bottom = kind==='bottom';
+      const rows = bottom ? bt.rows.slice(0,2) : [bt.rows[2]];
+      const evidence = rows.map((r,i)=>{
+        const label = bottom && !i ? '有離場比沒離場' : '離場比續抱';
+        return label+' '+Number(r.diff).toFixed(2)+'%（t '+Number(r.t).toFixed(2)+'）';
+      });
+      return `<details><summary>${bottom?'底部':'推升'}離場 ${brokers.length} 家（${esc(rows[0].grade)}）</summary>
+        <div>${esc(brokers.join('、'))}</div><div>回測 ${Number(bt.days)} 日 · ${evidence.join('，')}</div>
+        <a href="chips.html#stock=${id}">查看 ${id} 完整籌碼</a></details>`;
+    }).join('');
+  } catch (_) { /* 沒有可用的個股 JSON，保留原本的自選卡。 */ }
+}
+function observeBranches(wrap) {
+  if (branchObserver) branchObserver.disconnect();
+  const nodes = wrap.querySelectorAll('[data-branch-id]');
+  if (!('IntersectionObserver' in window)) return nodes.forEach(loadBranch);
+  branchObserver = new IntersectionObserver(entries=>{
+    for (const entry of entries) if (entry.isIntersecting) {
+      branchObserver.unobserve(entry.target);
+      loadBranch(entry.target);
+    }
+  });
+  nodes.forEach(el=>branchObserver.observe(el));
+}
+"""
 
 
 def _clean(value: Any) -> Optional[str]:
@@ -147,6 +194,10 @@ main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-it
 .card-head{{display:flex;align-items:baseline;gap:8px}}.id{{color:var(--ui-muted);font:700 .75rem monospace}}.name{{font-size:1.05rem;font-weight:700;flex:1}}.meta{{margin:5px 0 14px;color:var(--ui-muted);font-size:.72rem}}
 .price{{font:700 1.15rem monospace}}.pct{{margin-left:9px;font:700 .85rem monospace}}.positive{{color:var(--ui-up)}}.negative{{color:var(--ui-down)}}.muted{{color:var(--ui-muted)}}
 .metrics{{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:15px 0}}.metric{{padding:8px;background:var(--ui-surface-2);border-radius:4px}}.metric label{{display:block;color:var(--ui-muted);font: .62rem monospace}}.metric strong{{display:block;margin-top:4px;font:700 .8rem monospace}}
+.branch-exit{{font-size:.8125rem;line-height:1.55;overflow-wrap:anywhere}}
+.branch-exit details{{border-top:1px solid var(--ui-border);color:var(--ui-muted)}}
+.branch-exit summary,.branch-exit a{{padding:12px 0;min-height:44px;cursor:pointer;color:var(--ui-ink);font-weight:600}}
+.branch-exit a{{display:inline-block;text-decoration:underline}}
 .analysis{{border-top:1px solid var(--ui-border);padding-top:12px;color:var(--ui-muted);font-size:.75rem;line-height:1.6}}.analysis b{{color:var(--ui-ink)}}.analysis-row{{margin:3px 0}}.state{{display:inline-flex;margin-left:7px;padding:1px 6px;border:1px solid var(--ui-border);border-radius:3px;color:var(--ui-muted);font:700 .65rem monospace}}.evidence{{margin:8px 0 0;padding-left:18px}}.uncertainty{{margin-top:7px;color:var(--ui-muted)}}.note{{width:100%;margin-top:12px;min-height:56px;padding:8px;border:1px solid var(--ui-border);border-radius:4px;background:var(--ui-surface-2);color:var(--ui-ink);font: .78rem Arial}}
 .card-actions{{display:flex;gap:8px;margin-top:10px}}.empty{{padding:48px 20px;text-align:center;border:1px dashed var(--ui-border);border-radius:var(--ui-radius);color:var(--ui-muted)}}
 @media(max-width:600px){{main{{padding:14px}}.metrics{{grid-template-columns:repeat(2,1fr)}}.market-context{{grid-template-columns:1fr}}}}
@@ -174,14 +225,18 @@ function stateLabel(value) {{ return STATE_LABELS[value] || value || '未知'; }
 function pivotText(pivot) {{ if (!pivot || pivot.status!=='defined') return '尚無明確 Pivotal Point'; return `觸發 ${{Number(pivot.trigger).toFixed(2)}}／失效 ${{Number(pivot.invalidation).toFixed(2)}}／距離 ${{pct(pivot.risk_pct)}}`; }}
 function renderMarketContext() {{ const m=MARKET_CONTEXT||{{}}, weekly=m.weekly_structure||{{}}, distance=weekly.close_vs_10w_ema_pct; document.getElementById('market-context').innerHTML=`<div class="market-cell"><label>MARKET PHASE</label><strong>${{esc(stateLabel(m.market_phase))}}</strong><span class="market-detail">截至 ${{esc(m.as_of||'資料不足')}}</span></div><div class="market-cell"><label>TAIEX WEEKLY</label><strong>${{esc(stateLabel(weekly.state))}}</strong><span class="market-detail">${{esc(weekly.summary||'')}}${{distance==null?'':` · 距 10W EMA ${{pct(distance)}}`}}</span></div><div class="market-cell"><label>NEXT ACTION</label><strong>${{esc(stateLabel(m.market_action))}}</strong><span class="market-detail">大盤只限制研究強度，不產生買賣指令</span></div>`; }}
 function analysisHtml(o) {{ const weekly=o.weekly_structure||{{}}, daily=o.daily_cycle||{{}}, evidence=Array.isArray(o.evidence)?o.evidence:[], uncertainty=Array.isArray(o.uncertainty)?o.uncertainty:[]; return `<div class="analysis-row"><b>Weekly</b><span class="state">${{esc(stateLabel(weekly.state))}}</span> ${{esc(weekly.summary||'')}}</div><div class="analysis-row"><b>Daily</b><span class="state">${{esc(stateLabel(daily.state))}}</span> ${{esc(daily.summary||'')}}</div><div class="analysis-row"><b>Extension / Reversal</b> ${{esc(stateLabel(o.extension_state))}} / ${{esc(stateLabel(o.reversal_state))}}</div><div class="analysis-row"><b>Pivotal Point</b> ${{esc(pivotText(o.pivotal_point))}}</div><div class="analysis-row"><b>Risk / Action</b><span class="state">${{esc(stateLabel(o.risk_state))}}</span> → ${{esc(stateLabel(o.action_state))}}</div>${{evidence.length?`<ul class="evidence">${{evidence.slice(0,3).map(item=>`<li>${{esc(item)}}</li>`).join('')}}</ul>`:''}}${{uncertainty.length?`<div class="uncertainty">不確定性：${{esc(uncertainty[0])}}</div>`:''}}`; }}
+const watchBacktest = {_json(BACKTEST)};
+let branchObserver;
+{_BRANCH_JS}
 function render() {{
   const ids=readList(), wrap=document.getElementById('watchlist');
   document.getElementById('count').textContent=`${{ids.length}} 檔自選`;
   if (!ids.length) {{ wrap.innerHTML='<div class="empty">目前還沒有自選股。請從族群總覽的個股明細加入。</div>'; return; }}
   wrap.innerHTML=ids.map(id=>{{ const s=MARKET_DATA[id] || {{stock_id:id,stock_name:'未知股票',data_status:'unknown-stock'}}; const ch=s.change_pct; const cls=ch>0?'positive':(ch<0?'negative':'muted');
     const status=s.data_status==='ok'?'目前資料':(s.data_status==='no-data'?'目前無行情':'找不到此股票');
-    return `<article class="card"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
+    return `<article class="card"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div><div class="branch-exit" data-branch-id="${{attr(s.stock_id)}}"></div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
   }}).join('');
+  observeBranches(wrap);
   wrap.querySelectorAll('[data-remove-id]').forEach(button=>button.addEventListener('click',()=>removeStock(button.dataset.removeId)));
   wrap.querySelectorAll('[data-note-id]').forEach(note=>note.addEventListener('input',()=>writeNote(note.dataset.noteId,note.value)));
 }}

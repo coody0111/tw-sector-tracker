@@ -95,3 +95,47 @@ def test_generate_escapes_stock_names_and_includes_watchlist_contract(tmp_path):
     assert "EMA Crossback 向下警訊" in html
     # 資料 JSON 裡的 </ 要跳脫；合法的 </script> 只有頁尾那個和共用頁首量高度的那個（2026-10-26 改用 render_topbar）
     assert html.count("<script>") == html.count("</script>") == 2
+
+
+def test_exit_badges_match_python_and_ignore_missing_json(tmp_path):
+    import json
+    import subprocess
+    from processors.branch_exit import exit_triggers, BACKTEST
+
+    path = tmp_path / "watchlist.html"
+    generate(date(2026, 12, 16), pd.DataFrame(), pd.DataFrame(), output_path=path)
+    html = path.read_text(encoding="utf8")
+    code = html[html.index("function exitTriggers("):html.index("function render()")]
+    gone = {"status": "離場", "broker": "甲"}
+    cases = [None, {}, {"error": "缺", "bottom": [gone]}, {"bottom": [gone]},
+             {"pushers": [gone, dict(gone, broker="乙")]},
+             {"bottom": [gone, dict(gone, status="減碼")], "pushers": [gone]}]
+    script = """
+const cases = %s;
+const watchBacktest = %s;
+const esc = String;
+let location={protocol:"https:"};
+let fetch=async()=>({ok:false});
+async function check() {
+  let el={dataset:{branchId:'2330'},innerHTML:''};
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('404');
+  fetch=async()=>{throw Error('network')};
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('network');
+  fetch=async()=>({ok:true,json:async()=>({branch:cases.at(-1)})});
+  location.protocol='file:';
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('file');
+  location.protocol='https:';
+  await loadBranch(el);
+  console.log(JSON.stringify([cases.map(exitTriggers),el.innerHTML]));
+}
+check();
+""" % (json.dumps(cases), json.dumps(BACKTEST))
+    triggers, tag = json.loads(subprocess.check_output(["node", "-e", code + script], text=True))
+    assert triggers == [exit_triggers(b) for b in cases]
+    for text in ["底部離場 1 家（可信）", "推升離場 1 家（可信）", "1.70", "1.90", "3.71",
+                 "chips.html#stock=2330", "<details"]:
+        assert text in tag
+    assert "1.07" not in tag

@@ -8663,3 +8663,23 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 抓不到時兩個檔都不動、Telegram 不加那行
 - [ ] 頁首：本機 file:// 開時整條隱藏、各頁 root（reports／weekly 用 ../）讀得到；手機無橫向捲動
 - [ ] 發佈後 master `docs/` healthcheck「頁首版本」✅、線上 settlement.json 讀得到（要等收盤那輪產）
+
+## [2026-12-16] 修：結算日提醒（回應 77679799 🔴1＋🟡2、3、4）
+
+### 改了什麼
+- 🔴1 `processors/settlement_calendar.tw_events`：週契約順延後落在月結日就不列（2026 春節 202602F2／F3 沒掛）。
+  新測試 `test_weekly_that_lands_on_monthly_day_is_not_listed`：2026-02-12～22＋2/27 休市 → 2/23 只有台指月結；2/11 W2、2/25 W4、3/2 F4 照列。
+- 🟡2 `export/settlement_data.publish`：證交所休市列存 `data/twse_holidays.json`，每輪跟新抓的以 Date 合併（新的為準），這輪全部成功才寫回。
+  測試 `test_holiday_cache_keeps_this_year_after_api_moves_on`：第二輪 API 只回 2028，2027-12-31 補假仍在、週五選不會列 12/31。
+- 🟡3 `scrapers/market_calendar.check_twse_holidays`：少於 10 列、缺日期／名稱、沒有春節 → ValueError（鐵律 7，這輪不更新）。測試涵蓋你那筆空名稱。
+- 🟡4：126 是我在「同一天同一類只列一次」之前算的；現在真資料重算 125，跟你一致。
+- 🟡1：記進 `待開發.md`，2027-01-22 收盤後查 202702W1／F1。🟡5 記錄備查。
+
+### 實際產出
+- 真資料（12/16 證交所＋MSCI）重算：125 筆；12/28 週五選、2/11 週三選＋週五選照舊。
+- 全套 pytest：1429 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 18 個月 optIndxFSP 回測現在 100% 對上（含 2026-02-23 只剩月結）
+- [ ] 快取合併：換年情境、快取壞掉時只用新資料
+- [ ] 殘缺資料擋得住、正常資料照收

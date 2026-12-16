@@ -103,3 +103,13 @@ def test_reminder_lines():
     assert sc.today_line(cal, date(2026, 12, 19)) is None
     # 週四晚上提醒週一（12/25 休市，12/24 → 12/28）
     assert "12/28" in sc.tomorrow_line(cal, date(2026, 12, 24))
+
+
+def test_weekly_that_lands_on_monthly_day_is_not_listed():
+    """2026 春節 2/12～2/22 休市：202602F2（2/13）、F3（2/20）順延會撞月結 2/23，期交所沒掛（optIndxFSP 實際）。"""
+    hol = {date(2026, 2, d) for d in range(12, 23)} | {date(2026, 2, 27)}   # 2/28（六）和平紀念日 → 2/27 補假
+    ev = sc.tw_events(date(2026, 2, 1), date(2026, 3, 6), hol)
+    on_223 = [e["kind"] for e in ev if e["date"] == "2026-02-23"]
+    assert on_223 == ["tw_month"]
+    assert _on(ev, date(2026, 2, 11), "txo_wed") and _on(ev, date(2026, 2, 25), "txo_wed")
+    assert _on(ev, date(2026, 3, 2), "txo_fri")        # 202602F4（2/27 休市）順延 3/2，有掛

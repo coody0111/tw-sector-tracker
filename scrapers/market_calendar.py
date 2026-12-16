@@ -13,9 +13,19 @@ def fetch_twse_holidays(timeout: int = 30) -> list:
     resp = requests.get(TWSE_HOLIDAYS_URL, headers=_TWSE_HEADERS, timeout=timeout)
     resp.raise_for_status()
     rows = resp.json()
-    if not isinstance(rows, list) or not rows or not all("Date" in r and "Name" in r for r in rows):
-        raise ValueError("證交所開休市日格式不對或沒有資料")
+    check_twse_holidays(rows)
     return rows
+
+
+MIN_HOLIDAY_ROWS = 10   # 一整年的開休市日正常 25～30 列
+
+
+def check_twse_holidays(rows) -> None:
+    """殘缺資料不收（Debugger 12-16 🟡3：餵一列空名稱也會整年沒有休市日）：至少 10 列、每列有日期與名稱、要有春節。"""
+    if (not isinstance(rows, list) or len(rows) < MIN_HOLIDAY_ROWS
+            or not all(isinstance(r, dict) and str(r.get("Date", "")).strip().isdigit() and str(r.get("Name", "")).strip() for r in rows)
+            or not any("春節" in r["Name"] for r in rows)):
+        raise ValueError("證交所開休市日資料殘缺（少於 10 列、缺日期／名稱、或沒有春節）")
 
 
 def fetch_msci_review_dates(timeout: int = 30) -> str:

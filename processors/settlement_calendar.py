@@ -83,10 +83,14 @@ def tw_events(start: date, end: date, holidays: set) -> list:
         while d.month == m:
             out.append((d, "txo_fri"))
             d += timedelta(days=7)
+    # 週契約順延後落在月結日：期交所不掛（2026 春節 202602F2／F3 都沒掛，Debugger 12-16 用 optIndxFSP 核對）
+    month_days = {next_business_day(n, holidays) for n, k in out if k == "tw_month"}
     events, seen = [], set()
     for nominal, kind in out:
         actual = next_business_day(nominal, holidays)
-        if start <= actual <= end and (actual, kind) not in seen:   # 長假兩個週契約順延到同一天：只列一次
+        if kind != "tw_month" and actual in month_days:
+            continue
+        if start <= actual <= end and (actual, kind) not in seen:   # 長假兩個週契約順延到同一天：只列一次（沒有先例，待 2027-01-22 核對）
             seen.add((actual, kind))
             events.append(_event(actual, kind, holidays))
     return events

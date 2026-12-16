@@ -1195,7 +1195,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
 .indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
 @media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.research-grid{grid-template-columns:1fr 1fr}.research-column.research{grid-column:1/-1}.page-shell{padding-inline:18px}}
-@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}.tv-chart{height:400px}}
+@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}.tv-chart{height:400px}.tv-chart-macd-legend{font-size:.66rem;max-width:calc(100% - 64px)}}
 @media (max-width:520px){
   .heatgrid{grid-template-columns:minmax(0,1fr)}
   .ht-name{white-space:normal;overflow-wrap:anywhere}
@@ -1930,9 +1930,16 @@ async function mountStockChart(s, stockData) {{
     let macdReady = false;
     let macdParams = loadMacdParams();
     const macdName = () => `MACD(${{macdParams.fast}},${{macdParams.slow}},${{macdParams.signal}})`;
-    const macdText = row => !macdReady ? `${{macdName()}}  MACD 需要長期資料`
-      : row ? `${{macdName()}}  DIF ${{fmtMacd(row.dif)}}  MACD ${{fmtMacd(row.macd)}}  OSC ${{fmtMacd(row.osc)}}`
-      : `${{macdName()}}  資料不足`;
+    // 手機：參數已寫在「MACD 參數」按鈕上，數字列省掉前綴、維持一行，少蓋子圖（12-17 Debugger 🟡2）；
+    // 名稱跟數字之間用不換行空白，真的要換行也不會把「DIF」和數字拆開（🟡1）
+    const compactLegend = window.matchMedia('(max-width:820px)').matches;
+    const pair = (name, v) => `${{name}} ${{fmtMacd(v).trim()}}`;
+    const macdText = row => {{
+      const head = compactLegend ? '' : `${{macdName()}}  `;
+      if (!macdReady) return `${{head}}MACD 需要長期資料`;
+      if (!row) return `${{head}}資料不足`;
+      return head + [pair('DIF', row.dif), pair('MACD', row.macd), pair('OSC', row.osc)].join(compactLegend ? ' ' : '  ');
+    }};
     let lastMacd = null;
     function placeMacdLegend() {{
       const pricePane = chart.panes()[0];

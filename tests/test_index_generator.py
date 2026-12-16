@@ -1626,12 +1626,13 @@ const document = {querySelector:key => ({
 })[key], querySelectorAll:()=>periods};
 const written = {};
 const series = name => ({
+  priceToCoordinate:high=>high,
   setData:data => written[name] = data,
   priceScale:()=>({applyOptions(){}}),
   createPriceLine:options => {written.guideStyle=options; return {applyOptions:values => written.guide=values};}
 });
 const chart = {addSeries:(name, options) => {written[name+'Options']=options; return series(name)},
-  timeScale:()=>({fitContent(){}}), remove(){},
+  timeScale:()=>({fitContent(){},timeToCoordinate:d=>d===dates[110]?100:500}), remove(){},
   subscribeClick(fn){written.tap=fn}, subscribeCrosshairMove(fn){written.move=fn}};
 const window = {LightweightCharts:{createChart:()=>chart, CandlestickSeries:'ohlc', HistogramSeries:'volume',
   createSeriesMarkers:()=>({setMarkers:rows=>written.markers=rows}),
@@ -1675,6 +1676,15 @@ async function run() {
   const reduction = written.markers.find(m=>m.text==='減');
   written.tap({time:dates[111],hoveredObjectId:reduction.id});
   assert.match(details.textContent,/減資.*80.*90/);
+  // 390px 觸控回報鄰日且沒給標記 ID。字寬 12px，中心約在 110 - 3 - 7.2。
+  for(const dx of [-4,0,4]) {
+    written.tap({time:dates[111],point:{x:100+dx,y:101}});
+    assert.match(details.textContent,/減資.*80.*90/);
+  }
+  for(const point of [{x:93,y:101},{x:107,y:101},{x:100,y:120}]){
+    written.tap({time:dates[111],point});
+    assert.equal(details.textContent,'');
+  }
   written.move({});
   assert.equal(details.textContent, '');
   buttons[0].click();

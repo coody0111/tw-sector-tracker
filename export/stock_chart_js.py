@@ -146,10 +146,12 @@ async function renderStockKChart(root, {s = {}, payload}) {
     if (!container.isConnected) return;
     const styles = getComputedStyle(document.documentElement);
     const color = name => styles.getPropertyValue(name).trim();
+    const markerFont = 12;
     const chart = LightweightCharts.createChart(container, {
       width: container.clientWidth,
       height: container.clientHeight,
       layout: {
+        fontSize: markerFont,
         background: {type: LightweightCharts.ColorType.Solid, color: color('--ui-panel-2')},
         textColor: color('--ui-ink-2'),
         fontFamily: 'ui-monospace, "IBM Plex Mono", "Cascadia Code", monospace',
@@ -188,10 +190,29 @@ async function renderStockKChart(root, {s = {}, payload}) {
     let userSelected = false;
     let adjMissing = false;
 
-    function describeEvent({time, hoveredObjectId}) {
+    let markedBars = [];
+    function markerAt(point) {
+      // 5.2.0 觸控可能只回鄰近交易日。aboveBar、size:0 的單個全形字
+      // 中心在最高價上方 3px + 0.6 個字高。每次用當前座標，跟隨縮放與平移。
+      if (!point || period !== 'day') return;
+      let nearest, distance = Infinity;
+      for (const bar of markedBars) {
+        const x = chart.timeScale().timeToCoordinate(bar.time);
+        const y = candles.priceToCoordinate(bar.high);
+        if (x == null || y == null) continue;
+        const dx = Math.abs(point.x - x);
+        const dy = Math.abs(point.y - (y - 3 - markerFont * 0.6));
+        if (dx <= markerFont/2 && dy <= markerFont/2 && dx + dy < distance) {
+          nearest = events.get(bar.time);
+          distance = dx + dy;
+        }
+      }
+      return nearest;
+    }
+    function describeEvent({time, hoveredObjectId, point}) {
       // Lightweight Charts 可能回傳原始 ISO 字串，也可能給 BusinessDay。
       const day = time?.year ? [time.year, time.month, time.day].map(n => String(n).padStart(2, '0')).join('-') : time;
-      const row = events.get(hoveredObjectId) || events.get(day);
+      const row = events.get(hoveredObjectId) || markerAt(point) || events.get(day);
       eventText.textContent = period === 'day' ? stockEventText(row) : '';
     }
     chart.subscribeCrosshairMove(describeEvent);
@@ -221,7 +242,8 @@ async function renderStockKChart(root, {s = {}, payload}) {
       if (visible.length) chart.timeScale().fitContent();
       status.hidden = visible.length > 0;
       if (daily) {
-        markers.setMarkers(visible.filter(p => events.has(p.time)).map(p => ({
+        markedBars = visible.filter(p => events.has(p.time));
+        markers.setMarkers(markedBars.map(p => ({
           id:p.time, time:p.time, position:'aboveBar', shape:'circle', size:0,
           color:color('--ui-text'), text:events.get(p.time)[1],
         })));

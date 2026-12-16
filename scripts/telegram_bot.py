@@ -1,6 +1,6 @@
 """Telegram 查股常駐程式（2026-11-02 Cody）：登入 Windows 時由排程 TW-Sector-TelegramBot 啟動，
 用 getUpdates 長輪詢收訊息，只回 TELEGRAM_CHAT_ID 這個聊天室，其他人一律不理。
-回覆內容見 notifications/stock_lookup.py。只讀資料，不跑更新、不動 git。
+回覆內容見 notifications/stock_lookup.py。查股唯讀，自選只寫 data/watchlist.csv，另存輪詢 offset，不更新 DB、不動 git。
 log 不寫 Token、不寫訊息內文（docs/scheduler.md §9）。
 """
 import logging

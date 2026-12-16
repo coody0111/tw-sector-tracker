@@ -246,6 +246,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-15 | 研究腳本搬進 repo，b1b2 從原始資料夾讀 DB，桌電剛好有複本跑得過、筆電一定壞 | `tests/test_research_chips_paths.py`（不准寫死路徑、DB 只從 DATA 讀） |
 | 12-16 | CSS 的 `CF` 被 Python 當八進位跳脫寫成看不見的 0x15，頁面圓點變「CF」（截圖才發現） | `tests/test_source_hygiene.py`（.py 不准有控制字元） |
 | 12-16 | 頁首加讀 `settlement.json`，pages.yml 沒 cp 進 _site，部署前檢查擋下整次部署才發現（本機測試、Debugger 都沒涵蓋 pages.yml） | `tests/test_check_pages_site.py::test_pages_workflow_copies_every_file_the_topbar_reads` |
+| 12-16 | 頁首搜尋打異體字「淩華」或全名「凌華科技」找不到凌華（測試只用一字不差的股名） | `tests/test_ui_theme.py::test_header_search_folds_variants_and_full_company_name` |
 
 ---
 

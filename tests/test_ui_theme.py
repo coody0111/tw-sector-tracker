@@ -296,3 +296,43 @@ def test_sortable_cell_values_parse_like_the_pages():
 def test_sort_button_does_not_force_nowrap():
     """表頭按鈕跟著 th 換行；nowrap 會在手機上把逆轟策略主表從 366 撐到 411 px（Debugger 2026-12-03）。"""
     assert ".ui-sort{all:unset;cursor:pointer;white-space:inherit}" in SHARED_CSS
+
+
+def test_header_search_folds_variants_and_full_company_name():
+    """2026-12-16 Cody：搜「凌華」找不到。實測：打異體字「淩華」或全名「凌華科技」都找不到 → 異體字折成同字、全名也算。"""
+    _run_header_search("", r"""data['工業電腦']=[{stock_id:'6166',name:'凌華'},{stock_id:'2330',name:'台積電'}];
+await listeners.focus();
+const texts=()=>results.children.map(c=>c.textContent);
+await type('凌華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('淩華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('凌華科技'); assert.deepEqual(texts(),['6166 凌華']);
+await type(' 凌 華 '); assert.deepEqual(texts(),['6166 凌華']);
+await type('臺積電'); assert.deepEqual(texts(),['2330 台積電']);
+await type('冠西電股份有限公司'); assert.deepEqual(texts(),['2466 冠西電']);
+await type('凌華電子'); assert.deepEqual(texts(),['6166 凌華']);
+await type('華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('科技'); assert.equal(results.children.length,0);
+""")
+
+
+def test_header_search_full_name_rule_never_beats_direct_match():
+    """2026-12-16 Debugger 🔴：「輸入以股名開頭」讓短股名搶走第一個（宏碁資訊 → 宏碁、中華電多出中華）。
+    全名規則只在沒有直接命中時才用，股名長的排前面。"""
+    _run_header_search("", r"""data['X']=[{stock_id:'2353',name:'宏碁'},{stock_id:'6811',name:'宏碁資訊'},
+  {stock_id:'2204',name:'中華'},{stock_id:'2412',name:'中華電'}];
+await listeners.focus();
+const texts=()=>results.children.map(c=>c.textContent);
+await type('宏碁資訊'); assert.deepEqual(texts(),['6811 宏碁資訊']);
+key('Enter'); assert.equal(location.href,'chips.html#stock=6811');
+await type('中華電'); assert.deepEqual(texts(),['2412 中華電']);
+await type('宏碁資訊股份有限公司'); assert.deepEqual(texts(),['6811 宏碁資訊','2353 宏碁']);
+await type('宏碁'); assert.deepEqual(texts(),['2353 宏碁','6811 宏碁資訊']);
+""")
+
+
+def test_header_search_exact_name_first():
+    """打「南亞」第一個是南亞（1303），不是索引裡排在前面的南亞科。"""
+    _run_header_search("", r"""data['X']=[{stock_id:'2408',name:'南亞科'},{stock_id:'1303',name:'南亞'}];
+await listeners.focus();
+await type('南亞'); assert.deepEqual(results.children.map(c=>c.textContent),['1303 南亞','2408 南亞科']);
+""")

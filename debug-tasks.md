@@ -8683,3 +8683,20 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 18 個月 optIndxFSP 回測現在 100% 對上（含 2026-02-23 只剩月結）
 - [ ] 快取合併：換年情境、快取壞掉時只用新資料
 - [ ] 殘缺資料擋得住、正常資料照收
+
+## [2026-12-16] 修：Pages 部署沒帶 settlement.json（部署被 check_pages_site 擋下）
+
+### 改了什麼
+- Cody 要「首頁更新」：我在 master 產 `docs/settlement.json`＋`refresh_page_shell.py` 換 46 頁頁首，只 commit docs/、推上去（abfe9482）。
+- GitHub Actions「Deploy Pages」失敗（run 49816991641）：`check_pages_site.py` 報 46 頁 → `settlement.json` 斷連結，因為 `.github/workflows/pages.yml` Prepare 只 cp 白名單，沒有 settlement.json。部署被擋，線上維持舊版（沒壞）。
+- `.github/workflows/pages.yml`：Prepare 加 `cp docs/settlement.json _site/`。
+- 會自動擋：`tests/test_check_pages_site.py::test_pages_workflow_copies_every_file_the_topbar_reads`（頁首讀的非 html 檔一定要在 pages.yml 出現；拿掉這行修正測試會失敗，已確認）。對照表 append。
+- 盤點：頁首只讀 settlement.json 這一個新檔；stocks/ 本來就有條件 cp。
+
+### 實際產出
+- 用 master 現在的 docs/ 照新 Prepare 步驟組 _site，`check_pages_site.py`：✅ 1096 個檔案通過。
+- 全套 pytest：1430 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] pages.yml 改動正確；模擬 _site 檢查通過
+- [ ] 發佈後 Deploy Pages 成功、線上 index.html data-ui＝最新、settlement.json 200、頁首細列出現（順便補上一則的「發佈後未驗」）

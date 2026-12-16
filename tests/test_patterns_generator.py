@@ -1,5 +1,7 @@
 # tests/test_patterns_generator.py
 from datetime import date
+from bs4 import BeautifulSoup
+
 from export.patterns_generator import _gap_badge, generate
 
 _SAMPLE = [
@@ -78,3 +80,15 @@ def test_stock_lists_have_headers_for_sorting(tmp_path):
     html = out.read_text(encoding="utf-8")
     assert "<th style='padding:2px 8px 4px 0;font-weight:600'>代號</th>" in html
     assert "<table style='width:100%;border-collapse:collapse'><tr" not in html
+
+
+def test_overview_tables_have_local_scroll_regions(tmp_path):
+    out = tmp_path / "patterns.html"
+    generate(date(2026, 6, 27), _SAMPLE, str(out))
+    overview = BeautifulSoup(out.read_text(encoding="utf-8"), "html.parser").select_one(".pattern-overview")
+    tables = overview.select("table")
+    assert {table.select_one("th").get_text() for table in tables} == {"代號", "形態"}
+    for table in tables:
+        assert "pt-scroll" in table.parent.get("class", [])
+        assert table.parent["tabindex"] == "0"
+        assert table.parent["aria-label"]

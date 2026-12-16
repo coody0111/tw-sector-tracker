@@ -1,6 +1,6 @@
 """個股籌碼（2026-11-27 Cody 定案，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）。
 
-單一個股的籌碼資料與籌碼燈號，全部是純函式：輸入已從 DB 讀好的 DataFrame，輸出可直接 json.dumps 的 dict。
+單一個股的籌碼資料與價量籌碼對照，全部是純函式：輸入已從 DB 讀好的 DataFrame，輸出可直接 json.dumps 的 dict。
 讀 DB、還原價、寫檔在 export/stock_chips_data.py。用語見 docs/CONTEXT.md「個股籌碼」。
 
 單位：institutional 的買賣超是「股」，daily_prices.volume 與 margin 的餘額是「張」——輸出一律換成張。
@@ -13,13 +13,11 @@ import pandas as pd
 
 from recommend.weekly_chips import FINANCING
 
-# 籌碼燈號門檻：都沒回測過，只是觀察用提示（大戶 0.5 百分點是 2026-11-30 Cody 定，> 0 太鬆）
+# 價量籌碼對照使用的期間與文字門檻。
 PRICE_DAYS = 10            # 價漲法人賣、融資追高看的交易日數
 HOLDER_WEEKS = 4           # 大戶 4 週累計
-HOLDER_PP = 0.5            # 大戶吃貨／價漲大戶減（百分點）
-MARGIN_VS_PRICE = 2.0      # 融資餘額增幅 > 股價漲幅 × 2
+HOLDER_PP = 0.5            # 大戶吃貨文字門檻（百分點）
 MARGIN_RANK_DAYS = 60      # 融資佔比在近 60 日的位置
-MARGIN_RANK_PCT = 0.8      # 前 20%
 MARGIN_RANK_MIN_DAYS = 20  # 少於這麼多天不比位置
 AVG_VOLUME_DAYS = 20       # 法人買超量比的均量
 LOW_VOLUME_LOTS = 300      # 20 日均量低於這個張數＝量少：量比容易被一點買超放大，同族群排名排到最後（2026-12-01 Cody）
@@ -151,23 +149,17 @@ def _fmt(v, unit: str = "", nd: int = 1) -> str:
 
 
 def signals(p10, i10, p4w, w4, m10, margin_rank) -> list:
-    """四個籌碼燈號。p10：近 10 日股價 %；i10：外資＋投信 10 日合計（張）；p4w：近 4 週股價 %；
+    """四個價量籌碼對照。p10：近 10 日股價 %；i10：外資＋投信 10 日合計（張）；p4w：近 4 週股價 %；
     w4：大戶 4 週累計（百分點）；m10：融資餘額 10 日增幅 %；margin_rank：融資佔比在近 60 日的位置（0～1）。"""
-    up10 = p10 is not None and p10 > 0
     rank_txt = "—" if margin_rank is None else f"第 {round(margin_rank * 100)} 百分位"
     return [
         {"key": "price_up_inst_sell", "name": SIGNAL_NAMES["price_up_inst_sell"],
-         "on": bool(up10 and i10 is not None and i10 < 0),
          "detail": f"近 {PRICE_DAYS} 日股價 {_fmt(p10, '%')}，外資＋投信合計 {'—' if i10 is None else f'{i10:+,d} 張'}"},
         {"key": "price_up_holder_down", "name": SIGNAL_NAMES["price_up_holder_down"],
-         "on": bool(p4w is not None and p4w > 0 and w4 is not None and w4 <= -HOLDER_PP),
          "detail": f"近 {HOLDER_WEEKS} 週股價 {_fmt(p4w, '%')}，大戶 {HOLDER_WEEKS} 週累計 {_fmt(w4, ' 百分點', 2)}"},
         {"key": "margin_chase", "name": SIGNAL_NAMES["margin_chase"],
-         "on": bool((up10 and m10 is not None and m10 > p10 * MARGIN_VS_PRICE)
-                    or (margin_rank is not None and margin_rank >= MARGIN_RANK_PCT)),
          "detail": f"融資 {PRICE_DAYS} 日 {_fmt(m10, '%')}（股價 {_fmt(p10, '%')}），融資佔比在近 {MARGIN_RANK_DAYS} 日{rank_txt}"},
         {"key": "holder_accumulate", "name": SIGNAL_NAMES["holder_accumulate"],
-         "on": bool(w4 is not None and w4 >= HOLDER_PP),
          "detail": f"大戶 {HOLDER_WEEKS} 週累計 {_fmt(w4, ' 百分點', 2)}（門檻 ±{HOLDER_PP}）"},
     ]
 
@@ -295,6 +287,6 @@ def sector_rows(payloads: list) -> list:
     """同族群比較表：每檔一列，依法人買超量比由高到低；量少的排在後面，沒有值的排最後。"""
     rows = [{"stock_id": p["stock_id"], "name": p["name"], "exchange": p.get("exchange"),
              **{k: p["summary"].get(k) for k in ("r10", "inst_ratio", "wk", "w4", "margin10", "avg_vol20")},
-             "low_volume": p["summary"].get("low_volume", is_low_volume(p["summary"].get("avg_vol20"))),
-             "signals": [s["key"] for s in p["signals"] if s["on"]]} for p in payloads]
+             "low_volume": p["summary"].get("low_volume", is_low_volume(p["summary"].get("avg_vol20")))}
+            for p in payloads]
     return sorted(rows, key=lambda r: (r["inst_ratio"] is None, r["low_volume"], -(r["inst_ratio"] or 0)))

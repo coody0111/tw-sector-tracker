@@ -92,18 +92,14 @@ def _inline_styles(page):
 
 def _assert_allowed_accent(page):
     allowed = {'.ui-nav-link.active', '.ui-tools-btn.active', '.btn-primary', '.hx-score'}
-    signal_text = {'.skv-sig.on b', '.skv-sig.on em', '.sc-sig', '.skv-peer-signals', '.margin-maint-alert',
-                   '.ui-settle-item.soon'}   # 結算日今天／明天（2026-12-16，只准文字色）
+    text_only = {'.margin-maint-alert', '.ui-settle-item.soon'}
     for selectors, declarations in _rules(page):
         declarations = re.sub(r'--ui-accent\s*:\s*#f0b429\s*(?:;|$)', '', declarations)
         if not _ACCENT.search(declarations) or set(selectors) <= allowed:
             continue
         for prop, value in re.findall(r'([\w-]+)\s*:\s*([^;]+)', declarations):
             if _ACCENT.search(value):
-                assert (
-                    (prop == "color" and set(selectors) <= signal_text)
-                    or (prop in ("background", "background-color") and selectors == [".skv-sig.on .dot"])
-                ), (selectors, declarations)
+                assert prop == "color" and set(selectors) <= text_only, (selectors, declarations)
     assert not any(_ACCENT.search(style) for style in _inline_styles(page))
 
 
@@ -113,6 +109,7 @@ def test_accent_only_on_allowed_selectors(page):
 
 @pytest.mark.parametrize("violation", [
     '<style>.skv-sig.on{background:var(--ui-accent)}</style>',
+    '<style>.skv-sig.on .dot{background:var(--ui-accent)}</style>',
     '<style>.sc-sig{border-color:var(--ui-accent)}</style>',
     '<style>.skv-sig:not(.on) b{color:var(--ui-accent)}</style>',
 ])
@@ -210,24 +207,35 @@ def test_complete_chips_direction_bars():
     assert "background:var(--ui-muted)" in rules[".chip-ratio-fill"]
 
 
-def test_lit_signals_use_accent():
-    css = STOCK_VIEW_CSS
-    assert re.search(r'\.skv-sig\.on \.dot\s*\{[^}]*background:var\(--ui-accent\)', css)
-    assert re.search(r'\.margin-maint-alert\s*\{[^}]*color:var\(--ui-accent\)', css)
+def test_stock_views_ignore_legacy_signal_states():
+    source = STOCK_CARD_JS + STOCK_VIEW_JS
+    assert not re.search(r"\.on\b|['\"]亮['\"]|未亮", source)
+    _run_chip_view_js(r"""
+const signals=[{on:true,name:'融資追高',detail:'融資 +5.0%'},{on:false,name:'大戶吃貨',detail:'大戶 +0.25 百分點'}];
+const comparison = _skvSignals({signals});
+assert.match(comparison, /價量籌碼對照/);
+assert.match(comparison, /觀察用 · 門檻未回測/);
+assert.match(comparison, /融資追高<\/b><p>融資 \+5\.0%/);
+assert.match(comparison, /大戶吃貨<\/b><p>大戶 \+0\.25 百分點/);
+assert.doesNotMatch(comparison, /未亮|>亮<|class="dot"|skv-sig on/);
+assert.doesNotMatch(renderStockChipsMini({stock_id:'2330',signals}), /融資追高|觀察用/);
+const stock={stock_id:'2330',sector:'晶圓代工'};
+const row={stock_id:'2330',name:'台積電',signals:['margin_chase']};
+const peers=_skvPeers(stock,[row]);
+assert.match(peers, /台積電/);
+assert.doesNotMatch(peers, /燈號|融資追高|skv-peer-signals/);
+assert.equal([...peers.matchAll(/<th[ >]/g)].length, [...peers.matchAll(/<td[ >]/g)].length);
+""")
+
+
+def test_low_financing_maintenance_uses_accent():
+    assert re.search(r'\.margin-maint-alert\s*\{[^}]*color:var\(--ui-accent\)', STOCK_VIEW_CSS)
     _run_chip_view_js("""
-const signals=[{on:true,name:'有亮'},{on:false,name:'未點亮'}];
-assert.match(_skvSignals({signals}), /skv-sig on"><div>.*有亮/);
-assert.match(_skvSignals({signals}), /skv-sig"><div>.*未點亮/);
-assert.doesNotMatch(renderStockChipsMini({signals}), /未點亮/);
 for (const ratio of [129,130,131,null]) {
   const margin={maintenance_est:ratio,days:[{date:'2026-12-10',margin:100,short:2}]};
   assert.equal(_skvMargin({margin}).includes('margin-maint-alert'), ratio === 129);
   assert.equal(renderStockChipsMini({margin}).includes('margin-maint-alert'), ratio === 129);
 }
-const stock={stock_id:'2330',sector:'晶圓代工'};
-const row={stock_id:'2330',name:'台積電',signals:['margin_chase']};
-assert.match(_skvPeers(stock,[row]), /skv-peer-signals[^>]*>融資追高/);
-assert.doesNotMatch(_skvPeers(stock,[{...row, signals:[]}]), /skv-peer-signals/);
 """)
 
 

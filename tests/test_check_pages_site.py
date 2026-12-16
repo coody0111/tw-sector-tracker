@@ -78,3 +78,15 @@ def test_main_exit_codes(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "a.md" in out and "nope.html" in out and "pages.yml" in out
     assert main(["x", str(tmp_path / "missing")]) == 2
+
+
+def test_pages_workflow_copies_every_file_the_topbar_reads():
+    """頁首（每頁都有）讀的檔案，pages.yml 的 Prepare 一定要 cp 進 _site。
+    2026-12-16：頁首加 settlement.json，pages.yml 沒 cp，部署前檢查擋下整次部署才發現。"""
+    from pathlib import Path
+    from export.ui_theme import topbar_html
+    wf = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    refs = [r for r in relative_refs(topbar_html("t", "index.html", "")) if not r.endswith(".html")]
+    assert refs, "頁首應該至少讀 settlement.json"
+    for ref in refs:
+        assert f"docs/{ref}" in wf, f"pages.yml 沒有把 docs/{ref} 複製進 _site"

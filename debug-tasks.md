@@ -8771,3 +8771,23 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 在獨立暫存目錄核對 v2→v3 同日重產一次、事件到齊／缺表、跨月跨週與休市、先乘後彙總、原始量、四種 src、未來事件不套用、日 K 不變。請注意筆電 DB 上述口徑限制。
 - [ ] 兩頁 1440／390 實測週期、月份、aria-pressed、事件文字、進行中與原始價提示、舊 JSON 和 file://、內嵌同日覆蓋、無重抓、切換與離開清理。含兩頁共用程式與 TradingView 出處。
 - [ ] 僅驗第二批，報告追加到自己的 bug-reports.md 後回覆 Developer。不改產品或正式資料，不跑 main、grade_heat、排程與推送。桌電收進時請對正式原始日 K 和事件表重核兩檔、重產後對 master 全部 docs 含存檔跑 `scripts/healthcheck.py` 確認頁首版本。
+
+## [2026-12-17] 筆電：提醒 3a
+
+### 改了什麼
+- 依 2026-12-16-batch3-alerts spec A～C、plan Task 1～3。75867009 在既有 bot 的指定聊天室檢查後處理 +／-／自選，stock_lookup 與 storage/tg_watchlist 只用股票池與私有 CSV，storage/atomic_csv 同目錄暫存後替換。與瀏覽器自選獨立。
+- cfd09b66 在 main 收盤分點更新時只收本輪成功寫入非空 after 的代號。notifications/exit_alerts 交集持有中與自選的聯集，只讀 DB，沿用 branch_for、find_swing，三段須完整且日期等於該交易日。processors/branch_exit 合併①③，④獨立，無②。scripts/run_scheduled 於結算行及摘要後附訊息，全部送達才原子記錄四欄鍵。盤中、晚間推薦、晨報不加此訊息。
+- d5a792b8 在 watchlist_generator 靜態自選卡捲入可視範圍時讀個股 JSON，details 顯示數字及完整籌碼。沿用 localStorage。桌電盤中、收盤重產自選頁，收盤與推薦更新股票 JSON。無存檔頁需回寫，未改策略與排序。第二批 R1 另案處理。
+
+### 實際產出
+- 筆電真 DB 唯讀副本沒有 recommendations、branch_ranges，不能代驗桌電。改從既有 12/16 桌電網站 recommend.html 讀取持有中 3029、6690、7765，加入暫存自選 2468、6146。逐檔以網站 OHLCV 重算 find_swing，前三檔不符合，後兩檔低高日與 stocks JSON 相同。以當日已發布分點示範訊息尾段，本輪新抓與送達另以 tmp DB 和假發送測試。實際片段如下。
+2468 華經：底部收籌碼分點 1 家離場（台灣摩根士丹利）。回測：底部收籌碼分點離場，之後 20 日比沒離場少 1.70%（可信）。
+
+2468 華經：上漲段推升分點 6 家離場（摩根大通、台灣摩根士丹利、凱基-台北、富邦證券、港商野村、新加坡商瑞銀）。回測：上漲段推升分點離場，之後 20 日比續抱少 3.71%（可信）。
+
+6146 耕興：上漲段推升分點 4 家離場（富邦證券、富邦-南港、華南永昌-台中、合庫-基隆）。回測：上漲段推升分點離場，之後 20 日比續抱少 3.71%（可信）。
+- 全套 pytest 1456 passed、1 skipped（Windows 探活）、3 既有警告。Python 與 Node 同 fixture 比對。隔離 Chrome 自選卡展開 390/390、1440/1440，2468 兩筆與 6146 一筆連結正確，404、file 無標記，0 runtime 例外。手機首輪未捲動只載第一張，捲入各卡後重測通過。證據在 /private/tmp/tw-batch3a-20261217/ 的 preview.txt、browser.json、watchlist-390.png、watchlist-1440.png、pytest.log。
+
+### 請 Debugger 驗證
+- [ ] 僅驗 3a，指定聊天室、原子寫失敗、重複與多檔、聯集和未進場、同股同波段不同種類、缺更新與失敗、送達後才寫、網頁按需載入／無資料安靜／與 Python 同義。請隔離資料、模擬 Telegram、只提交自己的追加報告。
+- [ ] Telegram 指令與實際發送需桌電驗。筆電驗不到、需桌電驗。涉及 main.py 資料流程，桌電收進時交桌電 Debugger 再驗一次，重產後在 master 跑全 docs 含存檔的頁首 healthcheck。未驗正式流程、實機與 Safari，不執行正式 main、排程或 push。

@@ -256,6 +256,28 @@ def compose_intraday_message(summary: dict) -> str:
     return "\n".join([f"台股盤中資料異常｜{now_str}", "", *warnings])
 
 
+def settlement_line(kind: str, day: date, path: Path | None = None) -> str | None:
+    """結算提醒（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）。
+    kind="today"：晨報（今天結算）；kind="tomorrow"：收盤摘要（下個交易日結算）。讀不到行事曆就不加、記 log。"""
+    from export.settlement_data import load
+    from processors.settlement_calendar import today_line, tomorrow_line
+    cal = load(path or _PROJECT_ROOT / "data" / "settlement_calendar.json")
+    if cal is None:
+        logger.warning("結算日行事曆讀不到（data/settlement_calendar.json），這則不加結算提醒")
+        return None
+    return (today_line if kind == "today" else tomorrow_line)(cal, day)
+
+
+def with_line_after_title(msg: str, line: str | None) -> str:
+    """把一行插在訊息第一行（標題）後面，前後空一行；line 是 None 就原樣回傳。"""
+    if not line:
+        return msg
+    nl = chr(10)
+    title, _, rest = msg.partition(nl)
+    body = title + nl + nl + line
+    return body + nl + rest if rest else body
+
+
 def compose_close_message(summary: dict, site_url: str) -> str:
     """收盤摘要（17:00）：今日籌碼動向（三大法人買超前 10，純觀察，非推薦）。
     籌碼動向區塊必須帶誠實揭露文字，避免被誤讀成推薦訊號（見 docs/scheduler.md §7.6）。
@@ -415,7 +437,7 @@ def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     brief = build_morning_brief(today, fetch_night_session, fetch_quotes,
                                 lambda: tw_close(db_path=str(_PROJECT_ROOT / "data" / "screener.db")))
     try:
-        sent = send_telegram_message(compose_morning_message(brief))
+        sent = send_telegram_message(with_line_after_title(compose_morning_message(brief), settlement_line("today", today)))
     except TelegramConfigError as exc:
         logger.error("Telegram 設定缺失，無法通知：%s", exc)
         return 1
@@ -615,7 +637,12 @@ def main() -> int:
             else:  # close
                 site_url = os.environ.get("SITE_URL", "https://coody0111.github.io/tw-sector-tracker/")
                 try:
-                    send_telegram_message(compose_close_message(summary, site_url))
+                    try:
+                        close_day = date.fromisoformat(str(summary.get("trade_date") or "")[:10])
+                    except ValueError:
+                        close_day = now.date()
+                    send_telegram_message(with_line_after_title(compose_close_message(summary, site_url),
+                                                                settlement_line("tomorrow", close_day)))
                     # 個股推薦不在收盤發（當天籌碼還沒公布），改由 preopen（推薦發布）排程發
                 except TelegramConfigError as exc:
                     logger.error("Telegram 設定缺失，無法通知：%s", exc)

@@ -365,6 +365,8 @@ def _push_html(trade_date: date, failures: list | None = None) -> bool:
             files_to_add += ["docs/weekly.html", "docs/weekly"]
         if os.path.exists("docs/stocks"):
             files_to_add.append("docs/stocks")      # 個股籌碼 JSON（_publish_stock_chips）
+        if os.path.exists("docs/settlement.json"):
+            files_to_add.append("docs/settlement.json")   # 結算日行事曆（_publish_settlement_calendar）
         subprocess.run(["git", "add"] + files_to_add, check=True)
         # 只看這幾個產出檔有沒有變動（限定範圍，不受其他 staged 變更影響判斷）
         result = subprocess.run(["git", "diff", "--cached", "--quiet", "--"] + files_to_add)
@@ -1025,6 +1027,21 @@ def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
         logger.info("個股籌碼 JSON 已更新 → docs/stocks/")
         if push:
             _push_html(date.today(), push_failures)
+    return written
+
+
+def _publish_settlement_calendar() -> bool:
+    """結算日行事曆（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）。
+    證交所休市日或 MSCI 抓不到：這輪不更新、記 log，保留上一版（鐵律 7）。回傳有沒有寫檔。"""
+    from export.settlement_data import publish
+    from scrapers.market_calendar import fetch_msci_review_dates, fetch_twse_holidays
+    try:
+        written = publish(date.today(), fetch_twse_holidays, fetch_msci_review_dates)
+    except Exception as exc:
+        logger.warning("結算日行事曆這輪沒更新（下次排程重試）：%s", exc)
+        return False
+    if written:
+        logger.info("結算日行事曆已更新 → docs/settlement.json")
     return written
 
 
@@ -1976,6 +1993,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if not realtime:
             _update_branch_ranges(realtime)      # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
+            _publish_settlement_calendar()       # 頁首「結算」細列＋Telegram 提醒用（盤中不產）
 
         # git_pushed 要反映 _push_html() 實際有沒有推成功，不是「有沒有呼叫 push」這個
         # 意圖——_push_html() 內部任何一步失敗都內部 log 吞掉、不往外拋，呼叫端只能靠

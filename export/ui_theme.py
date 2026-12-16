@@ -33,6 +33,11 @@ button,input,select{font-family:inherit}
 .ui-topbar,.ui-topbar *,.ui-topbar *::before,.ui-topbar *::after{box-sizing:border-box}
 .ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
 .ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
+/* 結算日細列（2026-12-16 Cody；JS 讀 settlement.json，讀不到整條隱藏） */
+.ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
+.ui-settle[hidden]{display:none}.ui-settle::-webkit-scrollbar{display:none}
+.ui-settle-h{color:var(--ui-ink-3);font-weight:700}.ui-settle-sep{color:var(--ui-ink-3)}
+.ui-settle-item.soon{color:var(--ui-accent);font-weight:700}.ui-settle-item.soon::before{content:"● "}
 .ui-brand{min-width:0;line-height:1.3}
 .ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
 .ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
@@ -333,9 +338,31 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
 
 
 # 頁首版本含共用樣式、報告樣式、頁首 script 與導覽，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
+# 頁首結算日細列（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）：
+# 讀 settlement.json、用瀏覽器當下的台北日期挑每類最近一個；不寫死在 HTML，歷史存檔也不會顯示過期日期。
+_SETTLE_JS = r"""
+(function(){var b=document.querySelector('.ui-settle');if(!b||!window.fetch||!window.Intl)return;
+var W='日一二三四五六',TW={tw_month:1,txo_wed:1,txo_fri:1},ORDER=['tw_month','txo_wed','txo_fri','us_opex','msci'];
+function parts(){var o={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(p){o[p.type]=p.value});return o}
+function md(s){var d=new Date(s+'T00:00:00Z');return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+'('+W.charAt(d.getUTCDay())+')'}
+function plus1(s){var d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)}
+fetch(b.getAttribute('data-src'),{cache:'no-cache'}).then(function(r){return r.ok?r.json():null}).then(function(c){
+if(!c||!c.events)return;var p=parts(),today=p.year+'-'+p.month+'-'+p.day,late=(p.hour+':'+p.minute)>='13:30',pick={};
+c.events.forEach(function(e){if(pick[e.kind])return;if(e.date<today)return;if(e.date===today&&late&&e.kind!=='us_opex')return;pick[e.kind]=e});
+var items=ORDER.filter(function(k){return pick[k]}).map(function(k){return pick[k]}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+if(!items.length)return;b.textContent='';var h=document.createElement('span');h.className='ui-settle-h';h.textContent='結算';b.appendChild(h);
+items.forEach(function(e,i){if(i){var s=document.createElement('span');s.className='ui-settle-sep';s.textContent='·';b.appendChild(s)}
+var el=document.createElement('span');el.className='ui-settle-item';var when=md(e.date);
+if(e.date===today){when='今天'+(TW[e.kind]?' 13:30':'');el.className+=' soon'}
+else if(e.prev_business_day===today){when=(plus1(today)===e.date?'明天 ':'下個交易日 ')+md(e.date);el.className+=' soon'}
+if(e.kind==='us_opex')el.title='美東日期；台灣時間是隔天清晨';
+if(e.kind==='msci'&&e.effective)el.title=e.effective+' 生效，台股在前一個交易日尾盤調整';
+el.textContent=e.label+' '+when;b.appendChild(el)});b.hidden=false}).catch(function(){})})();
+"""
+
 # 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁
 # （2026-12-05 Cody：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的）。
-UI_VERSION = hashlib.sha1((SHARED_CSS + REPORT_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + _HEADER_SEARCH_JS + SORTABLE_TABLE_JS
+UI_VERSION = hashlib.sha1((SHARED_CSS + REPORT_CSS + _STICKY_TOP_JS + _TOOLS_MENU_JS + _HEADER_SEARCH_JS + SORTABLE_TABLE_JS + _SETTLE_JS
                            + repr((NAV_MAIN, NAV_TOOLS))).encode("utf-8")).hexdigest()[:10]
 
 
@@ -367,8 +394,10 @@ def topbar_html(title_html: str, active_href: str, date_html: str, root: str = "
         '<div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div>'
         '<p class="ui-search-status" role="status" hidden></p></div>'
         f"{date_html}"
-        "</div></header>"
-        f"<script>{_STICKY_TOP_JS}{_TOOLS_MENU_JS}{_HEADER_SEARCH_JS}{SORTABLE_TABLE_JS}</script>"
+        "</div>"
+        f'<div class="ui-settle" hidden data-src="{link_root}settlement.json" aria-label="期貨選擇權結算日"></div>'
+        "</header>"
+        f"<script>{_STICKY_TOP_JS}{_TOOLS_MENU_JS}{_HEADER_SEARCH_JS}{SORTABLE_TABLE_JS}{_SETTLE_JS}</script>"
     )
 
 

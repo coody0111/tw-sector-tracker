@@ -199,6 +199,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv tr.me a{font-weight:800}
 .skv-peer a{color:var(--ui-ink)}
 .skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3)}
+.skv-backtest{margin:0;padding-left:1.3em;color:var(--ui-ink-2);font-size:.875rem;line-height:1.65}
 .skv-empty{padding:16px;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-ink-2);text-align:center}
 @media (max-width:540px){.skv-title h1{font-size:1.6rem}}
 """
@@ -432,11 +433,25 @@ function _skvBranchSummary(c) {
   return ['離場', '減碼', '續抱', '進出不大'].filter(s => c[s]).map(s => `${s} ${c[s]}`).join('、') || '—';
 }
 
+function _skvBranchBacktest(bt) {
+  if (!bt?.rows?.length) return '';
+  const rows = bt.rows.map(r => {
+    const proven = r.grade === '可信';
+    const comparison = scEsc((r.comparison || '').replace('{days}', bt.days));
+    const diff = proven ? comparison + (r.diff < 0 ? '少 ' : '多 ') + Math.abs(r.diff).toFixed(2)
+      : scSigned(r.diff, 2);
+    return `<li>${scEsc(r.label)}：${diff}%（t ${scSigned(r.t, 2)}，${scEsc(r.grade)}）${proven ? '' : '，不當依據'}</li>`;
+  });
+  return `<ul class="skv-backtest">${rows.join('')}</ul>`;
+}
+
 function _skvBranch(p) {
   const b = p.branch;
   if (!b) return '';
   const md = s => scEsc(String(s).slice(5).replace('-', '/'));
-  const head = `<div class="skv-h2"><h2 id="skv-branch-h">分點</h2><span class="skv-observe">觀察用 · 未回測</span></div>`;
+  const bt = b.backtest;
+  const title = bt?.rows?.length ? `回測 ${scEsc(bt.date)}（${scEsc(bt.days)} 日，按月群集 t）` : '回測結果見研究報表';
+  const head = `<div class="skv-h2"><h2 id="skv-branch-h">分點</h2><span class="skv-observe">${title}</span></div>${_skvBranchBacktest(bt)}`;
   const per = b.periods;
   const dates = `<div class="skv-meta"><span>底部 ${md(per.base[0])}～${md(per.base[1])}（低點 ${b.low.price}）</span>`
     + `<span>上漲段 ${md(per.rally[0])}～${md(per.rally[1])}（+${b.gain}%，${b.up_days} 日，高點 ${b.high.price}）</span>`

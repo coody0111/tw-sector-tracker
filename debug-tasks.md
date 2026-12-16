@@ -8700,3 +8700,38 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] pages.yml 改動正確；模擬 _site 檢查通過
 - [ ] 發佈後 Deploy Pages 成功、線上 index.html data-ui＝最新、settlement.json 200、頁首細列出現（順便補上一則的「發佈後未驗」）
+
+## [2026-12-16] 筆電：第一批小修
+
+### 改了什麼
+- 依 `c9fd9e4a` 的 `docs/superpowers/{specs,plans}/2026-12-16-batch1-small-fixes.md`，驗收範圍到 `0d5df8c4`。後續 `95c9935d` 只增加第二批規格與計畫，不列入本批驗收。
+- Task 1 `df5f1987`。形態研究總覽的 grid 限制在可用寬度，META 明細與回測表共用可聚焦的捲動容器，窄版固定第一欄。原產生器測試檢查表頭，沒檢查全展開時的表格容器，已補每張表外層結構的回歸。
+- Task 2 `1ba0f56f`。個股「價量籌碼對照」保留四組名稱與數據，拿掉亮／未亮、首頁個股小卡標籤及同族群比較燈號欄。新個股資料不再有 on，同族群列不再有 signals，舊 JSON 也不讀燈號。維持率估值低於 130% 的琥珀色保留，12/05 spec §11 已註明變更。
+- Task 3 `8c8df366`。熱度回測腳本增寫 UTF-8 結果檔，報酬欄位以百分比存，分級採超額報酬。首頁產生與推薦發布 patch 共用 heat_section，缺檔、損壞或缺欄位都省略該句，沒有寫死的數字。筆電只做腳本語法檢查及暫存讀檔測試。
+- Task 4 `22798b8d`。首頁 K 線與個股籌碼共用本機讀檔失敗提示。網站錯誤、舊檔成功讀取但無長歷史各維持原訊息。
+- Task 5 `0d5df8c4`。processors/branch_exit.py 的 BACKTEST 帶入 branch.backtest，來源為 research/2026-12-13-branch-exit-backtest.md。舊資料沒有 backtest 時顯示「回測結果見研究報表」。分點分類、數量、門檻不變。
+- 產頁盤點涵蓋盤中與盤後共用的 index、chips、patterns，以及盤後／推薦更新的 stocks 資料。沿用原資料鍵，既有 JSON 下次資料更新才換新。heat.html 仍轉址。共用頁首、日週報與歷史存檔都未修改，無須為本批刷新存檔正文。
+
+### 實際產出
+- 暫存證據在 `/private/tmp/tw-batch1-20261216/`。含 build.py、build.json、site/、browser.mjs、browser.json、各尺寸截圖及 pytest.log。筆電 DB 副本唯讀，來源與副本驗前後 SHA-256 同為 aa817da9a35970a30aa400cbca508058460d81768f9491c10a5cd49edf099b83。行情、法人、融資為 2026-10-22，集保 2026-07-24，無 branch_ranges。網頁只寫暫存區。
+- 實際 scan_patterns 命中 242 筆。首頁熱度與漲幅表 47 族群，使用筆電漲幅、無熱度快照，展開「怎麼算」無回測句。實際 publish 的 1,041 份個股及 1,041 列同族群資料均無已移除欄位。2330 小卡顯示「外資 連賣 12 天、20 日 −149,120 張」「投信 連買 17 天、20 日 +17,009 張」，沒有燈號標籤。
+- 分點另取唯讀網站快照 `docs/stocks/6146.json`（2026-12-16 耕興）。用原始 OHLCV 和已公開的三段分點淨額重建 branch_for 輸入，輸出扣除 backtest 與既有 branch 全欄相同。暫存 published/ 頁首沿用 10/22 筆電頁，個股資料日為 12/16，沒有重抓或重跑桌電原始 DB。底部 8 家、推升 15 家。舊 on=true 仍只見「大戶 4 週累計 +0.56 百分點（門檻 ±0.5）」。分點標「回測 2026-12-13（20 日，按月群集 t）」，①③④ 各少 1.70%、1.90%、3.71%（t −3.32、−2.78、−2.94，各為可信），② −1.07%（t −1.19，方向一致、沒證實），不當依據。另以原封 6691 舊 JSON 驗證報表提示。
+- 隔離 headless Chrome 以相同輸入比較 c9fd9e4a 與新版，四個 details 及三個 META 明細均展開。下列為 clientWidth / scrollWidth（CSS px）。
+
+| 視窗 | 研究總覽舊版 | 研究總覽新版 | 個股 2330、6146、6691 各自 | 回測表容器 |
+| --- | --- | --- | --- | --- |
+| 390 | 390/560 | 390/390 | 390/390 | 302/484 |
+| 375 | 375/560 | 375/375 | 375/375 | 287/484 |
+| 1440 | 1440/1440 | 1440/1440 | 1440/1440 | 1324/1324 |
+
+- 窄版四張表首欄均 sticky 且不透明，回測表內捲 130px 時表頭與首格位移皆 0，整頁 scrollX=0。1440 的 244 張卡片及四張表位置與尺寸和基線一致。Chrome 最終 17 組紀錄，0 Runtime 例外。使用 Lightweight Charts 5.2.0，HTTP 正常預設 180 根。HTTP 404 和 file:// 失敗均保留 60 根，6／9／12 月停用。僅 file:// 的 K 線和個股籌碼顯示「本機開檔讀不到 6～12 個月的長歷史，網站上正常。」已關閉本輪 Chrome 與暫存服務。
+- 全套 pytest 1441 passed、0 failed、1 skipped（Windows 專用探活）、3 warnings（既有跳脫字元與 pandas 警告）。Node 已執行。未驗桌電正式流程、實機與 Safari。
+
+### 請 Debugger 驗證
+- [ ] 依第一批 spec §2.1～2.5 與 plan 各 Task 獨立驗證。重看形態頁四區全開、表內捲動與固定欄、三尺寸個股頁，以及新舊資料、同族群比較、小卡、維持率樣式。
+- [ ] 使用 tmp 結果檔驗熱度有效／無檔／缺欄及 patch。核對分點四列與原報表、舊 JSON、錯誤版、file:// 與網站錯誤差異。筆電不跑 grade_heat.py，不產正式結果、正式頁、不執行 main、排程、抓資料、Telegram 或 push。
+- [ ] 於筆電 Debugger 的 bug-reports.md 末尾追加結果並回覆 Developer。第二批日週月 K 與其他後續批次不在本次範圍。
+
+### 桌電收進時
+- **桌電收進時要跑 grade_heat.py 產 json**。依 `research/chips_backtests/README.md` 設 TW_DATA_DIR 指向 master 的 data（只讀），在桌電 dev 根目錄執行 `python research/chips_backtests/grade_heat.py`，核對並提交 `research/results/heat_v2_grade.json` 後再發佈。筆電未執行此腳本，未建立正式結果檔。
+- 請桌電用正式來源重產核對，在 master 對全部 docs/（含存檔）跑 `python scripts/healthcheck.py` 確認「頁首版本」通過，發佈後再查實際頁面。

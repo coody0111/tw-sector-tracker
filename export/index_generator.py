@@ -1058,7 +1058,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .tv-chart-history-status{margin:0;color:var(--ink-2);font-size:.78rem}
 .tv-chart-plot{position:relative}
 .tv-chart{width:100%;height:480px}
-.tv-chart-macd-legend{position:absolute;z-index:1;left:4px;top:0;margin:0;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel-2) 88%,transparent);pointer-events:none;color:var(--ink-2);font-family:var(--mono);font-size:.72rem;white-space:nowrap}
+.tv-chart-macd-legend{position:absolute;z-index:1;left:4px;top:0;margin:0;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel-2) 88%,transparent);pointer-events:none;color:var(--ink-2);font-family:var(--mono);font-size:.72rem;white-space:normal;max-width:calc(100% - 80px);overflow-wrap:anywhere}
 .tv-chart-note{margin:4px 0 0;color:var(--ink-3);font-size:.72rem}
 .tv-macd-params{font-size:.78rem;color:var(--ink-2)}
 .tv-macd-params summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;list-style:none}

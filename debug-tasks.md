@@ -8823,3 +8823,20 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 數字跟 Python 同參數一致；暖機長度跟參數走
 - [ ] 鍵盤：Tab 到按鈕、Enter 套用；手機版排版
 - [ ] 驗過可發佈（Cody 授權），首頁照昨天方式提前換新或等排程
+
+## [2026-12-17] 修：手機 MACD 數字列超出圖（Debugger 🟡1）
+
+### 改了什麼
+- 異動檔案：export/index_generator.py（只有 `.tv-chart-macd-legend` 的 CSS）
+- 原本 `white-space:nowrap` → 改成 `white-space:normal; max-width:calc(100% - 80px); overflow-wrap:anywhere`。太長就換行，而且不會蓋到右邊價格刻度。
+- 🟡2（參數很大時最左邊跟看盤軟體有落差）、🟡3（1e1 當 10）：不改。🟡2 已轉告 Cody。
+
+### 實際產出
+- 首頁副本＋真的 stocks，2330：
+  - 375 寬：預設跟 50/100/100 都是數字列右緣 263 ≤ 圖右緣 339，卡片 scrollWidth 353＝clientWidth 353；數字列 2 行、高 38px。
+  - 1440 寬：1 行，跟以前一樣。
+- 全套 pytest 全過（見下方 commit 前跑的結果）。
+
+### 請 Debugger 驗證
+- [ ] 375／390 寬，預設跟大參數都不左右捲動，OSC 沒被切
+- [ ] 桌機沒退步；驗過可發佈

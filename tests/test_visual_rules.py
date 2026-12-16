@@ -92,7 +92,8 @@ def _inline_styles(page):
 
 def _assert_allowed_accent(page):
     allowed = {'.ui-nav-link.active', '.ui-tools-btn.active', '.btn-primary', '.hx-score'}
-    signal_text = {'.skv-sig.on b', '.skv-sig.on em', '.sc-sig', '.skv-peer-signals', '.margin-maint-alert'}
+    signal_text = {'.skv-sig.on b', '.skv-sig.on em', '.sc-sig', '.skv-peer-signals', '.margin-maint-alert',
+                   '.ui-settle-item.soon'}   # 結算日今天／明天（2026-12-16，只准文字色）
     for selectors, declarations in _rules(page):
         declarations = re.sub(r'--ui-accent\s*:\s*#f0b429\s*(?:;|$)', '', declarations)
         if not _ACCENT.search(declarations) or set(selectors) <= allowed:

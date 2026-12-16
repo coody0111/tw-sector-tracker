@@ -8628,3 +8628,38 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 用 zip 解壓當 WORK（裡面沒有 DB）跑 b1b2 不再出錯
 - [ ] 新測試真的擋得到舊寫法
 - [ ] 待開發.md 資料截止與 B1 邊界描述正確
+
+## [2026-12-16] 期貨／選擇權結算日提醒（頁首細列＋Telegram）
+
+### 改了什麼
+- 規格：`docs/superpowers/specs/2026-12-16-settlement-calendar.md`（Cody 12-16 定：全部商品都列、頁首細列、前一天晚上＋當天早上）。
+- 新增 `processors/settlement_calendar.py`（純函式：台指月結／週三選／週五選、假日順延、美股月選（耶穌受難日、六月節觀察日提前到週四）、MSCI 生效日前一台股交易日、晨報／收盤提醒文字；同一天同一類只列一次）。
+- 新增 `scrapers/market_calendar.py`：證交所 OpenAPI 開休市日、MSCI 官方 `ir_dates.csv`。
+- 新增 `export/settlement_data.py`：產 `data/settlement_calendar.json`＋`docs/settlement.json`；任一來源抓不到丟例外、兩個檔都不動（鐵律 7）。今年剩下的休市日用 `config.TAIWAN_HOLIDAYS`（OpenAPI 已換成 2027）。
+- `main.py`：收盤那輪 `_publish_settlement_calendar()`（在 `_publish_stock_chips` 後面）；`_push_html` 加 `docs/settlement.json`。
+- `export/ui_theme.py`：頁首 `ui-settle` 細列＋`_SETTLE_JS`（讀 `{root}settlement.json`，用瀏覽器台北日期挑每類最近一個；13:30 後台股類換下一個；今天／前一交易日變強調色＋●；讀不到整條隱藏）。`UI_VERSION` 因 JS 進 hash 自動升版 → `refresh_pages()` 會換舊頁頁首。
+- `scripts/run_scheduled.py`：08:00 晨報標題下加「今天結算：…」、17:00 收盤摘要加「結算提醒｜下個交易日 …」；讀不到行事曆不加、記 log。
+- `tests/test_visual_rules.py`：`.ui-settle-item.soon` 加進可用強調色的文字白名單（只准 color）。
+- 盤點（鐵律 2）：頁首走 `topbar_html` 的全部頁（含 reports／weekly 存檔，由 refresh_pages 換）；不寫死在 HTML，存檔不會顯示過期日期。
+- 會自動擋：`tests/test_settlement_calendar.py`（11）、`tests/test_settlement_publish.py`（7）、`tests/test_source_hygiene.py`（控制字元；這次 CSS `\25CF` 被寫成 0x15，截圖才發現）。對照表 append 一列。
+
+### 資料來源相關
+- 新外部來源：證交所 OpenAPI（官方）、MSCI 官方 CSV。都不是行情來源，不碰上市／上櫃價量。
+
+### 實際產出
+- 真資料（12/16 抓證交所＋MSCI）：126 個事件，2026-12-16～2027-12-31。
+  12/16 台指月結、12/18 週五選＋美股月選、12/28（一）週五選（12/25 休市順延）、2027-01-04（一）週五選（1/1 休）、
+  2/11（四）週三選＋週五選（春節，只列一次）、9/16 台指月結（中秋順延）、6/17 美股月選（六月節觀察日）、MSCI 2/26、5/27、8/31。
+- Telegram：12/16 晨報「今天結算：台指月結 13:30，到期那組今天沒有夜盤」；12/17 收盤「結算提醒｜下個交易日 12/18（五）：週五選 13:30、美股月選擇權到期（美東，台灣隔天清晨）」；12/24 收盤「…12/28（一）：週五選 13:30」。
+- 頁首（headless Chrome 假台北時間截圖，scratchpad `settle/shot_*.png`）：
+  12/16 10:00「● 台指月結 今天 13:30 · 週五選 12/18(五) · 美股月選 12/18(五) · 週三選 12/23(三) · MSCI 尾盤 2/26(五)」；
+  12/16 14:00 換成下一個 1/20；12/17「● 週五選 明天 12/18(五)」「● 美股月選 明天」；12/24「● 週五選 下個交易日 12/28(一)」。
+  375px：細列自己左右滑（scrollWidth 584 > 351），整頁沒有橫向捲動。
+- 全套 pytest：1426 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 用期交所官網核對幾個順延日（12/28、2027-01-04、2/11、9/16）；週契約遇長假是不是真的順延（我只照契約規格原文）
+- [ ] MSCI「生效日前一台股交易日尾盤」口徑、美股 6/17 是否正確
+- [ ] 抓不到時兩個檔都不動、Telegram 不加那行
+- [ ] 頁首：本機 file:// 開時整條隱藏、各頁 root（reports／weekly 用 ../）讀得到；手機無橫向捲動
+- [ ] 發佈後 master `docs/` healthcheck「頁首版本」✅、線上 settlement.json 讀得到（要等收盤那輪產）

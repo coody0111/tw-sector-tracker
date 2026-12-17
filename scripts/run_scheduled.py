@@ -432,6 +432,7 @@ _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤
 def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     """開盤前訊息（2026-12-06 Cody）：交易日、09:00 前、今天還沒發過才發；發送成功才記錄，
     失敗由排程 08:15、08:30 的觸發重試（scripts/install_scheduler.ps1）。"""
+    from notifications.research_due import reminders
     from notifications.morning_brief import build_morning_brief, compose_morning_message, tw_close
     from scrapers.taifex import fetch_night_session
     from scrapers.us_market import fetch_quotes
@@ -449,7 +450,8 @@ def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     brief = build_morning_brief(today, fetch_night_session, fetch_quotes,
                                 lambda: tw_close(db_path=str(_PROJECT_ROOT / "data" / "screener.db")))
     try:
-        sent = send_telegram_message(with_line_after_title(compose_morning_message(brief), settlement_line("today", today)))
+        message = with_line_after_title(compose_morning_message(brief), settlement_line("today", today))
+        sent = send_telegram_message("\n\n".join([message, *reminders(today)]))
     except TelegramConfigError as exc:
         logger.error("Telegram 設定缺失，無法通知：%s", exc)
         return 1

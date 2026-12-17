@@ -189,3 +189,55 @@ def test_main_morning_does_not_run_main_py(monkeypatch, morning_env):
     monkeypatch.setattr(sr, "datetime", fake_dt)
     monkeypatch.setattr(sys, "argv", ["run_scheduled.py", "morning"])
     assert sr.main() == 0 and len(sent) == 1
+
+
+def test_due_lines_window_and_completion():
+    from notifications.research_due import due_lines
+    rows = [dict(topic="測試", due="2027-01-04", action="核對", report="file", done=""),
+            dict(topic="略過", due="2027-01-04", action="完成", done="yes")]
+    assert not due_lines(date(2026, 12, 31), rows)
+    for d in (1, 2, 3, 4, 5, 8):
+        lines = due_lines(date(2027, 1, d), rows)
+        assert len(lines) == 1 and lines[0].startswith("📌 研究到期：測試")
+        assert "2027-01-04" in lines[0] and "核對" in lines[0]
+        if d > 4:
+            assert f"已過期 {d-4} 天" in lines[0]
+        else:
+            assert "已過期" not in lines[0]
+
+
+def test_due_file_missing_or_bad_date(tmp_path, caplog):
+    from notifications.research_due import reminders
+    path = tmp_path / "due.csv"
+    assert reminders(date(2027,1,1), path) == []
+    assert "due.csv" in caplog.text
+    path.write_text("topic,due,action,report,done\n壞,?,查,,\n好,2027-01-04,核對,,\n", encoding="utf8")
+    lines = reminders(date(2027,1,1), path)
+    assert len(lines) == 1 and "核對" in lines[0]
+
+
+def test_due_morning_integration(morning_env, monkeypatch):
+    import csv
+    from notifications import research_due
+    from notifications.research_due import reminders
+    sent, flag = morning_env
+    # 真正處理完填入 done 也不該破壞測試，驗收用空白進度副本。
+    with research_due.DUE_PATH.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    path = flag.with_name("due.csv")
+    with path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["topic", "due", "action", "report", "done"])
+        writer.writeheader()
+        writer.writerows({**r, "done":""} for r in rows)
+    monkeypatch.setattr(research_due, "DUE_PATH", path)
+    lines = reminders(date(2027,1,1))
+    text = "\n".join(lines)
+    for item in ["P1","P2","P3","P5","6108","6141","籌碼","基本面"]:
+        assert item in text
+    # 1/1 只驗內容，不變更交易日判斷，實際用 1/4 的模擬晨報。
+    monkeypatch.setattr(sr, "is_trading_day", lambda d: d == date(2027,1,4))
+    sr.run_morning(datetime(2027, 1, 4, 8, 0), flag)
+    assert len(sent) == 1 and sent[0].endswith(text)
+    late = "\n".join(reminders(date(2027,1,22)))
+    assert "202702W1" in late and "202702F1" in late and "收盤後" in late
+    assert "大戶" in "\n".join(reminders(date(2027,12,1)))

@@ -10156,3 +10156,12 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 🟡 既有限制與桌電交接
 - **上游事件表缺欄。** 將上述四種缺欄檔直接傳入 `recommend/data.py:78-80` 的 load_panel，四例均在 event_factors 拋 KeyError。取 3b 前 86af3e73^ 的同一載入器唯讀對照，四例結果相同。`main.py:1083-1087` 先經 run_daily → load_panel，再加推薦標示。若同一壞檔在上游載入時已存在，仍可能在建立原卡前停止。建議另案處理，不應未經確認就改用未還原行情。未執行正式主流程。
 - 獨立證據 `/private/tmp/alerts3b-r-debugger-20261217.EzEjwA/`，見 red.log、pytest.log、b2check.json、malformed.json、checks.json、numbers.json、deadline.json、browser.json 與截圖。未跑全套、研究回測、正式 main、排程、Telegram，未寫真 DB、產正式頁或推送。未驗實機、Safari。桌電收進時請 Debugger 重核正式資料與 main.py 流程、Telegram 實送，重跑 E 研究並核對股本負千分之三邊界及等級，重產後查 master 全 docs 含存檔頁首。
+
+## [2026-12-18] 筆電報告 - Q33 B2 標籤改名（2a976170）
+
+**✅ Q33 通過，未發現改名造成的缺陷。** 依待開發.md:135、第三批 spec §D 和 debug-tasks.md:8841，僅驗 ab9dc370。未驗 B 圖牆。
+
+- **顯示與日誌。** 用 09/18 筆電唯讀暫存快照、官方事件與指數歷史獨立重產。形態 315 檔中 6668、3094 命中，在研究總覽與做多候選各出現一次，盤中、盤後各 4 張。推薦 8 張卡中 6168、3094、2468 命中。全部顯示「創波段高帶量（可信，回測 20 日）」，說明沿用原條件、2020 年 7 月至 2026 年、20 日超額報酬按月群集 t 2.69。未命中無標籤，三份 HTML 舊名均 0 處。缺事件檔、各缺 stock_id／date／pre_close／ref 時均回空集合，五則警告皆用「創波段高帶量資料不完整，本輪不標示」及具體原因。
+- **條件與排序。** 比對 ab9dc370^ 的兩支產品檔，除模組說明、標籤、展開文字及警告字串外，語法樹相同。保留 platform_breakout、CSS 類別及原 API。標註前後推薦卡除標記欄外逐欄、順序與通知文字相同。將新標題和說明還原並排除頁首更新時刻後，三頁與我上輪同資料產出逐字相同。Developer 的兩頁也與其自身改名前對照相同。兩套推薦頁之間部分摘要與排行原本就不同，改名前後皆如此，兩套推薦卡 HTML 完全相同。
+- **窄版與鍵盤。** Chrome 375／390／1440 × 盤中形態、盤後形態、推薦，共 9 組。33 次逐卡聚焦、Enter 展開及收合全過，標題最小高度 45px，文字範圍未超出卡片，無頁面橫溢、Runtime 例外或 console.error。另人工核圖 375px 的 6668 與 3094。
+- **範圍與證據。** 定向 pytest 18 passed、1 deselected，排除會執行研究腳本片段的測試。證據在 `/private/tmp/b2-q33-debugger-20261218.HpT9P0/`，含 generate.log、verify.json、comparison.log、pytest.log、browser.json 及截圖。未跑全套、研究回測、正式 main、排程或 Telegram，未寫真 DB、產正式頁或推送。未驗實機、Safari 或正式發布。

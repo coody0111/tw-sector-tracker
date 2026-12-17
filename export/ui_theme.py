@@ -225,7 +225,7 @@ _HEADER_SEARCH_JS = r"""
   const results = box.querySelector('.ui-search-results');
   const status = box.querySelector('.ui-search-status');
   const root = box.dataset.root;
-  let request, options = [], active = -1;
+  let request, loaded = false, options = [], active = -1;
   function readIndex() {
     if (!request) request = fetch(root + 'stocks/_sectors.json').then(response => {
       if (!response.ok) throw Error('stock index unavailable');
@@ -242,19 +242,24 @@ _HEADER_SEARCH_JS = r"""
         }
       }
       return {stocks: [...stocks.values()], sectors};
-    }).catch(() => null);
+    }).catch(() => null).then(index => { loaded = true; return index; });
     return request;
   }
   // 異體字（淩／臺…）當同一字；股名和輸入都先折一次（2026-12-16：打「淩華」找不到凌華）
   const VARIANTS = {'淩':'凌','臺':'台','峯':'峰','羣':'群','裏':'裡','綫':'線'};
+  // 全形數字／英文（注音輸入法全形模式打的「２３３０」）先轉半形（2026-12-17 Cody：搜不到）
   function fold(text) {
-    return String(text).trim().toLocaleLowerCase('zh-TW').replace(/\s+/g, '').replace(/[淩臺峯羣裏綫]/g, c => VARIANTS[c]);
+    return String(text).normalize('NFKC').trim().toLocaleLowerCase('zh-TW').replace(/\s+/g, '').replace(/[淩臺峯羣裏綫]/g, c => VARIANTS[c]);
   }
   // 先找「代號開頭／股名包含輸入」；完全沒有才把輸入當公司全名（凌華科技、台積電公司），
   // 找「輸入以股名開頭」的，股名長的排前面（12-16 Debugger：宏碁資訊不能被宏碁搶走第一個）
   function stockMatchesFor(stocks, query) {
-    const direct = stocks.filter(stock =>
-      stock.stock_id.toLowerCase().startsWith(query) || fold(stock.name).includes(query));
+    // 「代號＋股名」（貼上結果文字「6166 凌華」）也算：代號完全對、後面接股名開頭
+    const direct = stocks.filter(stock => {
+      const id = stock.stock_id.toLowerCase();
+      return id.startsWith(query) || fold(stock.name).includes(query) ||
+        (query.length > id.length && query.startsWith(id) && fold(stock.name).startsWith(query.slice(id.length)));
+    });
     // 股名或代號完全相同的排第一（打「南亞」第一個是南亞，不是南亞科）
     const exact = stock => stock.stock_id.toLowerCase() === query || fold(stock.name) === query;
     if (direct.length) return direct.filter(exact).concat(direct.filter(stock => !exact(stock)));
@@ -270,7 +275,13 @@ _HEADER_SEARCH_JS = r"""
     active = -1;
   }
   async function update() {
-    const index = await readIndex();
+    const pending = readIndex();
+    // 首頁大，股票清單要幾秒才到；先說在載入，免得看起來像壞掉（2026-12-17）
+    if (!loaded && input.value.trim()) {
+      status.textContent = '股票清單載入中…';
+      status.hidden = false;
+    }
+    const index = await pending;
     if (document.activeElement !== input) return;
     const query = fold(input.value);
     close();

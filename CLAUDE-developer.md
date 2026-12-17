@@ -247,6 +247,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-16 | CSS 的 `CF` 被 Python 當八進位跳脫寫成看不見的 0x15，頁面圓點變「CF」（截圖才發現） | `tests/test_source_hygiene.py`（.py 不准有控制字元） |
 | 12-16 | 頁首加讀 `settlement.json`，pages.yml 沒 cp 進 _site，部署前檢查擋下整次部署才發現（本機測試、Debugger 都沒涵蓋 pages.yml） | `tests/test_check_pages_site.py::test_pages_workflow_copies_every_file_the_topbar_reads` |
 | 12-16 | 頁首搜尋打異體字「淩華」或全名「凌華科技」找不到凌華（測試只用一字不差的股名） | `tests/test_ui_theme.py::test_header_search_folds_variants_and_full_company_name` |
+| 12-17 | 搜尋又被 Cody 抓到找不到：全形數字「２３３０」、貼上結果文字「6166 凌華」；首頁載入清單那幾秒打字沒反應（測試只用半形、單純輸入） | `tests/test_ui_theme.py::test_header_search_fullwidth_and_code_plus_name`、`::test_header_search_says_loading_before_index_arrives`；搜尋改動要用線上頁跑一輪各種輸入法輸入 |
 
 ---
 

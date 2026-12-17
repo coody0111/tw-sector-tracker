@@ -95,3 +95,37 @@ def test_generate_escapes_stock_names_and_includes_watchlist_contract(tmp_path):
     assert "EMA Crossback 向下警訊" in html
     # 資料 JSON 裡的 </ 要跳脫；合法的 </script> 只有頁尾那個和共用頁首量高度的那個（2026-10-26 改用 render_topbar）
     assert html.count("<script>") == html.count("</script>") == 2
+
+
+def test_watchlist_cards_have_stock_chart_and_chips_summary(tmp_path):
+    """2026-12-17 Cody：搜尋個股有各種分析，自選股沒有；自選股也要有 K 棒。
+    每張卡片：首頁同一套 K 棒（日 K、成交量、MACD）＋籌碼摘要，共用一次 stocks/<代號>.json。"""
+    from export.stock_chart import STOCK_CHART_CSS, STOCK_CHART_JS
+    from export.stock_chips_view import STOCK_CARD_JS
+
+    universe = pd.DataFrame([{"stock_id": "2330", "stock_name": "台積電", "meta_sector": "晶圓代工"}])
+    output = tmp_path / "watchlist.html"
+    generate(date(2026, 12, 17), universe, pd.DataFrame(), output_path=str(output))
+    html = output.read_text(encoding="utf-8")
+    assert STOCK_CHART_JS in html and STOCK_CHART_CSS in html and STOCK_CARD_JS in html
+    assert 'data-stock-id="${attr(s.stock_id)}"' in html
+    assert "stockChartShellHtml(esc(s.stock_name), false)" in html
+    mount = html.split("function mountCard(card) {", 1)[1].split("\n}", 1)[0]
+    assert "fetchStockChipsPayload(card.dataset.stockId)" in mount
+    assert "mountStockChart({}, data, els)" in mount
+    assert "renderStockChipsMini(p)" in mount and "這檔目前沒有籌碼資料" in mount
+    render = html.split("function render() {", 1)[1].split("\n}", 1)[0]
+    assert render.lstrip().startswith("destroyCardCharts();")   # 重畫前把舊圖收掉
+    assert "forEach(mountCard)" in render
+
+
+def test_index_and_watchlist_share_one_stock_chart(tmp_path):
+    """K 棒只有一份程式（export/stock_chart.py），首頁、自選股都嵌同一份，不准各自複製。"""
+    from pathlib import Path
+    from export.stock_chart import STOCK_CHART_JS
+
+    for path in ("export/index_generator.py", "export/watchlist_generator.py"):
+        src = Path(path).read_text(encoding="utf-8")
+        assert "{STOCK_CHART_JS}" in src
+        assert "function mountStockChart" not in src and "LIGHTWEIGHT_CHARTS_SRC" not in src
+    assert STOCK_CHART_JS.count("async function mountStockChart(") == 1

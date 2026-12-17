@@ -24,9 +24,9 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from export.macd_js import MACD_JS
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows
+from export.stock_chart import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
@@ -1048,33 +1048,6 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .sc-spark-empty{display:block;margin-bottom:10px;font-size:.76rem;color:var(--ink-3);font-family:var(--serif)}
 .sc-sparkline{margin-bottom:10px;line-height:0}
 .sc-sparkline svg{width:100%;height:auto;display:block}
-.tv-chart-shell{position:relative;margin:14px 0 12px;padding:10px 10px 6px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2)}
-.tv-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px}
-.tv-chart-ranges{display:flex;flex-wrap:wrap;gap:4px}
-.tv-chart-ranges button{min-height:44px;min-width:44px;padding:4px 8px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:.78rem;cursor:pointer}
-.tv-chart-ranges button[aria-pressed="true"]{border-color:var(--ink-2);font-weight:700}
-.tv-chart-ranges button:disabled{color:var(--ink-3);border-style:dashed;cursor:default}
-.tv-chart-ranges button:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
-.tv-chart-history-status{margin:0;color:var(--ink-2);font-size:.78rem}
-.tv-chart-plot{position:relative}
-.tv-chart{width:100%;height:480px}
-.tv-chart-macd-legend{position:absolute;z-index:1;left:4px;top:0;margin:0;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel-2) 88%,transparent);pointer-events:none;color:var(--ink-2);font-family:var(--mono);font-size:.72rem;white-space:normal;max-width:calc(100% - 80px);overflow-wrap:anywhere}
-.tv-chart-note{margin:4px 0 0;color:var(--ink-3);font-size:.72rem}
-.tv-macd-params{font-size:.78rem;color:var(--ink-2)}
-.tv-macd-params summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;list-style:none}
-.tv-macd-params summary::-webkit-details-marker{display:none}
-.tv-macd-params summary:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
-.tv-macd-params[open] summary{border-color:var(--ink-2)}
-.tv-macd-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
-.tv-macd-form label{display:flex;align-items:center;gap:4px}
-.tv-macd-form input{width:4.5em;min-height:44px;padding:4px 6px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-family:var(--mono)}
-.tv-macd-form input:focus-visible,.tv-macd-form button:focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
-.tv-macd-form button{min-height:44px;padding:4px 10px;border:1px solid var(--border-2);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
-.tv-macd-error{flex-basis:100%;margin:0;color:var(--ink)}
-.tv-chart-status{position:absolute;z-index:2;inset:0;display:grid;place-items:center;background:var(--panel-2);color:var(--ink-3);font-family:var(--sans);font-size:.78rem}
-.tv-chart-status[hidden]{display:none}
-.tv-attribution{display:inline-flex;margin-top:5px;color:var(--ink-3);font-size:.62rem;text-decoration:none}
-.tv-attribution:hover{color:var(--ink-2);text-decoration:underline}
 .sc-roll{display:flex;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap}
 .sc-roll-item .lbl{color:var(--ink-3);margin-right:3px}
 .sc-chips{display:flex;gap:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap;color:var(--ink-3)}
@@ -1195,7 +1168,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
 .indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
 @media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.research-grid{grid-template-columns:1fr 1fr}.research-column.research{grid-column:1/-1}.page-shell{padding-inline:18px}}
-@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}.tv-chart{height:400px}.tv-chart-macd-legend{font-size:.66rem;max-width:calc(100% - 64px)}}
+@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
 @media (max-width:520px){
   .heatgrid{grid-template-columns:minmax(0,1fr)}
   .ht-name{white-space:normal;overflow-wrap:anywhere}
@@ -1492,7 +1465,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{STOCK_CHART_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1795,265 +1768,9 @@ function buildSparkline(pcts, dates, cls, volumes) {{
 
 // 個股圖表只在第一次開啟個股詳情時載入；價格與成交量仍完全使用本專案資料。
 // 固定版本避免 CDN 的 breaking change 讓已產生的靜態頁突然失效。
-const LIGHTWEIGHT_CHARTS_SRC = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.0/dist/lightweight-charts.standalone.production.js';
-let _lightweightChartsPromise = null;
 let _stockChart = null;
 let _stockChartResizeObserver = null;
-{MACD_JS}
-
-function ensureLightweightCharts() {{
-  if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
-  if (_lightweightChartsPromise) return _lightweightChartsPromise;
-  _lightweightChartsPromise = new Promise((resolve, reject) => {{
-    const script = document.createElement('script');
-    script.src = LIGHTWEIGHT_CHARTS_SRC;
-    script.async = true;
-    script.dataset.lightweightCharts = '5.2.0';
-    script.onload = () => window.LightweightCharts
-      ? resolve(window.LightweightCharts)
-      : reject(new Error('Lightweight Charts loaded without global API'));
-    script.onerror = () => {{
-      _lightweightChartsPromise = null;
-      script.remove();
-      reject(new Error('Lightweight Charts download failed'));
-    }};
-    document.head.appendChild(script);
-  }});
-  return _lightweightChartsPromise;
-}}
-
-function destroyStockChart() {{
-  if (_stockChartResizeObserver) {{
-    _stockChartResizeObserver.disconnect();
-    _stockChartResizeObserver = null;
-  }}
-  if (_stockChart) {{
-    _stockChart.remove();
-    _stockChart = null;
-  }}
-}}
-
-const STOCK_CHART_SESSIONS = {{3:60, 6:120, 9:180, 12:240}};
-
-function stockCandleIsValid(point) {{
-  return typeof point.time === 'string' && /^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$/.test(point.time)
-    && [point.open, point.high, point.low, point.close].every(Number.isFinite);
-}}
-
-function stockHistoryPoints(rows) {{
-  if (!Array.isArray(rows)) return [];
-  return rows.filter(row => Array.isArray(row) && row.length === 6)
-    .map(([time, open, high, low, close, volume]) => ({{time, open, high, low, close, volume}}))
-    .filter(stockCandleIsValid);
-}}
-
-function mergeStockChartPoints(s, history) {{
-  // opens/highs/lows/closes 某天可能是 null（該檔那天官方OHLC沒抓到，只有收盤價），
-  // 但 Number(null)===0 而 Number.isFinite(0)===true——直接 Number() 轉型會讓「缺值」
-  // 變成一根 open/high/low 都是0元的假K棒，把整張圖的價格軸壓爆。要先把 null/undefined
-  // 轉成 NaN 才能讓 isFinite 正確濾掉這天。
-  const toPrice = v => (v === null || v === undefined) ? NaN : Number(v);
-  const byDate = new Map(history.map(point => [point.time, point]));
-  (s.iso_dates || []).forEach((time, index) => byDate.set(time, {{
-    time,
-    open: toPrice(s.opens[index]),
-    high: toPrice(s.highs[index]),
-    low: toPrice(s.lows[index]),
-    close: toPrice(s.closes[index]),
-    volume: s.volumes[index],
-  }}));
-  return [...byDate.values()].filter(stockCandleIsValid).sort((a,b) => a.time.localeCompare(b.time));
-}}
-
-async function mountStockChart(s, stockData) {{
-  const container = document.getElementById('stockTvChart');
-  const status = document.getElementById('stockTvChartStatus');
-  const historyStatus = document.getElementById('stockChartHistoryStatus');
-  const ranges = document.getElementById('stockChartRanges');
-  if (!container || !status || !historyStatus || !ranges) return;
-  const buttons = [...ranges.querySelectorAll('button[data-chart-months]')];
-
-  try {{
-    const LightweightCharts = await ensureLightweightCharts();
-    if (!container.isConnected) return;
-    const styles = getComputedStyle(document.documentElement);
-    const color = name => styles.getPropertyValue(name).trim();
-    const chart = LightweightCharts.createChart(container, {{
-      width: container.clientWidth,
-      height: container.clientHeight,
-      layout: {{
-        background: {{type: LightweightCharts.ColorType.Solid, color: color('--panel-2')}},
-        textColor: color('--ink-2'),
-        fontFamily: 'ui-monospace, "IBM Plex Mono", "Cascadia Code", monospace',
-        attributionLogo: true,
-      }},
-      grid: {{
-        vertLines: {{color: color('--border')}},
-        horzLines: {{color: color('--border')}},
-      }},
-      rightPriceScale: {{borderColor: color('--border-2')}},
-      timeScale: {{borderColor: color('--border-2'), timeVisible: false}},
-      crosshair: {{mode: LightweightCharts.CrosshairMode.Normal}},
-    }});
-    const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {{
-      upColor: color('--ui-up'), downColor: color('--ui-down'), borderVisible: false,
-      wickUpColor: color('--ui-up'), wickDownColor: color('--ui-down'),
-      priceLineVisible: false, lastValueVisible: false,
-    }});
-    candles.priceScale().applyOptions({{scaleMargins: {{top: 0.08, bottom: 0.28}}}});
-    const priceGuide = candles.createPriceLine({{
-      price: 0, color: color('--ink-2'), axisLabelTextColor: color('--bg'),
-      lineVisible: false, axisLabelVisible: false,
-    }});
-
-    const volumes = chart.addSeries(LightweightCharts.HistogramSeries, {{
-      priceFormat: {{type: 'volume'}}, priceScaleId: '',
-    }});
-    volumes.priceScale().applyOptions({{scaleMargins: {{top: 0.78, bottom: 0}}}});
-    const volumeColor = color('--ink-2');
-    const upColor = color('--ui-up');
-    // MACD 子圖（pane 1）：只畫線跟數字，不標交叉（spec 2026-12-16-macd.md）
-    const lineOpts = {{lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false}};
-    const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {{
-      priceLineVisible: false, lastValueVisible: false, priceFormat: {{type: 'price', precision: 2, minMove: 0.01}},
-    }}, 1);
-    const difSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: MACD_COLORS.dif}}, 1);
-    const sigSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: MACD_COLORS.signal}}, 1);
-    const macdPane = chart.panes()[1];
-    if (macdPane) macdPane.setHeight(window.matchMedia('(max-width:820px)').matches ? 90 : 110);
-    const macdLegend = document.getElementById('stockMacdLegend');
-    const fmtMacd = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
-    // 只有內嵌的短資料時暖機不夠、數字不準（12-16 Debugger：60 根算出 1.91，正確 2.19）→ 長期資料到了才畫
-    let macdReady = false;
-    let macdParams = loadMacdParams();
-    const macdName = () => `MACD(${{macdParams.fast}},${{macdParams.slow}},${{macdParams.signal}})`;
-    // 手機：參數已寫在「MACD 參數」按鈕上，數字列省掉前綴、維持一行，少蓋子圖（12-17 Debugger 🟡2）；
-    // 名稱跟數字之間用不換行空白，真的要換行也不會把「DIF」和數字拆開（🟡1）
-    const compactLegend = window.matchMedia('(max-width:820px)').matches;
-    const pair = (name, v) => `${{name}} ${{fmtMacd(v).trim()}}`;
-    const macdText = row => {{
-      const head = compactLegend ? '' : `${{macdName()}}  `;
-      if (!macdReady) return `${{head}}MACD 需要長期資料`;
-      if (!row) return `${{head}}資料不足`;
-      return head + [pair('DIF', row.dif), pair('MACD', row.macd), pair('OSC', row.osc)].join(compactLegend ? ' ' : '  ');
-    }};
-    let lastMacd = null;
-    function placeMacdLegend() {{
-      const pricePane = chart.panes()[0];
-      if (macdLegend && pricePane) macdLegend.style.top = (pricePane.getHeight() + 4) + 'px';
-    }}
-    chart.subscribeCrosshairMove(param => {{
-      if (!macdLegend) return;
-      const dif = param.seriesData?.get(difSeries), sig = param.seriesData?.get(sigSeries);
-      const hovered = (dif && Number.isFinite(dif.value) && sig && Number.isFinite(sig.value))
-        ? {{dif: dif.value, macd: sig.value, osc: dif.value - sig.value}} : null;
-      macdLegend.textContent = macdText(param.time === undefined ? lastMacd : hovered);
-    }});
-    let points = mergeStockChartPoints(s, []);
-    let selected = 3;
-    let userSelected = false;
-    function showRange(months) {{
-      selected = months;
-      const visible = points.slice(-STOCK_CHART_SESSIONS[months]);
-      candles.setData(visible.map(({{time, open, high, low, close}}) => ({{
-        time, open, high, low, close, ...(close === open ? {{color: upColor, wickColor: upColor}} : {{}})
-      }})));
-      volumes.setData(visible.map(point => ({{
-        time: point.time,
-        value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
-        color: volumeColor,
-      }})));
-      // MACD 用全部歷史算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
-      // 柱子顏色要看前一根，所以用全部歷史算好顏色再切（區間第一根也看得到前一根）
-      const macdAll = macdReady
-        ? computeMacd(points.map(point => point.close), macdParams.fast, macdParams.slow, macdParams.signal) : [];
-      const barColors = macdAll.map((row, i) => row ? macdBarColor(row.osc, macdAll[i - 1]?.osc) : null);
-      const keep = rows => rows.slice(-visible.length || points.length);
-      const macdRows = keep(macdAll), macdBarColors = keep(barColors);
-      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i] || null, color: macdBarColors[i]}}));
-      oscSeries.setData(macdVisible.map(({{time, row, color: barColor}}) => row
-        ? {{time, value: row.osc, color: barColor}} : {{time}}));
-      difSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.dif}} : {{time}}));
-      sigSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.macd}} : {{time}}));
-      lastMacd = macdVisible.length ? macdVisible[macdVisible.length - 1].row : null;
-      if (macdLegend) macdLegend.textContent = macdText(lastMacd);
-      requestAnimationFrame(placeMacdLegend);
-      const last = visible[visible.length - 1];
-      priceGuide.applyOptions({{price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last}});
-      if (visible.length) chart.timeScale().fitContent();
-      status.hidden = visible.length > 0;
-      buttons.forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.chartMonths) === months)));
-    }}
-    buttons.forEach(button => {{
-      button.disabled = Number(button.dataset.chartMonths) > 3;
-      button.addEventListener('click', () => {{
-        if (button.disabled) return;
-        userSelected = true;
-        showRange(Number(button.dataset.chartMonths));
-      }});
-    }});
-    // MACD 參數面板：不合法就不套用、說明原因；合法就存起來並重畫
-    const paramsBox = document.getElementById('stockMacdParams');
-    if (paramsBox) {{
-      const inputs = [...paramsBox.querySelectorAll('input[data-macd]')];
-      const label = paramsBox.querySelector('[data-macd-label]');
-      const error = paramsBox.querySelector('.tv-macd-error');
-      const syncParams = () => {{
-        inputs.forEach(input => {{ input.value = String(macdParams[input.dataset.macd]); }});
-        if (label) label.textContent = `${{macdParams.fast}}/${{macdParams.slow}}/${{macdParams.signal}}`;
-      }};
-      const useParams = next => {{
-        macdParams = next; saveMacdParams(next); syncParams();
-        if (error) error.hidden = true;
-        showRange(selected);
-      }};
-      const applyInputs = () => {{
-        const next = parseMacdParams(Object.fromEntries(inputs.map(input => [input.dataset.macd, Number(input.value)])));
-        if (!next) {{
-          if (error) {{ error.textContent = '要是 2～100 的整數，而且快線要小於慢線；這次沒有套用。'; error.hidden = false; }}
-          return;
-        }}
-        useParams(next);
-      }};
-      paramsBox.querySelector('[data-macd-apply]')?.addEventListener('click', applyInputs);
-      paramsBox.querySelector('[data-macd-reset]')?.addEventListener('click', () => useParams({{...MACD_DEFAULT}}));
-      inputs.forEach(input => input.addEventListener('keydown', event => {{
-        if (event.key === 'Enter') {{ event.preventDefault(); applyInputs(); }}
-      }}));
-      syncParams();
-    }}
-    showRange(3);
-    _stockChart = chart;
-    if ('ResizeObserver' in window) {{
-      _stockChartResizeObserver = new ResizeObserver(entries => {{
-        const width = Math.floor(entries[0].contentRect.width);
-        if (width > 0) chart.applyOptions({{width}});
-        requestAnimationFrame(placeMacdLegend);
-      }});
-      _stockChartResizeObserver.observe(container);
-    }}
-    const payload = await stockData;
-    if (!container.isConnected) return;
-    const history = stockHistoryPoints(payload?.ohlcv);
-    if (history.length) {{
-      points = mergeStockChartPoints(s, history);
-      macdReady = true;
-      buttons.forEach(button => {{ button.disabled = false; }});
-      historyStatus.textContent = '';
-      showRange(userSelected ? selected : 9);
-    }} else {{
-      historyStatus.textContent = '長期資料尚未產生';
-    }}
-    if (!points.length) status.textContent = '走勢資料不足';
-  }} catch (error) {{
-    if (!container.isConnected) return;
-    status.hidden = false;
-    status.setAttribute('role', 'alert');
-    status.textContent = 'K 線載入失敗，請重新開啟個股詳情。';
-    console.error(error);
-  }}
-}}
-
+{STOCK_CHART_JS}
 // meta是CARD_META[name]，所有欄位都是Python端算好的數值/bool，不是使用者輸入，不用escHtml。
 function buildChipsSummary(meta) {{
   const rows = [];
@@ -2401,35 +2118,7 @@ function openStockCard(sid) {{
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
       <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
       <div class="sc-volume-row">${{volHtml}}${{volRatioHtml}}</div>
-      <div class="tv-chart-shell">
-        <div class="tv-chart-controls">
-          <div id="stockChartRanges" class="tv-chart-ranges" role="group" aria-label="K 線區間">
-            <button type="button" data-chart-months="3" aria-pressed="true">3 個月</button>
-            <button type="button" data-chart-months="6" aria-pressed="false" disabled>6 個月</button>
-            <button type="button" data-chart-months="9" aria-pressed="false" disabled>9 個月</button>
-            <button type="button" data-chart-months="12" aria-pressed="false" disabled>12 個月</button>
-          </div>
-          <details id="stockMacdParams" class="tv-macd-params">
-            <summary>MACD 參數 <span data-macd-label>12/26/9</span></summary>
-            <div class="tv-macd-form">
-              <label>快線<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="fast" aria-label="MACD 快線天數"></label>
-              <label>慢線<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="slow" aria-label="MACD 慢線天數"></label>
-              <label>訊號<input type="number" inputmode="numeric" min="2" max="100" step="1" data-macd="signal" aria-label="MACD 訊號線天數"></label>
-              <button type="button" data-macd-apply>套用</button>
-              <button type="button" data-macd-reset>回預設 12/26/9</button>
-              <p class="tv-macd-error" role="alert" hidden></p>
-            </div>
-          </details>
-          <p id="stockChartHistoryStatus" class="tv-chart-history-status" role="status">正在讀取較長日 K…</p>
-        </div>
-        <div class="tv-chart-plot">
-          <div id="stockTvChartStatus" class="tv-chart-status" role="status">K 線載入中…</div>
-          <div id="stockTvChart" class="tv-chart" aria-label="${{escHtml(s.stock_name)}}日 K、成交量與 MACD"></div>
-          <p id="stockMacdLegend" class="tv-chart-macd-legend" aria-live="off"></p>
-        </div>
-        <p class="tv-chart-note">MACD：DIF＝快線 EMA−慢線 EMA、MACD＝DIF 的訊號線 EMA、柱＝DIF−MACD；預設 12/26/9，參數存在這台瀏覽器；用原始收盤價算，除權息日會有落差。</p>
-        <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
-      </div>
+      ${{stockChartShellHtml(escHtml(s.stock_name), true)}}
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
     </div>`;
   document.body.appendChild(backdrop);

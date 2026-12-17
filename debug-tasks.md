@@ -9014,3 +9014,38 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] file:// 開各頁（含 reports／weekly 存檔），搜尋框說明＋連結正確，點連結能到網站同一頁
 - [ ] 網站（http）上搜尋完全沒變
+
+## [2026-12-18] 自選股卡片加 K 棒＋籌碼摘要（K 棒程式搬共用模組）
+
+### 改了什麼
+- 規格：docs/superpowers/specs/2026-12-17-watchlist-chart-chips.md（Cody 選「卡片直接展開」「籌碼跟首頁個股卡一樣」）
+- 異動檔案：
+  - 新增 export/stock_chart.py：首頁 K 棒程式（`ensureLightweightCharts`、`mergeStockChartPoints`、`mountStockChart`…）＋ `.tv-*` CSS 原封搬來；
+    `mountStockChart(s, 讀檔, els)` 第三個參數是元素（預設 `homeStockChartEls()` 用首頁舊 id，行為不變）；
+    `stockChartShellHtml(名稱, legacyIds)` 產外框；CSS／顏色先用首頁別名（--panel-2…），沒有就用 --ui-*。
+  - export/index_generator.py：改嵌 `{STOCK_CHART_JS}`／`{STOCK_CHART_CSS}`，個股卡外框改呼叫 `stockChartShellHtml(..., true)`。
+  - export/watchlist_generator.py：每張卡片（`data-stock-id`）在近 N 日下面放 K 棒外框＋「籌碼載入中…」；`mountCard()` 讀一次
+    `stocks/<代號>.json`，給 `mountStockChart` 跟 `renderStockChipsMini`；重畫（移除、其他分頁改自選）前 `destroyCardCharts()` 收掉舊圖。
+    卡片最小寬 290→560px（桌機兩欄、手機一欄），卡片內圖高 400px。
+  - tests/test_watchlist_generator.py：2 個新測試（卡片有圖＋籌碼、兩頁共用同一份 K 棒程式不准複製）。
+- 盤點：K 棒只在首頁個股卡跟自選股；chips.html 個股頁沒有 K 棒（這次不加，Cody 沒要求）。
+
+### 資料來源相關
+- 無（只讀既有 `docs/stocks/<代號>.json`）
+
+### 實際產出
+- 首頁：sample 產生器搬家前後比對，只有 CSS 搬位置＋變數 fallback、元素改由參數傳入、外框改函式產生。
+  線上 index.html 換成新程式（scratchpad `wl/docs/index.html`）開 2330：1400／390 寬 MACD `DIF -61.52 MACD -52.57 OSC -8.95`，0 錯誤。
+- 自選股：新產生器頁面＋線上 watchlist.html 的真資料（STOCK_CATALOG／MARKET_DATA／MARKET_CONTEXT 三行換進去），自選 2330／6166／8299／0000：
+  - 1440 寬：卡片 683px 兩欄；三檔都有圖（9 個月、MACD 數字跟首頁一致）、籌碼摘要（大戶／外資／投信／融資）、「完整籌碼 →」連 chips.html#stock=代號
+  - 0000（不存在）：圖「長期資料尚未產生／走勢資料不足」、籌碼「這檔目前沒有籌碼資料」，卡片其他照常
+  - 按移除：剩 3 張、canvas 從 44 變 33（舊圖有收掉）；390 寬：卡片 362px、不左右捲動、MACD 數字列精簡版；0 錯誤
+- 全套 pytest：見上一行輸出。
+
+### 請 Debugger 驗證
+- [ ] 首頁個股卡 K 棒、MACD 參數、區間切換、關卡片收圖都跟搬家前一樣
+- [ ] 自選股：多檔、不存在代號、移除、另一分頁改自選（storage 事件）、手機版
+- [ ] 自選股 MACD 參數改了跟首頁共用（同一個 localStorage）
+
+### 特別注意
+- 線上首頁／自選股要等下一次排程（收盤那輪）用新程式重產；或發佈後我照之前做法手動換。

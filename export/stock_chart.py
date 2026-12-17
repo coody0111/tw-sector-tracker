@@ -114,6 +114,7 @@ function homeStockChartEls() {
     historyStatus: byId('stockChartHistoryStatus'), ranges: byId('stockChartRanges'),
     legend: byId('stockMacdLegend'), params: byId('stockMacdParams'),
     keep(chart, observer) { _stockChart = chart; _stockChartResizeObserver = observer; },
+    failText: 'K 線載入失敗，請重新開啟個股詳情。',
   };
 }
 
@@ -156,6 +157,8 @@ function stockChartShellHtml(label, legacyIds) {
         <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       </div>`;
 }
+
+const MACD_PARAMS_EVENT = 'tw-macd-params';
 
 async function mountStockChart(s, stockData, els = homeStockChartEls()) {
   const {container, status, historyStatus, ranges} = els;
@@ -295,10 +298,22 @@ async function mountStockChart(s, stockData, els = homeStockChartEls()) {
         inputs.forEach(input => { input.value = String(macdParams[input.dataset.macd]); });
         if (label) label.textContent = `${macdParams.fast}/${macdParams.slow}/${macdParams.signal}`;
       };
-      const useParams = next => {
-        macdParams = next; saveMacdParams(next); syncParams();
+      const applyParams = next => {
+        macdParams = next; syncParams();
         if (error) error.hidden = true;
         showRange(selected);
+      };
+      // 同一頁好幾張圖（自選股）：改一張，其他張一起換（2026-12-18 Debugger 🟡1）
+      const onParams = event => {
+        if (!container.isConnected) { window.removeEventListener(MACD_PARAMS_EVENT, onParams); return; }
+        applyParams(event.detail);
+      };
+      const broadcast = typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function';
+      if (broadcast) window.addEventListener(MACD_PARAMS_EVENT, onParams);
+      const useParams = next => {
+        saveMacdParams(next);
+        if (broadcast) window.dispatchEvent(new CustomEvent(MACD_PARAMS_EVENT, {detail: next}));
+        else applyParams(next);
       };
       const applyInputs = () => {
         const next = parseMacdParams(Object.fromEntries(inputs.map(input => [input.dataset.macd, Number(input.value)])));
@@ -343,7 +358,7 @@ async function mountStockChart(s, stockData, els = homeStockChartEls()) {
     if (!container.isConnected) return;
     status.hidden = false;
     status.setAttribute('role', 'alert');
-    status.textContent = 'K 線載入失敗，請重新開啟個股詳情。';
+    status.textContent = els.failText || 'K 線載入失敗，請重新整理頁面。';
     console.error(error);
   }
 }

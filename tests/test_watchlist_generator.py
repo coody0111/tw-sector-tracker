@@ -109,7 +109,7 @@ def test_watchlist_cards_have_stock_chart_and_chips_summary(tmp_path):
     html = output.read_text(encoding="utf-8")
     assert STOCK_CHART_JS in html and STOCK_CHART_CSS in html and STOCK_CARD_JS in html
     assert 'data-stock-id="${attr(s.stock_id)}"' in html
-    assert "stockChartShellHtml(esc(s.stock_name), false)" in html
+    assert "stockChartShellHtml(attr(s.stock_name), false)" in html   # 股名進 aria-label 屬性要用 attr()
     mount = html.split("function mountCard(card) {", 1)[1].split("\n}", 1)[0]
     assert "fetchStockChipsPayload(card.dataset.stockId)" in mount
     assert "mountStockChart({}, data, els)" in mount

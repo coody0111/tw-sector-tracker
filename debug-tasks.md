@@ -8942,3 +8942,30 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 
 ### 特別注意
 - 發佈後我在 master 跑 `scripts/refresh_page_shell.py`（只換 docs 頁首）讓全站馬上換新，不跑 main.py。
+
+## [2026-12-17] 頁首搜尋：修 Debugger 🟡（組字中、Esc、刪光字、代號＋全名）
+
+### 改了什麼
+- 異動檔案：export/ui_theme.py（`_HEADER_SEARCH_JS`）、tests/test_ui_theme.py（新測試 `test_header_search_quiet_while_ime_composing_and_after_escape`）
+- 上一份報告的 🟡 1～3 跟「既有：組字中先跳找不到」一起修（Cody 說的「找不到」很可能就是組字中那個提示）：
+  - 組字中（`isComposing`）的 input 不找，直接收起清單／提示；`compositionend` 再找一次。
+  - 每次 update 編號（`seq`）；Esc、離開輸入框、後來又打字都會讓前一次作廢 → 載入中按 Esc，清單到了不再跳出來。
+  - 載入中輸入框變空：提示收掉。
+  - 代號＋公司全名：代號完全對，後面以股名（≥2 字）開頭也算（`6166 凌華科技`、`2330 台積電公司`）；`6166 台積電公司` 仍找不到。
+
+### 資料來源相關
+- 無
+
+### 實際產出
+- master `docs/` 副本用 dev 程式 `refresh_pages()`：47 頁、0 失敗；本機 Chrome（CDP `Input.imeSetComposition` 模擬注音）：
+  - 組字「ㄌㄧㄥˊ」中：清單、提示都不顯示；選「凌」後：2401 凌陽…6166 凌華…8147 正淩
+  - 組字「ㄊㄞˊ」→「台積」：2330 台積電
+  - `6166 凌華科技`、`6166 凌華`、`２３３０` 都對
+- 全套 pytest：1448 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 🟡 1～3 跟組字中提示都修好；上一份驗過的結果沒退步
+- [ ] 鍵盤（上下、Enter、Esc）、離開輸入框正常
+
+### 特別注意
+- 上一版（e10c4713）已發佈＋全站頁首已換新（master 543754cf）。這版過了一樣跑 `refresh_page_shell.py`。

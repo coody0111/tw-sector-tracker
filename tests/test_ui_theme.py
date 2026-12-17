@@ -364,3 +364,31 @@ data['工業電腦']=[{stock_id:'6166',name:'凌華'}];
 release(); await pending;
 assert.deepEqual(results.children.map(c=>c.textContent),['6166 凌華']); assert.equal(status.hidden,true);
 """)
+
+
+def test_header_search_quiet_while_ime_composing_and_after_escape():
+    """2026-12-17 Debugger 🟡：注音組字中（「ㄌㄧㄥ」）就先跳「找不到」，Cody 看到的可能就是這個；
+    載入中按 Esc、清單到了結果又跳出來；載入中刪光字提示還留著；「代號＋公司全名」找不到。"""
+    _run_header_search("", r"""data['工業電腦']=[{stock_id:'6166',name:'凌華'},{stock_id:'2330',name:'台積電'}];
+const texts=()=>results.children.map(c=>c.textContent);
+// 載入中刪光字：提示收掉
+let release; let gate=new Promise(r=>release=r);
+const realFetch=global.fetch; global.fetch=async url=>{await gate; return realFetch(url);};
+input.value='23'; const p1=listeners.input(); assert.equal(status.hidden,false);
+input.value=''; const p2=listeners.input(); assert.equal(status.hidden,true);
+// 載入中按 Esc：清單到了也不跳出來
+input.value='2330'; const p3=listeners.input(); key('Escape'); assert.equal(status.hidden,true);
+release(); await Promise.all([p1,p2,p3]);
+assert.equal(results.hidden,true); assert.equal(status.hidden,true);
+// 再打字就正常
+await type('2330'); assert.deepEqual(texts(),['2330 台積電']);
+// 組字中不顯示找不到，選完字（compositionend）才找
+input.value='ㄌㄧㄥ'; await listeners.input({isComposing:true});
+assert.equal(status.hidden,true); assert.equal(results.hidden,true);
+input.value='凌'; await listeners.compositionend();
+assert.deepEqual(texts(),['6166 凌華']);
+// 代號＋公司全名
+await type('6166 凌華科技'); assert.deepEqual(texts(),['6166 凌華']);
+await type('2330 台積電公司'); assert.deepEqual(texts(),['2330 台積電']);
+await type('6166 台積電公司'); assert.equal(results.children.length,0);
+""")

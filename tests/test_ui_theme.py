@@ -387,6 +387,9 @@ input.value='ㄌㄧㄥ'; await listeners.input({isComposing:true});
 assert.equal(status.hidden,true); assert.equal(results.hidden,true);
 input.value='凌'; await listeners.compositionend();
 assert.deepEqual(texts(),['6166 凌華']);
+// Android 鍵盤打數字也標組字中（Debugger 🟡）：沒有注音符號就照常找
+input.value='2330'; await listeners.input({isComposing:true}); assert.deepEqual(texts(),['2330 台積電']);
+input.value='凌華ˊ'; await listeners.input({isComposing:true}); assert.equal(results.hidden,true); assert.equal(status.hidden,true);
 // 代號＋公司全名
 await type('6166 凌華科技'); assert.deepEqual(texts(),['6166 凌華']);
 await type('2330 台積電公司'); assert.deepEqual(texts(),['2330 台積電']);

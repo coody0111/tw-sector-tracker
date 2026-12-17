@@ -1,4 +1,4 @@
-"""bt_platform_vs_high.py 的 B2 季線上標記，只讀，不參與推薦或排序。"""
+"""bt_platform_vs_high.py 的 B2 創波段高帶量（季線上）標記，只讀，不參與推薦或排序。"""
 import logging
 
 import duckdb
@@ -66,5 +66,5 @@ def today_ids(ids, day, history, *, db_path=None, events_path=None):
         px["adj"] = data.adj_multiplier(px, data.event_factors(ev, px))
         return {sid for sid, dt in platform_keys(px, tx) if dt == day}
     except (OSError, duckdb.Error, KeyError, ValueError, TypeError) as exc:
-        logger.warning("平台突破資料不完整，本輪不標示：%s", exc)
+        logger.warning("創波段高帶量資料不完整，本輪不標示：%s", exc)
         return set()

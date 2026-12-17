@@ -70,9 +70,11 @@ def test_card_markup_only_when_qualified():
     r = dict(stock_id="1234", stock_name="甲", meta_sector="乙", close=106, close_price=106, patterns=["雙底"],
              change_pct=5, vol_ratio=2, inst_streak_foreign=0, inst_streak_trust=0)
     for render in [_card, _stock_row]:
-        assert "平台突破" not in render(r)
+        assert "創波段高帶量" not in render(r)
         html = render(dict(r, platform_breakout=True))
-        for item in ("平台突破（可信，回測 20 日）", "t 2.69", "2020", "2026", "28", "120", "15%", "1 億"):
+        assert "平台突破" not in html
+        assert "創波段高帶量" in html.split("</summary>", 1)[1].split("</details>", 1)[0]
+        for item in ("創波段高帶量（可信，回測 20 日）", "t 2.69", "2020", "2026", "28", "120", "15%", "1 億"):
             assert item in html
 
 
@@ -131,4 +133,4 @@ def test_event_schema_errors_skip_badge_and_preserve_cards(tmp_path, caplog, mon
         cards = [{"stock_id":"ok","alerts":["原有"]}]
         mark_platform_cards([{"cards":cards}],tx.date[120],tx.to_dict("records"))
         assert cards == [{"stock_id":"ok","alerts":["原有"],"platform_breakout":False}]
-        assert "平台突破" in caplog.text and missing in caplog.text
+        assert "創波段高帶量" in caplog.text and missing in caplog.text

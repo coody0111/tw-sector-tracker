@@ -2,7 +2,7 @@
 
 狀態：Cody 12-16 確認 Q2～Q5、Q17～Q23（Q21 選 b，Q22、Q23 選 a）。Q24（提醒範圍＝持有中 ∪ Telegram 自選）Cody 12-16 確認。
 來源：`待開發.md` 第五段「12-16 定案」；分點離場回測 `research/2026-12-13-branch-exit-backtest.md`；
-大戶回測 `research/chips_backtests/bt_bigholder.py`；平台突破 `research/chips_backtests/bt_platform_vs_high.py`。
+大戶回測 `research/chips_backtests/bt_bigholder.py`；創波段高帶量 `research/chips_backtests/bt_platform_vs_high.py`。
 
 共通規則：
 - 文字只寫事實、數字和等級（鐵律 8）。不寫「要賣／要買」，不替結論編原因。
@@ -44,11 +44,11 @@
   「底部離場 2 家（可信）」「推升離場 1 家（可信）」，點開看回測數字和完整籌碼連結。
 - 讀不到 json（file:// 或股票沒有資料）就不顯示，不報錯。
 
-## D. 平台突破（可信）標籤（Q4、Q18 a）
+## D. 創波段高帶量（可信）標籤（Q4、Q18 a，12-18 依 Q33 改名）
 
 - 定義**完全照** `bt_platform_vs_high.py` 裡等級是可信的那一組（首次 2 倍量創 120 日新高、前 60 日漲幅 < 30%、
   站上大盤季線，加上腳本裡的流動性條件）。實作要寫成純函式，並附測試證明它跟腳本在同一份 fixture 上挑出相同的列。
-- 只標在形態頁和推薦卡（Q18 a）：標籤文字「平台突破（可信，回測 20 日）」，點開顯示條件、t 2.69、回測期間。
+- 只標在形態頁和推薦卡（Q18 a）：標籤文字「創波段高帶量（可信，回測 20 日）」，點開顯示條件、t 2.69、回測期間。
 - 不發 Telegram、不改推薦排序和規則。
 
 ## E. 崩跌週大戶名單（Q2、Q19 a）

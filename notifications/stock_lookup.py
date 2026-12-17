@@ -1,9 +1,10 @@
 """Telegram 查股（2026-11-02 Cody）：打股號或名稱回一則精簡個股資訊；另有 /推薦 /一字鎖 /熱度 /報告。
-只讀 DB 與 data/recommend_payload.json，不跑任何資料更新。
+查股唯讀，只有 Telegram 自選指令寫入 data/watchlist.csv。
 回覆用 parse_mode=HTML：標題粗體、數字放 <pre> 等寬區塊、標籤依顯示寬度對齊（2026-11-03 Cody：排版太醜）。
 所有資料內容都要 escape。"""
 import json
 import os
+from datetime import date
 from html import escape
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pandas as pd
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 from recommend.telegram_format import _pad, _width
 from screener.data_integrity import market_day_complete
+from storage import tg_watchlist as wl
 
 PAYLOAD_PATH = Path("data/recommend_payload.json")
 SITE_URL = os.environ.get("SITE_URL", "https://coody0111.github.io/tw-sector-tracker/").rstrip("/") + "/"
@@ -21,7 +23,7 @@ HISTORY_DAYS = 260
 WINDOW = 5                 # 法人、融資、外資持股都看 5 個交易日
 BUSY = "資料庫正在更新，請 1～2 分鐘後再試。"
 HELP = ("查股：直接打股號或名稱，例如 3147、大綜。\n"
-        "指令：/推薦 /一字鎖 /熱度 /報告")
+        "指令：/推薦 /一字鎖 /熱度 /報告\n自選：+代號 加入、-代號 移除，多檔用空白分開。打「自選」列出。")
 
 
 def _md(d) -> str:
@@ -276,10 +278,36 @@ def _cmd_report(p: dict) -> str:
 COMMANDS = {"推薦": _cmd_recommend, "一字鎖": _cmd_one_word, "熱度": _cmd_heat, "報告": _cmd_report}
 
 
+def _watchlist(text, universe_path):
+    items = wl.load(wl.PATH) if text == "自選" else None
+    if items == {}:
+        return "Telegram 自選清單是空的。"
+    universe = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig")
+    names = dict(zip(universe.stock_id, universe.stock_name))
+    if items:
+        lines = [f"{escape(s)} {escape(names.get(s, '—'))}　{escape(day)} 加入"
+                 for s, day in items.items()]
+    else:
+        ids = list(dict.fromkeys(text[1:].split()))
+        if not ids:
+            return "請輸入代號，例如 +2330 2454 或 -2330。"
+        if text.startswith("+"):
+            added = set(wl.add(wl.PATH, (s for s in ids if s in names), date.today()))
+            lines = [f"{escape(s)} " + ("找不到" if s not in names else
+                     "已加入自選" if s in added else "已在自選清單") for s in ids]
+        else:
+            removed = set(wl.remove(wl.PATH, ids))
+            lines = [f"{escape(s)} " + ("已移除" if s in removed else "不在自選清單") for s in ids]
+    # Telegram 以空行分段，避免長清單被截斷。
+    return "\n\n".join("\n".join(lines[i:i+40]) for i in range(0, len(lines), 40))
+
+
 def handle(text: str, db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH,
            payload_path: Path = PAYLOAD_PATH) -> str:
     """一則訊息 → 回覆文字。/help、/start、空白都回說明。"""
     t = (text or "").strip()
+    if t == "自選" or t.startswith(("+", "-")):
+        return _watchlist(t, universe_path)
     key = t.lstrip("/").split("@")[0]
     if not key or key.lower() in ("help", "start", "說明"):
         return HELP

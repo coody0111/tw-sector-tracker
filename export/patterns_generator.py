@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote as _q
 
+from export.platform_badge import platform_badge
 from export.ui_theme import SHARED_CSS, render_topbar
 
 _BULLISH = {"雙底", "頭肩底", "收斂三角", "上升三角", "下降楔型", "多頭拐點", "VCP突破"}
@@ -147,6 +148,7 @@ def _stock_row(r: dict) -> str:
         f"<div class='ui-card-meta'>{r['meta_sector']} · 收盤 <strong>{price_str or '─'}</strong> {_pct(r['change_pct'])}</div>"
         f"<div class='ui-card-stats'><span>量 {r['vol_ratio']:.1f}x</span>{_composite_badge(comp)} {spark}</div>"
         f"<div class='ui-card-stats'><span>{_pattern_badges(r['patterns'])}</span>{gap}</div>"
+        f"{platform_badge(r)}"
         f"<details class='pattern-detail'><summary>展開證據與交易計畫</summary>"
         f"<div class='ui-card-detail'>訊號 {_signal_info_cell(r)} · 大戶 {_holder_cell(lv_pct, sh_streak)} · 法人 {_inst_label(r['inst_streak_foreign'], r['inst_streak_trust'])}</div>"
         f"</details></article>"
@@ -219,12 +221,13 @@ def _meta_hits_section(results: list[dict]) -> str:
         panels.append(
             f"<div id='mh-{mid}' style='display:none;background:var(--ui-bg);border:1px solid var(--ui-border);"
             f"border-radius:6px;padding:10px 14px;margin-top:6px;margin-bottom:4px'>"
+            f"<div class='pt-scroll' role='region' tabindex='0' aria-label='族群命中股票表'>"
             # 表頭讓全站自動排序（ui_theme.SORTABLE_TABLE_JS）點得到；原本沒有表頭，排不了（2026-12-03）
             f"<table style='width:100%;border-collapse:collapse'><thead><tr style='color:var(--ui-muted);font-size:.7rem;text-align:left'>"
             f"<th style='padding:2px 8px 4px 0;font-weight:600'>代號</th><th style='padding:2px 8px 4px;font-weight:600'>名稱</th>"
             f"<th style='padding:2px 8px 4px;font-weight:600'>收盤</th><th style='padding:2px 8px 4px;font-weight:600'>漲跌</th>"
             f"<th style='padding:2px 0 4px;font-weight:600'>形態</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-            f"</div>"
+            f"</div></div>"
         )
 
         badges.append(
@@ -273,7 +276,7 @@ def _backtest_row(name: str, n: int, w3: int, w5: int, w10: int, ret10: float) -
 _BACKTEST_NOTE = (
     "<div class='pt-section'>"
     "<div class='pt-title'>回測統計參考（120日，2026H1）</div>"
-    "<div style='overflow-x:auto'>"
+    "<div class='pt-scroll' role='region' tabindex='0' aria-label='形態回測統計表'>"
     "<table class='pt'>"
     "<thead><tr>"
     "<th>形態</th><th style='text-align:right'>樣本</th>"
@@ -322,8 +325,14 @@ tbody td{padding:5px 10px;border-bottom:1px solid var(--ui-border);vertical-alig
 .pt tr:last-child td{border-bottom:none}
 .pt tr:hover td{background:var(--ui-surface-2)}
 .pattern-card .pattern-detail summary{cursor:pointer;color:var(--ui-muted);font-size:.7rem}.pattern-card .pattern-detail[open] summary{color:var(--ui-muted)}
-.pattern-overview{display:grid;gap:10px}.pattern-group{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;padding:12px 14px}.pattern-group>summary{cursor:pointer;list-style:none;color:var(--ui-text);font-size:.78rem;font-weight:700;letter-spacing:.04em}.pattern-group>summary::-webkit-details-marker{display:none}.pattern-group>summary::before{content:'＋';display:inline-block;width:18px;color:var(--ui-muted)}.pattern-group[open]>summary{margin-bottom:12px}.pattern-group[open]>summary::before{content:'−'}.pattern-group .ui-card-grid{margin-top:0}
-@media(max-width:540px){.tab-btn{padding:8px 10px;font-size:.72rem}}
+.pattern-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.pattern-group{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;padding:12px 14px}.pattern-group>summary{cursor:pointer;list-style:none;color:var(--ui-text);font-size:.78rem;font-weight:700;letter-spacing:.04em}.pattern-group>summary::-webkit-details-marker{display:none}.pattern-group>summary::before{content:'＋';display:inline-block;width:18px;color:var(--ui-muted)}.pattern-group[open]>summary{margin-bottom:12px}.pattern-group[open]>summary::before{content:'−'}.pattern-group .ui-card-grid{margin-top:0}
+.pt-scroll{max-width:100%;overflow-x:auto}
+.pt-scroll:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
+@media(max-width:540px){
+  .tab-btn{padding:8px 10px;font-size:.72rem}
+  .pt-scroll th:first-child,.pt-scroll td:first-child{position:sticky;left:0;z-index:1;background:var(--ui-bg)}
+  .pt-section .pt-scroll th:first-child,.pt-section .pt-scroll td:first-child{background:var(--ui-surface)}
+}
 """
 
 _TAB_JS = """

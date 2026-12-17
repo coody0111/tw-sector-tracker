@@ -26,7 +26,7 @@ import pandas as pd
 
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows
-from export.stock_chart import STOCK_CHART_CSS, STOCK_CHART_JS
+from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
@@ -1048,6 +1048,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .sc-spark-empty{display:block;margin-bottom:10px;font-size:.76rem;color:var(--ink-3);font-family:var(--serif)}
 .sc-sparkline{margin-bottom:10px;line-height:0}
 .sc-sparkline svg{width:100%;height:auto;display:block}
+
 .sc-roll{display:flex;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap}
 .sc-roll-item .lbl{color:var(--ink-3);margin-right:3px}
 .sc-chips{display:flex;gap:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap;color:var(--ink-3)}
@@ -1465,7 +1466,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{STOCK_CHART_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{STOCK_CHART_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1766,11 +1767,8 @@ function buildSparkline(pcts, dates, cls, volumes) {{
     + `<line x1="0" y1="${{mid}}" x2="${{totalW}}" y2="${{mid}}" stroke="var(--border)" stroke-width="1"/>${{priceBars}}${{volBars}}</svg></div>`;
 }}
 
-// 個股圖表只在第一次開啟個股詳情時載入；價格與成交量仍完全使用本專案資料。
-// 固定版本避免 CDN 的 breaking change 讓已產生的靜態頁突然失效。
-let _stockChart = null;
-let _stockChartResizeObserver = null;
 {STOCK_CHART_JS}
+
 // meta是CARD_META[name]，所有欄位都是Python端算好的數值/bool，不是使用者輸入，不用escHtml。
 function buildChipsSummary(meta) {{
   const rows = [];
@@ -2118,13 +2116,13 @@ function openStockCard(sid) {{
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
       <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
       <div class="sc-volume-row">${{volHtml}}${{volRatioHtml}}</div>
-      ${{stockChartShellHtml(escHtml(s.stock_name), true)}}
+      ${{stockKChartHTML(s.stock_name)}}
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
     </div>`;
   document.body.appendChild(backdrop);
   document.addEventListener('keydown', _stockCardEscHandler);
   const stockData = fetchStockChipsPayload(sid);
-  mountStockChart(s, stockData);
+  renderStockKChart(backdrop, {{s, payload:stockData}});
   // 籌碼摘要（大戶 8 週、外資／投信 20 日、融資）點開才讀 stocks/<代號>.json；讀不到退回今天的一行籌碼
   loadStockChipsMini(stockData, chipsHtml);
 }}

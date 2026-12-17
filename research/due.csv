@@ -1,0 +1,4 @@
+topic,due,action,report,done
+P1／P2／P3／P5 預先登記,2027-01-04,先查 6108、6141 是否停牌，再對答案。P1 依據籌碼，P2 籌碼與基本面一致，P3 大戶籌碼與基本面不一致，P5 依據崩跌週籌碼及基本面。,research/2026-11-09-chips-preregistration.md,
+結算規則,2027-01-22,收盤後查期交所 TXO 每日行情是否掛出 202702W1、202702F1。,docs/superpowers/specs/2026-12-16-settlement-calendar.md,
+大戶題,2027-12-01,確認集保資料滿 2 年後重跑大戶研究。,research/chips_backtests/bt_bigholder.py,

@@ -1,7 +1,7 @@
 """強勢股分點離場（規格 docs/superpowers/specs/2026-12-07-branch-exit.md）。純函式，不連網、不碰 DB。
 
 波段用官方行情（daily_prices）的 high／low／close；分點只用富邦前 15 買超／賣超（scrapers/fubon_branch.py）。
-門檻都沒回測，頁面標「觀察用、未回測」。
+回測比較與等級見 BACKTEST 引用的報表，不參與個股分類。
 """
 from datetime import date
 
@@ -17,6 +17,18 @@ MIN_UP_DAYS = 10             # 上漲段至少 10 個交易日
 EXIT_RATIO = 0.5             # 賣超 ≥ 先前累計買超的一半 → 離場
 STATUSES = ("離場", "減碼", "續抱", "進出不大")
 PERIODS = ("base", "rally", "after")
+
+# 取報表全部年份的差（百分點）與按月群集 t，依 ①③④② 排列。
+BACKTEST = {
+    "date": "2026-12-13", "days": 20, "report": "research/2026-12-13-branch-exit-backtest.md",
+    "rows": [
+        {"label": "底部收籌碼分點有 ≥1 家離場", "comparison": "之後 {days} 日比沒離場的",
+         "diff": -1.70, "t": -3.32, "grade": "可信"},
+        {"label": "底部收籌碼分點", "comparison": "離場比續抱", "diff": -1.90, "t": -2.78, "grade": "可信"},
+        {"label": "上漲段推升分點", "comparison": "離場比續抱", "diff": -3.71, "t": -2.94, "grade": "可信"},
+        {"label": "推升分點離場過半 vs 未過半", "diff": -1.07, "t": -1.19, "grade": "方向一致、沒證實"},
+    ],
+}
 
 
 def find_swing(px: pd.DataFrame) -> dict | None:
@@ -85,7 +97,7 @@ def _iso(d) -> str:
 def build_payload(swing: dict, ranges: dict, asof: date | None = None) -> dict:
     """ranges：{"base"|"rally"|"after": [列] 或 None（沒抓到）}。任何一段沒抓到 → error 版。"""
     head = {
-        "v": 1, "source": "富邦證券（非官方）",
+        "v": 1, "source": "富邦證券（非官方）", "backtest": BACKTEST,
         "low": {"date": _iso(swing["low_date"]), "price": round(swing["low"], 2)},
         "high": {"date": _iso(swing["high_date"]), "price": round(swing["high"], 2)},
         "gain": round(swing["gain"] * 100, 1), "from_high": round(swing["from_high"] * 100, 1),
@@ -96,3 +108,16 @@ def build_payload(swing: dict, ranges: dict, asof: date | None = None) -> dict:
     if any(ranges.get(k) is None for k in PERIODS):
         return {**head, "error": "分點資料暫時抓不到"}
     return {**head, **classify(ranges["base"], ranges["rally"], ranges["after"])}
+
+
+def exit_triggers(payload_branch) -> list:
+    """①③ 合併為底部一次，④ 推升一次。只看逐家分類，不使用過半比例。"""
+    if not payload_branch or payload_branch.get("error"):
+        return []
+    result = []
+    for kind in ("bottom", "pushers"):
+        brokers = [row["broker"] for row in payload_branch.get(kind) or []
+                   if row.get("status") == "離場" and row.get("broker")]
+        if brokers:
+            result.append({"kind": kind, "brokers": brokers})
+    return result

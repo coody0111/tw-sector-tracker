@@ -104,14 +104,61 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
     assert scd.publish(**kw)
     meta_path = out / "_meta.json"
     meta = _read(meta_path)
-    meta.pop("v", None)
+    meta["v"] = 2
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     stock_path = out / "2345.json"
-    stock_path.write_text('{"v":1}', encoding="utf-8")
+    stock_path.write_text('{"v":2}', encoding="utf-8")
 
     assert scd.publish(**kw)
-    assert _read(stock_path)["ohlcv"]
+    payload = _read(stock_path)
+    assert payload["v"] == _read(meta_path)["v"] == 3
+    assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
+    assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
+    assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]
     assert scd.publish(**kw) is False
+
+
+def test_week_and_month_use_adjusted_ohlc_and_unchanged_daily_bars(env):
+    db, _, out, kw = env
+    with duckdb.connect(str(db)) as con:
+        con.execute("DELETE FROM daily_prices WHERE stock_id='2345'")
+        con.execute("""INSERT INTO daily_prices VALUES
+            ('2345','2026-11-24',100,110,90,100,25,0),
+            ('2345','2026-11-25',50,52,48,50,30,0),
+            ('2345','2026-11-27',100,103,97,102,35,2)""")
+    kw["events_path"].write_text(
+        "stock_id,date,pre_close,ref,base,src\n"
+        "2345,2025-11-26,5,4,4,除權息\n"
+        "2345,2026-11-27,50,100,100,減資\n"
+        "2345,2026-11-25,100,40,50,除權息\n"
+        "2345,2026-11-30,102,1,1,變更面額\n"
+        "3596,2026-11-03,150,148,,上櫃除權息\n"
+        "3596,2026-11-26,150,75,75,變更面額\n", encoding="utf-8")
+    assert scd.publish(**kw)
+    p = _read(out / "2345.json")
+    assert not p.get("adj_missing")
+    assert p["wk"] == p["mo"] == [["2026-11-24", 100, 110, 90, 102, 90]]
+    assert p["ohlcv"][1] == ["2026-11-25", 50, 52, 48, 50, 30]
+    assert p["events"] == [["2026-11-25", "除", "除權息", 100, 40, 50],
+                           ["2026-11-27", "減", "減資", 50, 100, 100]]
+    other = _read(out / "3596.json")
+    assert other["events"] == [["2026-11-03", "除", "上櫃除權息", 150, 148, 148],
+                               ["2026-11-26", "面", "變更面額", 150, 75, 75]]
+
+
+def test_event_table_arrives_or_disappears_without_new_prices(env):
+    _, _, out, kw = env
+    assert scd.publish(**kw)
+    kw["events_path"].write_text("stock_id,date,pre_close,ref,src\n2345,2026-11-25,1600,800,除權息\n",
+                                 encoding="utf-8")
+    assert scd.publish(**kw)
+    p = _read(out / "2345.json")
+    assert p["wk"][-1] == ["2026-11-23", 799.5, 1602, 799, 1600, 25000]
+    assert p["events"] == [["2026-11-25", "除", "除權息", 1600, 800, 800]]
+    assert not scd.publish(**kw)
+    kw["events_path"].unlink()
+    assert scd.publish(**kw)
+    assert _read(out / "2345.json")["adj_missing"]
 
 
 def test_late_market_same_day_triggers_rerun(env):
@@ -199,7 +246,7 @@ def test_strong_stock_json_has_branch(env):
     swing = _make_strong(db)
     assert scd.publish(**kw) is True
     payload = _read(out / "2345.json")
-    assert payload["v"] == 2
+    assert payload["v"] == 3
     assert len(payload["ohlcv"]) == len(STRONG)
     b = payload["branch"]
     assert b["periods"]["rally"][1] == str(swing["high_date"])

@@ -342,3 +342,87 @@ def test_weekly_page_removed_from_nav_and_still_pushed():
     from export.ui_theme import NAV_PAGES
     assert "weekly.html" not in dict(NAV_PAGES)
     assert '"docs/weekly"' in inspect.getsource(m._push_html)        # 轉址頁與舊週報照樣推
+
+
+def _crash_fixture(n=220, close=96.):
+    days = pd.bdate_range(end="2026-07-17", periods=20)
+    weeks = pd.date_range(end=days[-1], periods=5, freq="7D")
+    prices, holders = [], []
+    for i in range(n):
+        sid = str(i+1000)
+        for day in days:
+            prices.append((sid, day, close if day==days[-1] else 100., 400., 1.))
+        for day in weeks:
+            holders.append((sid, day, "大戶<甲>", 10 + (i/100 if day==weeks[-1] else 0), 100000))
+    return (pd.DataFrame(prices, columns="stock_id date close volume adj".split()),
+            pd.DataFrame(holders, columns="stock_id date stock_name lv12_15_pct total_shares".split()))
+
+
+def test_crash_boundary_liquidity_share_change_and_sortable_sections():
+    from recommend.weekly_chips import crash_week_holders
+    px, sh = _crash_fixture()
+    day = px.date.max()
+    px.loc[px.stock_id=="1219","volume"] = 299
+    sh.loc[(sh.stock_id=="1218") & (sh.date==day), "total_shares"] = 100301
+    sh.loc[(sh.stock_id=="1217") & (sh.date==day), "total_shares"] = 100300
+    px.loc[px.stock_id=="1216","volume"] = 300
+    px.loc[(px.stock_id=="1216") & (px.date==day),"close"] = 100
+    result = crash_week_holders(px, sh, day)
+    ids = [r["stock_id"] for r in result["rows"]]
+    assert ids == [str(i) for i in range(1217,1195,-1)]
+    assert result["rows"][1]["turn20"] == 30000000
+    assert round(result["rows"][0]["cum4"],2) == 2.17
+    html = wg.weekly_section(_weekly(crash_week=result))
+    assert "方向一致、沒證實（崩跌週 8 週樣本）" in html and "大戶&lt;甲&gt;" in html
+    a, b = html.split('<details class="crash-rest">')
+    assert "1217" in a and "1198" in a and "1197" not in a and "1197" in b and "1196" in b
+    assert '<table>' in b and 'data-nosort' not in b
+    assert "崩跌週" not in wg.weekly_section(_weekly(crash_week=None))
+
+
+def test_crash_uses_adjusted_return_asof_and_ignores_noncrash():
+    from recommend.weekly_chips import crash_week_holders
+    px, sh = _crash_fixture(10, 96.01)
+    day = px.date.max()
+    assert crash_week_holders(px, sh, day) is None
+    px.loc[px.date==day, "close"] = 50
+    px.loc[px.date!=day, "adj"] = .5
+    assert crash_week_holders(px, sh, day) is None
+    px.loc[px.date==day, "close"] = 47
+    result = crash_week_holders(px, sh, day)
+    assert len(result["rows"]) == 1 and "1009" == result["rows"][0]["stock_id"]
+    assert crash_week_holders(px, sh, day + pd.Timedelta(days=1)) is None
+    assert crash_week_holders(px.iloc[0:0], sh, day) is None
+
+
+def test_weekly_db_path_is_asof_and_requires_event_table(tmp_path):
+    import duckdb
+    from recommend.weekly_chips import _crash_data
+    px, sh = _crash_fixture(12, 95.)
+    day = px.date.max()
+    names = sh[["stock_id", "stock_name"]].drop_duplicates()
+    ev = tmp_path / "events.csv"
+    with duckdb.connect(":memory:") as con:
+        con.execute("CREATE TABLE daily_prices AS SELECT * FROM px")
+        con.execute("CREATE TABLE shareholder AS SELECT * FROM sh")
+        assert _crash_data(con, names, day, ev) is None
+        ev.write_text("stock_id,date,pre_close,ref\n1001,2027-01-05,100,50\n")
+        result = _crash_data(con, names, day, ev)
+        assert result["pool"] == 12 and len(result["rows"]) == 2
+        ev.write_text("stock_id,date,pre_close,ref\n" + "".join(
+            f"{sid},{day.date()},100,95\n" for sid in names.stock_id))
+        assert _crash_data(con, names, day, ev) is None
+
+
+def test_capital_boundary_changes_crash_median_symmetrically():
+    from recommend.weekly_chips import crash_week_holders
+    px, sh = _crash_fixture(3, 95.)
+    day = px.date.max()
+    px.loc[(px.stock_id=="1000") & (px.date==day), "close"] = 100
+    for shares in (99700, 100300, 99699, 100301):
+        sh.loc[(sh.stock_id=="1002") & (sh.date==day), "total_shares"] = shares
+        result = crash_week_holders(px, sh, day)
+        if abs(shares-100000) == 300:
+            assert result and result["pool"] == 3 and result["rows"][0]["stock_id"] == "1002"
+        else:
+            assert result is None

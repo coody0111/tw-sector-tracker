@@ -1,6 +1,10 @@
 """族群熱度整合進族群績效（2026-11-02）：index 最上方的熱度區、推薦發布時只換那一段、舊 heat.html 轉址。"""
 import inspect
+import json
 
+import pytest
+
+from export import heat_section
 from export.heat_generator import generate, render
 from export.heat_section import END, START, patch_index, render_section
 
@@ -118,13 +122,52 @@ def test_brief_module_is_compact():
     brief = html[html.index('class="hx-brief"'):html.index('class="hx-wrap"')]
     lead = brief[:brief.index('class="hx-mv"')]
     assert "法人買超占比 50%" in lead
-    assert "+3.8%" not in lead                                   # 回測分級「沒有證據」，不放第一行（鐵律 8，12/14 Cody）
+    assert "回測" not in lead
     assert "進榜" in brief and "掉出" in brief and "#4 → #12" in brief
     how = brief[brief.index("<details"):brief.index("</details>")]
     assert "<summary" in how and "怎麼算" in how
-    for detail in ("3,000 萬", "還原價", "等權", "不計入熱度", "點欄位排序", "+3.8%", "11 個月", "沒有證據"):
+    for detail in ("3,000 萬", "還原價", "等權", "不計入熱度", "點欄位排序"):
         assert detail in how, detail                             # 技術細節收進「怎麼算」
     assert 'class="hx-note"' not in html                          # 舊的一整段說明拿掉
+
+
+@pytest.fixture
+def heat_grade_file(tmp_path, monkeypatch):
+    path = tmp_path / "heat_v2_grade.json"
+    monkeypatch.setattr(heat_section, "HEAT_GRADE_PATH", path, raising=False)
+    return path
+
+
+_GRADE_RESULT = {
+    "start": "2025-12-16", "end": "2026-06-21", "days": 123,
+    "top_mean": 4.21, "all_mean": 2.34, "excess_mean": 1.87,
+    "grade": "方向一致、沒證實", "t": 1.23, "first_half": 3.11, "second_half": 0.63,
+    "generated": "2026-12-16",
+}
+
+
+def test_backtest_summary_comes_from_grade_file(heat_grade_file):
+    heat_grade_file.write_text(json.dumps(_GRADE_RESULT), encoding="utf-8")
+    how = render_section(_heat()).split('<details class="hx-how">', 1)[1].split("</details>", 1)[0]
+    for text in ("2025-12-16", "2026-06-21", "123", "+4.21%", "+2.34%", "+1.87%",
+                 "方向一致、沒證實", "1.23", "+3.11%", "+0.63%"):
+        assert text in how
+    assert "+3.8%" not in how and "沒有證據" not in how
+
+
+@pytest.mark.parametrize("result", [None, "{", "[]", json.dumps({**_GRADE_RESULT, "top_mean": None}),
+                                    json.dumps({key: value for key, value in _GRADE_RESULT.items() if key != "grade"})])
+def test_backtest_summary_absent_without_usable_result(heat_grade_file, result):
+    if result is not None:
+        heat_grade_file.write_text(result, encoding="utf-8")
+    html = render_section(_heat())
+    assert '<li>回測' not in html
+    assert "怎麼算" in html and "不計入熱度" in html
+
+
+def test_no_old_hard_coded_backtest_numbers_in_renderer():
+    source = inspect.getsource(heat_section)
+    assert "3.8%" not in source and "1.4%" not in source
 
 
 def test_section_has_no_side_padding():

@@ -99,14 +99,36 @@ def _margin(w: dict) -> str:
             f'{_pairs("融資增加", w["margin_up"], "融資減少", w["margin_down"], "chg", "+,d")}')
 
 
+def _crash_list(data):
+    if not data:
+        return ""
+    from recommend.weekly_chips import CRASH_GRADE
+    grade = CRASH_GRADE
+    rows = [f'<th>{_e(r["stock_id"])} {_e(r["stock_name"])}</th>'
+            f'<td class="r">{r["lv12_15_pct"]:.2f}%</td>{_signed(r["cum4"])}'
+            f'<td class="r" data-v="{r["turn20"]}">{r["turn20"]/10000:,.0f}</td>'
+            for r in data["rows"]]
+    head = ["個股", "大戶持股", "4 週增幅（百分點）", "20 日均成交值（萬）"]
+    more = (f'<details class="crash-rest"><summary style="cursor:pointer;min-height:44px;padding:12px 0">其餘 {len(rows)-20} 檔</summary>'
+            f'{_table(head, rows[20:])}</details>') if len(rows) > 20 else ""
+    return (f'<div class="crash-week"><h3 class="sub">崩跌週大戶增幅前 10%<br>'
+            f'{_e(grade["grade"])}（崩跌週 {grade["weeks"]} 週樣本）</h3>'
+            f'<p class="note">截至集保日，{data["pool"]} 檔的 5 日還原報酬中位數 {data["median_pct"]:.2f}%。'
+            '大戶持有超過 400 張。股本週變動不超過 0.3%，20 日均成交值至少 3,000 萬元。'
+            f'回測日期 {_e(grade["date"])}。</p>'
+            f'{_table(head, rows[:20]) if rows else "無符合條件的股票"}{more}</div>')
+
+
 def weekly_section(w: dict) -> str:
     """集保資料日那份每日報告的「本週籌碼」段落（指數放在大盤段落，這裡不重複）。"""
+    scope = "上述" if w.get("crash_week") else ""
     points = "".join(f"<li>{_e(p)}</li>" for p in w["points"])
     return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼</h2>'
             f'<ul class="points">{points}</ul>{_futures(w)}{_maintenance(w["maintenance"])}{_big(w)}{_margin(w)}'
             '<p class="note">指數與融資從本週一起算，大戶是集保資料日對上一個資料日。'
-            '融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。排行沒有過濾流動性，'
-            '小型股可能因為總股數少而變動較大。本段只描述籌碼變化，沒有回測過是否能當買賣依據。</p></section>')
+            f'融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。{scope}排行沒有過濾流動性，'
+            '小型股可能因為總股數少而變動較大。本段只描述籌碼變化，沒有回測過是否能當買賣依據。</p>'
+            f'{_crash_list(w.get("crash_week"))}</section>')
 
 
 def legacy_section(day: str) -> str:

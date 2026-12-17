@@ -7,12 +7,14 @@
 2026-12-03 Cody「重複的東西不要再造」：原本下方另有一張「族群漲幅」表（今日／3／5／7／14／21 日），跟這張的 5／21 日重疊、
 算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
 展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
+import json
 from datetime import date
 from html import escape
 from math import isfinite
 from pathlib import Path
 
 START, END = "<!--heat-section:start-->", "<!--heat-section:end-->"
+HEAT_GRADE_PATH = Path(__file__).resolve().parents[1] / "research" / "results" / "heat_v2_grade.json"
 
 HEAT_SECTION_CSS = r"""
 .hx{margin:0 0 8px;padding:0 0 8px}
@@ -180,16 +182,37 @@ HOW = ('<details class="hx-how"><summary>怎麼算</summary><ul>'
        '<li>用中位數：一兩檔大漲股拉不動整個族群。每晚籌碼到齊後算一次。</li>'
        '<li>今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。</li>'
        '<li>外資變化、大戶週增只顯示，不計入熱度。</li>'
-       '<li>點欄位排序，點族群名稱看成員。</li>'
-       # 2026-12-14 用 research.verdict 重算：熱度要集保股本算市值，資料 2025-12-12 才有；前半多賺、後半沒有 → 沒有證據（鐵律 8）
-       '<li>回測（2025-12～2026-11，只有 11 個月）：熱度前 20% 的族群之後 20 天平均 +3.8%（全部族群 +1.4%），'
-       '但 2026 下半年沒有優勢，分級「沒有證據」，參考就好。</li></ul></details>')
+       '<li>點欄位排序，點族群名稱看成員。</li>')
+
+
+def _backtest_item() -> str:
+    def finite(value):
+        return type(value) in (int, float) and isfinite(value)
+
+    try:
+        result = json.loads(HEAT_GRADE_PATH.read_text(encoding="utf-8"))
+        start, end, _ = [date.fromisoformat(result[key]) for key in ("start", "end", "generated")]
+        days, grade = result["days"], result["grade"]
+        top, overall, excess = [result[key] for key in ("top_mean", "all_mean", "excess_mean")]
+        t, first, second = [result[key] for key in ("t", "first_half", "second_half")]
+        if (start > end or type(days) is not int or days < 1 or not isinstance(grade, str) or not grade.strip()
+                or not all(finite(v) for v in (top, overall, excess))
+                or not all(v is None or finite(v) for v in (t, first, second))):
+            return ""
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        return ""
+
+    cluster_t = "—" if t is None else f"{t:+.2f}"
+    return (f'<li>回測（{start}～{end}，{days:,} 個樣本日）：熱度前 20% 的族群之後 20 日平均 {_signed(top, nd=2)}，'
+            f'全部族群 {_signed(overall, nd=2)}，超額 {_signed(excess, nd=2)}。'
+            f'前半超額 {_signed(first, nd=2)}，後半 {_signed(second, nd=2)}，按月群集 t {cluster_t}，'
+            f'分級「{_e(grade)}」。</li>')
 
 
 def _brief(heat: dict, sectors: list) -> str:
     lead = ('<p class="hx-lead"><b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
             '</p>')
-    return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}</div>'
+    return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}{_backtest_item()}</ul></details></div>'
 
 
 def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False) -> str:

@@ -10736,3 +10736,39 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（發佈後照樣跑 `refresh_page_shell.py`）
+
+## [2026-12-17] 報告 - 頁首搜尋：本機開檔（file://）說明並連到網站
+
+驗 commit 0b5b490c。做法：master（1aee3519）`docs/` 複製兩份到 scratchpad，故意放在不好處理的路徑：
+`…/my folder/tw-sector-tracker/docs`（含空白）和 `…/中文/台股/docs`（中文）。用 debug（= dev）程式跑
+`scripts/refresh_page_shell.py --docs`：「換好 47 頁，換不了 0 頁」。headless Chrome 用 file:// 直接開。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. 連結不會帶 `#` 後面那段，例如本機的 `chips.html#stock=2330`，會連到網站的 `chips.html`。到網站後得再搜尋一次，小事。
+2. 提醒（不是這次的問題）：file:// 開的頁面，其他要 fetch 的東西（例如結算條）也一樣讀不到。
+   Developer 在交接單也提到這點。這次 Cody 選了改用網站開，所以不用處理。
+
+### ✅ 驗證通過
+- 全套 pytest：1450 passed, 1 skipped（含 2 個新測試：file:// 說明、`SITE_URL` 跟 `notifications/stock_lookup.py` 一致）。
+- **file:// 開全部 47 頁 × 兩種路徑 = 94 次**：打「凌華」都顯示「這是電腦裡的檔案，瀏覽器不讓它讀股票清單，搜尋請開網站」。
+  連結都是網站上的同一頁，路徑有空白、有中文都對，例如：
+  - `reports/2026-11-02.html` → `https://coody0111.github.io/tw-sector-tracker/reports/2026-11-02.html`
+  - `index.html` → `…/tw-sector-tracker/index.html`
+  - 這 47 個網站網址我逐一實際請求，全部 HTTP 200，沒有死連結。
+- **真的用滑鼠點**：
+  - 點搜尋框（還沒打字）就出現說明，打字或刪光字都還在
+  - 點「開網站」→ 導到 `https://coody0111.github.io/tw-sector-tracker/index.html`
+- **鍵盤**：Esc 收起；按 Tab 會跳到「開網站」連結，說明不會被收掉。
+- **外觀**：寬 1440、390 截圖都在搜尋框正下方，沒有橫向捲動（390 寬：left 12／right 378）。
+- **網站（http）上沒變**：同一套瀏覽器測試（三頁 × 兩寬的各種輸入、注音組字、載入中各情況、鍵盤）
+  結果跟上一版驗證完全相同，沒有 console 錯誤。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（發佈後照樣跑 `refresh_page_shell.py`）

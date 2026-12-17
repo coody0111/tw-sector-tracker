@@ -42,6 +42,19 @@ function saveMacdParams(params) {
   try { localStorage.setItem(MACD_STORAGE_KEY, JSON.stringify(params)); } catch (error) { /* 無痕模式存不了就只套用這次 */ }
 }
 
+// 顏色照 TradingView MACD 預設（2026-12-17 Cody：「1 跟 2 都照 TradingView 改」）：
+// DIF 藍、訊號線橘；柱子四色＝正且變大／正且變小／負且往上（縮小）／負且往下（擴大）
+const MACD_COLORS = Object.freeze({
+  dif: '#2962FF', signal: '#FF6D00',
+  growAbove: '#26A69A', fallAbove: '#B2DFDB', growBelow: '#FFCDD2', fallBelow: '#FF5252',
+});
+// TradingView 的判斷：比前一根大叫 grow；第一根沒有前一根，算 fall
+function macdBarColor(osc, prevOsc) {
+  const rising = Number.isFinite(prevOsc) && prevOsc < osc;
+  if (osc >= 0) return rising ? MACD_COLORS.growAbove : MACD_COLORS.fallAbove;
+  return rising ? MACD_COLORS.growBelow : MACD_COLORS.fallBelow;
+}
+
 // 每根回 {dif, macd, osc}；訊號線算不出來的暖機段回 null（不畫不準的值）。OSC = DIF − MACD（不乘 2）。
 function computeMacd(closes, fast = 12, slow = 26, signal = 9) {
   const ef = macdEma(closes, fast), es = macdEma(closes, slow);

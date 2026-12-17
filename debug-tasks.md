@@ -8862,3 +8862,25 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 320／375／390／768／1440 不左右捲動，375 以上一行，名稱跟數字不拆開
 - [ ] 驗過可發佈，並換新首頁（照 12-16 的方式，或等排程）
+
+## [2026-12-17] MACD 顏色照 TradingView
+
+### 改了什麼
+- Cody 12-17：「1 跟 2 都照 TradingView 改」。1＝柱子四色，2＝線的顏色。規格補在 spec 最下面。
+- 異動檔案：export/macd_js.py、export/index_generator.py、tests/test_macd.py、tests/test_index_generator.py、spec
+  - `macd_js.py`：新增 `MACD_COLORS`、`macdBarColor(osc, prevOsc)`。比前一根大叫 grow，沒有前一根算 fall，跟 TradingView 一樣。
+  - 圖：DIF 藍實線、訊號線橘實線（原本白實線、灰虛線）。
+  - 柱子顏色用全歷史算好再切區間，區間第一根也看得到前一根。
+  - 拿掉沒用到的 `downColor`。
+- ⚠️ 正綠負紅，跟網站 K 線紅漲綠跌相反。這是 Cody 指定照 TradingView，我會在回報裡再跟他確認。
+
+### 實際產出
+- 首頁副本＋真的 stocks：6166、8299 在 1440，6166 在 375，截圖都是藍／橘線＋四色柱，數字不變。
+  - 8299：DIF −46.11、MACD −33.33、OSC −12.78，跟 TradingView 群聯一樣。
+  - 不左右捲動，console 沒錯誤。
+- 全套 pytest 全過。
+
+### 請 Debugger 驗證
+- [ ] 四色規則跟 TradingView 一致（含區間第一根、暖機後第一根）；線色正確
+- [ ] 數字、參數、手機版沒退步
+- [ ] 驗過可發佈＋換新首頁

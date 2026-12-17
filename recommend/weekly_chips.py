@@ -3,13 +3,14 @@
 2026-12-06 Cody：不再單獨出頁，併進集保資料日那份每日報告的「本週籌碼」段落（export/weekly_chips_generator.weekly_section）。
 融資維持率是估計值（docs/adr/0002-margin-maintenance-ratio-is-an-estimate.md），融資與大戶都是股票池合計。"""
 import json
+import logging
 from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from recommend.data import DB_PATH, UNIVERSE_PATH
+from recommend.data import DB_PATH, UNIVERSE_PATH, EVENTS_PATH, adj_multiplier, event_factors
 from screener.data_integrity import market_day_complete
 
 FUTURES_PATH = Path("data/futures_daily.csv")
@@ -154,11 +155,64 @@ def highlights(w: dict) -> list:
     return [first, "｜".join(second)]
 
 
+# 待開發.md 12-15，bt_bigholder.py (c) 崩跌週。桌電重跑後依實際結果更新。
+CRASH_GRADE = {"date": "2026-12-15", "grade": "方向一致、沒證實", "weeks": 8}
+CRASH_TURNOVER = 30_000_000
+
+
+def crash_week_holders(prices: pd.DataFrame, shareholders: pd.DataFrame, day):
+    """同 bt_bigholder.py 的資料日母體，不以事後是否有報酬篩選當週股票。"""
+    if prices.empty or shareholders.empty:
+        return None
+    day = pd.Timestamp(day)
+    px = prices[prices.date <= day].sort_values(["stock_id", "date"]).copy()
+    sh = shareholders[(shareholders.date <= day) & (shareholders.total_shares > 0)].sort_values(
+        ["stock_id", "date"]).copy()
+    adjusted = px.close * px.adj
+    px["wret"] = adjusted / adjusted.groupby(px.stock_id).shift(5) - 1
+    turnover = px.volume * px.close * 1000
+    px["turn20"] = turnover.groupby(px.stock_id).transform(lambda s: s.rolling(20).mean())
+    g = sh.groupby("stock_id")
+    sh["cum4"] = sh.lv12_15_pct - g.lv12_15_pct.shift(4)
+    sh["share_chg"] = (sh.total_shares / g.total_shares.shift(1) - 1).abs()
+    pool = sh[(sh.date == day) & (sh.share_chg <= .003)].merge(
+        px[(px.date == day) & (px.turn20 >= CRASH_TURNOVER)], on=["stock_id", "date"])
+    median = pool.wret.median()
+    if pd.isna(median) or median > -.04:
+        return None
+    top = pool[pool.cum4.rank(pct=True, method="average") > .9].sort_values(
+        ["cum4", "stock_id"], ascending=[False, True])
+    return {"median_pct": float(median * 100), "pool": len(pool),
+            "rows": top[["stock_id", "stock_name", "lv12_15_pct", "cum4", "turn20"]].to_dict("records")}
+
+
+def _crash_data(con, uni, day, events_path):
+    """只取資料日以前的資料，事件表讀不到時不拿原始價判斷崩跌。"""
+    try:
+        events = pd.read_csv(events_path, dtype={"stock_id": str})
+        sh = con.execute("SELECT stock_id, date, lv12_15_pct, total_shares FROM shareholder "
+                         "WHERE date <= ? AND total_shares > 0 QUALIFY "
+                         "row_number() OVER (PARTITION BY stock_id ORDER BY date DESC) <= 5", [day]).df()
+        px = con.execute("SELECT stock_id, date, close, volume FROM daily_prices WHERE date <= ? "
+                         "QUALIFY row_number() OVER (PARTITION BY stock_id ORDER BY date DESC) <= 21 "
+                         "ORDER BY stock_id, date", [day]).df()
+        sh["date"] = pd.to_datetime(sh.date)
+        px["date"] = pd.to_datetime(px.date)
+        events = events[pd.to_datetime(events.date) <= pd.Timestamp(day)]
+        px["adj"] = adj_multiplier(px, event_factors(events, px))
+        return crash_week_holders(px, sh.merge(uni[["stock_id", "stock_name"]], on="stock_id"), day)
+    except (OSError, duckdb.Error, KeyError, ValueError, TypeError) as exc:
+        logging.getLogger(__name__).warning("崩跌週資料不足，本輪略過：%s", exc)
+        return None
+
+
 def build_weekly(day: str, indices: list, futures: dict | None, futures_prev: dict | None, sectors: list,
-                 db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH) -> dict:
+                 db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH,
+                 events_path: str = EVENTS_PATH) -> dict:
     uni = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig")[["stock_id", "stock_name", "meta_sector", "exchange"]]
     con = duckdb.connect(db_path, read_only=True)
     try:
+        crash_week = _crash_data(con, uni, day, events_path)
         holders = con.execute("SELECT stock_id, lv12_15_pct, week_chg, streak FROM shareholder WHERE date = ?", [day]).df()
         margin = con.execute("SELECT stock_id, sum(margin_change) AS chg FROM margin WHERE date >= ? AND date <= ? GROUP BY 1",
                              [_monday(day), day]).df()
@@ -191,4 +245,4 @@ def build_weekly(day: str, indices: list, futures: dict | None, futures_prev: di
         "margin_up": move(margin[margin["chg"] > 0].nlargest(TOP_MARGIN, "chg")),
         "margin_down": move(margin[margin["chg"] < 0].nsmallest(TOP_MARGIN, "chg")),
     }
-    return {**report, "points": _points(report)}
+    return {**report, "points": _points(report), "crash_week": crash_week}

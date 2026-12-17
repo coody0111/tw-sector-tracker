@@ -336,3 +336,31 @@ def test_header_search_exact_name_first():
 await listeners.focus();
 await type('南亞'); assert.deepEqual(results.children.map(c=>c.textContent),['1303 南亞','2408 南亞科']);
 """)
+
+
+def test_header_search_fullwidth_and_code_plus_name():
+    """2026-12-17 Cody：「查詢股票又跑掉了」搜不到。實測線上：全形數字「２３３０」（注音輸入法全形模式）、
+    貼上結果文字「6166 凌華」都顯示找不到 → 全形轉半形、「代號＋股名」也算。"""
+    _run_header_search("", r"""data['工業電腦']=[{stock_id:'6166',name:'凌華'},{stock_id:'2330',name:'台積電'}];
+await listeners.focus();
+const texts=()=>results.children.map(c=>c.textContent);
+await type('２３３０'); assert.deepEqual(texts(),['2330 台積電']);
+await type('６１'); assert.deepEqual(texts(),['6108 競國','6166 凌華']);
+await type('6166 凌華'); assert.deepEqual(texts(),['6166 凌華']);
+await type('6166凌'); assert.deepEqual(texts(),['6166 凌華']);
+await type('２３３０　台積電'); assert.deepEqual(texts(),['2330 台積電']);
+await type('6166 台積電'); assert.equal(results.children.length,0);
+assert.equal(status.textContent,'找不到符合的股票或族群');
+""")
+
+
+def test_header_search_says_loading_before_index_arrives():
+    """2026-12-17：首頁大，股票清單要幾秒才到；這段時間打字原本什麼都不顯示，看起來像壞了 → 顯示載入中。"""
+    _run_header_search("", r"""let release; const gate=new Promise(r=>release=r);
+const realFetch=global.fetch; global.fetch=async url=>{await gate; return realFetch(url);};
+input.value='凌華'; const pending=listeners.input();
+assert.equal(status.hidden,false); assert.equal(status.textContent,'股票清單載入中…');
+data['工業電腦']=[{stock_id:'6166',name:'凌華'}];
+release(); await pending;
+assert.deepEqual(results.children.map(c=>c.textContent),['6166 凌華']); assert.equal(status.hidden,true);
+""")

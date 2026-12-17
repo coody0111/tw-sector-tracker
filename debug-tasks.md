@@ -9206,3 +9206,50 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 原 4 紅與 4 控制，另核對完整量價去重、缺欄不阻斷兩頁、週報缺事件欄位、股本正負 0.3% 與超界、中位數及排序回歸。請獨立追加並提交報告，確認 3b 是否可結案。
 - [ ] 桌電收進時交桌電 Debugger 重驗 main.py 資料流程、正式資料與 E 研究等級，重產後確認 master 全 docs 含存檔頁首。不得推送。
+
+## [2026-12-18] 合筆電：第一批小修＋日週月 K＋提醒 3a/3b（merge be7610e4）
+
+### 改了什麼
+- `git merge origin/laptop`（32 個筆電 commit）。筆電 6 則交接，筆電 Debugger 的最後結論都是 ✅；中途的 🔴 都修了並複驗過。
+  規格：`docs/superpowers/specs/2026-12-16-batch1-small-fixes.md`、`2026-12-16-batch2-day-week-month-k.md`、`2026-12-16-batch3-alerts.md`
+- 有 7 個衝突，處理方式：
+  - `bug-reports.md`、`debug-tasks.md`、`待開發.md`：兩邊都保留。
+  - **K 線圖**：只保留 `export/stock_chart_js.py`，刪掉桌電的 `export/stock_chart.py`。
+    - 介面用筆電的：`stockKChartHTML`、`renderStockKChart(root, …)`、日／週／月 K、除／減／面標記。
+    - 加回桌電的功能：MACD、參數面板、同一頁的圖參數一起換、自選股一頁多張圖（`{ids:false}`＋`keep`）。
+  - **MACD 跟著週期算**（12-18 Cody 選建議）：日 K 原始價、週／月 K 還原價，都先拿該週期全部資料暖機。月 K 根數不夠時寫「資料不足」。
+  - `watchlist_generator.py`：筆電的分點離場按需讀取，加上桌電的 K 棒＋籌碼摘要，都保留。
+  - 測試：MACD 跟日週月 K 的斷言合在同一支。新增「週 K 夠長 → MACD 跟 computeMacd(週收盤) 一模一樣」「週／月只有 1 根 → 資料不足」。
+    筆電的 `test_exit_badges_match_python_and_ignore_missing_json` 加上 `encoding="utf-8"`（Windows cp950 下會解碼失敗，筆電是 Mac 所以沒踩到）。
+- `docs/` 的 html／json 是筆電合 master 帶進來的排程產出，都是 master 已經有的版本，沒有衝突，照合併結果保留。
+- 盤點：K 線只有一份程式。首頁、籌碼頁、自選股三頁都嵌同一份（測試 `test_index_and_watchlist_share_one_stock_chart` 涵蓋 3 個產生器）。
+
+### 資料來源相關
+- 筆電新增：日週月 K（`processors/kline_periods.py`、`export/stock_chips_data.py` 寫進 `docs/stocks/<代號>.json` 的 wk／mo／events）、
+  出場提醒、到期提醒、Telegram 自選（`data/watchlist.csv`）、平台突破標記、崩跌週名單。
+  資料都從 DB／官方事件表 `data/corporate_events.csv` 讀，沒有 FinMind／yfinance（`test_data_source_boundary` 通過）。
+- **筆電的 data/ 是另一份**，筆電報告裡寫的「桌電交接／未驗」要用桌電的 DB 驗。
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（我這邊 1491 passed、1 skipped）
+- [ ] 用桌電真 DB 唯讀產 `docs/stocks/*.json`（`stock_chips_data.publish(..., out_dir=暫存)`），抽一檔手算一根週 K 的還原開高低收，再算一次週 K MACD 對答案
+- [ ] 首頁彈窗、籌碼頁、自選股（兩張卡以上）：日／週／月切換、MACD 數字、參數同步、標記、390px 沒有橫向捲動
+- [ ] 筆電報告的「桌電交接」項：
+  - 出場提醒、到期提醒、晨報、Telegram 自選指令在桌電排程流程的行為（`main.py`、`scripts/run_scheduled.py`、`scripts/telegram_bot.py`）
+  - 推薦發布流程缺欄時的上游限制（筆電 3b 複驗報告寫的）
+- [ ] 上市／上櫃資料來源沒有混用；每日流程跟回補沒有互相覆蓋
+
+### 實際產出（桌電真 DB 唯讀，寫在 scratchpad）
+- `stock_chips_data.publish(master data/screener.db, stock_universe.csv, corporate_events.csv, out_dir=scratch)`：寫出 1043 檔。
+  2330：ohlcv 242 根、wk 52 根、mo 13 根；events 前三筆是 2026-03-17／06-11／09-16 除權息（事件前收盤 1845／2255／2385）。
+- 頁面怎麼產的：首頁是線上 index.html 換成新的圖表程式；自選股是新程式產模板，再填線上資料；籌碼頁的個股區讀真 json。
+  用 Chrome 無頭跑 1440 和 390 兩種寬度，JS 錯誤 0：
+  - 首頁 2330 日 K：`MACD(12,26,9)  DIF -61.52  MACD -52.57  OSC -8.95`（跟線上一樣）
+  - 首頁 2330 週 K：`DIF -17.58  MACD 39.99  OSC -57.58`，說明列「還原價 · 1 年 · 最後一根：本週進行中」
+    - 另外用 Python 拿 json 的 wk 收盤獨立算 EMA12／26／9，得到 −17.58／39.99／−57.58，完全一樣。
+  - 首頁 2330 月 K：`MACD(12,26,9)  資料不足`
+  - 籌碼頁 6669：日 K `DIF -74.57 MACD -94.37 OSC 19.80`，週 K `DIF -61.02 MACD 19.50 OSC -80.53`
+  - 自選股 2330＋6669：兩張卡都有 K 棒、籌碼摘要、分點離場區塊。第一張切週 K 後第二張仍停在日 K（各卡獨立）。390px 沒有橫向捲動。
+
+### 特別注意
+- 發佈後 `docs/stocks/*.json` 要等下一輪收盤／推薦發布才會帶 wk／mo／events。在那之前，線上的週 K、月 K 按鈕是 disabled，這是預期行為。

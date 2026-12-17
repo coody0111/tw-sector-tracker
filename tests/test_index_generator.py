@@ -1663,7 +1663,16 @@ async function run() {
   assert.equal(written.osc.length, 180); assert.equal(written.dif.length, 180); assert.equal(written.signal.length, 180);
   assert.deepEqual(written.dif.map(p=>p.time), written.ohlc.map(p=>p.time));
   assert.ok(written.dif.every(p=>Number.isFinite(p.value)));
-  assert.ok(written.osc.every(p=>p.color === (p.value >= 0 ? '--ui-up' : '--ui-down')));
+  // 柱子照 TradingView 四色：看前一根（區間第一根也看全歷史的前一根）；線是藍／橘
+  const tv = {growAbove:'#26A69A', fallAbove:'#B2DFDB', growBelow:'#FFCDD2', fallBelow:'#FF5252'};
+  written.osc.forEach((p, i) => {
+    if (i === 0) return;
+    const prev = written.osc[i-1].value, up = prev < p.value;
+    assert.equal(p.color, p.value >= 0 ? (up ? tv.growAbove : tv.fallAbove) : (up ? tv.growBelow : tv.fallBelow));
+  });
+  assert.ok(Object.values(tv).includes(written.osc[0].color));
+  assert.equal(written.difOptions.color, '#2962FF'); assert.equal(written.signalOptions.color, '#FF6D00');
+  assert.equal(written.signalOptions.lineStyle, undefined);
   assert.equal(written.macdHeight, 110);
   assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF\u00a0-?[0-9.]+  MACD\u00a0/);
   assert.equal(legend.style.top, '304px');

@@ -117,3 +117,13 @@ def test_custom_params_match_python():
         assert (a is None) == (b is None)
         if b:
             assert a["dif"] == pytest.approx(b["dif"]) and a["osc"] == pytest.approx(b["osc"])
+
+
+def test_bar_colors_follow_tradingview_rule():
+    """2026-12-17 Cody：柱子照 TradingView 四色。正且比前一根大＝深綠、正但變小＝淺綠、負但往上＝淺紅、負且往下＝深紅；
+    第一根沒有前一根算 fall（TradingView 一樣）。"""
+    got = _node_eval("[macdBarColor(2,1), macdBarColor(1,2), macdBarColor(-1,-2), macdBarColor(-2,-1),"
+                     " macdBarColor(0,-1), macdBarColor(1, undefined), macdBarColor(-1, undefined), MACD_COLORS]")
+    *bars, colors = got
+    assert bars == ["#26A69A", "#B2DFDB", "#FFCDD2", "#FF5252", "#26A69A", "#B2DFDB", "#FF5252"]
+    assert colors["dif"] == "#2962FF" and colors["signal"] == "#FF6D00"

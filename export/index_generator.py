@@ -1912,16 +1912,13 @@ async function mountStockChart(s, stockData) {{
     volumes.priceScale().applyOptions({{scaleMargins: {{top: 0.78, bottom: 0}}}});
     const volumeColor = color('--ink-2');
     const upColor = color('--ui-up');
-    const downColor = color('--ui-down');
     // MACD 子圖（pane 1）：只畫線跟數字，不標交叉（spec 2026-12-16-macd.md）
     const lineOpts = {{lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false}};
     const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {{
       priceLineVisible: false, lastValueVisible: false, priceFormat: {{type: 'price', precision: 2, minMove: 0.01}},
     }}, 1);
-    const difSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: color('--ink')}}, 1);
-    const sigSeries = chart.addSeries(LightweightCharts.LineSeries, {{
-      ...lineOpts, color: color('--ink-2'), lineStyle: LightweightCharts.LineStyle.Dashed,
-    }}, 1);
+    const difSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: MACD_COLORS.dif}}, 1);
+    const sigSeries = chart.addSeries(LightweightCharts.LineSeries, {{...lineOpts, color: MACD_COLORS.signal}}, 1);
     const macdPane = chart.panes()[1];
     if (macdPane) macdPane.setHeight(window.matchMedia('(max-width:820px)').matches ? 90 : 110);
     const macdLegend = document.getElementById('stockMacdLegend');
@@ -1967,12 +1964,15 @@ async function mountStockChart(s, stockData) {{
         color: volumeColor,
       }})));
       // MACD 用全部歷史算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
-      const macdRows = macdReady
-        ? computeMacd(points.map(point => point.close), macdParams.fast, macdParams.slow, macdParams.signal)
-            .slice(-visible.length || points.length) : [];
-      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i] || null}}));
-      oscSeries.setData(macdVisible.map(({{time, row}}) => row
-        ? {{time, value: row.osc, color: row.osc >= 0 ? upColor : downColor}} : {{time}}));
+      // 柱子顏色要看前一根，所以用全部歷史算好顏色再切（區間第一根也看得到前一根）
+      const macdAll = macdReady
+        ? computeMacd(points.map(point => point.close), macdParams.fast, macdParams.slow, macdParams.signal) : [];
+      const barColors = macdAll.map((row, i) => row ? macdBarColor(row.osc, macdAll[i - 1]?.osc) : null);
+      const keep = rows => rows.slice(-visible.length || points.length);
+      const macdRows = keep(macdAll), macdBarColors = keep(barColors);
+      const macdVisible = visible.map((point, i) => ({{time: point.time, row: macdRows[i] || null, color: macdBarColors[i]}}));
+      oscSeries.setData(macdVisible.map(({{time, row, color: barColor}}) => row
+        ? {{time, value: row.osc, color: barColor}} : {{time}}));
       difSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.dif}} : {{time}}));
       sigSeries.setData(macdVisible.map(({{time, row}}) => row ? {{time, value: row.macd}} : {{time}}));
       lastMacd = macdVisible.length ? macdVisible[macdVisible.length - 1].row : null;

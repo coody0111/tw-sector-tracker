@@ -24,8 +24,9 @@ from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4                               # 4：週／月 K 加 MACD 暖機收盤（wk_warm／mo_warm）
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
+WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
 _SAFE_ID = re.compile(r"^[0-9A-Za-z]{1,10}$")    # 股號直接當檔名，先擋怪字元
@@ -150,17 +151,36 @@ def _markers_by_stock(events, price_day: str | None) -> dict:
     return markers
 
 
+def _warmup_start(day: date) -> tuple[date, date]:
+    """暖機從 WARMUP_YEARS 年前那個月的 1 號起算；查詢從那天所在的週一開始，週 K 每根都是整週。"""
+    month1 = date(day.year - WARMUP_YEARS, day.month, 1)
+    return month1 - timedelta(days=month1.weekday()), month1
+
+
+def _split_periods(bars: list, cutoff: date, period_start) -> tuple[list, list]:
+    """期間開始日（週一／1 號）在 cutoff 之後的顯示；之前的只留收盤給 MACD 暖機。
+    第一根顯示的因此是完整的一週／一月（12-18 Debugger 🟡2）；上市不到 1 年的第一根照樣顯示。"""
+    shown = [bar for bar in bars if period_start(date.fromisoformat(bar[0])) >= cutoff]
+    warm = [round(bar[4], 4) for bar in bars[:len(bars) - len(shown)]]
+    if not shown and bars:          # 整段都在 cutoff 前（停牌很久）：至少顯示最後一根
+        shown, warm = bars[-1:], warm[:-1]
+    return shown, warm
+
+
 def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
-    """同一批有效日 K。日線保留原始行情，週月線先按日還原再彙總。"""
+    """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
+    last = date.fromisoformat(price_day)
+    cutoff = date(last.year - 1, last.month, last.day) if (last.month, last.day) != (2, 29) else date(last.year - 1, 2, 28)
+    query_from, month1 = _warmup_start(last)
     rows = con.execute(
         """SELECT stock_id, date, open, high, low, close, volume
            FROM daily_prices
-           WHERE date >= CAST(? AS DATE) - INTERVAL '1 year'
+           WHERE date >= CAST(? AS DATE)
              AND isfinite(open) AND isfinite(high) AND isfinite(low) AND isfinite(close)
            ORDER BY stock_id, date""",
-        [price_day],
+        [query_from],
     ).fetchall()
     if not rows:
         return {}
@@ -176,7 +196,11 @@ def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
         days = [row[1:] for row in group]
         end = start + len(days)
         wk, mo = period_bars(days, factors[start:end])
-        by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days], "wk": wk, "mo": mo}
+        mo = [bar for bar in mo if bar[0] >= month1.isoformat()]          # 查詢起點前半個月不完整
+        wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()))
+        mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1))
+        by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days if day >= cutoff],
+                         "wk": wk, "mo": mo, "wk_warm": wk_warm, "mo_warm": mo_warm}
         start = end
     return by_stock
 
@@ -232,7 +256,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
                               *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
         payload["v"] = SCHEMA_VERSION
-        payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": []}))
+        payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
         payload["events"] = markers.get(sid, [])
         if events is None:
             payload["adj_missing"] = True

@@ -1,6 +1,6 @@
 """docs/stocks/ 產生與「同一組資料日期不重寫」（export/stock_chips_data.py）。"""
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import duckdb
 import pandas as pd
@@ -111,7 +111,7 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
 
     assert scd.publish(**kw)
     payload = _read(stock_path)
-    assert payload["v"] == _read(meta_path)["v"] == 3
+    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 4
     assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
     assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
     assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]
@@ -246,7 +246,7 @@ def test_strong_stock_json_has_branch(env):
     swing = _make_strong(db)
     assert scd.publish(**kw) is True
     payload = _read(out / "2345.json")
-    assert payload["v"] == 3
+    assert payload["v"] == scd.SCHEMA_VERSION
     assert len(payload["ohlcv"]) == len(STRONG)
     b = payload["branch"]
     assert b["periods"]["rally"][1] == str(swing["high_date"])
@@ -286,3 +286,49 @@ def test_new_branch_fetch_triggers_rerun(env):
                   datetime(2026, 11, 28, 17))
     con.close()
     assert scd.publish(**kw) is True                                                    # 新抓一段分點就重產
+
+
+def test_week_month_carry_warmup_closes_for_macd(env):
+    """12-18 Debugger 🔴：週／月 K 只帶 1 年，MACD 暖機不夠（950 檔有 59 檔 MACD 線正負號反了）。
+    畫面仍只顯示 1 年，另外帶前幾年的週／月還原收盤（wk_warm／mo_warm）只給 MACD 暖機（Cody 12-18 選）。
+    第一根要是完整的一週／一月（12-18 Debugger 🟡2）。"""
+    from processors.kline_periods import period_bars
+    db, _, out, kw = env
+    days = pd.bdate_range(end="2026-11-27", periods=2200).date      # 約 8.4 年
+    with duckdb.connect(str(db)) as con:
+        con.execute("DELETE FROM daily_prices")
+        con.executemany("INSERT INTO daily_prices VALUES ('2345', ?, ?, ?, ?, ?, 1000, 0)",
+                        [(d, 100 + i % 17, 110 + i % 17, 90 + i % 17, 101 + i % 13) for i, d in enumerate(days)])
+    kw["events_path"].write_text("stock_id,date,pre_close,ref,base,src\n2345,2024-06-03,120,60,60,除權息\n",
+                                 encoding="utf-8")
+    assert scd.publish(**kw)
+    p = _read(out / "2345.json")
+    cutoff = date(2025, 11, 27)
+    shown_days = [r[0] for r in p["ohlcv"]]
+    assert shown_days[0] >= cutoff.isoformat()                         # 日 K 一樣只 1 年
+    first_wk = date.fromisoformat(p["wk"][0][0])
+    first_mo = date.fromisoformat(p["mo"][0][0])
+    assert first_wk.weekday() == 0 and first_wk >= cutoff              # 2025-12-01 週一，整週
+    assert (first_mo.year, first_mo.month, first_mo >= cutoff) == (2025, 12, True)
+    # 暖機＋顯示 ＝ 從 WARMUP_YEARS 年前起的完整週／月還原收盤（因子照事件表算）
+    month1 = date(2026 - scd.WARMUP_YEARS, 11, 1)                     # 暖機從 N 年前那個月 1 號所在的週一起
+    start = month1 - timedelta(days=month1.weekday())
+    used = [d for d in days if d >= start]
+    rows = [(d, 100 + i % 17, 110 + i % 17, 90 + i % 17, 101 + i % 13, 1000)
+            for i, d in enumerate(days) if d >= start]
+    factors = [0.5 if d < date(2024, 6, 3) else 1.0 for d in used]
+    wk, mo = period_bars(rows, factors)
+    assert p["wk_warm"] + [r[4] for r in p["wk"]] == pytest.approx([r[4] for r in wk], abs=1e-4)
+    assert p["mo_warm"] + [r[4] for r in p["mo"]] == pytest.approx(
+        [r[4] for r in mo if r[0] >= month1.isoformat()], abs=1e-4)
+    assert len(p["wk_warm"]) > 250 and len(p["mo_warm"]) > 55
+    assert p["wk"] == [r for r in wk if date.fromisoformat(r[0]) >= first_wk]
+
+
+def test_short_history_keeps_first_partial_period_and_no_warmup(env):
+    """上市不到 1 年：第一根就是第一個交易日（不砍），沒有暖機資料。"""
+    _, _, out, kw = env
+    assert scd.publish(**kw)
+    p = _read(out / "2345.json")
+    assert p["wk_warm"] == [] and p["mo_warm"] == []
+    assert p["wk"][0][0] == p["ohlcv"][0][0]

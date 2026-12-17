@@ -1769,10 +1769,14 @@ async function run() {
   // 週 K 夠長：MACD 用週 K 收盤算，跟 computeMacd(週收盤) 一模一樣
   {
     const wk = dates.slice(0, 60).map((d, i) => [d, 50, 60, 40, 50 + (i % 7) * 2 - i * 0.3, 100]);
-    global.fetch = async()=>({ok:true,json:async()=>({...payload, wk})});
+    // 前幾年的週收盤（wk_warm）只給 MACD 暖機，不畫：MACD ＝ computeMacd(暖機＋週收盤) 的最後 60 根
+    const wkWarm = Array.from({length:200}, (_, i) => 40 + (i % 11) - i * 0.05);
+    global.fetch = async()=>({ok:true,json:async()=>({...payload, wk, wk_warm:wkWarm})});
     await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
     periods[1].click();
-    const want = computeMacd(wk.map(r=>r[4]), 12, 26, 9);
+    assert.equal(written.ohlc.length, 60);
+    const want = computeMacd(wkWarm.concat(wk.map(r=>r[4])), 12, 26, 9).slice(-60);
+    assert.ok(want.every(r => r && Number.isFinite(r.dif)));          // 暖機夠，第一根就有值
     assert.equal(written.dif.length, 60);
     assert.deepEqual(written.dif.map(p=>p.value), want.map(r=>r ? r.dif : undefined));
     assert.ok(Number.isFinite(written.dif.at(-1).value));

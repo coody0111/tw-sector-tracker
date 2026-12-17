@@ -4,6 +4,7 @@
 所有資料內容都要 escape。"""
 import json
 import os
+import unicodedata
 from datetime import date
 from html import escape
 from pathlib import Path
@@ -305,7 +306,8 @@ def _watchlist(text, universe_path):
 def handle(text: str, db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH,
            payload_path: Path = PAYLOAD_PATH) -> str:
     """一則訊息 → 回覆文字。/help、/start、空白都回說明。"""
-    t = (text or "").strip()
+    # 全形＋－、全形數字、全形空白先轉半形（注音全形模式；12-18 Debugger 🟡3），「−」（減號）也當 -
+    t = unicodedata.normalize("NFKC", text or "").replace("−", "-").strip()
     if t == "自選" or t.startswith(("+", "-")):
         return _watchlist(t, universe_path)
     key = t.lstrip("/").split("@")[0]

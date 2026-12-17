@@ -262,6 +262,8 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
     const markers = LightweightCharts.createSeriesMarkers(candles, []);
     const events = new Map();
     const data = {day:mergeStockChartPoints(s, []), wk:[], mo:[]};
+    // 週／月 K 只顯示 1 年，前幾年的還原收盤只給 MACD 暖機（12-18 Debugger 🔴、Cody 選多帶資料）
+    const warm = {day:[], wk:[], mo:[]};
     let period = 'day';
     let selected = 3;
     let userSelected = false;
@@ -314,11 +316,12 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
         value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
         color: volumeColor,
       })));
-      // MACD 用這個週期的全部資料算、再切顯示區間（前面的資料拿來暖機）；算不出來的暖機段留空不畫
+      // MACD 用暖機收盤＋這個週期的全部資料算、再切顯示區間；算不出來的暖機段留空不畫
       // 柱子顏色要看前一根，所以用全部資料算好顏色再切（區間第一根也看得到前一根）
       const full = data[period];
+      const closes = warm[period].concat(full.map(point => point.close));
       const macdAll = macdReady
-        ? computeMacd(full.map(point => point.close), macdParams.fast, macdParams.slow, macdParams.signal) : [];
+        ? computeMacd(closes, macdParams.fast, macdParams.slow, macdParams.signal) : [];
       const barColors = macdAll.map((row, i) => row ? macdBarColor(row.osc, macdAll[i - 1]?.osc) : null);
       const keepTail = rows => rows.slice(-visible.length || full.length);
       const macdRows = keepTail(macdAll), macdBarColors = keepTail(barColors);
@@ -419,6 +422,9 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
       data.day = mergeStockChartPoints(s, history);
       data.wk = stockHistoryPoints(stock.wk);
       data.mo = stockHistoryPoints(stock.mo);
+      const warmCloses = rows => Array.isArray(rows) && rows.every(Number.isFinite) ? rows : [];
+      warm.wk = warmCloses(stock.wk_warm);
+      warm.mo = warmCloses(stock.mo_warm);
       adjMissing = !!stock.adj_missing;
       macdReady = true;
       for (const row of stock.events || []) {

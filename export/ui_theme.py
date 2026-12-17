@@ -217,6 +217,9 @@ _TOOLS_MENU_JS = r"""
 })();
 """
 
+# 網站網址（跟 notifications/stock_lookup.py 的 SITE_URL 預設一樣，測試會比對）
+SITE_URL = "https://coody0111.github.io/tw-sector-tracker/"
+
 _HEADER_SEARCH_JS = r"""
 (function(){
   const box = document.querySelector('.ui-search-box');
@@ -301,6 +304,17 @@ _HEADER_SEARCH_JS = r"""
       ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
     const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {
+      // 直接開電腦裡的檔案（file:///…/docs/…），Chrome 不讓它讀股票清單 → 說清楚、連到網站同一頁（2026-12-17 Cody）
+      if (index === null && location.protocol === 'file:') {
+        const link = document.createElement('a');
+        const path = String(location.pathname || '');
+        const at = path.lastIndexOf('/docs/');
+        link.href = '__SITE_URL__' + (at >= 0 ? path.slice(at + 6) : '');
+        link.textContent = '開網站';
+        status.replaceChildren('這是電腦裡的檔案，瀏覽器不讓它讀股票清單，搜尋請', link);
+        status.hidden = false;
+        return;
+      }
       if (index === null || query) {
         status.textContent = index === null ? '搜尋資料尚未產生' : '找不到符合的股票或族群';
         status.hidden = false;
@@ -346,7 +360,7 @@ _HEADER_SEARCH_JS = r"""
     }
   });
 })();
-"""
+""".replace("__SITE_URL__", SITE_URL)
 
 
 # 量頁首實際高度寫進 --ui-sticky-top；頁首不固定（手機版）時寫 0，頁內分頁籤就黏在最上面。

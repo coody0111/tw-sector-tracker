@@ -248,6 +248,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-16 | 頁首加讀 `settlement.json`，pages.yml 沒 cp 進 _site，部署前檢查擋下整次部署才發現（本機測試、Debugger 都沒涵蓋 pages.yml） | `tests/test_check_pages_site.py::test_pages_workflow_copies_every_file_the_topbar_reads` |
 | 12-16 | 頁首搜尋打異體字「淩華」或全名「凌華科技」找不到凌華（測試只用一字不差的股名） | `tests/test_ui_theme.py::test_header_search_folds_variants_and_full_company_name` |
 | 12-17 | 搜尋又被 Cody 抓到找不到：全形數字「２３３０」、貼上結果文字「6166 凌華」；首頁載入清單那幾秒打字沒反應（測試只用半形、單純輸入） | `tests/test_ui_theme.py::test_header_search_fullwidth_and_code_plus_name`、`::test_header_search_says_loading_before_index_arrives`；搜尋改動要用線上頁跑一輪各種輸入法輸入 |
+| 12-17 | Cody 一直說首頁搜尋找不到、頁首大小不同，我用網站重現不出來：他是直接開電腦裡的 `file:///…/docs/index.html`，Chrome 不讓本機檔 fetch 資料檔（搜尋、結算條、個股籌碼都讀不到） | `test_header_search_explains_local_file_and_links_to_site`：本機開檔時搜尋框直接說明並連到網站同一頁；**Cody 回報重現不出來時，先問網址列整串網址** |
 
 ---
 

@@ -8,6 +8,8 @@ from typing import Any, Iterable, Optional
 
 import pandas as pd
 
+from export.stock_chart import STOCK_CHART_CSS, STOCK_CHART_JS
+from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 
 
@@ -138,12 +140,12 @@ def generate(
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>我的自選股 {escape(generated)}</title>
-<style>{SHARED_CSS}
+<style>{SHARED_CSS}{STOCK_CHART_CSS}{STOCK_CARD_CSS}
 .button{{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-surface-2);color:var(--ui-ink);text-decoration:none;font-size:.78rem;cursor:pointer}}
 main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}}
 .intro h2{{margin:5px 0;font-size:1.125rem;font-weight:800}}.intro p{{margin:0;color:var(--ui-muted);font-size:.78125rem}}.count{{color:var(--ui-muted);font:700 .75rem monospace}}
 .market-context{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin-bottom:18px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);overflow:hidden;background:var(--ui-border)}}.market-cell{{padding:12px 14px;background:var(--ui-surface)}}.market-cell label{{display:block;margin-bottom:5px;color:var(--ui-muted);font:.62rem monospace;letter-spacing:.08em}}.market-cell strong{{font-size:.9rem}}.market-detail{{display:block;margin-top:4px;color:var(--ui-muted);font-size:.7rem}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px}}.card{{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:16px}}
+/* 卡片有 K 棒（2026-12-17），桌機兩欄、窄螢幕一欄 */.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:12px}}.card .tv-chart{{height:400px}}.card .sc-mini{{margin:12px 0}}.card{{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:16px}}
 .card-head{{display:flex;align-items:baseline;gap:8px}}.id{{color:var(--ui-muted);font:700 .75rem monospace}}.name{{font-size:1.05rem;font-weight:700;flex:1}}.meta{{margin:5px 0 14px;color:var(--ui-muted);font-size:.72rem}}
 .price{{font:700 1.15rem monospace}}.pct{{margin-left:9px;font:700 .85rem monospace}}.positive{{color:var(--ui-up)}}.negative{{color:var(--ui-down)}}.muted{{color:var(--ui-muted)}}
 .metrics{{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:15px 0}}.metric{{padding:8px;background:var(--ui-surface-2);border-radius:4px}}.metric label{{display:block;color:var(--ui-muted);font: .62rem monospace}}.metric strong{{display:block;margin-top:4px;font:700 .8rem monospace}}
@@ -156,6 +158,7 @@ main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-it
 <section id="market-context" class="market-context" aria-label="大盤週線 Market Context"></section>
 <section id="watchlist" class="grid" aria-live="polite"></section></main>
 <script>
+{CHIPS_RENDER_JS}{STOCK_CARD_JS}{STOCK_CHART_JS}
 const WATCHLIST_KEY = {json.dumps(WATCHLIST_KEY)};
 const STOCK_CATALOG = {catalog_js};
 const MARKET_DATA = {market_js};
@@ -174,14 +177,27 @@ function stateLabel(value) {{ return STATE_LABELS[value] || value || '未知'; }
 function pivotText(pivot) {{ if (!pivot || pivot.status!=='defined') return '尚無明確 Pivotal Point'; return `觸發 ${{Number(pivot.trigger).toFixed(2)}}／失效 ${{Number(pivot.invalidation).toFixed(2)}}／距離 ${{pct(pivot.risk_pct)}}`; }}
 function renderMarketContext() {{ const m=MARKET_CONTEXT||{{}}, weekly=m.weekly_structure||{{}}, distance=weekly.close_vs_10w_ema_pct; document.getElementById('market-context').innerHTML=`<div class="market-cell"><label>MARKET PHASE</label><strong>${{esc(stateLabel(m.market_phase))}}</strong><span class="market-detail">截至 ${{esc(m.as_of||'資料不足')}}</span></div><div class="market-cell"><label>TAIEX WEEKLY</label><strong>${{esc(stateLabel(weekly.state))}}</strong><span class="market-detail">${{esc(weekly.summary||'')}}${{distance==null?'':` · 距 10W EMA ${{pct(distance)}}`}}</span></div><div class="market-cell"><label>NEXT ACTION</label><strong>${{esc(stateLabel(m.market_action))}}</strong><span class="market-detail">大盤只限制研究強度，不產生買賣指令</span></div>`; }}
 function analysisHtml(o) {{ const weekly=o.weekly_structure||{{}}, daily=o.daily_cycle||{{}}, evidence=Array.isArray(o.evidence)?o.evidence:[], uncertainty=Array.isArray(o.uncertainty)?o.uncertainty:[]; return `<div class="analysis-row"><b>Weekly</b><span class="state">${{esc(stateLabel(weekly.state))}}</span> ${{esc(weekly.summary||'')}}</div><div class="analysis-row"><b>Daily</b><span class="state">${{esc(stateLabel(daily.state))}}</span> ${{esc(daily.summary||'')}}</div><div class="analysis-row"><b>Extension / Reversal</b> ${{esc(stateLabel(o.extension_state))}} / ${{esc(stateLabel(o.reversal_state))}}</div><div class="analysis-row"><b>Pivotal Point</b> ${{esc(pivotText(o.pivotal_point))}}</div><div class="analysis-row"><b>Risk / Action</b><span class="state">${{esc(stateLabel(o.risk_state))}}</span> → ${{esc(stateLabel(o.action_state))}}</div>${{evidence.length?`<ul class="evidence">${{evidence.slice(0,3).map(item=>`<li>${{esc(item)}}</li>`).join('')}}</ul>`:''}}${{uncertainty.length?`<div class="uncertainty">不確定性：${{esc(uncertainty[0])}}</div>`:''}}`; }}
+// 每張卡片的 K 棒與籌碼摘要共用一次 stocks/<代號>.json 讀取（2026-12-17 Cody：自選股也要有 K 棒、籌碼分析）
+let cardCharts = [];
+function destroyCardCharts() {{ cardCharts.forEach(({{chart, observer}}) => {{ if (observer) observer.disconnect(); chart.remove(); }}); cardCharts = []; }}
+function mountCard(card) {{
+  const data = fetchStockChipsPayload(card.dataset.stockId);
+  const els = stockChartEls(card);
+  els.keep = (chart, observer) => cardCharts.push({{chart, observer}});
+  mountStockChart({{}}, data, els);
+  const box = card.querySelector('[data-chips-mini]');
+  data.then(p => {{ if (box && box.isConnected) box.outerHTML = p ? renderStockChipsMini(p) : '<div class="sc-mini-loading">這檔目前沒有籌碼資料</div>'; }});
+}}
 function render() {{
+  destroyCardCharts();
   const ids=readList(), wrap=document.getElementById('watchlist');
   document.getElementById('count').textContent=`${{ids.length}} 檔自選`;
   if (!ids.length) {{ wrap.innerHTML='<div class="empty">目前還沒有自選股。請從族群總覽的個股明細加入。</div>'; return; }}
   wrap.innerHTML=ids.map(id=>{{ const s=MARKET_DATA[id] || {{stock_id:id,stock_name:'未知股票',data_status:'unknown-stock'}}; const ch=s.change_pct; const cls=ch>0?'positive':(ch<0?'negative':'muted');
     const status=s.data_status==='ok'?'目前資料':(s.data_status==='no-data'?'目前無行情':'找不到此股票');
-    return `<article class="card"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
+    return `<article class="card" data-stock-id="${{attr(s.stock_id)}}"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div>${{stockChartShellHtml(attr(s.stock_name), false)}}<div data-chips-mini class="sc-mini-loading">籌碼載入中…</div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
   }}).join('');
+  wrap.querySelectorAll('article[data-stock-id]').forEach(mountCard);
   wrap.querySelectorAll('[data-remove-id]').forEach(button=>button.addEventListener('click',()=>removeStock(button.dataset.removeId)));
   wrap.querySelectorAll('[data-note-id]').forEach(note=>note.addEventListener('input',()=>writeNote(note.dataset.noteId,note.value)));
 }}

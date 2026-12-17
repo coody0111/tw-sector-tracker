@@ -276,8 +276,11 @@ _HEADER_SEARCH_JS = r"""
     active = -1;
   }
   async function update(event) {
-    // 注音還在組字（「ㄌㄧㄥ」）不找，選完字 compositionend 再找，免得先跳「找不到」（2026-12-17 Debugger）
-    if (event && event.isComposing) { seq++; close(); return; }
+    // 注音還在組字（「ㄌㄧㄥ」）不找，選完字 compositionend 再找，免得先跳「找不到」（2026-12-17 Debugger）。
+    // 只看有沒有注音符號：有些 Android 鍵盤打數字／英文也算組字，那種照常找
+    if (event && event.isComposing && /[㄀-ㄯㆠ-ㆿˊˇˋ˙]/.test(input.value)) {
+      seq++; close(); return;
+    }
     const mine = ++seq;
     const pending = readIndex();
     // 首頁大，股票清單要幾秒才到；先說在載入，免得看起來像壞掉（2026-12-17）

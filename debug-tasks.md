@@ -8990,3 +8990,27 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 
 ### 請 Debugger 驗證
 - [ ] 組字中有注音不顯示、沒注音（數字／英文）照常找；上一份驗過的沒退步
+
+## [2026-12-17] 頁首搜尋：本機開檔（file://）說明並連到網站
+
+### 改了什麼
+- 異動檔案：export/ui_theme.py（`SITE_URL` 常數、`_HEADER_SEARCH_JS` 讀不到清單時的分支）、tests/test_ui_theme.py（2 個新測試）、CLAUDE-developer.md（harness 表）
+- 原因：Cody「首頁 打凌華 顯示找不到」，網址是 `file:///C:/Users/Cody/Desktop/tw-sector-tracker/docs/index.html`，
+  直接開電腦裡的檔案；Chrome 不讓 file:// 頁面 fetch `stocks/_sectors.json`，搜尋一律讀不到
+  （之前「頁首大小不一樣」重現不出來，很可能也是本機開檔：結算條 fetch 不到）。Cody 選「改用網站開」。
+- 修法：讀不到清單而且 `location.protocol === 'file:'` → 搜尋框顯示「這是電腦裡的檔案，瀏覽器不讓它讀股票清單，搜尋請 開網站」，
+  連到網站同一頁（取路徑 `/docs/` 之後那段；找不到 `/docs/` 就連首頁）。網站上的行為不變。
+- `SITE_URL` 跟 `notifications/stock_lookup.py` 的預設值一樣，測試比對。
+
+### 資料來源相關
+- 無
+
+### 實際產出
+- master `docs/` 複製到 scratchpad `local/docs`，dev 程式 `refresh_pages()`：47 頁、0 失敗。Chrome 用 file:// 直接開：
+  - index.html 打「凌華」：顯示上面那句，連結 `https://coody0111.github.io/tw-sector-tracker/index.html`
+  - reports/2026-11-02.html：連結 `…/tw-sector-tracker/reports/2026-11-02.html`
+- 全套 pytest：見 commit 前跑的結果（1450 passed 預期）。
+
+### 請 Debugger 驗證
+- [ ] file:// 開各頁（含 reports／weekly 存檔），搜尋框說明＋連結正確，點連結能到網站同一頁
+- [ ] 網站（http）上搜尋完全沒變

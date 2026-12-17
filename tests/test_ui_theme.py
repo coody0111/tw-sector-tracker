@@ -395,3 +395,25 @@ await type('6166 凌華科技'); assert.deepEqual(texts(),['6166 凌華']);
 await type('2330 台積電公司'); assert.deepEqual(texts(),['2330 台積電']);
 await type('6166 台積電公司'); assert.equal(results.children.length,0);
 """)
+
+
+def test_header_search_explains_local_file_and_links_to_site():
+    """2026-12-17 Cody：「首頁 打凌華 顯示找不到」→ 原來是直接開電腦裡的 file:///…/docs/index.html，
+    Chrome 不讓本機檔案 fetch 股票清單。本機開檔時直接說明，並連到網站同一頁。"""
+    _run_header_search("../", r"""mode='reject'; location.protocol='file:';
+location.pathname='/C:/Users/Cody/Desktop/tw-sector-tracker/docs/reports/2026-12-17.html';
+await listeners.focus();
+assert.equal(status.hidden,false);
+const link=status.children.find(c=>c && c.href);
+assert.equal(link.href,'https://coody0111.github.io/tw-sector-tracker/reports/2026-12-17.html');
+assert.match(status.children.join ? String(status.children[0]) : '', /電腦裡的檔案/);
+""")
+
+
+def test_site_url_matches_telegram_default():
+    import re
+    from pathlib import Path
+    from export.ui_theme import SITE_URL
+    src = Path("notifications/stock_lookup.py").read_text(encoding="utf-8")
+    default = re.search(r'os\.environ\.get\("SITE_URL", "([^"]+)"\)', src).group(1)
+    assert SITE_URL == default.rstrip("/") + "/"

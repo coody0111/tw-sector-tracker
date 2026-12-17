@@ -125,5 +125,5 @@ def test_bar_colors_follow_tradingview_rule():
     got = _node_eval("[macdBarColor(2,1), macdBarColor(1,2), macdBarColor(-1,-2), macdBarColor(-2,-1),"
                      " macdBarColor(0,-1), macdBarColor(1, undefined), macdBarColor(-1, undefined), MACD_COLORS]")
     *bars, colors = got
-    assert bars == ["#26A69A", "#B2DFDB", "#FFCDD2", "#FF5252", "#26A69A", "#B2DFDB", "#FF5252"]
+    assert bars == ["#FF5A5F", "#FFCDD2", "#BBF7D0", "#22C55E", "#FF5A5F", "#FFCDD2", "#22C55E"]
     assert colors["dif"] == "#2962FF" and colors["signal"] == "#FF6D00"

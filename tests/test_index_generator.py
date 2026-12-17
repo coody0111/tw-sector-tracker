@@ -1664,7 +1664,7 @@ async function run() {
   assert.deepEqual(written.dif.map(p=>p.time), written.ohlc.map(p=>p.time));
   assert.ok(written.dif.every(p=>Number.isFinite(p.value)));
   // 柱子照 TradingView 四色：看前一根（區間第一根也看全歷史的前一根）；線是藍／橘
-  const tv = {growAbove:'#26A69A', fallAbove:'#B2DFDB', growBelow:'#FFCDD2', fallBelow:'#FF5252'};
+  const tv = {growAbove:'#FF5A5F', fallAbove:'#FFCDD2', growBelow:'#BBF7D0', fallBelow:'#22C55E'};
   written.osc.forEach((p, i) => {
     if (i === 0) return;
     const prev = written.osc[i-1].value, up = prev < p.value;

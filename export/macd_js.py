@@ -44,9 +44,10 @@ function saveMacdParams(params) {
 
 // 顏色照 TradingView MACD 預設（2026-12-17 Cody：「1 跟 2 都照 TradingView 改」）：
 // DIF 藍、訊號線橘；柱子四色＝正且變大／正且變小／負且往上（縮小）／負且往下（擴大）
+// 柱子改紅正綠負，跟 K 線紅漲綠跌一致（2026-12-17 Cody：「一致 就跟台股一樣」）
 const MACD_COLORS = Object.freeze({
   dif: '#2962FF', signal: '#FF6D00',
-  growAbove: '#26A69A', fallAbove: '#B2DFDB', growBelow: '#FFCDD2', fallBelow: '#FF5252',
+  growAbove: '#FF5A5F', fallAbove: '#FFCDD2', growBelow: '#BBF7D0', fallBelow: '#22C55E',
 });
 // TradingView 的判斷：比前一根大叫 grow；第一根沒有前一根，算 fall
 function macdBarColor(osc, prevOsc) {

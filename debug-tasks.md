@@ -8884,3 +8884,30 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 四色規則跟 TradingView 一致（含區間第一根、暖機後第一根）；線色正確
 - [ ] 數字、參數、手機版沒退步
 - [ ] 驗過可發佈＋換新首頁
+
+## [2026-12-17] MACD 柱子改紅正綠負（跟 K 線一致）
+
+### 改了什麼
+- 異動檔案：export/macd_js.py（只改 `MACD_COLORS` 四個柱子色＋註解）、tests/test_macd.py、tests/test_index_generator.py（期望色）、docs/superpowers/specs/2026-12-16-macd.md（加 12-17 附錄）
+- Cody：「一致 就跟台股一樣」。深淺規則不變（`macdBarColor` 沒動），只換顏色：
+  - 正且比前一根大 `#FF5A5F`（＝K 線 `--ui-up`）；正且變小 `#FFCDD2`
+  - 負且往上 `#BBF7D0`；負且往下 `#22C55E`（＝K 線 `--ui-down`）
+- DIF 藍 `#2962FF`、訊號線橘 `#FF6D00` 不變。
+- 盤點：MACD 只在首頁個股卡（`MACD_JS` 一處定義），沒有別的頁面或存檔用到這組顏色。
+
+### 資料來源相關
+- 無（只改前端顏色）
+
+### 實際產出
+- 用 master 線上 `docs/index.html` 換掉同一行顏色（scratchpad `macd_red/index.html`），確認 `MACD_JS` 整段跟產生器輸出一字不差；
+  本機伺服器配 master `docs/stocks/` 開 2330：1400／390 寬各一張，瀏覽器 0 錯誤。
+  1400 寬 12 個月：正柱紅、負柱綠，`MACD(12,26,9)  DIF -61.52  MACD -52.57  OSC -8.95`。
+- 全套 pytest：1445 passed, 1 skipped。
+
+### 請 Debugger 驗證
+- [ ] 每根柱子的顏色符合新四色規則（正紅深／淺、負綠淺／深），多檔、多參數、多區間
+- [ ] 線色、數字、參數設定、手機版沒變壞
+- [ ] 發佈後線上首頁也是新顏色
+
+### 特別注意
+- 發佈時照之前的做法直接換線上 `docs/index.html` 那一行，不跑 main.py。

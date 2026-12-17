@@ -75,3 +75,17 @@ def test_build_payload_ok_and_error():
     assert ok["summary"]["bottom"]["離場"] == 1
     bad = be.build_payload(swing, {"base": BASE_7717, "rally": RALLY_7717, "after": None})
     assert bad["error"] == "分點資料暫時抓不到" and "bottom" not in bad
+
+
+def test_branch_backtest_matches_report_for_complete_and_missing_ranges():
+    swing = be.find_swing(_px(_strong()))
+    for after in (AFTER_7717, None):
+        payload = be.build_payload(swing, {"base": BASE_7717, "rally": RALLY_7717, "after": after})
+        assert payload["backtest"] == be.BACKTEST
+    result = be.BACKTEST
+    assert result["date"] == "2026-12-13" and result["days"] == 20
+    assert result["report"] == "research/2026-12-13-branch-exit-backtest.md"
+    assert [(row["diff"], row["t"], row["grade"]) for row in result["rows"]] == [
+        (-1.70, -3.32, "可信"), (-1.90, -2.78, "可信"), (-3.71, -2.94, "可信"),
+        (-1.07, -1.19, "方向一致、沒證實"),
+    ]

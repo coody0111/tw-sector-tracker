@@ -100,7 +100,7 @@ def test_generate_escapes_stock_names_and_includes_watchlist_contract(tmp_path):
 def test_watchlist_cards_have_stock_chart_and_chips_summary(tmp_path):
     """2026-12-17 Cody：搜尋個股有各種分析，自選股沒有；自選股也要有 K 棒。
     每張卡片：首頁同一套 K 棒（日 K、成交量、MACD）＋籌碼摘要，共用一次 stocks/<代號>.json。"""
-    from export.stock_chart import STOCK_CHART_CSS, STOCK_CHART_JS
+    from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
     from export.stock_chips_view import STOCK_CARD_JS
 
     universe = pd.DataFrame([{"stock_id": "2330", "stock_name": "台積電", "meta_sector": "晶圓代工"}])
@@ -109,10 +109,10 @@ def test_watchlist_cards_have_stock_chart_and_chips_summary(tmp_path):
     html = output.read_text(encoding="utf-8")
     assert STOCK_CHART_JS in html and STOCK_CHART_CSS in html and STOCK_CARD_JS in html
     assert 'data-stock-id="${attr(s.stock_id)}"' in html
-    assert "stockChartShellHtml(attr(s.stock_name), false)" in html   # 股名進 aria-label 屬性要用 attr()
+    assert "stockKChartHTML(s.stock_name, {ids: false})" in html   # 一頁多張圖：不給 id（scEsc 會跳脫股名）
     mount = html.split("function mountCard(card) {", 1)[1].split("\n}", 1)[0]
     assert "fetchStockChipsPayload(card.dataset.stockId)" in mount
-    assert "mountStockChart({}, data, els)" in mount
+    assert "renderStockKChart(card, {payload: data" in mount and "keep:" in mount
     assert "renderStockChipsMini(p)" in mount and "這檔目前沒有籌碼資料" in mount
     render = html.split("function render() {", 1)[1].split("\n}", 1)[0]
     assert render.lstrip().startswith("destroyCardCharts();")   # 重畫前把舊圖收掉
@@ -120,12 +120,56 @@ def test_watchlist_cards_have_stock_chart_and_chips_summary(tmp_path):
 
 
 def test_index_and_watchlist_share_one_stock_chart(tmp_path):
-    """K 棒只有一份程式（export/stock_chart.py），首頁、自選股都嵌同一份，不准各自複製。"""
+    """K 棒只有一份程式（export/stock_chart_js.py），首頁、籌碼頁、自選股都嵌同一份，不准各自複製。"""
     from pathlib import Path
-    from export.stock_chart import STOCK_CHART_JS
+    from export.stock_chart_js import STOCK_CHART_JS
 
-    for path in ("export/index_generator.py", "export/watchlist_generator.py"):
+    for path in ("export/index_generator.py", "export/watchlist_generator.py", "export/chips_generator.py"):
         src = Path(path).read_text(encoding="utf-8")
         assert "{STOCK_CHART_JS}" in src
-        assert "function mountStockChart" not in src and "LIGHTWEIGHT_CHARTS_SRC" not in src
-    assert STOCK_CHART_JS.count("async function mountStockChart(") == 1
+        assert "function renderStockKChart" not in src and "LIGHTWEIGHT_CHARTS_SRC" not in src
+    assert STOCK_CHART_JS.count("async function renderStockKChart(") == 1
+
+
+def test_exit_badges_match_python_and_ignore_missing_json(tmp_path):
+    import json
+    import subprocess
+    from processors.branch_exit import exit_triggers, BACKTEST
+
+    path = tmp_path / "watchlist.html"
+    generate(date(2026, 12, 16), pd.DataFrame(), pd.DataFrame(), output_path=path)
+    html = path.read_text(encoding="utf8")
+    code = html[html.index("function exitTriggers("):html.index("function render()")]
+    gone = {"status": "離場", "broker": "甲"}
+    cases = [None, {}, {"error": "缺", "bottom": [gone]}, {"bottom": [gone]},
+             {"pushers": [gone, dict(gone, broker="乙")]},
+             {"bottom": [gone, dict(gone, status="減碼")], "pushers": [gone]}]
+    script = """
+const cases = %s;
+const watchBacktest = %s;
+const esc = String;
+let location={protocol:"https:"};
+let fetch=async()=>({ok:false});
+async function check() {
+  let el={dataset:{branchId:'2330'},innerHTML:''};
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('404');
+  fetch=async()=>{throw Error('network')};
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('network');
+  fetch=async()=>({ok:true,json:async()=>({branch:cases.at(-1)})});
+  location.protocol='file:';
+  await loadBranch(el);
+  if(el.innerHTML)throw Error('file');
+  location.protocol='https:';
+  await loadBranch(el);
+  console.log(JSON.stringify([cases.map(exitTriggers),el.innerHTML]));
+}
+check();
+""" % (json.dumps(cases), json.dumps(BACKTEST))
+    triggers, tag = json.loads(subprocess.check_output(["node", "-e", code + script], text=True, encoding="utf-8"))
+    assert triggers == [exit_triggers(b) for b in cases]
+    for text in ["底部離場 1 家（可信）", "推升離場 1 家（可信）", "1.70", "1.90", "3.71",
+                 "chips.html#stock=2330", "<details"]:
+        assert text in tag
+    assert "1.07" not in tag

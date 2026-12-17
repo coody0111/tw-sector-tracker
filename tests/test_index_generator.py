@@ -1,6 +1,7 @@
 import pandas as pd
 
 from export.index_generator import classify_tier, classify_temp, build_stock_detail_data
+from export.stock_chips_view import CHIPS_RENDER_JS
 
 
 def test_classify_tier_superweak_when_streak_very_negative():
@@ -1556,7 +1557,10 @@ def test_generate_renders_lazy_lightweight_chart_with_project_ohlc_data(tmp_path
     assert "function ensureLightweightCharts()" in html
     assert "LightweightCharts.CandlestickSeries" in html
     assert "LightweightCharts.HistogramSeries" in html
-    assert "mountStockChart(s, stockData);" in html
+    assert "renderStockKChart(backdrop, {s, payload:stockData})" in html
+    for period, label in (("day", "日 K"), ("wk", "週 K"), ("mo", "月 K")):
+        assert f'data-chart-period="{period}"' in html and f'>{label}</button>' in html
+    assert html.count("function renderStockKChart(") == 1
     assert "function buildCandlestick" not in html
     assert "圖表技術由 TradingView 提供" in html
     # 回歸（2026-09-17）：opens/highs/lows/closes 某天缺OHLC只有收盤價時是null，
@@ -1595,6 +1599,7 @@ def test_stock_chart_merges_lazy_history_and_switches_windows(tmp_path):
     html = output_path.read_text(encoding="utf-8")
     js = html.split("const LIGHTWEIGHT_CHARTS_SRC =", 1)[1].split("// meta是CARD_META", 1)[0]
     helper = html.split("async function fetchStockChipsPayload(", 1)[-1].split("async function loadStockChipsMini(", 1)[0]
+    assert "location.protocol === 'file:'" in html
     assert "async function fetchStockChipsPayload(" in html
     script = """
 const assert = require('node:assert/strict');
@@ -1609,12 +1614,17 @@ const buttons = [3,6,9,12].map(months => ({
   setAttribute(key,value){this[key] = value}, addEventListener(_,fn){this.click = fn}
 }));
 const ranges = {querySelectorAll:()=>buttons};
-const container = {isConnected:true, clientWidth:500, clientHeight:360};
+const periods = ['day','wk','mo'].map(chartPeriod => ({
+  dataset:{chartPeriod}, setAttribute(k,v){this[k]=v}, addEventListener(_,fn){this.click=fn}
+}));
+const details = {}, periodNote = {};
+const container = {isConnected:true, clientWidth:500, clientHeight:360, setAttribute(k,v){this[k]=v}};
 const status = {setAttribute(){}};
-const document = {getElementById:id => ({
-  stockTvChart:container, stockTvChartStatus:status, stockChartRanges:ranges, stockChartHistoryStatus:note,
-  stockMacdLegend:legend, stockMacdParams:paramsBox
-})[id]};
+const document = {querySelector:key => ({
+  '#stockTvChart':container, '#stockTvChartStatus':status, '#stockChartRanges':ranges,
+  '#stockChartHistoryStatus':note, '#stockChartPeriodStatus':periodNote, '#stockChartEvent':details,
+  '#stockMacdLegend':legend, '#stockMacdParams':paramsBox
+})[key], querySelectorAll:()=>periods};
 const legend = {style:{}, textContent:''};
 // MACD 參數面板（2026-12-17）
 const el = extra => ({listeners:{}, hidden:true, textContent:'', value:'',
@@ -1630,6 +1640,7 @@ global.requestAnimationFrame = cb => cb();
 
 const written = {};
 const series = name => ({
+  priceToCoordinate:high=>high,
   setData:data => written[name] = data,
   priceScale:()=>({applyOptions(){}}),
   createPriceLine:options => {written.guideStyle=options; return {applyOptions:values => written.guide=values};}
@@ -1640,25 +1651,30 @@ const chart = {addSeries:(name, options, pane) => {
     const key = pane === 1 ? (name === 'volume' ? 'osc' : (macdLines++ ? 'signal' : 'dif')) : name;
     written[key+'Options']=options; return series(key)},
   panes:()=>[{getHeight:()=>300}, {setHeight:h=>written.macdHeight=h}],
-  subscribeCrosshairMove:cb=>written.crosshair=cb,
-  timeScale:()=>({fitContent(){}})};
+  timeScale:()=>({fitContent(){},timeToCoordinate:d=>d===dates[110]?100:500}), remove(){},
+  subscribeClick(fn){written.tap=fn}, subscribeCrosshairMove(fn){written.move=fn}};
 const window = {LightweightCharts:{createChart:()=>{macdLines=0; return chart}, CandlestickSeries:'ohlc', HistogramSeries:'volume',
-  LineSeries:'line', LineStyle:{Dashed:2}, ColorType:{Solid:0}, CrosshairMode:{Normal:0}},
+  LineSeries:'line', LineStyle:{Dashed:2}, createSeriesMarkers:()=>({setMarkers:rows=>written.markers=rows}),
+  ColorType:{Solid:0}, CrosshairMode:{Normal:0}},
   matchMedia:() => ({matches:false})};
 const getComputedStyle = () => ({getPropertyValue:name=>name});
+const location = {protocol:'https:'};
 async function run() {
+  const payload = {ohlcv:history, wk:[[dates[0],31,35,29,32,310]], mo:[[dates[0],41,45,39,42,410]],
+    events:[[dates[15],'面','變更面額',22,11,11],[dates[110],'減','減資',80,90,90],
+            [dates[220],'除','除權息',100,40,50],[dates.at(-1),'除','上櫃除權息',66,61,61]]};
   global.fetch = async path => {
     assert.equal(path, 'stocks/1000.json');
-    return {ok:true,json:async()=>({ohlcv:history})};
+    return {ok:true,json:async()=>payload};
   };
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(written.ohlc.length, 180);
   assert.equal(written.ohlc[0].time, dates.at(-180));
   assert.equal(written.ohlc.at(-2).close, 201);
   assert.equal(written.ohlc.at(-1).time, dates.at(-1));
   assert.equal(written.ohlc.at(-1).close, 201);
   assert.equal(written.ohlcOptions.priceLineVisible, false);
-  assert.equal(written.guideStyle.color, '--ink-2');
+  assert.equal(written.guideStyle.color, '--ui-ink-2');
   // MACD：跟 K 線同一段日期、用全部歷史算（9 個月有足夠暖機，沒有空白）、柱子正紅負綠、數字標在子圖上方
   assert.equal(written.osc.length, 180); assert.equal(written.dif.length, 180); assert.equal(written.signal.length, 180);
   assert.deepEqual(written.dif.map(p=>p.time), written.ohlc.map(p=>p.time));
@@ -1696,8 +1712,8 @@ async function run() {
   assert.deepEqual(macdInputs.map(i=>i.value), ['12','26','9']);
   // 手機：省掉前綴、名稱跟數字用不換行空白、子圖 90px（12-17 Debugger 🟡1／🟡2）
   window.matchMedia = () => ({matches:true});
-  global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history})});
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  global.fetch = async()=>({ok:true,json:async()=>payload});
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.match(legend.textContent, /^DIF -?[0-9.]+ MACD -?[0-9.]+ OSC -?[0-9.]+$/);
   assert.equal(written.macdHeight, 90);
   window.matchMedia = () => ({matches:false});
@@ -1712,27 +1728,105 @@ async function run() {
     assert.equal(written.ohlc[0].time, dates.at(-count));
     assert.equal(buttons[index]['aria-pressed'], 'true');
   }
+  assert.deepEqual(written.markers.map(m=>m.text), ['面','減','除','除']);
+  assert.ok(written.markers.every(m=>m.position==='aboveBar'));
+  written.move({time:dates[220]});
+  assert.match(details.textContent,/除權息.*事件前收盤 100.*參考價 40.*漲跌基準 50/);
+  written.tap({time:dates.at(-1)});
+  assert.match(details.textContent,/上櫃除權息.*66.*61/);
+  // 手機上相鄰 K 線很密，點在標記文字邊緣時仍應以命中的標記為準。
+  const reduction = written.markers.find(m=>m.text==='減');
+  written.tap({time:dates[111],hoveredObjectId:reduction.id});
+  assert.match(details.textContent,/減資.*80.*90/);
+  // 390px 觸控回報鄰日且沒給標記 ID。字寬 12px，中心約在 110 - 3 - 7.2。
+  for(const dx of [-4,0,4]) {
+    written.tap({time:dates[111],point:{x:100+dx,y:101}});
+    assert.match(details.textContent,/減資.*80.*90/);
+  }
+  for(const point of [{x:93,y:101},{x:107,y:101},{x:100,y:120}]){
+    written.tap({time:dates[111],point});
+    assert.equal(details.textContent,'');
+  }
+  written.move({});
+  assert.equal(details.textContent, '');
+  buttons[0].click();
+  assert.deepEqual(written.markers.map(m=>m.time), [dates[220],dates.at(-1)]);
+  for (const [i, close, volume, text] of [[1,32,310,'最後一根：本週進行中'],[2,42,410,'最後一根：本月進行中']]) {
+    periods[i].click();
+    assert.equal(ranges.hidden,true);
+    assert.equal(periods[i]['aria-pressed'],'true');
+    assert.equal(periods[0]['aria-pressed'],'false');
+    assert.deepEqual(written.ohlc.map(p=>p.close),[close]);
+    assert.equal(written.volume[0].value,volume);
+    assert.deepEqual(written.markers,[]);
+    written.tap({time:dates[220]});
+    assert.equal(details.textContent,'');
+    assert.ok(periodNote.textContent.includes(text)&&periodNote.textContent.includes('還原價'));
+    // MACD 跟著週期算（2026-12-18 Cody）：週／月 K 只有 1 根 → 資料不足、不畫
+    assert.match(legend.textContent, /資料不足$/);
+    assert.ok(written.dif.every(p=>!('value' in p)));
+  }
+  // 週 K 夠長：MACD 用週 K 收盤算，跟 computeMacd(週收盤) 一模一樣
+  {
+    const wk = dates.slice(0, 60).map((d, i) => [d, 50, 60, 40, 50 + (i % 7) * 2 - i * 0.3, 100]);
+    // 前幾年的週收盤（wk_warm）只給 MACD 暖機，不畫：MACD ＝ computeMacd(暖機＋週收盤) 的最後 60 根
+    const wkWarm = Array.from({length:200}, (_, i) => 40 + (i % 11) - i * 0.05);
+    global.fetch = async()=>({ok:true,json:async()=>({...payload, wk, wk_warm:wkWarm})});
+    await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
+    periods[1].click();
+    assert.equal(written.ohlc.length, 60);
+    const want = computeMacd(wkWarm.concat(wk.map(r=>r[4])), 12, 26, 9).slice(-60);
+    assert.ok(want.every(r => r && Number.isFinite(r.dif)));          // 暖機夠，第一根就有值
+    assert.equal(written.dif.length, 60);
+    assert.deepEqual(written.dif.map(p=>p.value), want.map(r=>r ? r.dif : undefined));
+    assert.ok(Number.isFinite(written.dif.at(-1).value));
+    assert.match(legend.textContent, /^MACD\(12,26,9\)  DIF /);
+    global.fetch = async()=>({ok:true,json:async()=>payload});
+    await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
+    for (const [i, close] of [[1,32],[2,42]]) { periods[i].click(); assert.deepEqual(written.ohlc.map(p=>p.close),[close]); }
+    buttons[0].click(); periods[2].click();  // 回到前面測的狀態：日 K 選 3 個月、目前在月 K
+  }
+  periods[0].click();
+  assert.equal(ranges.hidden,false);
+  assert.equal(written.ohlc.length,60);
+  assert.equal(written.markers.length,2);
+  await renderStockKChart(document,{payload:{...payload,events:[],adj_missing:true}});
+  assert.equal(written.ohlc.length,180);
+  periods[1].click();
+  assert.ok(periodNote.textContent.includes('還原資料缺，週／月 K 為原始價'));
+  assert.doesNotMatch(periodNote.textContent,/還原價/);
   for (const response of [
       async()=>{throw new Error('offline')}, async()=>({ok:false}), async()=>({ok:true,json:async()=>({v:1})})
   ]) {
     global.fetch = response;
-    await mountStockChart(stock, fetchStockChipsPayload('1000'));
+    await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
     assert.equal(written.ohlc.length, 60);
     assert.equal(buttons[0]['aria-pressed'], 'true');
     assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
+    assert.deepEqual(periods.map(b=>b.disabled),[false,true,true]);
     assert.equal(note.textContent, '長期資料尚未產生');
     // 只有內嵌短資料時暖機不夠、數字不準 → MACD 不畫（12-16 Debugger 🟡1）
     assert.ok(written.dif.every(p=>!('value' in p)) && written.osc.every(p=>!('value' in p)));
     assert.equal(legend.textContent, 'MACD(12,26,9)  MACD 需要長期資料');
   }
+  location.protocol = 'file:';
+  global.fetch = async()=>{throw new Error('file fetch rejected')};
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
+  assert.equal(written.ohlc.length, 60);
+  assert.deepEqual(buttons.map(button=>button.disabled), [false,true,true,true]);
+  assert.equal(note.textContent, '本機開檔讀不到 6～12 個月的長歷史，網站上正常。');
+  global.fetch = async()=>({ok:true,json:async()=>({v:1})});
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
+  assert.equal(note.textContent, '長期資料尚未產生');
   global.fetch = async()=>({ok:true,json:async()=>({ohlcv:history.slice(-99)})});
-  await mountStockChart(stock, fetchStockChipsPayload('1000'));
+  await renderStockKChart(document, {s:stock,payload:fetchStockChipsPayload('1000')});
   assert.equal(written.ohlc.length, 100);
 }
 run().catch(error => {console.error(error); process.exitCode=1;});
 """
     result = subprocess.run([node, "-"], input=(
-        "const LIGHTWEIGHT_CHARTS_SRC =" + js + "async function fetchStockChipsPayload(" + helper + script
+        CHIPS_RENDER_JS + "const LIGHTWEIGHT_CHARTS_SRC =" + js +
+        "async function fetchStockChipsPayload(" + helper + script
     ), text=True, encoding="utf-8", capture_output=True)
     assert result.returncode == 0, result.stderr
 

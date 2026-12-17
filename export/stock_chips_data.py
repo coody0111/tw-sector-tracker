@@ -4,23 +4,29 @@
 只讀 DB。同一組資料日期（行情、三大法人、融資、集保）已經產過就不重寫：排程收盤那輪、推薦發布那幾輪都會呼叫，
 不能每輪都改一千多個檔。`_meta.json` 最後才寫，中途失敗下次會重來。
 """
+import hashlib
 import json
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from io import BytesIO
+from itertools import groupby
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
 from processors.branch_exit import build_payload, find_swing
+from processors.kline_periods import period_bars
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4                               # 4：週／月 K 加 MACD 暖機收盤（wk_warm／mo_warm）
+EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
+WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
 _SAFE_ID = re.compile(r"^[0-9A-Za-z]{1,10}$")    # 股號直接當檔名，先擋怪字元
@@ -59,25 +65,21 @@ def _to_date(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
     return df
 
 
-def _prices(con, since: date, events_path) -> pd.DataFrame:
+def _prices(con, since: date, events) -> pd.DataFrame:
     px = con.execute("SELECT stock_id, date, high, low, close, volume, change_pct FROM daily_prices WHERE date >= ?",
                      [since]).df()
     px["date"] = pd.to_datetime(px["date"])
     px = px.sort_values(["stock_id", "date"]).reset_index(drop=True)
-    try:
-        events = pd.read_csv(events_path, dtype={"stock_id": str})
-        px["aclose"] = px["close"] * adj_multiplier(px, event_factors(events, px))
-    except FileNotFoundError:
-        px["aclose"] = px["close"]                # 沒有事件表：還原價＝原始價
+    px["aclose"] = px["close"] if events is None else px["close"] * adj_multiplier(px, event_factors(events, px))
     return _to_date(px)
 
 
-def _load(con, newest: date | None, events_path) -> dict:
+def _load(con, newest: date | None, events) -> dict:
     since = (newest or date.today()) - timedelta(days=PRICE_LOOKBACK_DAYS)
     sh_since = (newest or date.today()) - timedelta(days=SHAREHOLDER_LOOKBACK_DAYS)
     q = lambda sql, *a: con.execute(sql, list(a)).df()  # noqa: E731
     return {
-        "px": _prices(con, since, events_path),
+        "px": _prices(con, since, events),
         "inst": _to_date(q("SELECT stock_id, date, foreign_net, trust_net, dealer_net FROM institutional "
                            "WHERE date >= ?", since)),
         "margin": _to_date(q("SELECT stock_id, date, margin_balance, margin_change, short_balance FROM margin "
@@ -122,21 +124,84 @@ def _by_stock(df: pd.DataFrame) -> dict:
     return {sid: g.drop(columns="stock_id") for sid, g in df.groupby("stock_id")} if not df.empty else {}
 
 
-def _ohlcv_by_stock(con, price_day: str | None) -> dict:
-    """原始日 K，依交易日遞增。每列為 [日期, 開, 高, 低, 收, 量]。"""
+def _read_events(raw: bytes, price_day: str | None):
+    """只用截至行情日已生效的事件，避免尚未發生的事件改動還原價。"""
+    if not raw or not price_day:
+        return None
+    events = pd.read_csv(BytesIO(raw), dtype={"stock_id": str})
+    if events.empty:
+        return None
+    events["date"] = pd.to_datetime(events["date"])
+    return events.loc[events["date"] <= price_day].reset_index(drop=True)
+
+
+def _markers_by_stock(events, price_day: str | None) -> dict:
+    markers = defaultdict(list)
+    if events is None or "src" not in events:
+        return markers
+    start = pd.Timestamp(price_day) - pd.DateOffset(years=1)
+    recent = events.loc[events["date"] >= start].drop_duplicates(["stock_id", "date"], keep="last")
+    for row in recent.sort_values("date").itertuples(index=False):
+        mark = EVENT_MARKS.get(row.src)
+        if mark:
+            base = getattr(row, "base", None)
+            markers[row.stock_id].append([row.date.date().isoformat(), mark, row.src,
+                                          None if pd.isna(row.pre_close) else row.pre_close,
+                                          row.ref, row.ref if pd.isna(base) else base])
+    return markers
+
+
+def _warmup_start(day: date) -> tuple[date, date]:
+    """暖機從 WARMUP_YEARS 年前那個月的 1 號起算；查詢從那天所在的週一開始，週 K 每根都是整週。"""
+    month1 = date(day.year - WARMUP_YEARS, day.month, 1)
+    return month1 - timedelta(days=month1.weekday()), month1
+
+
+def _split_periods(bars: list, cutoff: date, period_start) -> tuple[list, list]:
+    """期間開始日（週一／1 號）在 cutoff 之後的顯示；之前的只留收盤給 MACD 暖機。
+    第一根顯示的因此是完整的一週／一月（12-18 Debugger 🟡2）；上市不到 1 年的第一根照樣顯示。"""
+    shown = [bar for bar in bars if period_start(date.fromisoformat(bar[0])) >= cutoff]
+    warm = [round(bar[4], 4) for bar in bars[:len(bars) - len(shown)]]
+    if not shown and bars:          # 整段都在 cutoff 前（停牌很久）：至少顯示最後一根
+        shown, warm = bars[-1:], warm[:-1]
+    return shown, warm
+
+
+def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
+    """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
+    last = date.fromisoformat(price_day)
+    cutoff = date(last.year - 1, last.month, last.day) if (last.month, last.day) != (2, 29) else date(last.year - 1, 2, 28)
+    query_from, month1 = _warmup_start(last)
     rows = con.execute(
         """SELECT stock_id, date, open, high, low, close, volume
            FROM daily_prices
-           WHERE date >= CAST(? AS DATE) - INTERVAL '1 year'
+           WHERE date >= CAST(? AS DATE)
              AND isfinite(open) AND isfinite(high) AND isfinite(low) AND isfinite(close)
            ORDER BY stock_id, date""",
-        [price_day],
+        [query_from],
     ).fetchall()
-    by_stock = defaultdict(list)
-    for sid, day, *values in rows:
-        by_stock[sid].append([day.isoformat(), *values])
+    if not rows:
+        return {}
+    if events is None:
+        factors = [1.0] * len(rows)
+    else:
+        px = pd.DataFrame.from_records(rows, columns=["stock_id", "date", "open", "high", "low", "close", "volume"])
+        px["date"] = pd.to_datetime(px["date"])
+        factors = adj_multiplier(px, event_factors(events, px)).tolist()
+    by_stock = {}
+    start = 0
+    for sid, group in groupby(rows, key=lambda row: row[0]):
+        days = [row[1:] for row in group]
+        end = start + len(days)
+        wk, mo = period_bars(days, factors[start:end])
+        mo = [bar for bar in mo if bar[0] >= month1.isoformat()]          # 查詢起點前半個月不完整
+        wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()))
+        mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1))
+        by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days if day >= cutoff],
+                         "wk": wk, "mo": mo, "wk_warm": wk_warm, "mo_warm": mo_warm}
+        start = end
     return by_stock
 
 
@@ -159,14 +224,23 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
     universe_path = universe_path or UNIVERSE_PATH
     events_path = events_path or EVENTS_PATH
     out_dir = Path(out_dir or OUT_DIR)
+    try:
+        raw = Path(events_path).read_bytes()
+    except FileNotFoundError:
+        raw = b""
     con = _connect(db_path)
     try:
         key = data_key(con)
+        if raw:  # 同日補齊或修正事件表也要重產，不能沿用錯誤的價格口徑。
+            key["events_sha256"] = hashlib.sha256(raw).hexdigest()
         if not force and _old_key(out_dir / META_NAME) == key:
             return False
         dates = [date.fromisoformat(key[k].split(":")[0]) for k, _ in _KEY_TABLES if key.get(k)]
-        tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events_path).items()}
-        ohlcv = _ohlcv_by_stock(con, key["price"][:10] if key["price"] else None)
+        price_day = key["price"][:10] if key["price"] else None
+        events = _read_events(raw, price_day)
+        tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
+        ohlcv = _ohlcv_by_stock(con, price_day, events)
+        markers = _markers_by_stock(events, price_day)
     finally:
         con.close()
 
@@ -182,7 +256,10 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
                               *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
         payload["v"] = SCHEMA_VERSION
-        payload["ohlcv"] = ohlcv.get(sid, [])
+        payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
+        payload["events"] = markers.get(sid, [])
+        if events is None:
+            payload["adj_missing"] = True
         branch = branch_for(tables["px"].get(sid, empty), tables["branch"].get(sid, empty))
         if branch:
             payload["branch"] = branch

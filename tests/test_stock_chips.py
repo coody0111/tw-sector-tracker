@@ -8,10 +8,6 @@ import processors.stock_chips as sc
 _NONE = dict(p10=None, i10=None, p4w=None, w4=None, m10=None, margin_rank=None)
 
 
-def _on(**kwargs) -> dict:
-    return {s["key"]: s["on"] for s in sc.signals(**{**_NONE, **kwargs})}
-
-
 def _px(closes, start="2026-11-02", volume=1000):
     d = pd.bdate_range(start, periods=len(closes))
     return pd.DataFrame({"date": d.date, "close": closes, "aclose": closes, "volume": volume, "change_pct": 0.0})
@@ -50,35 +46,21 @@ def test_price_change_uses_adjusted_close():
     assert sc.price_change(px, px["date"].iloc[-1], 10) == 10.0
 
 
-def test_holder_accumulate_threshold_is_half_point():
-    assert _on(w4=0.49)["holder_accumulate"] is False
-    assert _on(w4=0.5)["holder_accumulate"] is True
+def test_comparisons_keep_numbers_without_signal_state():
+    rows = sc.signals(p10=17.4, i10=-548, p4w=3, w4=-0.5, m10=4.8, margin_rank=0.47)
+    assert all(set(row) == {"key", "name", "detail"} for row in rows)
+    assert {row["name"]: row["detail"] for row in rows} == {
+        "價漲法人賣": "近 10 日股價 +17.4%，外資＋投信合計 -548 張",
+        "價漲大戶減": "近 4 週股價 +3.0%，大戶 4 週累計 -0.50 百分點",
+        "融資追高": "融資 10 日 +4.8%（股價 +17.4%），融資佔比在近 60 日第 47 百分位",
+        "大戶吃貨": "大戶 4 週累計 -0.50 百分點（門檻 ±0.5）",
+    }
 
 
-def test_price_up_holder_down():
-    assert _on(p4w=3.0, w4=-0.5)["price_up_holder_down"] is True
-    assert _on(p4w=3.0, w4=-0.49)["price_up_holder_down"] is False
-    assert _on(p4w=-1.0, w4=-2.0)["price_up_holder_down"] is False
-
-
-def test_price_up_inst_sell():
-    assert _on(p10=17.4, i10=-548)["price_up_inst_sell"] is True       # 智邦 2026-11-30
-    assert _on(p10=17.4, i10=10)["price_up_inst_sell"] is False
-    assert _on(p10=-1.0, i10=-548)["price_up_inst_sell"] is False
-
-
-def test_margin_chase_two_ways():
-    assert _on(p10=5.0, m10=10.1)["margin_chase"] is True
-    assert _on(p10=5.0, m10=10.0)["margin_chase"] is False
-    assert _on(margin_rank=0.8)["margin_chase"] is True
-    assert _on(p10=17.4, m10=4.8, margin_rank=0.47)["margin_chase"] is False   # 智邦 2026-11-30
-
-
-def test_signals_all_off_without_data():
+def test_comparisons_show_missing_values():
     out = sc.signals(**_NONE)
     assert [s["key"] for s in out] == list(sc.SIGNAL_NAMES)
-    assert not any(s["on"] for s in out)
-    assert all(s["detail"] for s in out)
+    assert all("—" in s["detail"] for s in out)
 
 
 def _sh():
@@ -131,8 +113,7 @@ def test_build_stock_full():
     assert p["inst"]["foreign_streak"] == -31 and p["inst"]["trust_streak"] == 31
     assert p["inst"]["foreign_20"] == -40000 and p["inst"]["days"][-1]["foreign"] == -2000
     assert len(p["inst"]["days"]) == 31                # 不足 60 日就給有的
-    on = {s["key"]: s["on"] for s in p["signals"]}
-    assert on["price_up_inst_sell"] and on["holder_accumulate"]
+    assert len(p["signals"]) == 4 and all("on" not in row for row in p["signals"])
     assert p["summary"]["r10"] == 20.0 and p["summary"]["w4"] == 1.12
     assert p["margin"]["short_ratio"] == 1.0
     # 融資維持率(估)＝收盤 ÷ 20 日均價 ÷ 0.6（上市）
@@ -148,7 +129,8 @@ def test_sector_rows_sorted_by_inst_ratio():
          "signals": [{"key": "x", "on": True}, {"key": "y", "on": False}]}
     rows = sc.sector_rows([a, b, c])
     assert [r["stock_id"] for r in rows] == ["3", "1", "2"]
-    assert rows[0]["signals"] == ["x"] and rows[0]["inst_ratio"] == 9.0
+    assert all("signals" not in row for row in rows)
+    assert rows[0]["inst_ratio"] == 9.0
 
 
 def test_low_volume_sorted_after_normal():

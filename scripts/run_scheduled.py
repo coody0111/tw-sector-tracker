@@ -313,7 +313,19 @@ def compose_close_message(summary: dict, site_url: str) -> str:
         lines.append(f"網站已更新：{site_url}")
     else:
         lines.append("網站未推送")
+    for alert in summary.get("exit_alerts", []):
+        lines.extend(["", alert["text"]])
     return "\n".join(lines)
+
+
+def send_close_message(summary, site_url, close_day):
+    msg = with_line_after_title(compose_close_message(summary, site_url), settlement_line("tomorrow", close_day))
+    if send_telegram_message(msg) and summary.get("exit_alerts"):
+        from notifications.exit_alerts import mark_sent
+        try:
+            mark_sent(summary["exit_alerts"])
+        except OSError:
+            logger.exception("分點提醒已發送，但無法記錄波段")
 
 
 def send_recommend_message(summary: dict, site_url: str) -> None:
@@ -420,6 +432,7 @@ _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤
 def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     """開盤前訊息（2026-12-06 Cody）：交易日、09:00 前、今天還沒發過才發；發送成功才記錄，
     失敗由排程 08:15、08:30 的觸發重試（scripts/install_scheduler.ps1）。"""
+    from notifications.research_due import reminders
     from notifications.morning_brief import build_morning_brief, compose_morning_message, tw_close
     from scrapers.taifex import fetch_night_session
     from scrapers.us_market import fetch_quotes
@@ -437,7 +450,8 @@ def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     brief = build_morning_brief(today, fetch_night_session, fetch_quotes,
                                 lambda: tw_close(db_path=str(_PROJECT_ROOT / "data" / "screener.db")))
     try:
-        sent = send_telegram_message(with_line_after_title(compose_morning_message(brief), settlement_line("today", today)))
+        message = with_line_after_title(compose_morning_message(brief), settlement_line("today", today))
+        sent = send_telegram_message("\n\n".join([message, *reminders(today)]))
     except TelegramConfigError as exc:
         logger.error("Telegram 設定缺失，無法通知：%s", exc)
         return 1
@@ -641,8 +655,7 @@ def main() -> int:
                         close_day = date.fromisoformat(str(summary.get("trade_date") or "")[:10])
                     except ValueError:
                         close_day = now.date()
-                    send_telegram_message(with_line_after_title(compose_close_message(summary, site_url),
-                                                                settlement_line("tomorrow", close_day)))
+                    send_close_message(summary, site_url, close_day)
                     # 個股推薦不在收盤發（當天籌碼還沒公布），改由 preopen（推薦發布）排程發
                 except TelegramConfigError as exc:
                     logger.error("Telegram 設定缺失，無法通知：%s", exc)

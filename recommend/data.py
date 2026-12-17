@@ -8,6 +8,15 @@ UNIVERSE_PATH = "data/stock_universe.csv"
 EVENTS_PATH = "data/corporate_events.csv"   # scrapers/twse_events.py：上市三張表＋上櫃除權息表
 
 
+def read_events_asof(path, day) -> pd.DataFrame:
+    """標示用事件表。缺欄時交由呼叫端略過該標示，不視為無事件。"""
+    events = pd.read_csv(path, dtype={"stock_id": str})
+    missing = {"stock_id", "date", "pre_close", "ref"} - set(events)
+    if missing:
+        raise ValueError("事件表缺欄 " + ", ".join(sorted(missing)))
+    return events[pd.to_datetime(events["date"]) <= pd.Timestamp(day)]
+
+
 def event_factors(events: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:
     """每筆除權息／減資／變更面額事件的還原因子＝漲跌基準 ÷ 事件前收盤（規格 §11 報酬用還原價）。
     漲跌基準 base 跟 change_pct 同一個（scrapers/twse_events.py：官方漲停價對得上參考價就是參考價，現金增資等

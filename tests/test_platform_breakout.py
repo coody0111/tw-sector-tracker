@@ -98,3 +98,37 @@ def test_load_asof_and_enrich_after_sort(tmp_path, monkeypatch):
     mark_platform_cards([{"cards": cards}], day, history)
     assert cards == [{"stock_id":"thin", "alerts":[], "platform_breakout":False},
                      {"stock_id":"ok", "alerts":["原有"], "platform_breakout":True}]
+
+
+def test_dedup_start_independent_of_market_window():
+    days = pd.bdate_range(end="2026-09-04", periods=240)
+    px = pd.DataFrame({"date":days, "stock_id":"2330", "close":100., "volume":2000, "adj":1.})
+    tx = pd.DataFrame({"date":days, "close":range(100,340)})
+    # 相隔 21 曆日的六次突破，保留第 1、3、5 次。第 1 次在形態的加權視窗之前。
+    for n, i in enumerate(range(len(days)-76, len(days), 15)):
+        px.loc[i-5, "close"] = 80.
+        px.loc[i, ["close","volume"]] = [105+n, 6000]
+    px["high"] = px.close
+    full = platform_keys(px, tx)
+    assert full == {("2330", days[i]) for i in (-76, -46, -16)}
+    for start in ["2026-05-01","2026-06-01"]:
+        keys = platform_keys(px, tx[tx.date>=start])
+        assert ("2330", days[-1]) not in keys
+
+
+def test_event_schema_errors_skip_badge_and_preserve_cards(tmp_path, caplog, monkeypatch):
+    from recommend import data
+    from recommend.cards import mark_platform_cards
+    _, tx = fixture()
+    path = tmp_path / "e.csv"
+    monkeypatch.setattr(data, "EVENTS_PATH", path)
+    monkeypatch.setattr(data, "DB_PATH", str(tmp_path / "absent.db"))
+    for missing in ("stock_id","date","pre_close","ref"):
+        caplog.clear()
+        fields = ["stock_id","date","pre_close","ref"]
+        fields.remove(missing)
+        path.write_text(",".join(fields)+"\n")
+        cards = [{"stock_id":"ok","alerts":["原有"]}]
+        mark_platform_cards([{"cards":cards}],tx.date[120],tx.to_dict("records"))
+        assert cards == [{"stock_id":"ok","alerts":["原有"],"platform_breakout":False}]
+        assert "平台突破" in caplog.text and missing in caplog.text

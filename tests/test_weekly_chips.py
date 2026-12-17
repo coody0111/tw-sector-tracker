@@ -412,3 +412,17 @@ def test_weekly_db_path_is_asof_and_requires_event_table(tmp_path):
         ev.write_text("stock_id,date,pre_close,ref\n" + "".join(
             f"{sid},{day.date()},100,95\n" for sid in names.stock_id))
         assert _crash_data(con, names, day, ev) is None
+
+
+def test_capital_boundary_changes_crash_median_symmetrically():
+    from recommend.weekly_chips import crash_week_holders
+    px, sh = _crash_fixture(3, 95.)
+    day = px.date.max()
+    px.loc[(px.stock_id=="1000") & (px.date==day), "close"] = 100
+    for shares in (99700, 100300, 99699, 100301):
+        sh.loc[(sh.stock_id=="1002") & (sh.date==day), "total_shares"] = shares
+        result = crash_week_holders(px, sh, day)
+        if abs(shares-100000) == 300:
+            assert result and result["pool"] == 3 and result["rows"][0]["stock_id"] == "1002"
+        else:
+            assert result is None

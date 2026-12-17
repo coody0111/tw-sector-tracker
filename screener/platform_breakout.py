@@ -30,9 +30,10 @@ def platform_keys(prices: pd.DataFrame, taiex: pd.DataFrame) -> set:
     ma60 = tx.rolling(60).mean()
     above = px.date.map((tx > ma60).where(ma60.notna()))
     close = px.close * px.adj
-    b2 = ((px.date >= "2020-07-01") & px.date.isin(tx.index) & liq & (close > hi120) &
+    b2 = ((px.date >= "2020-07-01") & liq & (close > hi120) &
           (rng20 > 0.15) & (ret60 < 0.30) & (close > prev * 1.03) & (px.volume / v20 >= 2))
-    # 同股先按日曆日去重，再切大盤季線。季線下的首次突破也佔用 28 天。
+    # 同股用完整量價歷史按日曆日去重，不能以兩頁長度不同的加權視窗截斷。
+    # 去重後才看當日季線。季線下的首次突破也佔用 28 天。
     last, keys = {}, set()
     for i in px.index[b2]:
         stock, day = sid.at[i], px.at[i, "date"]
@@ -55,8 +56,8 @@ def today_ids(ids, day, history, *, db_path=None, events_path=None):
         tx = tx[tx.date <= day]
         if len(tx) < 60 or tx.date.max() != day:
             return set()
-        ev = pd.read_csv(events_path or data.EVENTS_PATH, dtype={"stock_id": str})
-        ev = ev[ev.stock_id.isin(ids) & (pd.to_datetime(ev.date) <= day)]
+        ev = data.read_events_asof(events_path or data.EVENTS_PATH, day)
+        ev = ev[ev.stock_id.isin(ids)]
         with duckdb.connect(str(db_path or data.DB_PATH), read_only=True) as con:
             px = con.execute("SELECT stock_id, date, close, high, volume FROM daily_prices "
                              "WHERE stock_id IN (SELECT unnest(?)) AND date <= ? ORDER BY stock_id, date",

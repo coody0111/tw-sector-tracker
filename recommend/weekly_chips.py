@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from recommend.data import DB_PATH, UNIVERSE_PATH, EVENTS_PATH, adj_multiplier, event_factors
+from recommend.data import DB_PATH, UNIVERSE_PATH, EVENTS_PATH, adj_multiplier, event_factors, read_events_asof
 from screener.data_integrity import market_day_complete
 
 FUTURES_PATH = Path("data/futures_daily.csv")
@@ -174,8 +174,11 @@ def crash_week_holders(prices: pd.DataFrame, shareholders: pd.DataFrame, day):
     px["turn20"] = turnover.groupby(px.stock_id).transform(lambda s: s.rolling(20).mean())
     g = sh.groupby("stock_id")
     sh["cum4"] = sh.lv12_15_pct - g.lv12_15_pct.shift(4)
-    sh["share_chg"] = (sh.total_shares / g.total_shares.shift(1) - 1).abs()
-    pool = sh[(sh.date == day) & (sh.share_chg <= .003)].merge(
+    # 用股數交叉相乘。先相除再減 1 會把剛好減少千分之三誤判為超標。
+    shares = sh.total_shares.astype("Int64")
+    prev = shares.groupby(sh.stock_id).shift(1)
+    stable = (shares - prev).abs() * 1000 <= prev * 3
+    pool = sh[(sh.date == day) & stable].merge(
         px[(px.date == day) & (px.turn20 >= CRASH_TURNOVER)], on=["stock_id", "date"])
     median = pool.wret.median()
     if pd.isna(median) or median > -.04:
@@ -189,7 +192,7 @@ def crash_week_holders(prices: pd.DataFrame, shareholders: pd.DataFrame, day):
 def _crash_data(con, uni, day, events_path):
     """只取資料日以前的資料，事件表讀不到時不拿原始價判斷崩跌。"""
     try:
-        events = pd.read_csv(events_path, dtype={"stock_id": str})
+        events = read_events_asof(events_path, day)
         sh = con.execute("SELECT stock_id, date, lv12_15_pct, total_shares FROM shareholder "
                          "WHERE date <= ? AND total_shares > 0 QUALIFY "
                          "row_number() OVER (PARTITION BY stock_id ORDER BY date DESC) <= 5", [day]).df()
@@ -198,7 +201,6 @@ def _crash_data(con, uni, day, events_path):
                          "ORDER BY stock_id, date", [day]).df()
         sh["date"] = pd.to_datetime(sh.date)
         px["date"] = pd.to_datetime(px.date)
-        events = events[pd.to_datetime(events.date) <= pd.Timestamp(day)]
         px["adj"] = adj_multiplier(px, event_factors(events, px))
         return crash_week_holders(px, sh.merge(uni[["stock_id", "stock_name"]], on="stock_id"), day)
     except (OSError, duckdb.Error, KeyError, ValueError, TypeError) as exc:

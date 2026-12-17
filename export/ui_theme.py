@@ -225,7 +225,7 @@ _HEADER_SEARCH_JS = r"""
   const results = box.querySelector('.ui-search-results');
   const status = box.querySelector('.ui-search-status');
   const root = box.dataset.root;
-  let request, loaded = false, options = [], active = -1;
+  let request, loaded = false, options = [], active = -1, seq = 0;
   function readIndex() {
     if (!request) request = fetch(root + 'stocks/_sectors.json').then(response => {
       if (!response.ok) throw Error('stock index unavailable');
@@ -257,8 +257,9 @@ _HEADER_SEARCH_JS = r"""
     // 「代號＋股名」（貼上結果文字「6166 凌華」）也算：代號完全對、後面接股名開頭
     const direct = stocks.filter(stock => {
       const id = stock.stock_id.toLowerCase();
-      return id.startsWith(query) || fold(stock.name).includes(query) ||
-        (query.length > id.length && query.startsWith(id) && fold(stock.name).startsWith(query.slice(id.length)));
+      const name = fold(stock.name), rest = query.slice(id.length);
+      return id.startsWith(query) || name.includes(query) ||
+        (rest && query.startsWith(id) && (name.startsWith(rest) || (name.length >= 2 && rest.startsWith(name))));
     });
     // 股名或代號完全相同的排第一（打「南亞」第一個是南亞，不是南亞科）
     const exact = stock => stock.stock_id.toLowerCase() === query || fold(stock.name) === query;
@@ -274,15 +275,19 @@ _HEADER_SEARCH_JS = r"""
     options = [];
     active = -1;
   }
-  async function update() {
+  async function update(event) {
+    // 注音還在組字（「ㄌㄧㄥ」）不找，選完字 compositionend 再找，免得先跳「找不到」（2026-12-17 Debugger）
+    if (event && event.isComposing) { seq++; close(); return; }
+    const mine = ++seq;
     const pending = readIndex();
     // 首頁大，股票清單要幾秒才到；先說在載入，免得看起來像壞掉（2026-12-17）
-    if (!loaded && input.value.trim()) {
+    if (!loaded) {
       status.textContent = '股票清單載入中…';
-      status.hidden = false;
+      status.hidden = !input.value.trim();
     }
     const index = await pending;
-    if (document.activeElement !== input) return;
+    // 等清單的時候又打了字、或按了 Esc／離開：這次的結果不用了
+    if (mine !== seq || document.activeElement !== input) return;
     const query = fold(input.value);
     close();
     // 族群（連到族群績效）在前，股票（連到個股籌碼）在後，最多 8 筆
@@ -315,11 +320,13 @@ _HEADER_SEARCH_JS = r"""
   }
   input.addEventListener('focus', update);
   input.addEventListener('input', update);
-  box.addEventListener('focusout', event => { if (!box.contains(event.relatedTarget)) close(); });
+  input.addEventListener('compositionend', () => update());
+  box.addEventListener('focusout', event => { if (!box.contains(event.relatedTarget)) { seq++; close(); } });
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape' && (!results.hidden || !status.hidden)) {
       event.preventDefault();
+      seq++;
       close();
     } else if (options.length && event.key === 'Enter') {
       event.preventDefault();

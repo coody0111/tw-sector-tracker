@@ -1,13 +1,7 @@
 {
- "generated": "2026-12-16",
+ "generated": "2026-12-17",
  "horizon_end": "2027-12-31",
  "events": [
-  {
-   "date": "2026-12-16",
-   "kind": "tw_month",
-   "label": "台指月結",
-   "prev_business_day": "2026-12-15"
-  },
   {
    "date": "2026-12-18",
    "kind": "txo_fri",

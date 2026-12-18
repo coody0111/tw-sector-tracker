@@ -9295,3 +9295,62 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 首頁 2330 月 K：`DIF 364.33  MACD 360.93  OSC 3.40`（不再是「資料不足」）
   - 籌碼頁 6669 週 K：`-66.89／10.95／-77.84`
   - 自選股 2330 週 K：跟首頁一樣
+
+## [2026-12-18] 興櫃股：搜尋＋自選＋均價圖＋Telegram 查股
+
+規格：`docs/superpowers/specs/2026-12-18-emerging-stocks.md`（Cody 12-18 選建議 Q1～Q5；§5 補「實作定案」）；計畫 `docs/superpowers/plans/2026-12-18-emerging-stocks.md`。
+
+### 改了什麼
+- 新檔：`scrapers/tpex_emerging.py`（櫃買興櫃每日 openapi＋個股月歷史）、`storage/emerging.py`（`emerging_prices`、`emerging_shareholder`、`data/emerging_universe.csv`）、
+  `processors/emerging_periods.py`（週／月均價＝成交金額加總÷量加總）、`export/emerging_data.py`（`docs/stocks/<代號>.json` market=emerging、`_emerging.json` 搜尋清單、自選行情）
+- `main.py`：收盤那輪 `_update_emerging_db`（資料日期不是今天就不寫，鐵律 7）；`_publish_stock_chips` 也產興櫃 json（上市櫃失敗照產）；
+  `--backfill-emerging MONTHS`（只命令列，**還沒跑，要 Cody 同意**）；收盤集保順便抓興櫃最新一週（已有就不抓），存 `emerging_shareholder`
+- 圖：`export/stock_chart_js.py` `market:'emerging'` → 均價線＋高低區間棒（BarSeries，開＝收＝均價），MACD 用均價；說明「成交均價（興櫃沒有開盤、收盤價）· 原始價」
+- 個股頁：興櫃版標題「4573 · 興櫃」、均價、大戶每週增減、其他籌碼「興櫃沒有這項資料」；**個股頁標題加「＋自選」（上市櫃、興櫃都有，跟首頁同一個 localStorage key）**
+- 頁首搜尋：另讀 `stocks/_emerging.json`，結果標「（興櫃）」；讀不到／格式錯，上市櫃搜尋照常；同代號以上市櫃為準
+- 自選頁：`generate(emerging_rows=)` 收興櫃行情；卡片 `data-market` → 均價圖；籌碼摘要寫「興櫃沒有法人、融資資料」
+- Telegram：上市櫃找不到才找興櫃；興櫃卡（均價、量、5／21 日、大戶週增、說明、連結）；`+4573` 可加入
+- 不進族群排名／熱度／推薦／形態（沒碰那些程式）
+
+### 盤點「同一個問題還會在哪」
+- **上市櫃個股 json 清舊檔會刪掉同資料夾的興櫃 json**（興櫃資料沒變不重產 → 永遠不見）：已修＋測試；反過來轉上櫃那幾天興櫃不蓋上市櫃 json
+- 測試寫進真的 `data/`（預設參數綁死路徑）：已修；`conftest.py` 加 data/ 防護（排程執行中只提醒）＋autouse 把興櫃路徑都指到 tmp
+- 離場提醒讀 Telegram 自選：只看有分點資料的股票，興櫃自然排除（沒改）
+- 頁首搜尋改了 → 所有頁面頁首要換新：靠既有 `page_shell.refresh_pages()`，發佈後跑 healthcheck「頁首版本」
+- `_push_html` 已經 add 整個 `docs/stocks`，`pages.yml` 也整個複製，`_emerging.json` 會上線
+
+### 資料來源相關
+- 興櫃只用櫃買中心官方（每日 openapi `tpex_esb_latest_statistics`、歷史 `/emerging/historical`），只准出現在 `scrapers/tpex_emerging.py`；表名只准 `storage/emerging.py`（boundary 測試擋）
+- 集保用既有 TDCC 抓取，存另一張表，不進 `shareholder`（週報排行、族群大戶不會混到興櫃）
+- 上市（TWSE）／上櫃（TPEx）每日流程沒改
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（我這邊 1523 passed, 1 skipped）
+- [ ] 上市櫃個股 json 重產不會刪興櫃 json；興櫃不蓋上市櫃同代號
+- [ ] 頁首搜尋「高明」「4573」→「4573 高明鐵（興櫃）」，進個股頁均價圖；`_emerging.json` 不存在時上市櫃搜尋正常
+- [ ] 個股頁＋自選、自選頁興櫃卡片、Telegram 興櫃卡
+- [ ] 上市櫃頁面、排行、週報沒受影響
+
+### 實際產出（scratchpad，真資料，只讀 master）
+- 抓今天（12-18 23:00）興櫃每日：376 檔名單、350 檔有成交；4573 歷史 10～12 月 54 筆；每日跟歷史同一天均價都是 353.06
+- TDCC 4573：12-04 44.7189%、12-11 44.9304%（週增 +0.21）
+- json：4573 `close 353.06 change_pct 0.98 asof {price 2026-12-18, holder 2026-12-11}`、avg 54 根、週 K 最後一根 12-14 均價 336.2488；`_emerging.json` 376 筆
+- 無頭 Chrome：籌碼頁 `#stock=4573` 均價線＋高低區間、MACD `DIF -35.07 MACD -42.31 OSC 7.24`、大戶 44.93% +0.21、其他籌碼四格「興櫃沒有這項資料」；
+  自選頁 4573 卡：353.06 +0.98%、近5日 +4.96%、近10日 −10.40%，籌碼摘要「集保 2026-12-11 · 興櫃沒有法人、融資資料」
+- Telegram：
+```
+<b>4573 高明鐵</b>  興櫃
+<pre>12/18 均價    353.06  +0.98%
+成交量        554 張
+--------------------------------
+5 日          +4.96%
+21 日         +0.28%
+--------------------------------
+大戶週增     +0.21pp  集保 12/11</pre>
+興櫃沒有開盤、收盤價，用成交均價；沒有法人、融資資料。
+<a href="https://coody0111.github.io/tw-sector-tracker/chips.html#stock=4573">K 線、集保</a>
+```
+
+### 特別注意
+- 上線後第一次收盤只有當天 1 根；要有 K 線歷史得跑 `python main.py --backfill-emerging 24`（約 376 檔 × 24 個月 ≈ 9000 次請求，間隔 0.3～0.8 秒，約 1.5～2 小時），**等 Cody 同意**
+- 集保只從上線那週開始累積（不回補舊週）

@@ -217,6 +217,13 @@ def _old_key(meta_path: Path):
         return None
 
 
+def _is_emerging_json(path: Path) -> bool:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("market") == "emerging"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False) -> bool:
     """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
     沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
@@ -268,8 +275,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         if sector:
             by_sector.setdefault(sector, []).append(payload)
     _write(out_dir / SECTORS_NAME, {s: sector_rows(ps) for s, ps in sorted(by_sector.items())})
-    for f in out_dir.glob("*.json"):                # 已經不在股票池的股票
-        if not f.name.startswith("_") and f.name not in written:
+    for f in out_dir.glob("*.json"):                # 已經不在股票池的股票（興櫃的 json 同資料夾，不是這裡管的，2026-12-18）
+        if not f.name.startswith("_") and f.name not in written and not _is_emerging_json(f):
             f.unlink()
     _write(out_dir / META_NAME, {"v": SCHEMA_VERSION, "key": key, "count": len(written),
                                  "generated_at": datetime.now().isoformat(timespec="seconds")})

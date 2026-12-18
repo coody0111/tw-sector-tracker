@@ -93,6 +93,14 @@ function stockCandleIsValid(point) {
     && [point.open, point.high, point.low, point.close].every(Number.isFinite);
 }
 
+// 興櫃（2026-12-18）：每列 [日期, 高, 低, 均價, 量]，沒有開收盤 → 開＝收＝均價
+function stockAvgPoints(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(row => Array.isArray(row) && row.length === 5)
+    .map(([time, high, low, avg, volume]) => ({time, open: avg, high, low, close: avg, volume}))
+    .filter(stockCandleIsValid);
+}
+
 function stockHistoryPoints(rows) {
   if (!Array.isArray(rows)) return [];
   return rows.filter(row => Array.isArray(row) && row.length === 6)
@@ -157,7 +165,7 @@ function stockKChartHTML(name, {ids = true} = {}) {
       <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       <output${id('stockChartEvent')} data-chart="event"></output>
     </div>
-    <p class="tv-chart-note">MACD：DIF＝快線 EMA−慢線 EMA、MACD＝DIF 的訊號線 EMA、柱＝DIF−MACD；預設 12/26/9，參數存在這台瀏覽器；跟著目前的日／週／月 K 算（日 K 原始價、週／月 K 還原價），根數不夠就不畫。</p>
+    <p class="tv-chart-note">MACD：DIF＝快線 EMA−慢線 EMA、MACD＝DIF 的訊號線 EMA、柱＝DIF−MACD；預設 12/26/9，參數存在這台瀏覽器；跟著目前的日／週／月 K 算（用的價格見上一行），根數不夠就不畫。</p>
   </div>`;
 }
 
@@ -170,7 +178,9 @@ function stockEventText(row) {
 const MACD_PARAMS_EVENT = 'tw-macd-params';
 
 // keep(chart, observer)：一頁好幾張圖時由呼叫端收；沒給就是單張圖頁面，記在 _stockChart（destroyStockChart 收）
-async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
+// market：'emerging'＝興櫃，畫成交均價線＋高低區間（沒有開盤、收盤價，spec 2026-12-18-emerging-stocks.md §4）
+async function renderStockKChart(root, {s = {}, payload, keep, market = '', failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
+  const emerging = market === 'emerging';
   const pick = (id, key) => root.querySelector('#' + id) || root.querySelector('[data-chart="' + key + '"]');
   const container = pick('stockTvChart', 'plot');
   const status = pick('stockTvChartStatus', 'status');
@@ -207,11 +217,19 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
       timeScale: {borderColor: color('--ui-line'), timeVisible: false},
       crosshair: {mode: LightweightCharts.CrosshairMode.Normal},
     });
-    const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {
-      upColor: color('--ui-up'), downColor: color('--ui-down'), borderVisible: false,
-      wickUpColor: color('--ui-up'), wickDownColor: color('--ui-down'),
-      priceLineVisible: false, lastValueVisible: false,
-    });
+    const candles = emerging
+      ? chart.addSeries(LightweightCharts.BarSeries, {
+        upColor: color('--ui-ink-2'), downColor: color('--ui-ink-2'), openVisible: false, thinBars: true,
+        priceLineVisible: false, lastValueVisible: false,
+      })
+      : chart.addSeries(LightweightCharts.CandlestickSeries, {
+        upColor: color('--ui-up'), downColor: color('--ui-down'), borderVisible: false,
+        wickUpColor: color('--ui-up'), wickDownColor: color('--ui-down'),
+        priceLineVisible: false, lastValueVisible: false,
+      });
+    const avgLine = emerging ? chart.addSeries(LightweightCharts.LineSeries, {
+      color: color('--ui-text'), lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+    }) : null;
     candles.priceScale().applyOptions({scaleMargins: {top: 0.08, bottom: 0.28}});
     const priceGuide = candles.createPriceLine({
       price: 0, color: color('--ui-ink-2'), axisLabelTextColor: color('--ui-bg'),
@@ -304,13 +322,16 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
       periods.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chartPeriod === period)));
       buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.chartMonths) === selected)));
       const missing = adjMissing ? '還原資料缺，週／月 K 為原始價' : '';
-      periodStatus.textContent = daily ? ['日 K 原始價', missing].filter(Boolean).join(' · ')
-        : `${missing || '還原價'} · 1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
+      const tail = `1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
+      periodStatus.textContent = emerging
+        ? `成交均價（興櫃沒有開盤、收盤價）· 原始價${daily ? '' : ' · ' + tail}`
+        : daily ? ['日 K 原始價', missing].filter(Boolean).join(' · ') : `${missing || '還原價'} · ${tail}`;
       eventText.textContent = '';
       markers.setMarkers([]);
       candles.setData(visible.map(({time, open, high, low, close}) => ({
-        time, open, high, low, close, ...(close === open ? {color: upColor, wickColor: upColor} : {})
+        time, open, high, low, close, ...(!emerging && close === open ? {color: upColor, wickColor: upColor} : {})
       })));
+      if (avgLine) avgLine.setData(visible.map(({time, close}) => ({time, value: close})));
       volumes.setData(visible.map(point => ({
         time: point.time,
         value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
@@ -417,11 +438,12 @@ async function renderStockKChart(root, {s = {}, payload, keep, failText = 'K 線
     else { _stockChart = chart; _stockChartResizeObserver = observer; }
     const stock = await payload;
     if (!container.isConnected) return;
-    const history = stockHistoryPoints(stock?.ohlcv);
+    const points = emerging ? stockAvgPoints : stockHistoryPoints;
+    const history = points(emerging ? stock?.avg : stock?.ohlcv);
     if (history.length) {
-      data.day = mergeStockChartPoints(s, history);
-      data.wk = stockHistoryPoints(stock.wk);
-      data.mo = stockHistoryPoints(stock.mo);
+      data.day = emerging ? history : mergeStockChartPoints(s, history);
+      data.wk = points(stock.wk);
+      data.mo = points(stock.mo);
       const warmCloses = rows => Array.isArray(rows) && rows.every(Number.isFinite) ? rows : [];
       warm.wk = warmCloses(stock.wk_warm);
       warm.mo = warmCloses(stock.mo_warm);

@@ -486,6 +486,8 @@ def init_db() -> None:
     """)
     from storage.branch_ranges import ensure_table as _ensure_branch_ranges  # 強勢股分點（2026-12-07）
     _ensure_branch_ranges(con)
+    from storage.emerging import ensure_table as _ensure_emerging  # 興櫃行情（2026-12-18），跟 daily_prices 分開
+    _ensure_emerging(con)
     con.close()
 
 

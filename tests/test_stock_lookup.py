@@ -192,3 +192,43 @@ def test_table_headers_fit_their_columns():
                     assert sl._width(text.value) <= width.value, (text.value, width.value)
                     checked += 1
     assert checked >= 10
+
+
+def _emerging_setup(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+    from storage import emerging as se
+    db, uni, payload = _setup(tmp_path)
+    monkeypatch.setattr(se, "UNIVERSE_PATH", tmp_path / "emerging.csv")
+    se.write_universe([("4573", "高明鐵"), ("7881", "科明")])
+    start = date.today() - timedelta(days=40)
+    rows = [{"stock_id": "4573", "date": start + timedelta(days=i), "high": 110.0 + i, "low": 90.0 + i,
+             "avg": 100.0 + i, "volume": 2000 * (i + 1), "amount": 1} for i in range(30)]
+    with duckdb.connect(db) as con:
+        se.upsert(con, rows)
+        se.save_shareholder(con, [{"stock_id": "4573", "date": "2026-12-04", "lv12_15_pct": 44.0},
+                                  {"stock_id": "4573", "date": "2026-12-11", "lv12_15_pct": 44.93}])
+    return db, uni, payload, rows
+
+
+def test_lookup_finds_emerging_and_says_it_is_average_price(tmp_path, monkeypatch):
+    """興櫃（2026-12-18 Cody：高明鐵查不到）：上市櫃找不到再找興櫃；用成交均價，說清楚沒有法人／融資。"""
+    db, uni, payload, rows = _emerging_setup(tmp_path, monkeypatch)
+    for query in ("4573", "高明鐵", "高明"):
+        out = handle(query, db, uni, payload)
+        assert out.split("\n")[0] == "<b>4573 高明鐵</b>  興櫃", query
+    last = rows[-1]
+    assert f"{last['date']:%m/%d} 均價" in out and "129.00" in out and "+0.78%" in out
+    assert "成交量         60 張" in out                                 # 股 → 張
+    assert "大戶週增     +0.93pp  集保 12/11" in out
+    assert "興櫃沒有開盤、收盤價，用成交均價" in out and "沒有法人、融資資料" in out
+    assert "chips.html#stock=4573" in out
+    assert handle("大綜", db, uni, payload).split("\n")[0] == "<b>3147 大綜</b>  雲端/系統整合"   # 上市櫃不受影響
+
+
+def test_lookup_emerging_without_prices_and_watchlist_add(tmp_path, monkeypatch):
+    from storage import tg_watchlist as wl
+    db, uni, payload, _ = _emerging_setup(tmp_path, monkeypatch)
+    assert "沒有行情資料" in handle("7881", db, uni, payload)
+    monkeypatch.setattr(wl, "PATH", tmp_path / "w.csv")
+    assert "4573 已加入自選" in handle("+4573", db, uni, payload)
+    assert "4573 高明鐵" in handle("自選", db, uni, payload)

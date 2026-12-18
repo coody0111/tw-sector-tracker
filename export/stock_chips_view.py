@@ -146,7 +146,8 @@ function renderStockChipsMini(p) {
       `${(m.balance ?? 0).toLocaleString('en-US')} 張 · 佔比 ${m.financed_pct ?? '—'}%<br>維持率（估）${alert ? `<span class="${alert}">${maintenance}</span>` : maintenance}`) : '',
   ].join('');
   return `<section class="sc-mini" aria-label="籌碼摘要">
-    <div class="sc-mini-head"><b>籌碼</b><small>集保 ${scEsc(asof.holder || '—')} · 法人 ${scEsc(asof.inst || '—')} · 融資 ${scEsc(asof.margin || '—')}</small></div>
+    <div class="sc-mini-head"><b>籌碼</b><small>集保 ${scEsc(asof.holder || '—')} · ${p.market === 'emerging' ? '興櫃沒有法人、融資資料'
+      : `法人 ${scEsc(asof.inst || '—')} · 融資 ${scEsc(asof.margin || '—')}`}</small></div>
     ${rows || '<div class="sc-mini-loading">這檔目前沒有籌碼資料</div>'}
     <a class="sc-mini-link" href="chips.html#stock=${encodeURIComponent(p.stock_id)}">完整籌碼 →</a>
   </section>`;
@@ -167,6 +168,9 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
 .skv-title h1{margin:0;font-size:2rem;font-weight:800}
 .skv-title .id{color:var(--ui-ink-2);font-size:1.05rem}
+.skv-watch{margin-left:auto;align-self:center;min-height:36px;padding:4px 14px;border:1px solid var(--ui-line);border-radius:999px;background:transparent;color:var(--ui-text);font:inherit;font-weight:700;cursor:pointer}
+.skv-watch:hover,.skv-watch:focus-visible{border-color:var(--ui-ink-2)}
+.skv-watch.active{border-color:var(--ui-text);background:var(--ui-line)}
 .skv-title .px{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
 .skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2)}
 .skv-more{min-height:36px;justify-self:start;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:transparent;color:var(--ui-ink-2);font:inherit;font-weight:800;cursor:pointer}
@@ -264,7 +268,8 @@ async function showStockView(id) {
     _skvPayload = payload;
     _skvAllWeeks = false;
     v.innerHTML = _skvShell(renderStockView(payload, sectors[payload.sector] || []));
-    renderStockKChart(v, {payload});
+    _skvBindWatch(v);
+    renderStockKChart(v, {payload, market: payload.market || ''});
     window.scrollTo(0, 0);
   } catch (e) {
     if (request !== _skvRequest || _skvHashId() !== id) return;
@@ -498,7 +503,54 @@ function _skvInsider(p) {
   </section>`;
 }
 
+// 加入自選（2026-12-18）：跟首頁、自選頁同一個 localStorage key；興櫃不在首頁，只能從這裡加
+const _SKV_WATCH_KEY = 'tw-sector-watchlist-v1';
+function _skvWatchList() {
+  try { const v = JSON.parse(localStorage.getItem(_SKV_WATCH_KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; }
+  catch (_) { return []; }
+}
+function _skvWatchButton(p) {
+  return `<button type="button" class="skv-watch" data-skv-watch="${scEsc(p.stock_id)}" aria-pressed="false">＋自選</button>`;
+}
+function _skvWatchSync(button) {
+  const on = _skvWatchList().includes(String(button.dataset.skvWatch));
+  button.textContent = on ? '★ 已在自選' : '＋自選';
+  button.classList.toggle('active', on);
+  button.setAttribute('aria-pressed', String(on));
+}
+function _skvBindWatch(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('[data-skv-watch]').forEach(button => {
+    _skvWatchSync(button);
+    button.addEventListener('click', () => {
+      const id = String(button.dataset.skvWatch), ids = _skvWatchList();
+      try { localStorage.setItem(_SKV_WATCH_KEY, JSON.stringify(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])); } catch (_) {}
+      _skvWatchSync(button);
+    });
+  });
+}
+
+// 興櫃（2026-12-18，spec 2026-12-18-emerging-stocks.md §4）：價格是成交均價；集保有就顯示，其他籌碼興櫃沒有
+function _skvEmergingView(p) {
+  const pct = p.change_pct;
+  const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '─';
+  const asof = p.asof || {};
+  const missing = ['三大法人', '融資融券', '董監持股', '分點'].map(name =>
+    `<div class="skv-stat"><span>${name}</span><b>—</b><small>興櫃沒有這項資料</small></div>`).join('');
+  return `<div class="skv-head"><div style="display:grid;gap:6px">
+      <div class="skv-title"><h1>${scEsc(p.name)}</h1><span class="id">${scEsc(p.stock_id)} · 興櫃</span>
+        <span class="px">${p.close === null ? '—' : Number(p.close).toLocaleString('en-US')}</span>
+        <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
+      <div class="skv-meta"><span>均價 ${scEsc(asof.price || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span>
+        <span>漲跌＝成交均價對前一日均價</span></div>
+    </div></div>
+    ${stockKChartHTML(p.name)}
+    ${_skvHolder(p)}
+    <section class="skv-card"><div class="skv-h2"><h2>其他籌碼</h2></div><div class="skv-stats">${missing}</div></section>`;
+}
+
 function renderStockView(p, sectorRows) {
+  if (p.market === 'emerging') return _skvEmergingView(p);
   const pct = p.change_pct;
   const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '─';
   const asof = p.asof || {};
@@ -507,7 +559,7 @@ function renderStockView(p, sectorRows) {
   return `<div class="skv-head"><div style="display:grid;gap:6px">
       <div class="skv-title"><h1>${scEsc(p.name)}</h1><span class="id">${scEsc(p.stock_id)}${market ? ' · ' + market : ''}</span>
         <span class="px">${p.close === null ? '—' : Number(p.close).toLocaleString('en-US')}</span>
-        <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span></div>
+        <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
     ${stockKChartHTML(p.name)}

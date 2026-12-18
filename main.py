@@ -256,6 +256,114 @@ def _update_chips_db(trade_date: date, stock_ids: list, warnings: list | None = 
         logger.warning("TPEx 外資持股%% 寫入失敗: %s", exc)
 
 
+_EMERGING_DB_PATH = "data/screener.db"
+
+
+def _update_emerging_db(trade_date: date, warnings: list | None = None) -> None:
+    """興櫃每日行情（2026-12-18 Cody，spec 2026-12-18-emerging-stocks.md）：收盤那輪抓一次全體。
+    資料日期不是今天就這輪不寫（鐵律 7）；失敗只記警告，不擋其他流程。"""
+    from scrapers import tpex_emerging
+    from storage import emerging
+    try:
+        init_db()
+        con = connect_rw(_EMERGING_DB_PATH)
+        try:
+            n = emerging.update_daily(con, trade_date, fetch=tpex_emerging.fetch_latest)
+        finally:
+            con.close()
+    except Exception as exc:
+        logger.warning("興櫃行情更新失敗（下次收盤重試）：%s", exc)
+        if warnings is not None:
+            warnings.append("興櫃行情更新失敗")
+        return
+    if n is None:
+        logger.warning("興櫃 %s 的行情還沒出，這輪不寫；之後要補可跑 python main.py --backfill-emerging 1", trade_date)
+    else:
+        logger.info("興櫃行情 %s 寫入 %d 檔", trade_date, n)
+
+
+def _emerging_watch_rows() -> dict:
+    """自選股頁的興櫃行情（只讀）；DB 讀不到就回空，不擋頁面。"""
+    import duckdb as _ddb
+    from export.emerging_data import watchlist_rows
+    from storage import emerging
+    try:
+        con = _ddb.connect(_EMERGING_DB_PATH, read_only=True)
+    except Exception as exc:
+        logger.warning("自選股頁讀不到興櫃行情：%s", exc)
+        return {}
+    try:
+        return watchlist_rows(con, emerging.read_universe())
+    except Exception as exc:
+        logger.warning("自選股頁讀不到興櫃行情：%s", exc)
+        return {}
+    finally:
+        con.close()
+
+
+def _emerging_pause() -> None:
+    time.sleep(random.uniform(0.3, 0.8))
+
+
+def backfill_emerging(months: int = 24, today: date | None = None) -> None:
+    """興櫃歷史回補（只從命令列：python main.py --backfill-emerging 24）。每檔每月一次，只寫興櫃自己的表。"""
+    from scrapers import tpex_emerging
+    from storage import emerging
+    today = today or date.today()
+    init_db()
+    _, names, _ = tpex_emerging.fetch_latest()
+    emerging.write_universe(names)
+    first = (today.year * 12 + today.month - 1) - (months - 1)
+    span = [(m // 12, m % 12 + 1) for m in range(first, today.year * 12 + today.month)]
+    logger.info("=== 興櫃回補 %d 檔 × %d 個月（%d-%02d 起）===", len(names), len(span), *span[0])
+    total = failed = 0
+    for i, (sid, _) in enumerate(names, 1):
+        rows = []
+        for year, month in span:
+            for attempt in range(3):
+                try:
+                    rows += tpex_emerging.fetch_month(sid, year, month)
+                    break
+                except Exception as exc:
+                    if attempt == 2:
+                        failed += 1
+                        logger.warning("  %s %d-%02d 抓不到：%s", sid, year, month, exc)
+                    _emerging_pause()
+            _emerging_pause()
+        con = connect_rw(_EMERGING_DB_PATH)
+        try:
+            total += emerging.upsert(con, rows)
+        finally:
+            con.close()
+        if i % 20 == 0 or i == len(names):
+            logger.info("  [%d/%d] 累計 %d 筆，失敗 %d 個月", i, len(names), total, failed)
+    logger.info("=== 興櫃回補完成：%d 筆，失敗 %d 個月 ===", total, failed)
+
+
+def _backfill_emerging_shareholder() -> None:
+    """興櫃集保：TDCC 最新一週還沒有就抓一次（約 379 檔），存興櫃自己的表，不進上市櫃的 shareholder。"""
+    import scrapers.shareholder as sh
+    from storage import emerging
+    names = emerging.read_universe()
+    available = sh.get_available_dates() if names else []
+    if not available:
+        return
+    con = connect_rw(_EMERGING_DB_PATH)
+    try:
+        have = emerging.shareholder_dates(con)
+    finally:
+        con.close()
+    if available[0] in have:
+        return
+    rows = sh.fetch_shareholder_weekly([sid for sid, _ in names], date_str=available[0])
+    con = connect_rw(_EMERGING_DB_PATH)
+    try:
+        n = emerging.save_shareholder(con, rows)
+    finally:
+        con.close()
+    logger.info("興櫃集保 %s 寫入 %d 檔", available[0], n)
+
+
 def _update_shareholder_db(realtime: bool, warnings: list | None = None) -> None:
     """集保大戶資料回補：TDCC 週更（通常週五），跟籌碼三表一樣容易「忘記跑就永久缺口」
     （2026-09-07 實測發現，缺口比籌碼還嚴重——完全沒有自動流程時曾經缺了3週）。
@@ -271,6 +379,10 @@ def _update_shareholder_db(realtime: bool, warnings: list | None = None) -> None
         logger.warning("集保大戶資料回補失敗: %s", exc)
         if warnings is not None:
             warnings.append("集保大戶資料回補失敗")
+    try:
+        _backfill_emerging_shareholder()
+    except Exception as exc:
+        logger.warning("興櫃集保抓取失敗（下次收盤重試）：%s", exc)
 
 
 def _build_run_summary(
@@ -1031,12 +1143,17 @@ def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
     """個股籌碼 JSON（2026-11-30 Cody，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）：
     收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
     資料日期沒變就跳過；失敗只記 log，不影響頁面與推薦。回傳這次有沒有寫檔。"""
-    from export.stock_chips_data import publish
+    import export.emerging_data as emerging_data
+    import export.stock_chips_data as stock_chips_data
+    written = False
     try:
-        written = publish()
+        written = stock_chips_data.publish()
     except Exception as exc:
         logger.error("個股籌碼 JSON 產生失敗（下次排程重試）：%s", exc)
-        return False
+    try:                                    # 興櫃（2026-12-18）：上市櫃失敗也照樣產
+        written = emerging_data.publish() or written
+    except Exception as exc:
+        logger.error("興櫃個股 JSON 產生失敗（下次排程重試）：%s", exc)
     if written:
         logger.info("個股籌碼 JSON 已更新 → docs/stocks/")
         if push:
@@ -1931,6 +2048,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                     oliver_analysis=oliver_analysis,
                     market_context=market_context,
                     data_mode="intraday" if realtime else "close",
+                    emerging_rows=_emerging_watch_rows(),
                 )
                 logger.info("HTML generated → docs/watchlist.html")
             except Exception as exc:
@@ -2015,6 +2133,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
 
         if not realtime:
             _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
+            _update_emerging_db(trade_date, _run_warnings)   # 興櫃 16:30 出、收盤排程 17:00 跑
             _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
             if summary_path:
                 exit_alerts = _close_exit_alerts(fresh_after, trade_date, universe_df)
@@ -2115,6 +2234,8 @@ if __name__ == "__main__":
                         help="回測起始日（搭配 --backtest-patterns-rr 使用），會額外輸出每筆逐日明細")
     parser.add_argument("--update-shareholder", action="store_true",
                         help="抓 TDCC 集保持股分散表（最新週），計算大戶持倉比例與週變化")
+    parser.add_argument("--backfill-emerging", type=int, default=0, metavar="MONTHS",
+                        help="興櫃歷史行情回補 N 個月（每檔每月一次，約 379 檔；建議 24）")
     parser.add_argument("--backfill-shareholder", type=int, default=0, metavar="WEEKS",
                         help="補齊集保持股分散表過去 N 週資料（每支股票一次請求，約 17 分鐘/週）")
     parser.add_argument("--update-insider-holdings", action="store_true",
@@ -2140,6 +2261,8 @@ if __name__ == "__main__":
         backfill_twse(months=args.backfill_twse, workers=args.workers)
     elif args.backfill_yf:
         backfill_yf(months=args.backfill_yf, workers=args.workers)
+    elif args.backfill_emerging:
+        backfill_emerging(months=args.backfill_emerging)
     elif args.backtest_recommend:
         backtest_recommend_cli()
     elif args.backfill_official:

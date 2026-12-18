@@ -794,7 +794,8 @@ def test_run_only_publishes_stock_chips_outside_realtime():
     import re
     src = inspect.getsource(run)
     # 2026-12-07：同一個 if 裡先補強勢股分點（_update_branch_ranges），個股籌碼 JSON 才帶得到
-    assert re.search(r"if not realtime:\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n\s*_publish_stock_chips\(push=False\)",
+    assert re.search(r"if not realtime:\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n"
+                     r"\s*_update_emerging_db\(trade_date, _run_warnings\)[^\n]*\n\s*_publish_stock_chips\(push=False\)",
                      src)
 
 

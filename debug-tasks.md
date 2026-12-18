@@ -9354,3 +9354,27 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 特別注意
 - 上線後第一次收盤只有當天 1 根；要有 K 線歷史得跑 `python main.py --backfill-emerging 24`（約 376 檔 × 24 個月 ≈ 9000 次請求，間隔 0.3～0.8 秒，約 1.5～2 小時），**等 Cody 同意**
 - 集保只從上線那週開始累積（不回補舊週）
+
+## [2026-12-18] 興櫃 R1：週／月 MACD 暖機改用均價＋3 項 🟡
+
+回 bug-reports.md 最下面（報告 commit 59940a19）。
+
+### 改了什麼
+- 🔴 `export/stock_chips_data._split_periods` 加 `value_index`（預設 4＝上市櫃收盤）；`export/emerging_data` 傳 3（均價）。測試 `test_week_month_warmup_is_average_price_not_volume`：暖機＋顯示的均價接起來＝全部週／月 K 的均價
+- 🟡1 `storage/emerging.data_key` 加總筆數：回補舊日期也會換 key、下一次 publish 重產
+- 🟡2 `fetch_month`：stat「查無…」→ 空月份，不重試、不算失敗
+- 🟡3 興櫃集保：只補最新一週還沒有的代號（`shareholder_stock_ids`）。TDCC 本來就沒有資料的股票，那週每次收盤都會再問一次（一般只有幾檔）
+- 🟡4 只記錄，沒改
+
+### 盤點
+- `_split_periods` 只有上市櫃、興櫃兩個呼叫端；上市櫃預設不變（全套測試通過）
+
+### 實際產出（scratchpad，只抓 4573 一檔 2024-12～2026-12 共 25 個月，25 次請求）
+- 498 筆，沒有空月份；wk_warm 前三個 30.6129／33.0629／38.4976（均價，不是量）
+- 週 MACD（用網頁 computeMacd）：`-9.87 / 29.37 / -39.24`；去掉 2024-12 那幾週是 `-9.88 / 29.36 / -39.24`，跟你算的一樣（差別只在起始月份）
+- 月 MACD：25 個月不夠（要 35），顯示資料不足
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 週／月暖機是均價；上市櫃週／月 MACD 不變
+- [ ] 3 項 🟡

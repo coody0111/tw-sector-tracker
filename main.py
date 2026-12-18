@@ -350,12 +350,13 @@ def _backfill_emerging_shareholder() -> None:
         return
     con = connect_rw(_EMERGING_DB_PATH)
     try:
-        have = emerging.shareholder_dates(con)
+        have = emerging.shareholder_stock_ids(con, available[0])
     finally:
         con.close()
-    if available[0] in have:
+    missing = [sid for sid, _ in names if sid not in have]   # 只補這週還沒有的（上次失敗的那幾檔，12-18 Debugger 🟡3）
+    if not missing:
         return
-    rows = sh.fetch_shareholder_weekly([sid for sid, _ in names], date_str=available[0])
+    rows = sh.fetch_shareholder_weekly(missing, date_str=available[0])
     con = connect_rw(_EMERGING_DB_PATH)
     try:
         n = emerging.save_shareholder(con, rows)

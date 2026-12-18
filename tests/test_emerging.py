@@ -126,3 +126,26 @@ def test_shareholder_saved_in_own_table_not_shareholder(con):
     assert "shareholder" not in tables
     got = se.load_shareholder(con, date(2026, 1, 1))
     assert list(got) == ["4573"] and got["4573"].iloc[0]["lv12_15_pct"] == 44.9304
+
+
+def test_fetch_month_before_listing_is_empty_not_error():
+    """上興櫃之前的月份：櫃買回「查無股票代碼…之歷史資料」＝那個月本來就沒有，不是失敗（12-18 Debugger 🟡2）。"""
+    data = {"stat": "查無股票代碼4573之歷史資料", "tables": []}
+    assert te.fetch_month("4573", 2025, 1, get=lambda *a, **kw: _Resp(data)) == []
+
+
+def test_data_key_changes_when_old_dates_are_backfilled(tmp_path):
+    """回補只補舊日期：最新一天沒變也要換 key，json 才會帶到歷史（12-18 Debugger 🟡1）。"""
+    con = duckdb.connect(str(tmp_path / "s.db"))
+    row = lambda d: {"stock_id": "4573", "date": d, "high": 2.0, "low": 1.0, "avg": 1.5, "volume": 10, "amount": 15}
+    se.upsert(con, [row(date(2026, 12, 17))])
+    before = se.data_key(con)
+    se.upsert(con, [row(date(2026, 11, 3))])
+    assert se.data_key(con) != before
+
+
+def test_shareholder_stock_ids(tmp_path):
+    con = duckdb.connect(str(tmp_path / "s.db"))
+    se.save_shareholder(con, [{"stock_id": "4573", "date": "2026-12-11", "lv12_15_pct": 1.0}])
+    assert se.shareholder_stock_ids(con, "20261211") == {"4573"}
+    assert se.shareholder_stock_ids(con, "20261204") == set()

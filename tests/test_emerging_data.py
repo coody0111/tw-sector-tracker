@@ -93,3 +93,17 @@ def test_publish_does_not_overwrite_listed_json_of_same_code(env):
     assert ed.publish(**kw)
     assert _read(out / "4573.json") == {"stock_id": "4573", "exchange": "TPEx"}
     assert (out / "7881.json").exists()
+
+
+def test_week_month_warmup_is_average_price_not_volume(env):
+    """暖機要放均價（bar[3]），不是量（bar[4]）（12-18 Debugger 🔴：週 MACD −36299 vs 正確 −9.88）。
+    暖機＋顯示的均價接起來＝全部週 K 的均價。"""
+    from processors.emerging_periods import period_bars
+    kw, _ = env
+    ed.publish(**kw)
+    p = _read(kw["out_dir"] / "4573.json")
+    with duckdb.connect(str(kw["db_path"]), read_only=True) as con:
+        wk, mo = period_bars(se.load(con, date(2020, 1, 1))["4573"])
+    for name, full in (("wk", wk), ("mo", mo)):
+        assert p[f"{name}_warm"] + [b[3] for b in p[name]] == [round(b[3], 4) for b in full][-len(p[f"{name}_warm"]) - len(p[name]):]
+        assert max(p[f"{name}_warm"]) < 200                                          # 均價約 100，量是 1000 起跳

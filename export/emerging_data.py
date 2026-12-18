@@ -34,8 +34,8 @@ def build(sid: str, name: str, rows: list[tuple], holders, cutoff: date, month1:
     """rows：[(日期, 高, 低, 均價, 量, 金額)] 遞增（從暖機起點開始）。"""
     wk, mo = period_bars(rows)
     mo = [bar for bar in mo if bar[0] >= month1.isoformat()]          # 查詢起點那個月不完整
-    wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()))
-    mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1))
+    wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()), value_index=3)
+    mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1), value_index=3)
     shown = [r for r in rows if r[0] >= cutoff]
     weeks = holder_weeks(holders)[-HOLDER_HISTORY:] if holders is not None else []
     last, prev = (rows[-1][3] if rows else None), (rows[-2][3] if len(rows) > 1 else None)

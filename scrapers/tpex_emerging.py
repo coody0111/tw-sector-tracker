@@ -75,6 +75,8 @@ def fetch_month(stock_id: str, year: int, month: int, get=requests.get) -> list[
                timeout=TIMEOUT)
     resp.raise_for_status()
     data = resp.json()
+    if isinstance(data, dict) and str(data.get("stat", "")).startswith("查無"):
+        return []                       # 上興櫃之前的月份：本來就沒有，不是失敗（12-18 Debugger 🟡2）
     tables = data.get("tables") if isinstance(data, dict) and data.get("stat") == "ok" else None
     if not tables:
         raise EmergingDataError(f"興櫃歷史 {stock_id} {year}-{month:02d} 格式不對")

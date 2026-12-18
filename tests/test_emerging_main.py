@@ -86,3 +86,19 @@ def test_emerging_shareholder_fetches_latest_week_once(db, monkeypatch):
     main._backfill_emerging_shareholder()
     main._backfill_emerging_shareholder()                            # 這週已經有了：不再抓
     assert fetched == [(["4573"], "20261211")]
+
+
+def test_emerging_shareholder_refetches_only_missing_stocks(db, monkeypatch):
+    """第一次 TDCC 有幾檔失敗：下次只補缺的那幾檔，不是整週跳過（12-18 Debugger 🟡3）。"""
+    import scrapers.shareholder as sh
+    se.write_universe([("4573", "高明鐵"), ("7881", "科明")])
+    monkeypatch.setattr(sh, "get_available_dates", lambda: ["20261211"])
+    fetched = []
+
+    def fetch(ids, date_str=None):
+        fetched.append(list(ids))
+        return [{"stock_id": "4573", "date": "2026-12-11", "lv12_15_pct": 44.93}] if "4573" in ids else []
+    monkeypatch.setattr(sh, "fetch_shareholder_weekly", fetch)
+    main._backfill_emerging_shareholder()                            # 7881 這次沒抓到
+    main._backfill_emerging_shareholder()
+    assert fetched == [["4573", "7881"], ["7881"]]

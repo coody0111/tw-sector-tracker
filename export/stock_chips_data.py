@@ -157,11 +157,12 @@ def _warmup_start(day: date) -> tuple[date, date]:
     return month1 - timedelta(days=month1.weekday()), month1
 
 
-def _split_periods(bars: list, cutoff: date, period_start) -> tuple[list, list]:
+def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4) -> tuple[list, list]:
     """期間開始日（週一／1 號）在 cutoff 之後的顯示；之前的只留收盤給 MACD 暖機。
     第一根顯示的因此是完整的一週／一月（12-18 Debugger 🟡2）；上市不到 1 年的第一根照樣顯示。"""
     shown = [bar for bar in bars if period_start(date.fromisoformat(bar[0])) >= cutoff]
-    warm = [round(bar[4], 4) for bar in bars[:len(bars) - len(shown)]]
+    # value_index：暖機取哪一欄（上市櫃 [日,開,高,低,收,量] 取收盤 4；興櫃 [日,高,低,均價,量] 取均價 3）
+    warm = [round(bar[value_index], 4) for bar in bars[:len(bars) - len(shown)]]
     if not shown and bars:          # 整段都在 cutoff 前（停牌很久）：至少顯示最後一根
         shown, warm = bars[-1:], warm[:-1]
     return shown, warm

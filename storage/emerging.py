@@ -62,6 +62,14 @@ def shareholder_dates(con) -> set[str]:
     return {d.strftime("%Y%m%d") for (d,) in con.execute("SELECT DISTINCT date FROM emerging_shareholder").fetchall()}
 
 
+def shareholder_stock_ids(con, day: str) -> set[str]:
+    """某一週（'YYYYMMDD'）已經有集保的興櫃代號。"""
+    if not _has(con, "emerging_shareholder"):
+        return set()
+    d = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    return {s for (s,) in con.execute("SELECT stock_id FROM emerging_shareholder WHERE date = ?::DATE", [d]).fetchall()}
+
+
 def load_shareholder(con, since: date) -> dict:
     """代號 → DataFrame(date, lv12_15_pct, lv15_pct, lv12_15_cnt)，給 processors.stock_chips.holder_weeks。"""
     if not _has(con, "emerging_shareholder"):
@@ -77,9 +85,10 @@ def data_key(con) -> dict:
     for key, table in (("price", "emerging_prices"), ("holder", "emerging_shareholder")):
         if not _has(con, table):
             continue
-        day, n = con.execute(f"SELECT max(date), count(*) FILTER (WHERE date = (SELECT max(date) FROM {table})) "
-                             f"FROM {table}").fetchone()
-        out[key] = f"{day}:{n}" if day else None
+        # 總筆數也算進去：回補只補舊日期時最新一天沒變，也要重產（12-18 Debugger 🟡1）
+        day, n, total = con.execute(f"SELECT max(date), count(*) FILTER (WHERE date = (SELECT max(date) FROM {table})), "
+                                    f"count(*) FROM {table}").fetchone()
+        out[key] = f"{day}:{n}:{total}" if day else None
     return out
 
 

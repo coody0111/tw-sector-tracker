@@ -173,3 +173,37 @@ check();
                  "chips.html#stock=2330", "<details"]:
         assert text in tag
     assert "1.07" not in tag
+
+
+def test_watchlist_includes_emerging_rows_without_overriding_listed(tmp_path):
+    """興櫃（2026-12-18）：自選頁收得到興櫃行情；卡片圖用均價模式。上市櫃同代號以上市櫃為準。"""
+    import json
+    import re
+    universe = pd.DataFrame([{"stock_id": "2330", "stock_name": "台積電", "meta_sector": "半導體"}])
+    output = tmp_path / "watchlist.html"
+    extra = {"4573": {"stock_id": "4573", "stock_name": "高明鐵", "meta_sector": "興櫃", "market": "emerging",
+                      "close": 349.63, "change_pct": 10.45, "date": "2026-12-17", "data_status": "ok"},
+             "2330": {"stock_id": "2330", "stock_name": "假的", "market": "emerging", "data_status": "ok"}}
+    generate(date(2026, 12, 17), universe, pd.DataFrame(), output_path=str(output), emerging_rows=extra)
+    html = output.read_text(encoding="utf-8")
+    market = json.loads(re.search(r"const MARKET_DATA = (\{.*?\});\n", html).group(1))
+    assert market["4573"]["stock_name"] == "高明鐵" and market["4573"]["market"] == "emerging"
+    assert market["2330"]["stock_name"] == "台積電"
+    assert "market: card.dataset.market" in html and 'data-market=' in html
+
+
+def test_emerging_watch_rows_reads_db_readonly(tmp_path, monkeypatch):
+    import duckdb
+    import main
+    from storage import emerging as se
+    db = tmp_path / "s.db"
+    with duckdb.connect(str(db)) as con:
+        se.ensure_table(con)
+        se.upsert(con, [{"stock_id": "4573", "date": date.today(), "high": 2.0, "low": 1.0, "avg": 1.5,
+                         "volume": 10, "amount": 15}])
+    monkeypatch.setattr(se, "UNIVERSE_PATH", tmp_path / "u.csv")
+    se.write_universe([("4573", "高明鐵")])
+    monkeypatch.setattr(main, "_EMERGING_DB_PATH", str(db))
+    assert main._emerging_watch_rows()["4573"]["close"] == 1.5
+    monkeypatch.setattr(main, "_EMERGING_DB_PATH", str(tmp_path / "missing.db"))
+    assert main._emerging_watch_rows() == {}                       # 讀不到就沒有興櫃卡片資料，不擋頁面

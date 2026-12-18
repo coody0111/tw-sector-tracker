@@ -41,8 +41,15 @@ def docs_changes(before: dict, after: dict) -> list:
     return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))   # 新增、改動、刪除
 
 
+# data/ 同理（2026-12-18：一支興櫃測試的預設路徑沒 patch 到，寫了真的 data/emerging_universe.csv；在 master 跑會蓋掉興櫃清單）。
+# master 排程跑的時候本來就會寫 data/，有 scheduler.lock 就只提醒不擋
+_DATA = _DOCS.parent / "data"
+_SCHED_LOCK = _DOCS.parent / "logs" / "scheduler.lock"
+
+
 def pytest_sessionstart(session):
     session.config._docs_before = docs_snapshot(_DOCS)
+    session.config._data_before = docs_snapshot(_DATA)
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -51,6 +58,12 @@ def pytest_sessionfinish(session, exitstatus):
         print("\n\n[docs 防護] 測試改了 repo 的 docs/（" + str(len(changed)) + " 個檔，請找出沒 patch 的產生器）："
               + "、".join(changed[:10]))
         session.exitstatus = 1
+    changed = docs_changes(getattr(session.config, "_data_before", {}), docs_snapshot(_DATA))
+    if changed:
+        print("\n\n[data 防護] 測試改了 repo 的 data/（" + str(len(changed)) + " 個檔，請找出沒 patch 的路徑）："
+              + "、".join(changed[:10]))
+        if not _SCHED_LOCK.exists():
+            session.exitstatus = 1
 
 
 
@@ -85,3 +98,10 @@ def _isolate_fundamentals_stamp(tmp_path, monkeypatch):
     # 頁首換新（_push_html 會呼叫）：不能改到工作目錄的 docs/（2026-12-05）
     import export.page_shell as page_shell
     monkeypatch.setattr(page_shell, "DOCS_DIR", tmp_path / "docs")
+    # 興櫃（2026-12-18）：清單、DB、json 一律在 tmp
+    import export.emerging_data as emerging_data
+    import storage.emerging as emerging_store
+    monkeypatch.setattr(emerging_store, "UNIVERSE_PATH", tmp_path / "no_emerging_universe.csv")
+    monkeypatch.setattr(emerging_data, "DB_PATH", str(tmp_path / "no_screener.db"))
+    monkeypatch.setattr(emerging_data, "OUT_DIR", tmp_path / "stocks")
+    monkeypatch.setattr(main, "_EMERGING_DB_PATH", str(tmp_path / "no_emerging_screener.db"))

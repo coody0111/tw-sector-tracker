@@ -157,11 +157,12 @@ def _warmup_start(day: date) -> tuple[date, date]:
     return month1 - timedelta(days=month1.weekday()), month1
 
 
-def _split_periods(bars: list, cutoff: date, period_start) -> tuple[list, list]:
+def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4) -> tuple[list, list]:
     """期間開始日（週一／1 號）在 cutoff 之後的顯示；之前的只留收盤給 MACD 暖機。
     第一根顯示的因此是完整的一週／一月（12-18 Debugger 🟡2）；上市不到 1 年的第一根照樣顯示。"""
     shown = [bar for bar in bars if period_start(date.fromisoformat(bar[0])) >= cutoff]
-    warm = [round(bar[4], 4) for bar in bars[:len(bars) - len(shown)]]
+    # value_index：暖機取哪一欄（上市櫃 [日,開,高,低,收,量] 取收盤 4；興櫃 [日,高,低,均價,量] 取均價 3）
+    warm = [round(bar[value_index], 4) for bar in bars[:len(bars) - len(shown)]]
     if not shown and bars:          # 整段都在 cutoff 前（停牌很久）：至少顯示最後一根
         shown, warm = bars[-1:], warm[:-1]
     return shown, warm
@@ -217,6 +218,13 @@ def _old_key(meta_path: Path):
         return None
 
 
+def _is_emerging_json(path: Path) -> bool:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("market") == "emerging"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False) -> bool:
     """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
     沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
@@ -268,8 +276,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         if sector:
             by_sector.setdefault(sector, []).append(payload)
     _write(out_dir / SECTORS_NAME, {s: sector_rows(ps) for s, ps in sorted(by_sector.items())})
-    for f in out_dir.glob("*.json"):                # 已經不在股票池的股票
-        if not f.name.startswith("_") and f.name not in written:
+    for f in out_dir.glob("*.json"):                # 已經不在股票池的股票（興櫃的 json 同資料夾，不是這裡管的，2026-12-18）
+        if not f.name.startswith("_") and f.name not in written and not _is_emerging_json(f):
             f.unlink()
     _write(out_dir / META_NAME, {"v": SCHEMA_VERSION, "key": key, "count": len(written),
                                  "generated_at": datetime.now().isoformat(timespec="seconds")})

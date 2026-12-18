@@ -230,10 +230,12 @@ _HEADER_SEARCH_JS = r"""
   const root = box.dataset.root;
   let request, loaded = false, options = [], active = -1, seq = 0;
   function readIndex() {
-    if (!request) request = fetch(root + 'stocks/_sectors.json').then(response => {
+    // 興櫃（2026-12-18）另一份清單：讀不到、格式不對就當沒有，不影響上市櫃搜尋
+    if (!request) request = Promise.all([fetch(root + 'stocks/_sectors.json').then(response => {
       if (!response.ok) throw Error('stock index unavailable');
       return response.json();
-    }).then(data => {
+    }), fetch(root + 'stocks/_emerging.json').then(response => response.ok ? response.json() : []).catch(() => [])
+    ]).then(([data, emergingList]) => {
       if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
       const stocks = new Map(), sectors = [];
       for (const [sector, members] of Object.entries(data)) {
@@ -243,6 +245,10 @@ _HEADER_SEARCH_JS = r"""
           if (stock && typeof stock.stock_id === 'string' && stock.stock_id &&
               typeof stock.name === 'string' && !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, stock);
         }
+      }
+      for (const stock of Array.isArray(emergingList) ? emergingList : []) {
+        if (stock && typeof stock.stock_id === 'string' && stock.stock_id && typeof stock.name === 'string' &&
+            !stocks.has(stock.stock_id)) stocks.set(stock.stock_id, {stock_id: stock.stock_id, name: stock.name, market: '興櫃'});
       }
       return {stocks: [...stocks.values()], sectors};
     }).catch(() => null).then(index => { loaded = true; return index; });
@@ -301,7 +307,7 @@ _HEADER_SEARCH_JS = r"""
       fold(name).includes(query)).slice(0, 3).map(name =>
       ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
     const stockMatches = query && index ? stockMatchesFor(index.stocks, query).map(stock =>
-      ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name})) : [];
+      ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name + (stock.market ? '（' + stock.market + '）' : '')})) : [];
     const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {
       // 直接開電腦裡的檔案（file:///…/docs/…），Chrome 不讓它讀股票清單 → 說清楚、連到網站同一頁（2026-12-17 Cody）

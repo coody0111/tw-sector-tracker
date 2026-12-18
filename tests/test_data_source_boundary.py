@@ -19,7 +19,7 @@ SOURCE_NAMES = {
 }
 SOURCE_STRINGS = ("finmindtrade.com",)
 # main.py 裡呼叫回補來源的函式；它們只能從命令列分派（if __name__ == "__main__"）呼叫
-BACKFILL_ENTRYPOINTS = {"backfill_twse", "backfill_yf", "_full_rebuild"}
+BACKFILL_ENTRYPOINTS = {"backfill_twse", "backfill_yf", "_full_rebuild", "backfill_emerging"}
 
 SOURCE_ALLOWED_FILES = {"scrapers/backfill.py"}
 
@@ -33,6 +33,13 @@ SOURCE_ALLOWED_DEFS = {"scrapers/chips.py": {"FINMIND_TOKEN"}}  # token 從 .env
 # 只抓分點；那支檔不准出現行情欄位（不准拿來抓股價）。只放一個字串：同一網址含兩個字串會被記兩次。
 FUBON_STRINGS = ("fbs.com.tw",)
 FUBON_ALLOWED_FILES = {"scrapers/fubon_branch.py"}
+
+# 興櫃（2026-12-18 Cody，規格 2026-12-18-emerging-stocks.md §2）：櫃買興櫃網址只准 scrapers/tpex_emerging.py；
+# emerging_prices 表只准 storage/emerging.py 碰，上市櫃的計算（只讀 daily_prices）不會混到興櫃。
+EMERGING_STRINGS = ("tpex_esb", "/emerging/")
+EMERGING_ALLOWED_FILES = {"scrapers/tpex_emerging.py"}
+EMERGING_TABLE_STRINGS = ("emerging_prices", "emerging_shareholder")
+EMERGING_TABLE_ALLOWED_FILES = {"storage/emerging.py"}
 
 
 def _py_files():
@@ -59,7 +66,7 @@ def _names(node):
         for a in node.names:
             yield from a.name.split(".")
     elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-        for s in SOURCE_STRINGS + YAHOO_STRINGS + FUBON_STRINGS:
+        for s in SOURCE_STRINGS + YAHOO_STRINGS + FUBON_STRINGS + EMERGING_STRINGS + EMERGING_TABLE_STRINGS:
             if s in node.value:
                 yield s
 
@@ -85,6 +92,12 @@ def _violations():
             if name in YAHOO_STRINGS:
                 if rel not in YAHOO_ALLOWED_FILES:
                     bad.append(f"{rel}:{line} 用到 Yahoo 行情（只准 scrapers/us_market.py 抓美股／ADR）")
+            elif name in EMERGING_STRINGS:
+                if rel not in EMERGING_ALLOWED_FILES:
+                    bad.append(f"{rel}:{line} 用到興櫃來源（只准 scrapers/tpex_emerging.py）")
+            elif name in EMERGING_TABLE_STRINGS:
+                if rel not in EMERGING_TABLE_ALLOWED_FILES:
+                    bad.append(f"{rel}:{line} 直接碰 emerging_prices（只准 storage/emerging.py，別讓上市櫃計算讀到興櫃）")
             elif name in FUBON_STRINGS:
                 if rel not in FUBON_ALLOWED_FILES:
                     bad.append(f"{rel}:{line} 用到富邦分點來源（只准 scrapers/fubon_branch.py）")
@@ -167,3 +180,17 @@ def test_fubon_scraper_fetches_no_prices():
         n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     bad = names & {"close", "open", "high", "low", "volume", "daily_prices"}
     assert not bad, f"scrapers/fubon_branch.py 出現行情欄位 {bad}；股價只走 TWSE／TPEx 官方"
+
+
+def test_boundary_detects_emerging_source_and_table_outside_allowed(tmp_path, monkeypatch):
+    """興櫃網址、emerging_prices 表、回補入口放錯地方都要被抓到。"""
+    (tmp_path / "processors").mkdir()
+    (tmp_path / "processors" / "x.py").write_text(
+        'URL = "https://www.tpex.org.tw/openapi/v1/tpex_esb_latest_statistics"\n'
+        'SQL = "SELECT * FROM emerging_prices"\n', encoding="utf-8")
+    (tmp_path / "main.py").write_text("def run():\n    backfill_emerging(24)\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    bad = "\n".join(_violations())
+    assert "processors/x.py:1 用到興櫃來源" in bad
+    assert "processors/x.py:2 直接碰 emerging_prices" in bad
+    assert "main.py:2 每日流程呼叫回補入口 backfill_emerging" in bad

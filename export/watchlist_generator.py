@@ -154,6 +154,7 @@ def generate(
     market_context: Optional[dict] = None,
     output_path: str = "docs/watchlist.html",
     data_mode: str = "close",
+    emerging_rows: Optional[dict] = None,
 ) -> None:
     """Generate a static page; the browser supplies the user's local selection."""
     catalog = []
@@ -173,6 +174,8 @@ def generate(
         oliver_analysis,
     )
     market_map = {row["stock_id"]: row for row in market_rows}
+    for sid, row in (emerging_rows or {}).items():      # 興櫃（2026-12-18）：同代號以上市櫃為準
+        market_map.setdefault(sid, row)
     catalog_js = _json(catalog)
     market_js = _json(market_map)
     market_context_js = _json(market_context or {
@@ -233,7 +236,7 @@ let cardCharts = [];
 function destroyCardCharts() {{ cardCharts.forEach(({{chart, observer}}) => {{ if (observer) observer.disconnect(); chart.remove(); }}); cardCharts = []; }}
 function mountCard(card) {{
   const data = fetchStockChipsPayload(card.dataset.stockId);
-  renderStockKChart(card, {{payload: data, failText: 'K 線載入失敗，請重新整理頁面。',
+  renderStockKChart(card, {{payload: data, market: card.dataset.market || '', failText: 'K 線載入失敗，請重新整理頁面。',
     keep: (chart, observer) => cardCharts.push({{chart, observer}})}});
   const box = card.querySelector('[data-chips-mini]');
   data.then(p => {{ if (box && box.isConnected) box.outerHTML = p ? renderStockChipsMini(p) : '<div class="sc-mini-loading">這檔目前沒有籌碼資料</div>'; }});
@@ -248,7 +251,7 @@ function render() {{
   if (!ids.length) {{ wrap.innerHTML='<div class="empty">目前還沒有自選股。請從族群總覽的個股明細加入。</div>'; return; }}
   wrap.innerHTML=ids.map(id=>{{ const s=MARKET_DATA[id] || {{stock_id:id,stock_name:'未知股票',data_status:'unknown-stock'}}; const ch=s.change_pct; const cls=ch>0?'positive':(ch<0?'negative':'muted');
     const status=s.data_status==='ok'?'目前資料':(s.data_status==='no-data'?'目前無行情':'找不到此股票');
-    return `<article class="card" data-stock-id="${{attr(s.stock_id)}}"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div>${{stockKChartHTML(s.stock_name, {{ids: false}})}}<div data-chips-mini class="sc-mini-loading">籌碼載入中…</div><div class="branch-exit" data-branch-id="${{attr(s.stock_id)}}"></div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
+    return `<article class="card" data-stock-id="${{attr(s.stock_id)}}" data-market="${{attr(s.market||'')}}"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div>${{stockKChartHTML(s.stock_name, {{ids: false}})}}<div data-chips-mini class="sc-mini-loading">籌碼載入中…</div><div class="branch-exit" data-branch-id="${{attr(s.stock_id)}}"></div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
   }}).join('');
   wrap.querySelectorAll('article[data-stock-id]').forEach(mountCard);
   observeBranches(wrap);

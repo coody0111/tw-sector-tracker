@@ -250,6 +250,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-17 | 搜尋又被 Cody 抓到找不到：全形數字「２３３０」、貼上結果文字「6166 凌華」；首頁載入清單那幾秒打字沒反應（測試只用半形、單純輸入） | `tests/test_ui_theme.py::test_header_search_fullwidth_and_code_plus_name`、`::test_header_search_says_loading_before_index_arrives`；搜尋改動要用線上頁跑一輪各種輸入法輸入 |
 | 12-17 | Cody 一直說首頁搜尋找不到、頁首大小不同，我用網站重現不出來：他是直接開電腦裡的 `file:///…/docs/index.html`，Chrome 不讓本機檔 fetch 資料檔（搜尋、結算條、個股籌碼都讀不到） | `test_header_search_explains_local_file_and_links_to_site`：本機開檔時搜尋框直接說明並連到網站同一頁；**Cody 回報重現不出來時，先問網址列整串網址** |
 | 12-18 | 週／月 K 的 MACD 只拿 1 年資料暖機，950 檔裡 59 檔 MACD 線正負號反了（6166 網頁 +0.60、正確 −1.48）。測試只比「網頁＝同一份 json 重算」，沒比「用長期資料算」 | `tests/test_stock_chips_data.py::test_week_month_carry_warmup_closes_for_macd`（json 帶 6 年暖機收盤）＋首頁測試「暖機＋週收盤」；**指標類數字要跟用完整歷史算的對答案** |
+| 12-18 | 興櫃測試 patch 了 `UNIVERSE_PATH`，但函式預設參數在定義時就綁死真路徑，測試寫進真的 `data/emerging_universe.csv`（在 master 跑會蓋掉興櫃清單）；上市櫃個股 json 清舊檔會把同資料夾的興櫃 json 刪光 | `tests/conftest.py` data/ 防護（測試改到 repo 的 data/ 整輪失敗，排程執行中只提醒）＋預設路徑改成呼叫時才讀；`test_publish_keeps_emerging_json_in_same_folder` |
 
 ---
 

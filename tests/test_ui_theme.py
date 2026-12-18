@@ -112,7 +112,7 @@ await listeners.focus();
 await type('61'); assert.deepEqual(results.children.map(link=>link.textContent),['6108 競國']);
 await type('冠西'); assert.deepEqual(results.children.map(link=>link.textContent),['2466 冠西電']);
 key('Enter'); assert.equal(location.href,root.dataset.root+'chips.html#stock=2466');
-assert.deepEqual(requests,[root.dataset.root+'stocks/_sectors.json']);
+assert.deepEqual(requests,[root.dataset.root+'stocks/_sectors.json', root.dataset.root+'stocks/_emerging.json']);
 await type('9999'); assert.equal(results.children[0].textContent,'9999 <img src=x onerror=alert(1)>');
 """)
 
@@ -417,3 +417,32 @@ def test_site_url_matches_telegram_default():
     src = Path("notifications/stock_lookup.py").read_text(encoding="utf-8")
     default = re.search(r'os\.environ\.get\("SITE_URL", "([^"]+)"\)', src).group(1)
     assert SITE_URL == default.rstrip("/") + "/"
+
+
+def test_header_search_includes_emerging_and_survives_missing_emerging_list():
+    """興櫃（2026-12-18 Cody：搜高明鐵找不到）：另讀 stocks/_emerging.json，結果標「興櫃」；
+    興櫃清單讀不到、格式不對，上市櫃搜尋照常。"""
+    _run_header_search("", r"""
+const emergingList=[{stock_id:'4573',name:'高明鐵'},{stock_id:'6108',name:'不該蓋掉競國'}];
+let emergingMode='ok';
+global.fetch=async url=>{requests.push(url);
+  if(url.endsWith('_emerging.json')){
+    if(emergingMode==='reject')throw Error('offline');
+    return {ok:emergingMode!=='404',json:async()=>emergingMode==='bad'?{x:1}:emergingList};}
+  return {ok:true,json:async()=>data};};
+await listeners.focus();
+await type('高明'); assert.deepEqual(results.children.map(l=>l.textContent),['4573 高明鐵（興櫃）']);
+key('Enter'); assert.equal(location.href,'chips.html#stock=4573');
+await type('4573'); assert.equal(results.children[0].textContent,'4573 高明鐵（興櫃）');
+await type('6108'); assert.deepEqual(results.children.map(l=>l.textContent),['6108 競國']);   // 上市櫃優先，不重複
+""")
+    for mode in ("reject", "404", "bad"):
+        _run_header_search("", r"""
+global.fetch=async url=>{requests.push(url);
+  if(url.endsWith('_emerging.json')){ if('%s'==='reject')throw Error('offline');
+    return {ok:'%s'!=='404',json:async()=>({x:1})};}
+  return {ok:true,json:async()=>data};};
+await listeners.focus();
+await type('冠西'); assert.deepEqual(results.children.map(l=>l.textContent),['2466 冠西電']);
+await type('高明'); assert.equal(results.children.length,0);
+""" % (mode, mode))

@@ -332,3 +332,16 @@ def test_short_history_keeps_first_partial_period_and_no_warmup(env):
     p = _read(out / "2345.json")
     assert p["wk_warm"] == [] and p["mo_warm"] == []
     assert p["wk"][0][0] == p["ohlcv"][0][0]
+
+
+def test_publish_keeps_emerging_json_in_same_folder(env):
+    """興櫃 json 跟上市櫃放同一個資料夾（2026-12-18）：上市櫃清舊檔不能把興櫃的刪掉
+    （興櫃那邊資料沒變就不重產，刪了就一直不見）。不在股票池、也不是興櫃的才刪。"""
+    db, uni, out, kw = env
+    out.mkdir()
+    (out / "4573.json").write_text('{"market":"emerging","stock_id":"4573"}', encoding="utf-8")
+    (out / "_emerging.json").write_text("[]", encoding="utf-8")
+    (out / "1111.json").write_text('{"stock_id":"1111"}', encoding="utf-8")         # 下市的上市櫃股
+    assert scd.publish(**kw)
+    assert (out / "4573.json").exists() and (out / "_emerging.json").exists()
+    assert not (out / "1111.json").exists()

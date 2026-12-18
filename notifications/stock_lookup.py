@@ -15,6 +15,7 @@ import pandas as pd
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 from recommend.telegram_format import _pad, _width
 from screener.data_integrity import market_day_complete
+from storage import emerging as emerging_store
 from storage import tg_watchlist as wl
 
 PAYLOAD_PATH = Path("data/recommend_payload.json")
@@ -198,6 +199,33 @@ def stock_card(row: pd.Series, con, payload: dict, events_path: str = EVENTS_PAT
     return f"{title}\n{body}\n標記：{escape(_marks(sid, row['meta_sector'], payload))}"
 
 
+def _emerging_universe() -> pd.DataFrame:
+    """興櫃清單（2026-12-18）：上市櫃找不到才找這裡。"""
+    return pd.DataFrame(emerging_store.read_universe(), columns=["stock_id", "stock_name"], dtype=str)
+
+
+def emerging_card(sid: str, name: str, con) -> str:
+    """興櫃精簡卡：成交均價（興櫃沒有開收盤價）、近 5／21 日、大戶週增；沒有法人、融資資料。"""
+    from datetime import timedelta
+    title = f"<b>{escape(sid)} {escape(name)}</b>  興櫃"
+    note = ("興櫃沒有開盤、收盤價，用成交均價；沒有法人、融資資料。\n"
+            f"<a href=\"{SITE_URL}chips.html#stock={escape(sid)}\">K 線、集保</a>")
+    rows = emerging_store.load(con, date.today() - timedelta(days=60)).get(sid, [])
+    if not rows:
+        return f"{title}\n沒有行情資料。\n{note}"
+    avgs = [r[3] for r in rows]
+    day, last = _md(rows[-1][0]), rows[-1]
+    ret = lambda n: _pct((avgs[-1] / avgs[-1 - n] - 1) * 100, 2) if len(avgs) > n and avgs[-1 - n] else "—"
+    quote = [(f"{day} 均價", f"{avgs[-1]:,.2f}", ret(1)), ("成交量", f"{int(last[4]) // 1000:,} 張", "")]
+    trend = [("5 日", ret(5), ""), ("21 日", ret(21), "")]
+    holder = emerging_store.load_shareholder(con, date.today() - timedelta(days=60)).get(sid)
+    big = ("大戶週增", "—", "")
+    if holder is not None and len(holder) >= 2:
+        chg = round(float(holder["lv12_15_pct"].iloc[-1]) - float(holder["lv12_15_pct"].iloc[-2]), 2)
+        big = ("大戶週增", _pct(chg, 2, "pp"), f"集保 {_md(holder['date'].iloc[-1])}")
+    return f"{title}\n{_block([quote, trend, [big]])}\n{note}"
+
+
 def _asof(d, price_day: str) -> str:
     return "" if _md(d) == price_day else f"至{_md(d)}"
 
@@ -206,6 +234,9 @@ def lookup(query: str, db_path: str = DB_PATH, universe_path: str = UNIVERSE_PAT
            payload_path: Path = PAYLOAD_PATH) -> str:
     universe = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig")
     hits = find_stocks(query, universe)
+    emerging = hits.empty
+    if emerging:
+        hits = find_stocks(query, _emerging_universe())
     if hits.empty:
         return f"找不到「{escape(query)}」。\n{HELP}"
     if len(hits) > 1:
@@ -217,6 +248,8 @@ def lookup(query: str, db_path: str = DB_PATH, universe_path: str = UNIVERSE_PAT
     except duckdb.Error:                 # 排程正在寫 DB 時拿不到鎖
         return BUSY
     try:
+        if emerging:
+            return emerging_card(hits.iloc[0]["stock_id"], hits.iloc[0]["stock_name"], con)
         ids = universe.groupby("exchange")["stock_id"].apply(list).to_dict() if "exchange" in universe else {}
         return stock_card(hits.iloc[0], con, _load_payload(payload_path), universe_ids=ids)
     finally:
@@ -284,7 +317,7 @@ def _watchlist(text, universe_path):
     if items == {}:
         return "Telegram 自選清單是空的。"
     universe = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig")
-    names = dict(zip(universe.stock_id, universe.stock_name))
+    names = {**dict(emerging_store.read_universe()), **dict(zip(universe.stock_id, universe.stock_name))}
     if items:
         lines = [f"{escape(s)} {escape(names.get(s, '—'))}　{escape(day)} 加入"
                  for s, day in items.items()]

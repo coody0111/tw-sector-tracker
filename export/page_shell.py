@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from export import report_styles
+from export.report_dates import dated_copy
 from export.ui_theme import CSS_END, CSS_START, SHARED_CSS, UI_VERSION, topbar_html
 
 logger = logging.getLogger(__name__)
@@ -61,13 +62,49 @@ def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) ->
     return _HEADER.sub(lambda _: new, html, count=1)
 
 
+_REPORT = re.compile(r"<title>每日報告 (\d{4}-\d{2}-\d{2})</title>")
+_CAPITAL = re.compile(
+    r"^var cap=null;try\{cap=parseFloat\(String\(localStorage\.getItem\([^\n]*\n"
+    r"if\(cap>0\)document\.querySelectorAll\('tr\[data-close\]'\)\.forEach\(function\(tr\)\{[^\n]*\n",
+    re.M)
+_OLD_NOTE = re.compile(r'<p class="note">股數用你在個股推薦頁輸入的總資金計算[^<]*</p>')
+_SHARES = re.compile(r'(<td class="r shares">)[^<]*(</td>)')
+
+
+def _freeze_report(html: str) -> str:
+    """移除舊日報的即時重算。只保留產頁時已寫下的股數，不以現行參數回算。"""
+    day = _REPORT.search(html)
+    if not day:
+        return html
+    html = dated_copy(html, day[1])
+    script = _CAPITAL.search(html)
+    if not script:
+        return html
+    html = html[:script.start()] + html[script.end():]
+    if not _SHARES.search(html):
+        return html
+    note = _OLD_NOTE.search(html)
+    # 舊報告的預設本金、停損價乘數及 JS 比例要能互相核對。
+    if (note and "未輸入時用 1,000,000 元" in note[0] and "× 0.94" in note[0]
+            and "cap*0.01/(parseFloat(tr.dataset.close)*0.06)" in script[0]):
+        text = "當日試算（本金 1,000,000 元、停損 6%）。保留產生當天的股數，每筆風險 1%。"
+    else:
+        html = _SHARES.sub(r"\g<1>—\g<2>", html)
+        text = "舊存檔缺當日本金或試算參數，無法還原股數。"
+    replacement = f'<p class="note">{text}</p>'
+    if note:
+        return _OLD_NOTE.sub(replacement, html, count=1)
+    return html.replace("</main>", replacement + "</main>", 1)
+
+
 def stale_pages(docs: Path) -> list[Path]:
     """有共用頁首、但版本不是目前 UI_VERSION 的頁面。"""
     out = []
     for pattern in PAGE_GLOBS:
         for p in sorted(Path(docs).glob(pattern)):
-            v = page_version(p.read_text(encoding="utf-8"))
-            if v is not None and v != UI_VERSION:
+            html = p.read_text(encoding="utf-8")
+            v = page_version(html)
+            if v is not None and (v != UI_VERSION or _freeze_report(html) != html):
                 out.append(p)
     return out
 
@@ -82,7 +119,7 @@ def refresh_pages(docs: Path | None = None, legacy_css: tuple = ()) -> tuple[lis
         if new is None:
             failed.append(p)
             continue
-        p.write_text(new, encoding="utf-8")
+        p.write_text(_freeze_report(new), encoding="utf-8")
         done.append(p)
     if failed:
         logger.warning("頁首換不了新版（認不出舊樣式）：%s；跑 python scripts/refresh_page_shell.py",

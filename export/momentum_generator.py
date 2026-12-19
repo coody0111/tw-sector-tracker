@@ -13,6 +13,7 @@
 """
 from html import escape as _html_escape
 
+from export.formatting import format_price
 from export.ui_theme import SHARED_CSS, render_topbar
 from datetime import date
 from pathlib import Path
@@ -444,7 +445,7 @@ def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
                  if s.get("n") else "實盤還沒有出場紀錄。")
     head = ('<div class="section-head"><h2>持有追蹤</h2>'
             '<p style="color:var(--ink-3);font-size:.78rem">收盤時的「進場候選」記為訊號，隔天開盤進場；出場用收盤跌破進場價 6%、'
-            '從持有最高收盤回落 20%、或持有滿 60 天（回測平均每筆 +5.06%，原本三原則 +2.11%）。價格用原始價，除權息日可能有落差。'
+            '從持有最高收盤回落 20%、或持有滿 60 天（2025 起回測，未分級，平均每筆 +5.06%，原本三原則 +2.11%）。價格用原始價，除權息日可能有落差。'
             f'{_esc(score_txt)}</p></div>')
     if not positions:
         return head + '<div class="ui-empty">目前沒有持有中的逆轟訊號。</div>'
@@ -458,7 +459,7 @@ def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
         ret = p["close"] / p["entry"] * 100 - 100
         rows.append(
             f'<tr><td>{_esc(sid)} {_esc(names.get(sid) or p.get("stock_name", ""))}</td><td>{_esc(p["signal_date"][5:])}</td>'
-            f'<td class="tabular">{p["entry"]:.2f}</td><td class="tabular">{p["close"]:.2f}</td><td>{_pct_str(ret)}</td>'
+            f'<td class="tabular">{p["entry"]:.2f}</td><td class="tabular">{format_price(p["close"])}</td><td>{_pct_str(ret)}</td>'
             f'<td class="tabular">{p["stop"]:.2f}</td><td class="tabular">{p["trail"]:.2f}</td>'
             f'<td class="tabular">{p["hold"]}</td><td>{status}</td></tr>')
     return (head + '<div class="overflow-wrap"><table class="positions-table"><thead><tr><th>股票</th><th>訊號日</th>'
@@ -659,7 +660,7 @@ def generate(
 <a class="skip-link" href="#main-content">跳到主要內容</a>
 {render_topbar("逆轟動能策略", "momentum.html", header_date, data_mode, note=header_note)}
 <main id="main-content" class="ui-main">
-<div class="notice">本頁為全市場動能掃描與決策支援，不是自動交易或個人化投資建議。分數與進場門檻是實驗性的；出場規則有回測（見下方持有追蹤）。</div>
+<div class="notice">本頁為全市場動能掃描與決策支援，不是自動交易或個人化投資建議。分數與進場門檻是實驗性的；出場規則回測見下方持有追蹤（2025 起，未分級）。</div>
 {page_summary}
 <div class="permission-banner" data-permission="{permission}">
   <h2>市場操作許可：{tier_text}</h2>

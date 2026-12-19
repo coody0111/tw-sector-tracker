@@ -886,6 +886,7 @@ def build_stock_detail_data(
             "highs": spark.get("highs", []),
             "lows": spark.get("lows", []),
             "closes": spark.get("closes", []),
+            "roll_date": roll.get("last_price_date"),
             "roll5": roll.get(5), "roll7": roll.get(7), "roll10": roll.get(10), "roll14": roll.get(14),
             "foreign_net": _chips_num(c["foreign_net"]) if c is not None else None,
             "trust_net": _chips_num(c["trust_net"]) if c is not None else None,
@@ -1027,7 +1028,8 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .stock-list-table tbody td:first-child{white-space:nowrap}
 .stock-item td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
 
-.stock-card-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;
+body:has(#stockCardBackdrop[open]){overflow:hidden}
+.stock-card-backdrop{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;background:transparent;color:inherit;z-index:200;
   display:flex;align-items:center;justify-content:center;padding:20px}
 .stock-card-modal{background:var(--panel);border:1px solid var(--border-2);border-radius:8px;
   padding:22px 24px;box-shadow:var(--shadow-2);max-width:920px;width:100%;max-height:88vh;overflow-y:auto}
@@ -1163,7 +1165,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:9px 10px;background:var(--panel-2);border:1px solid var(--border);border-radius:4px}.drawer-summary b{font-size:.58rem;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:.72rem;color:var(--ink);font-weight:700}
 .sector-drawer .detail-three-col{grid-template-columns:1fr 1fr;}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}
 .sector-drawer .stock-list-table{min-width:1120px}
-.stock-card-backdrop{z-index:120}
+.stock-card-backdrop::backdrop{background:rgba(0,0,0,.55)}
 .indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
@@ -1283,7 +1285,7 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
     return "".join(tiles)
 
 
-def _research_buckets_html(buckets: Dict[str, List[Dict[str, Any]]]) -> str:
+def _research_buckets_html(buckets: Dict[str, List[Dict[str, Any]]], day: str = "") -> str:
     def _row(card: Dict[str, Any]) -> str:
         safe_name = _esc(card["meta_name"])
         pct_color = "var(--up)" if card["pct"] >= 0 else "var(--down)"
@@ -1320,7 +1322,7 @@ def _research_buckets_html(buckets: Dict[str, List[Dict[str, Any]]]) -> str:
 
     return f"""
 <section class="research-section" aria-labelledby="sector-recap-title">
-  <div class="section-head compact"><h2 id="sector-recap-title">今日研究順序</h2><span class="count">互斥分類</span></div>
+  <div class="section-head compact"><h2 id="sector-recap-title">今日研究順序{day}</h2><span class="count">互斥分類</span></div>
   <div class="research-grid">
     {_column("research", "值得研究", "最多 10 個")}
     {_column("watch", "先觀察", "最多 5 個")}
@@ -1379,6 +1381,8 @@ def generate(
         return
 
     date_str = trade_date.strftime("%Y-%m-%d")
+    period_options = [(key, f"{label}（{trade_date:%m/%d}）" if key == "pct" else label)
+                      for key, label in RETURN_COLUMNS]
     is_intraday = data_mode == "intraday"
     generated_at = generated_at or datetime.now()
     updated_time = generated_at.strftime("%H:%M")
@@ -1474,7 +1478,7 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts), is_intraday)}
+  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts), is_intraday, quote_date=date_str)}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
   </section>
@@ -1494,13 +1498,13 @@ def generate(
       </label>
       <label class="control-field compact"><span>排序</span>
         <select id="sectorSort" onchange="applySectorView()">
-          <option value="heat">熱度{f"（{heat_date[5:7]}/{heat_date[8:10]}）" if heat_date else ""}</option><option value="pct">今日漲跌</option><option value="cum5">近 5 日報酬</option>
+          <option value="heat">熱度{f"（{heat_date[5:7]}/{heat_date[8:10]}）" if heat_date else ""}</option><option value="pct">今日（{trade_date:%m/%d}）漲跌</option><option value="cum5">近 5 日報酬</option>
           <option value="rankDelta">排名變化</option><option value="volRatio">量比</option>
         </select>
       </label>
       <label class="control-field compact"><span>方塊區間</span>
         <select id="sectorTilePeriod" onchange="applySectorTilePeriod()">
-          {''.join(f'<option value="{key}">{label}</option>' for key, label in RETURN_COLUMNS)}
+          {''.join(f'<option value="{key}">{label}</option>' for key, label in period_options)}
         </select>
       </label>
       <button type="button" class="toolbar-button" id="showAllToggle" aria-expanded="false" onclick="toggleShowAll()">顯示全部</button>
@@ -1523,7 +1527,7 @@ def generate(
     <div class="filter-empty" id="filterEmpty" hidden>目前沒有符合篩選條件的族群</div>
   </section>
 
-  {_research_buckets_html(research_buckets)}
+  {_research_buckets_html(research_buckets, trade_date.strftime("（%m/%d）"))}
 </div>
 </main>
 
@@ -1863,13 +1867,6 @@ function buildHistoryRecord(meta) {{
   </div>`;
 }}
 
-// 收盤價格式：>=100且整數才用千分位逗號分隔，其餘2位小數——比照舊版
-// html_generator.py::_fmt_price() 的規則，避免小型股價位（例如12.35）被誤格式化。
-function fmtPrice(v) {{
-  if (v >= 100 && Number.isInteger(v)) return v.toLocaleString();
-  return v.toFixed(2);
-}}
-
 // 個股列表(.stock-item)只顯示基本資訊(代號/名稱/收盤/漲跌%)，點擊後才彈出「個股卡片」
 // (.stock-card-modal)顯示走勢圖/量價/籌碼等列表之外的詳細資訊——這是Cody要的兩層式設計
 // (列表 vs 卡片是兩個不同東西，卡片是點選後才出現的彈窗，不是列表格子本身)。
@@ -1927,8 +1924,8 @@ function renderStockListItem(s) {{
   const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
   const sign = s.change_pct >= 0 ? '+' : '';
   const arrow = s.change_pct > 0 ? '▲' : (s.change_pct < 0 ? '▼' : '─');
-  return `<tr class="stock-item" tabindex="0" onclick="openStockCard('${{sid}}')" `
-    + `onkeydown="if(event.key==='Enter'||event.key===' '){{event.preventDefault();openStockCard('${{sid}}')}}">`
+  return `<tr class="stock-item" tabindex="0" onclick="openStockCard('${{sid}}',this)" `
+    + `onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){{event.preventDefault();openStockCard('${{sid}}',this)}}">`
     + `<td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td>`
     + `<td class="num tabular">${{fmtPrice(s.close)}}</td>`
     + `<td class="num tabular" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</td>`
@@ -2076,7 +2073,7 @@ function _fundHtml(f) {{
 // 個股卡片：TradingView Lightweight Charts 日K+成交量、今日量價、近5/7/10/14日與籌碼，
 // 點列表項目才彈出，跟舊版html_generator.py::openStockModal()同樣的「列表→點選→詳細卡片」
 // 兩層式互動，不是永遠顯示在列表格子上。
-function openStockCard(sid) {{
+function openStockCard(sid, trigger=document.activeElement) {{
   const s = _panelStocks.find(x => x.stock_id === sid);
   if (!s || s.no_data) return;
   closeStockCard();
@@ -2090,9 +2087,9 @@ function openStockCard(sid) {{
       const c = v >= 0 ? 'var(--up)' : 'var(--down)';
       return `<span class="sc-roll-item"><span class="lbl">${{lbl}}</span><span class="tabular" style="color:${{c}}">${{v>=0?'+':''}}${{v.toFixed(2)}}%</span></span>`;
     }}).join('');
-  const rollHtml = rollItems ? `<div class="sc-roll">${{rollItems}}</div>` : '';
+  const rollHtml = rollItems ? `<div class="sc-roll"><span>原始價截至 ${{escHtml(s.roll_date || '{date_str}')}}</span>${{rollItems}}</div>` : '';
   const volHtml = s.volume !== null && s.volume !== undefined
-    ? `<span class="sc-vol">今日 ${{s.volume.toLocaleString()}} 張</span>`
+    ? `<span class="sc-vol">今日（{trade_date:%m/%d}） ${{s.volume.toLocaleString()}} 張</span>`
     : '';
   const volRatioHtml = s.vol_ratio !== null && s.vol_ratio !== undefined
     ? `<span class="vol-ratio${{s.vol_ratio >= 1.5 ? ' strong' : ''}}">量比 ${{s.vol_ratio.toFixed(2)}}x</span>`
@@ -2107,11 +2104,14 @@ function openStockCard(sid) {{
   }}
   const chipsHtml = chipsParts.length ? `<div class="sc-chips">${{chipsParts.join('')}}</div>` : '';
 
-  const backdrop = document.createElement('div');
+  const backdrop = document.createElement('dialog');
   backdrop.id = 'stockCardBackdrop';
+  backdrop.setAttribute('aria-label',sid+' '+s.stock_name);
+  backdrop.returnFocus=trigger;
+  backdrop.oncancel=e=>{{e.preventDefault();closeStockCard();}};
   backdrop.className = 'stock-card-backdrop';
   backdrop.onclick = (e) => {{ if (e.target === backdrop) closeStockCard(); }};
-  backdrop.innerHTML = `<div class="stock-card-modal" role="dialog" aria-modal="true">
+  backdrop.innerHTML = `<div class="stock-card-modal">
       <div class="sc-header"><span class="sc-id">${{escHtml(sid)}}</span><span class="sc-name">${{escHtml(s.stock_name)}}</span>
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
       <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
@@ -2120,7 +2120,18 @@ function openStockCard(sid) {{
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
     </div>`;
   document.body.appendChild(backdrop);
-  document.addEventListener('keydown', _stockCardEscHandler);
+  backdrop.showModal();
+  backdrop.querySelector('.detail-close').focus();
+  backdrop.addEventListener('keydown', e=>{{
+    if(e.key!=='Tab') return;
+    const stops=Array.from(backdrop.querySelectorAll('button,a[href],summary,input,select,[tabindex]'))
+      .filter(el=>el.tabIndex>=0 && !el.disabled && el.getClientRects().length);
+    const first=stops[0], last=stops[stops.length-1];
+    if(first && document.activeElement===(e.shiftKey?first:last)){{
+      e.preventDefault();
+      (e.shiftKey?last:first).focus();
+    }}
+  }});
   const stockData = fetchStockChipsPayload(sid);
   renderStockKChart(backdrop, {{s, payload:stockData}});
   // 籌碼摘要（大戶 8 週、外資／投信 20 日、融資）點開才讀 stocks/<代號>.json；讀不到退回今天的一行籌碼
@@ -2130,15 +2141,14 @@ function openStockCard(sid) {{
 {CHIPS_RENDER_JS}
 {STOCK_CARD_JS}
 
-function _stockCardEscHandler(e) {{
-  if (e.key === 'Escape') closeStockCard();
-}}
-
 function closeStockCard() {{
   destroyStockChart();
   const el = document.getElementById('stockCardBackdrop');
-  if (el) el.remove();
-  document.removeEventListener('keydown', _stockCardEscHandler);
+  if (el) {{
+    el.close();
+    el.remove();
+    if (el.returnFocus?.isConnected) el.returnFocus.focus({{preventScroll:true}});
+  }}
 }}
 
 let _panelStocks = [], _panelSortKey = 'pct', _panelSortAsc = false;
@@ -2259,7 +2269,7 @@ function selectGroup(name, toggle) {{
         <div class="tc-box">${{historyRecord}}</div>
       </div>
       ${{asofNote}}
-      <div class="overflow-wrap"><table class="stock-list-table">
+      <div class="overflow-wrap"><table class="stock-list-table"><caption>區間漲跌 · 原始價截至 {date_str}</caption>
         <thead><tr>
           <th aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'id')">股票</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'close')">收盤</button></th>

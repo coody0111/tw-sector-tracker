@@ -456,6 +456,8 @@ def get_margin_divergence(
             "price_pct":  round(price_pct, 2),
             "days":       days,
             "close":      round(float(p_end), 2),
+            "price_date": str(common_dates[-1])[:10],
+            "data_date":  str(common_dates[-1])[:10],
             "change_pct": None,  # 期間漲跌已在 price_pct 欄顯示
         }
 
@@ -509,13 +511,13 @@ def get_stock_chips_ranking(
         """).fetchdf()
         try:
             price_df = con.execute("""
-                SELECT stock_id, close, change_pct, volume FROM daily_prices
+                SELECT stock_id, close, change_pct, volume, date AS price_date FROM daily_prices
                 QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) = 1
             """).fetchdf()
         except Exception:
             # 舊資料庫沒有 volume 欄時維持原有排行行為；正式 DB 有欄位才套流動性門檻。
             price_df = con.execute("""
-                SELECT stock_id, close, change_pct, 1000000000::BIGINT AS volume FROM daily_prices
+                SELECT stock_id, close, change_pct, 1000000000::BIGINT AS volume, date AS price_date FROM daily_prices
                 QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) = 1
             """).fetchdf()
         # 外資持股%（存量資料，跟 foreign_net 買賣超流量是不同資料源/更新頻率，per-stock 取
@@ -541,7 +543,7 @@ def get_stock_chips_ranking(
         # 洗掉 NaN（daily_prices.close 可能是 NULL→NaN，例：停牌/全額交割）→ 換成 None，
         # 否則 chips_generator._price_cell 的 int(nan) 會 ValueError、讓整個 chips.html 停更。
         # 注意：float 欄位的 .where(notna, None) 不會真的換成 None（NaN 留著），要先轉 object。
-        _pc = price_df.set_index("stock_id")[["close", "change_pct", "volume"]].astype(object)
+        _pc = price_df.set_index("stock_id")[["close", "change_pct", "volume", "price_date"]].astype(object)
         price_map: Dict[str, dict] = _pc.where(_pc.notna(), None).to_dict("index")
     else:
         price_map = {}
@@ -610,6 +612,7 @@ def get_stock_chips_ranking(
                 "margin_change":  int(r["margin_change"]),
                 "prev_margin_balance": int(r["prev_margin_balance"]),
                 "alert_pct":      float(r["alert_pct"]),
+                "price_date":     str(px["price_date"])[:10] if px.get("price_date") else None,
                 "close":          px.get("close"),
                 "change_pct":     px.get("change_pct"),
                 "data_date":      str(r["date"])[:10],  # Timestamp→純日期(YYYY-MM-DD)

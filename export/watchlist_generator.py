@@ -8,6 +8,7 @@ from typing import Any, Iterable, Optional
 
 import pandas as pd
 
+from export.formatting import PRICE_JS
 from export.ui_theme import SHARED_CSS, render_topbar
 from processors.branch_exit import BACKTEST
 
@@ -74,6 +75,7 @@ def build_watchlist_rows(
     rolling_returns: Optional[dict] = None,
     chips_df: Optional[pd.DataFrame] = None,
     oliver_analysis: Optional[dict] = None,
+    trade_date: Optional[date] = None,
 ) -> list[dict[str, Any]]:
     """Build only the user-selected rows; keep missing selections visible."""
     selected = [str(stock_id) for stock_id in selected_ids]
@@ -100,6 +102,9 @@ def build_watchlist_rows(
     for stock_id in selected:
         stock = info.get(stock_id, {})
         price = price_map.get(stock_id, {})
+        quote_day = _clean(price.get("date"))
+        if pd.isna(price.get("close")) or (trade_date and quote_day and quote_day[:10] != trade_date.isoformat()):
+            price = {}
         chip = chips_map.get(stock_id, {})
         status = "unknown-stock" if not stock else ("ok" if price else "no-data")
         row = {
@@ -109,6 +114,7 @@ def build_watchlist_rows(
             "close": price.get("close"),
             "change_pct": price.get("change_pct"),
             "date": _clean(price.get("date")),
+            "last_price_date": (rolling.get(stock_id) or {}).get("last_price_date"),
             "data_status": status,
             "foreign_net": chip.get("foreign_net"),
             "trust_net": chip.get("trust_net"),
@@ -169,6 +175,7 @@ def generate(
         rolling_returns,
         chips_df,
         oliver_analysis,
+        trade_date,
     )
     market_map = {row["stock_id"]: row for row in market_rows}
     catalog_js = _json(catalog)
@@ -207,6 +214,7 @@ main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-it
 <section id="market-context" class="market-context" aria-label="大盤週線 Market Context"></section>
 <section id="watchlist" class="grid" aria-live="polite"></section></main>
 <script>
+{PRICE_JS}
 const WATCHLIST_KEY = {json.dumps(WATCHLIST_KEY)};
 const STOCK_CATALOG = {catalog_js};
 const MARKET_DATA = {market_js};
@@ -234,7 +242,10 @@ function render() {{
   if (!ids.length) {{ wrap.innerHTML='<div class="empty">目前還沒有自選股。請從族群總覽的個股明細加入。</div>'; return; }}
   wrap.innerHTML=ids.map(id=>{{ const s=MARKET_DATA[id] || {{stock_id:id,stock_name:'未知股票',data_status:'unknown-stock'}}; const ch=s.change_pct; const cls=ch>0?'positive':(ch<0?'negative':'muted');
     const status=s.data_status==='ok'?'目前資料':(s.data_status==='no-data'?'目前無行情':'找不到此股票');
-    return `<article class="card"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{s.close==null?'—':Number(s.close).toFixed(2)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div><div class="branch-exit" data-branch-id="${{attr(s.stock_id)}}"></div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
+    const asof = s.last_price_date || s.date || (s.data_status==='ok' ? '{generated}' : null);
+    const stamp = asof ? Number(asof.slice(5,7))+'/'+Number(asof.slice(8,10)) : '—';
+    const last = s.data_status==='no-data' ? `最後行情日 ${{stamp}}` : `截至 ${{stamp}}`;
+    return `<article class="card"><div class="card-head"><span class="id">${{esc(s.stock_id)}}</span><span class="name">${{esc(s.stock_name)}}</span><button class="button" type="button" data-remove-id="${{attr(s.stock_id)}}">移除</button></div><div class="meta">${{esc(s.meta_sector||'')}} · ${{esc(status)}} · ${{esc(s.date||'')}}</div><div><span class="price">${{fmtPrice(s.close)}}</span><span class="pct ${{cls}}">${{esc(pct(ch))}}</span></div><div class="meta">原始價 · ${{last}}</div><div class="metrics">${{metric('近5日',s.roll5)}}${{metric('近7日',s.roll7)}}${{metric('近10日',s.roll10)}}${{metric('近14日',s.roll14)}}</div><div class="branch-exit" data-branch-id="${{attr(s.stock_id)}}"></div><div class="analysis">${{analysisHtml(s.oliver||{{}})}}</div><textarea class="note" data-note-id="${{attr(s.stock_id)}}" aria-label="${{attr(s.stock_id)}} 個人備註" placeholder="寫下你為什麼放進自選…">${{esc(readNote(s.stock_id))}}</textarea></article>`;
   }}).join('');
   observeBranches(wrap);
   wrap.querySelectorAll('[data-remove-id]').forEach(button=>button.addEventListener('click',()=>removeStock(button.dataset.removeId)));

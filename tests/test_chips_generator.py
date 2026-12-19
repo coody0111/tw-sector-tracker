@@ -117,13 +117,13 @@ def test_generate_includes_evidence_tier_css_classes(tmp_path):
 
 
 def test_generate_tab_nav_orders_by_evidence_strength_with_badges(tmp_path):
-    """特殊型態組內第一個該是融資警示(已驗證)，法人同步觀察不再是第一個 tab-group 的第一個
+    """特殊型態組內第一個該是融資警示，法人同步觀察不再是第一個 tab-group 的第一個
     按鈕；每個按鈕都要帶對應的證據徽章。"""
     output_path = tmp_path / "chips.html"
     generate(date(2026, 7, 5), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
 
-    # 特殊型態組：融資警示排最前面（已驗證優先）
+    # 特殊型態組：融資警示排最前面（固定順序）
     margin_idx = html.index('data-tab="tab-margin"')
     stealth_idx = html.index('data-tab="tab-stealth"')
     dipbuy_idx = html.index('data-tab="tab-dipbuy"')
@@ -134,16 +134,16 @@ def test_generate_tab_nav_orders_by_evidence_strength_with_badges(tmp_path):
     # id 當結尾，順序是 margin→stealth→dipbuy→foreign→trust→signal→inst→holder→insider——
     # 抓錯順序會讓 start > stop，Python 切出空字串，斷言會誤判過（第一版寫錯過，這裡已修正）。
     margin_btn = html[html.index('id="tab-btn-margin"'):html.index('id="tab-btn-stealth"')]
-    assert 'evid-verified' in margin_btn and '已驗證' in margin_btn
+    assert 'evid-observe' in margin_btn and '未分級' in margin_btn
 
     dipbuy_btn = html[html.index('id="tab-btn-dipbuy"'):html.index('id="tab-btn-foreign"')]
-    assert 'evid-weak' in dipbuy_btn and '證據偏弱' in dipbuy_btn
+    assert 'evid-observe' in dipbuy_btn and '未分級' in dipbuy_btn
 
     signal_btn = html[html.index('id="tab-btn-signal"'):html.index('id="tab-btn-inst"')]
-    assert 'evid-observe' in signal_btn and '觀察用' in signal_btn
+    assert 'evid-observe' in signal_btn and '未分級' in signal_btn
 
     insider_btn = html[html.index('id="tab-btn-insider"'):]
-    assert 'evid-unproven' in insider_btn and '待驗證' in insider_btn
+    assert 'evid-observe' in insider_btn and '未分級' in insider_btn
 
 
 def test_generate_default_tab_is_margin_not_signal(tmp_path):
@@ -393,7 +393,7 @@ def test_build_section6_joint_buy_rejects_tiny_or_illiquid_flows():
     assert "1111" not in html
     assert "2222" not in html
     assert "3333" in html
-    assert "買超占量" in html
+    assert "外資＋投信占量" in html and "三大合計" in html
 
 
 def test_build_section8_insider_ranking_is_independent_from_tdcc_rows():
@@ -440,7 +440,8 @@ def test_margin_alert_table_flags_lagged_data_date():
     ]
     html = _margin_alert_table(alerts)
     assert "07/08" in html, "落後那列(2330 用 7/08)要標出實際資料日期"
-    assert "07/09" not in html, "最新那列不標日期（避免噪音）"
+    assert "融資日 07/08、07/09" in html
+    assert html.count("07/09") == 2  # 表頭與最新一列
 
 
 def test_margin_alert_table_no_date_badge_when_all_same_date():
@@ -795,7 +796,7 @@ def test_generate_groups_sidebar_tabs_into_three_clusters(tmp_path):
     pos_holder = html.index('id="tab-btn-holder"')
     pos_insider = html.index('id="tab-btn-insider"')
 
-    # 特殊型態 group（已驗證優先）的按鈕都要落在自己的標籤跟下一組標籤之間
+    # 特殊型態 group（固定順序）的按鈕都要落在自己的標籤跟下一組標籤之間
     assert label_pattern_group < pos_margin < pos_stealth < pos_dipbuy < label_signal_group
     # 法人動向 group的按鈕都要落在自己的標籤跟下一組標籤之間
     assert label_signal_group < pos_foreign < pos_trust < pos_signal < label_structure_group
@@ -828,9 +829,9 @@ def test_evidence_banner_caution_and_weak_variants():
     assert 'class="caution-banner"' in caution
     assert "樣本不足，尚未驗證" in caution
 
-    weak = _evidence_banner("weak", "回測顯示這個假設目前沒有得到支持", "D+14平均落後大盤0.53%")
+    weak = _evidence_banner("weak", "2026-08-25 研究 · 未分級", "D+14平均落後大盤0.53%")
     assert 'class="weak-banner"' in weak
-    assert "回測顯示這個假設目前沒有得到支持" in weak
+    assert "2026-08-25 研究 · 未分級" in weak
 
 
 def test_generate_shows_evidence_card_in_every_backtested_tab(tmp_path):
@@ -842,7 +843,7 @@ def test_generate_shows_evidence_card_in_every_backtested_tab(tmp_path):
     assert 'evid-observe' in tab_signal and "<b>61</b>" in tab_signal
 
     tab_dipbuy = html[html.index('id="tab-dipbuy"'):html.index('id="tab-stealth"')]
-    assert 'weak-banner' in tab_dipbuy and "回測顯示這個假設目前沒有得到支持" in tab_dipbuy
+    assert 'weak-banner' in tab_dipbuy and "2026-08-25 研究 · 未分級" in tab_dipbuy
 
     tab_stealth = html[html.index('id="tab-stealth"'):html.index('id="tab-inst"')]
     assert 'evid-observe' in tab_stealth and "<b>63</b>" in tab_stealth
@@ -857,13 +858,13 @@ def test_generate_shows_evidence_card_in_every_backtested_tab(tmp_path):
     assert 'evid-observe' in tab_trust and "<b>57</b>" in tab_trust
 
     tab_margin = html[html.index('id="tab-margin"'):html.index('id="tab-holder"')]
-    assert 'evid-verified' in tab_margin and "<b>63</b>" in tab_margin
+    assert 'evid-observe' in tab_margin and "<b>63</b>" in tab_margin
 
     tab_holder = html[html.index('id="tab-holder"'):html.index('id="tab-insider"')]
     assert 'evid-observe' in tab_holder and "<b>29</b>" in tab_holder
 
     tab_insider = html[html.index('id="tab-insider"'):]
-    assert 'caution-banner' in tab_insider and "樣本不足，尚未驗證" in tab_insider
+    assert 'caution-banner' in tab_insider and "董監持股 · 未分級" in tab_insider
 
 
 def test_nav_badges_match_panel_cards_and_tabs_array_order(tmp_path):
@@ -876,15 +877,15 @@ def test_nav_badges_match_panel_cards_and_tabs_array_order(tmp_path):
     html = output_path.read_text(encoding="utf-8")
 
     tiers = [
-        ("margin", "evid-verified", "已驗證"),
-        ("stealth", "evid-observe", "觀察用"),
-        ("dipbuy", "evid-weak", "證據偏弱"),
-        ("foreign", "evid-observe", "觀察用"),
-        ("trust", "evid-observe", "觀察用"),
-        ("signal", "evid-observe", "觀察用"),
-        ("inst", "evid-observe", "觀察用"),
-        ("holder", "evid-observe", "觀察用"),
-        ("insider", "evid-unproven", "待驗證"),
+        ("margin", "evid-observe", "未分級"),
+        ("stealth", "evid-observe", "未分級"),
+        ("dipbuy", "evid-observe", "未分級"),
+        ("foreign", "evid-observe", "未分級"),
+        ("trust", "evid-observe", "未分級"),
+        ("signal", "evid-observe", "未分級"),
+        ("inst", "evid-observe", "未分級"),
+        ("holder", "evid-observe", "未分級"),
+        ("insider", "evid-observe", "未分級"),
     ]
 
     for tab, cls, label in tiers:

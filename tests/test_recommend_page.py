@@ -42,7 +42,7 @@ def _payload(**kw):
 
 def test_page_has_all_sections_and_precomputed_order():
     html = render(_payload())
-    for text in ("今日新訊號", "前幾天的推薦，仍有效", "已失效 1 檔", "近 21 天最強", "推薦成績單",
+    for text in ("今日（09/24）新訊號", "前幾天的推薦，仍有效", "已失效 1 檔", "近 21 天最強", "推薦成績單",
                  "近 21 天前 20 名", "在 MA20 之上", "61%", "28%"):
         assert text in html, text
     assert 'data-price="337.5"' in html
@@ -63,7 +63,7 @@ def test_page_escapes_names_and_marks_lagging_backtest():
 def test_empty_payload_shows_empty_states():
     html = render({"trade_date": "2026-10-22", "header": {}, "new": [], "active": [], "invalid": [],
                    "leaders": {"stocks": [], "sectors": []}, "scorecard": {}, "scorecard_rows": {}})
-    assert "今天沒有新訊號" in html and "資料不足 22 個交易日" in html and "還沒有推薦紀錄" in html
+    assert "今天（10/22）沒有新訊號" in html and "資料不足 22 個交易日" in html and "還沒有推薦紀錄" in html
     assert "加權指數" in html and "—" in html
 
 

@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote as _q
 
+from export.formatting import format_price
 from export.platform_badge import platform_badge
 from export.ui_theme import SHARED_CSS, render_topbar
 
@@ -66,7 +67,7 @@ def _score_badge(s: int) -> str:
 def _composite_badge(score: int | None) -> str:
     if score is None:
         return "<span style='color:var(--ui-muted);font-size:.72rem'>─</span>"
-    return f"<span class='pattern-badge pattern-score'>{score}</span>"
+    return f"<span class='pattern-badge pattern-score'>綜合分 {score}</span>"
 
 
 def _pattern_badges(patterns: list[str]) -> str:
@@ -140,7 +141,7 @@ def _stock_row(r: dict) -> str:
         else ""
     )
     price = r.get("close_price", "")
-    price_str = f"{price:.2f}" if isinstance(price, (int, float)) else ""
+    price_str = format_price(price)
     gap = _gap_badge(r)
     return (
         f"<article class='ui-compact-card pattern-card' data-exchange='{exch}' data-search='{r['stock_id']} {r['stock_name']} {r['meta_sector']}'>"
@@ -165,7 +166,7 @@ def _table_header() -> str:
 def _section(title: str, rows: list[dict], subtitle: str = "") -> str:
     sub = f"<p style='color:var(--ui-muted);font-size:.75rem;margin:2px 0 10px'>{subtitle}</p>" if subtitle else ""
     body = ("".join(_stock_row(r) for r in rows) if rows else
-            "<div class='ui-empty'><strong>目前沒有符合的標的</strong>資料不足或今日沒有命中訊號</div>")
+            "<div class='ui-empty'><strong>目前沒有符合的標的</strong>資料不足或未命中訊號</div>")
     return (
         f"<section style='margin-bottom:32px'>"
         f"<h2 style='font-size:1.125rem;font-weight:800;margin:0 0 6px'>{title}</h2>"
@@ -174,7 +175,7 @@ def _section(title: str, rows: list[dict], subtitle: str = "") -> str:
     )
 
 
-def _meta_hits_section(results: list[dict]) -> str:
+def _meta_hits_section(results: list[dict], scope: str, trade_date: date) -> str:
     """族群型態熱區：badge 點擊展開該族群命中個股列表。"""
     # {meta: [(stock_id, stock_name, [patterns]}, ...]}
     meta_stocks: dict[str, list[dict]] = defaultdict(list)
@@ -195,7 +196,7 @@ def _meta_hits_section(results: list[dict]) -> str:
     panels = []
     for meta, stocks in ranked:
         n   = len(stocks)
-        mid = _q(meta)
+        mid = f"mh-{scope}-{_q(meta)}"
 
         # 展開面板：個股列表（table 確保欄位對齊）
         rows = []
@@ -206,11 +207,9 @@ def _meta_hits_section(results: list[dict]) -> str:
             chg_color = "var(--ui-up)" if chg > 0 else "var(--ui-down)"
             sign = "+" if chg > 0 else ""
             price = r.get("close_price")
-            price_str = (f"{price:.2f}" if price and price < 10 else
-                         f"{price:.1f}" if price and price < 100 else
-                         f"{int(price)}" if price else "─")
+            price_str = format_price(price)
             rows.append(
-                f"<tr style='border-bottom:1px solid var(--ui-border)'>"
+                f"<tr data-exchange='{r.get('exchange', '')}' style='border-bottom:1px solid var(--ui-border)'>"
                 f"<td style='color:var(--ui-text);font-weight:700;padding:4px 8px 4px 0;white-space:nowrap'>{r['stock_id']}</td>"
                 f"<td style='color:var(--ui-muted);font-size:.78rem;padding:4px 8px;white-space:nowrap'>{r['stock_name']}</td>"
                 f"<td style='color:var(--ui-text);font-size:.78rem;font-weight:600;text-align:right;padding:4px 8px;white-space:nowrap'>{price_str}</td>"
@@ -219,7 +218,7 @@ def _meta_hits_section(results: list[dict]) -> str:
                 f"</tr>"
             )
         panels.append(
-            f"<div id='mh-{mid}' style='display:none;background:var(--ui-bg);border:1px solid var(--ui-border);"
+            f"<div id='{mid}' hidden style='background:var(--ui-bg);border:1px solid var(--ui-border);"
             f"border-radius:6px;padding:10px 14px;margin-top:6px;margin-bottom:4px'>"
             f"<div class='pt-scroll' role='region' tabindex='0' aria-label='族群命中股票表'>"
             # 表頭讓全站自動排序（ui_theme.SORTABLE_TABLE_JS）點得到；原本沒有表頭，排不了（2026-12-03）
@@ -231,19 +230,18 @@ def _meta_hits_section(results: list[dict]) -> str:
         )
 
         badges.append(
-            f"<span onclick=\"var p=document.getElementById('mh-{mid}');"
-            f"p.style.display=p.style.display==='none'?'block':'none'\" "
-            f"style='display:inline-flex;align-items:center;gap:5px;cursor:pointer;"
+            f"<button type='button' class='meta-toggle' aria-controls='{mid}' aria-expanded='false' "
+            f"onclick='toggleMeta(this)' style='min-height:44px;cursor:pointer;"
             f"background:var(--ui-surface);border:1px solid var(--ui-border-strong);border-radius:6px;"
             f"padding:4px 10px;color:var(--ui-text);font-size:.78rem;font-weight:600;white-space:nowrap'>"
             f"{meta}<span style='background:var(--ui-surface-2);border-radius:4px;padding:0 5px;"
-            f"font-size:.7rem'>{n}</span></span>"
+            f"font-size:.7rem;margin-left:5px'>{n}</span></button>"
         )
 
     return (
         "<div style='margin-bottom:20px'>"
         "<div style='color:var(--ui-muted);font-size:.72rem;margin-bottom:6px;letter-spacing:.05em'>"
-        "今日族群型態熱區（點擊展開個股）</div>"
+        f"今日（{trade_date:%m/%d}）族群型態熱區（點擊展開個股）</div>"
         "<div style='display:flex;flex-wrap:wrap;gap:6px'>"
         + "".join(badges)
         + "</div>"
@@ -275,14 +273,14 @@ def _backtest_row(name: str, n: int, w3: int, w5: int, w10: int, ret10: float) -
 
 _BACKTEST_NOTE = (
     "<div class='pt-section'>"
-    "<div class='pt-title'>回測統計參考（120日，2026H1）</div>"
+    "<div class='pt-title'>回測統計參考（120日，2026H1，未分級）</div>"
     "<div class='pt-scroll' role='region' tabindex='0' aria-label='形態回測統計表'>"
     "<table class='pt'>"
     "<thead><tr>"
     "<th>形態</th><th style='text-align:right'>樣本</th>"
     "<th style='text-align:right'>D+3勝率</th><th style='text-align:right'>D+5勝率</th>"
     "<th style='text-align:right'>D+10勝率</th><th style='text-align:right'>D+10均報</th>"
-    "<th style='text-align:right' title='1:2風險報酬比期望值 = 3×勝率-1，>0表示正期望'>2R期望值</th>"
+    "<th style='text-align:right' title='假設每筆獲利 2R 或虧損 1R'>固定盈虧假設試算</th>"
     "</tr></thead>"
     "<tbody>"
     + _backtest_row("雙底",           5248, 41, 40, 43, -1.1)
@@ -293,8 +291,8 @@ _BACKTEST_NOTE = (
     + "</tbody></table>"
     "</div>"
     "<p style='color:var(--ui-muted);font-size:.7rem;margin-top:8px'>"
-    "※ 2R期望值 = 3×D+10勝率 − 1，以 1:2 風險報酬比計算。>0 表示長期正期望；勝率需 >33.3% 才能維持正期望。"
-    "<br>※ 2026H1 為空頭環境，看多形態勝率偏低屬正常；VCP 樣本數不足，暫無統計。</p>"
+    "※ 固定盈虧假設試算 = 3×D+10勝率 − 1。假設每筆獲利 2R 或虧損 1R，實際損益可能不同。"
+    "<br>※ 2026H1 VCP 樣本數不足，暫無統計。</p>"
     "</div>"
 )
 
@@ -349,17 +347,26 @@ const _tabs=['tab-overview','tab-screener','tab-patterns','tab-meta','tab-avoid'
 const _h=location.hash.slice(1);
 switchTab(_tabs.includes(_h)?_h:'tab-screener',true);
 let _exch='';
+function toggleMeta(btn){
+  const panel=document.getElementById(btn.getAttribute('aria-controls'));
+  panel.hidden=!panel.hidden;
+  btn.setAttribute('aria-expanded',String(!panel.hidden));
+}
 function applyFilters(btn){
   if(btn&&btn.dataset.exch!==undefined){
     document.querySelectorAll('.exch-btn').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
     _exch=btn.dataset.exch;
   }
-  const q='';   // 頁面搜尋框 12/06 拿掉（全站只留頁首搜尋）
-  document.querySelectorAll('[data-exchange][data-search]').forEach(row=>{
-    const exchOk=!_exch||row.dataset.exchange===_exch;
-    const srchOk=!q||(row.dataset.search||'').toLowerCase().includes(q);
-    row.style.display=(exchOk&&srchOk)?'':'none';
+  document.querySelectorAll('[data-exchange]').forEach(row=>{
+    row.style.display=(!_exch||row.dataset.exchange===_exch)?'':'none';
+  });
+  document.querySelectorAll('.meta-toggle').forEach(toggle=>{
+    const panel=document.getElementById(toggle.getAttribute('aria-controls'));
+    const n=Array.from(panel.querySelectorAll('tbody tr')).filter(row=>row.style.display!=='none').length;
+    toggle.querySelector('span').textContent=n;
+    toggle.hidden=!n;
+    if(!n && !panel.hidden) toggleMeta(toggle);
   });
 }
 </script>
@@ -389,18 +396,20 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
     s_vcp  = [r for r in bullish if "VCP突破"   in r["patterns"] and r["score"] >= 2]
     s_avoid = [r for r in bearish if r["score"] <= -2]
     s_box  = sorted(neutral, key=lambda x: abs(x["score"]), reverse=True)
-    gap_count = sum(1 for r in results if r.get("gap_direction") and r.get("gap_pct") is not None)
+    has_gaps = any("gap_direction" in r and "gap_pct" in r for r in results)
+    gap_count = sum(1 for r in results if _gap_badge(r)) if has_gaps else "—"
+    gap_note = "全市場" if has_gaps else "接入資料後顯示"
     summary = (
         "<div class='ui-page-summary' aria-label='形態掃描摘要'>"
-        f"<div class='ui-summary-item'><span class='ui-summary-label'>訊號總量</span><span class='ui-summary-value'>{len(results)}</span><span class='ui-summary-note'>今日掃描結果</span></div>"
-        f"<div class='ui-summary-item'><span class='ui-summary-label'>偏多／偏空</span><span class='ui-summary-value'>{len(bullish)} / {len(bearish)}</span><span class='ui-summary-note'>方向分類</span></div>"
-        f"<div class='ui-summary-item'><span class='ui-summary-label'>跳空事件</span><span class='ui-summary-value'>{gap_count}</span><span class='ui-summary-note'>接入資料後顯示</span></div>"
+        f"<div class='ui-summary-item'><span class='ui-summary-label'>訊號總量</span><span class='ui-summary-value'>{len(results)}</span><span class='ui-summary-note'>全市場掃描結果</span></div>"
+        f"<div class='ui-summary-item'><span class='ui-summary-label'>偏多／偏空</span><span class='ui-summary-value'>{len(bullish)} / {len(bearish)}</span><span class='ui-summary-note'>全市場方向分類</span></div>"
+        f"<div class='ui-summary-item'><span class='ui-summary-label'>跳空事件</span><span class='ui-summary-value'>{gap_count}</span><span class='ui-summary-note'>{gap_note}</span></div>"
         "</div>"
     )
 
     # Tab panels
     tab1 = _section("做多候選", screener,
-                     f"命中任一看多形態 · score ≥ 2 · Top 50 · {date_str}")
+                     f"命中任一看多形態，綜合分 ≥ 55 或形態分 ≥ 2，依綜合分、形態分取前 50 檔 · {date_str}")
 
     tab2 = "\n".join([
         _section("VCP 量縮底部突破",  s_vcp),
@@ -409,16 +418,16 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
         _section("多頭排列拐點",     s60d),
     ])
 
-    tab3 = _meta_hits_section(results)
+    tab3 = _meta_hits_section(results, "meta", trade_date)
 
     tab4 = "\n".join([
-        _section("避開清單", s_avoid, "看空形態命中 · score ≤ -2"),
+        _section("避開清單", s_avoid, "僅命中看空、未命中看多 · 形態分 ≤ -2"),
         "<div style='height:16px'></div>",
         _section("盤整觀察（箱型整理）", s_box, "尚未突破，等待方向"),
         "<div style='height:16px'></div>",
         _BACKTEST_NOTE,
     ])
-    meta_overview = tab3 or "<div class='ui-empty'>目前沒有族群型態命中資料</div>"
+    meta_overview = _meta_hits_section(results, "overview", trade_date) or "<div class='ui-empty'>目前沒有族群型態命中資料</div>"
     overview = (
         "<div class='pattern-overview' aria-label='型態研究總覽'>"
         f"<details class='pattern-group' open><summary>值得研究 · 即日證據優先</summary>{tab1}</details>"

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 import json
 
+from export.formatting import format_price
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_VIEW_CSS, STOCK_VIEW_HTML, STOCK_VIEW_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -74,7 +75,7 @@ def _price_cell(close, change_pct) -> str:
     # close 可能是 NULL→NaN（停牌/全額交割），NaN 不是 None → 要一起擋，否則 int(nan) crash
     if close is None or (isinstance(close, float) and close != close):
         return "<td style='color:var(--ui-muted)'>─</td>"
-    price_str = f"{close:.2f}" if close < 10 else (f"{close:.1f}" if close < 100 else f"{int(close)}")
+    price_str = format_price(close)
     if change_pct is not None:
         sign = "+" if change_pct > 0 else ""
         color = "var(--ui-up)" if change_pct > 0 else ("var(--ui-down)" if change_pct < 0 else "var(--ui-muted)")
@@ -90,6 +91,8 @@ def _fmt_net(n: int) -> str:
     zhang = n // 1000
     sign = "+" if n > 0 else ""
     color = _net_color(n)
+    if abs(n) < 1000:
+        return f"<span style='color:{color};font-weight:700'>{sign}{n:g} 股</span>"
     if abs(zhang) >= 10000:
         return f"<span style='color:{color};font-weight:700'>{sign}{zhang/10000:.1f}萬張</span>"
     return f"<span style='color:{color};font-weight:700'>{sign}{zhang:,}張</span>"
@@ -276,7 +279,7 @@ def _inst_strong_table(rows: list) -> str:
     html = (
         "<table class='ct ct-stock'><thead><tr>"
         f"<th>#</th><th>股票</th><th>族群</th><th>收盤</th>{comp_th}<th>外資</th><th>投信</th>"
-        "<th>外資今日</th><th>投信今日</th><th>合計</th><th>買超占量</th><th>10日</th>"
+        "<th>外資今日</th><th>投信今日</th><th>三大合計</th><th>外資＋投信占量</th><th>10日漲幅</th>"
         "</tr></thead><tbody>"
     )
     for i, s in enumerate(rows, 1):
@@ -342,20 +345,30 @@ def _inst_streak_table(rows: list, streak_key: str, net_key: str, cum_key: str, 
     return html
 
 
+def _margin_dates(rows: list) -> tuple[str, bool]:
+    def dates(key):
+        values = {str(r.get(key) or "")[:10] for r in rows}
+        return "、".join(v[5:].replace("-", "/") if len(v) == 10 else "—" for v in sorted(values))
+    text = f"行情日 {dates('price_date')} · 融資日 {dates('data_date')}"
+    return text, len({(r.get("price_date"), r.get("data_date")) for r in rows}) > 1
+
+
 def _margin_alert_table(alerts: list) -> str:
     if not alerts:
         return "<div class='no-data'>無融資擴張警示</div>"
     latest_dd = _latest_data_date(alerts)
-    html = "<table class='ct ct-stock'><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資餘額</th><th>增加量</th><th>增幅</th></tr></thead><tbody>"
+    dates, mixed = _margin_dates(alerts)
+    html = f"<table class='ct ct-stock'><caption>{_esc(dates)}</caption><thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資餘額</th><th>增加量</th><th>增幅</th></tr></thead><tbody>"
     for i, s in enumerate(alerts, 1):
         pct = s["alert_pct"]
+        stamp = f"<small>{_esc(_margin_dates([s])[0])}</small>" if mixed else ""
         html += (
             f"<tr>"
             f"<td class='ct-rank'>{i}</td>"
             f"<td><span class='sid'>{_esc(s['stock_id'])}</span> {_esc(s['stock_name'])}{_data_date_badge(s.get('data_date'), latest_dd)}</td>"
             f"<td class='ct-meta'>{_meta_link(s['meta_sector'])}</td>"
             f"{_price_cell(s.get('close'), s.get('change_pct'))}"
-            f"<td style='color:var(--ui-muted)'>{s['margin_balance']:,}</td>"
+            f"<td style='color:var(--ui-muted)'>{s['margin_balance']:,}{stamp}</td>"
             f"<td style='color:var(--ui-up)'>+{s['margin_change']:,}</td>"
             f"<td><span style='color:var(--ui-text);font-weight:700'>+{pct:.1f}%</span></td>"
             f"</tr>"
@@ -372,8 +385,10 @@ def _margin_divergence_table(rows: list, divergence_type: str) -> str:
         thead = "<thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資增幅</th><th>股價跌幅</th><th>天數</th></tr></thead>"
     else:
         thead = "<thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資減幅</th><th>股價漲幅</th><th>天數</th></tr></thead>"
-    html = f"<table class='ct ct-stock'>{thead}<tbody>"
+    dates, mixed = _margin_dates(rows)
+    html = f"<table class='ct ct-stock'><caption>{_esc(dates)} · 原始價</caption>{thead}<tbody>"
     for i, s in enumerate(rows, 1):
+        stamp = f"<small>{_esc(_margin_dates([s])[0])}</small>" if mixed else ""
         mpct = s["margin_pct"]
         ppct = s["price_pct"]
         if divergence_type == "bearish":
@@ -388,7 +403,7 @@ def _margin_divergence_table(rows: list, divergence_type: str) -> str:
             f"<td><span class='sid'>{_esc(s['stock_id'])}</span> {_esc(s['stock_name'])}</td>"
             f"<td class='ct-meta'>{_meta_link(s['meta_sector'])}</td>"
             f"{_price_cell(s.get('close'), s.get('change_pct'))}"
-            f"<td>{m_html}</td>"
+            f"<td>{m_html}{stamp}</td>"
             f"<td>{p_html}</td>"
             f"<td style='color:var(--ui-muted);font-size:.75rem'>{s['days']}日</td>"
             f"</tr>"
@@ -483,7 +498,7 @@ def _holder_card_html(row: dict, rank: int, max_abs_week_chg: float) -> str:
     price_pct = row.get("change_pct")
     price_pct_str = f"{price_pct:+.1f}%" if price_pct is not None else "─"
     close_val = row.get("close")
-    close_str = f"{close_val}" if close_val is not None else "─"
+    close_str = format_price(close_val)
 
     share_chg = row.get("share_chg")
     share_chg_lots = round(share_chg / 1000) if share_chg is not None else None
@@ -569,7 +584,7 @@ def _shareholder_table(rows: list) -> str:
     html = (
         "<table class='ct ct-stock'><thead><tr>"
         "<th>#</th><th>股票</th><th>族群</th><th>收盤(週漲跌)</th>"
-        "<th>近5日</th><th>近7日</th><th>近10日</th><th>近14日</th>"
+        "<th>近5日（原始價）</th><th>近7日（原始價）</th><th>近10日（原始價）</th><th>近14日（原始價）</th>"
         "<th>400張以上大戶%</th><th>週變化</th><th>大戶張數變化</th><th>連增週</th>"
         "<th>1000張以上大戶</th>"
         "</tr></thead><tbody>"
@@ -737,6 +752,17 @@ _CSS = SHARED_CSS + """
   .cs-title{font-size:1.125rem;font-weight:780;color:var(--ui-text);margin-bottom:8px}
   .cs-description,.data-note{margin:0 0 11px;color:var(--ui-muted);font-size:.75rem;max-width:90ch}
   .cs-date{color:var(--ui-muted);font-weight:600}.coverage-flag{display:inline-block;margin-left:5px;padding:1px 5px;border:1px dashed var(--ui-border-strong);border-radius:4px;color:var(--ui-text);font-size:.625rem;font-weight:750;cursor:help}
+  .ct caption,.ct td small{text-align:left;color:var(--ui-muted);padding:8px 10px;font-size:.78rem}
+  .ct td small{display:block;padding:0}
+  @media(max-width:760px){
+    .ct-stock :is(th,td):nth-child(2){position:sticky;left:0;z-index:2;background:var(--ui-surface);box-shadow:1px 0 var(--ui-border);max-width:9rem;white-space:normal}
+    .ct-stock .sid{display:block}
+    .ct-stock th .sort-button{white-space:normal;max-width:5.5rem}
+    #tab-signal .ct-stock :is(th,td){padding-inline:4px}
+    #tab-signal .ct-stock .sort-button{max-width:4.5rem;padding-inline:0;gap:3px}
+    #tab-signal .ct-stock td:nth-child(2){max-width:6.25rem}
+    .ct-stock td:nth-child(2){overflow-wrap:anywhere;white-space:normal;max-width:7.25rem}
+  }
   .table-shell{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--ui-border);border-radius:6px;scrollbar-width:thin;scrollbar-color:var(--ui-border-strong) transparent}
   .ct{width:100%;min-width:max-content;border-collapse:collapse;font-variant-numeric:tabular-nums}
   .ct th{position:sticky;top:0;z-index:1;padding:7px 9px;font-size:.6875rem;color:var(--ui-muted);background:var(--ui-surface-2);border-bottom:1px solid var(--ui-border);white-space:nowrap}
@@ -1180,19 +1206,19 @@ def _build_section6(inst_scan: list) -> tuple[str, str, str]:
     s6a_html = f"""
 <div class="chips-section">
   <div class="cs-title">法人同步買超觀察{f' · 資料日 {strong_date}' if strong_date else ''}</div>
-  <p class="cs-description">同步連買 &ge;2 日、成交量 &ge;500 張、買超占量 &ge;0.1%、10 日價格不弱於 0%。此為籌碼確認條件，不代表買進建議。</p>
+  <p class="cs-description">同步連買 &ge;2 日、成交量 &ge;500 張、外資＋投信占量 &ge;0.1%、10 日原始價日漲跌幅累計不低於 0%。此為籌碼確認條件，不代表買進建議。</p>
   {_inst_strong_table(strong)}
 </div>"""
 
     s6_foreign_html = f"""
 <div class="chips-section">
-  <div class="cs-title">外資持續買進 Top 15（連買 &ge;3 日 + 10日漲幅 &ge;5%，綜合排序）{f' · 資料日 {foreign_date}' if foreign_date else ''}</div>
+  <div class="cs-title">外資持續買進 Top 15（連買 &ge;3 日 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {foreign_date}' if foreign_date else ''}</div>
   {_inst_streak_table(top_foreign, 'foreign_streak', 'foreign_net', 'cum_foreign', '外資')}
 </div>"""
 
     s6_trust_html = f"""
 <div class="chips-section">
-  <div class="cs-title">投信持續買進 Top 15（連買 &ge;5 日 + 10日漲幅 &ge;5%，綜合排序）{f' · 資料日 {trust_date}' if trust_date else ''}</div>
+  <div class="cs-title">投信持續買進 Top 15（連買 &ge;5 日 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {trust_date}' if trust_date else ''}</div>
   {_inst_streak_table(top_trust, 'trust_streak', 'trust_net', 'cum_trust', '投信')}
 </div>"""
     return s6a_html, s6_foreign_html, s6_trust_html
@@ -1357,39 +1383,34 @@ def generate(
     margin_events = len(stock_chips.get("margin_alerts", []))
     page_summary = (
         "<div class='ui-page-summary' aria-label='籌碼分析摘要'>"
-        f"<div class='ui-summary-item'><span class='ui-summary-label'>籌碼族群</span><span class='ui-summary-value'>{len(meta_chips)}</span><span class='ui-summary-note'>今日有資料</span></div>"
+        f"<div class='ui-summary-item'><span class='ui-summary-label'>籌碼族群</span><span class='ui-summary-value'>{len(meta_chips)}</span><span class='ui-summary-note'>今日（{header_date:%m/%d}）有資料</span></div>"
         f"<div class='ui-summary-item'><span class='ui-summary-label'>法人事件</span><span class='ui-summary-value'>{foreign_events + trust_events}</span><span class='ui-summary-note'>外資 {foreign_events} · 投信 {trust_events}</span></div>"
         f"<div class='ui-summary-item'><span class='ui-summary-label'>融資警示</span><span class='ui-summary-value'>{margin_events}</span><span class='ui-summary-note'>個股事件</span></div>"
         "</div>"
     )
 
-    evid_signal = _evidence_card("evid-observe", "觀察用",
-        "訊號日 <b>61</b>．筆數 <b>377</b>　勝率 <b>43-44%</b>　平均超額 <b>+1.55%</b>",
-        "中位數-2.58%(均值被少數大贏家拉正)，非穩定訊號，僅供觀察")
-    evid_dipbuy = _evidence_banner("weak", "回測顯示這個假設目前沒有得到支持",
-        "1722筆訊號中D+14平均落後大盤0.53%，是11條規則裡樣本最大、表現也最差的，"
-        "保留供觀察但不建議當作進場依據")
-    evid_stealth = _evidence_card("evid-observe", "觀察用",
-        "訊號日 <b>63</b>．筆數 <b>1615</b>　勝率 <b>42-43%</b>　平均超額 <b>+0.57%</b>",
-        "11條規則裡表現相對最好，但仍不到50%勝率，僅供觀察")
-    evid_inst = _evidence_card("evid-observe", "觀察用",
-        "與「外資籌碼」共用同一組回測證據(族群層級彙總版)",
-        "外資連買本身在回測中沒有展現預測力，僅供觀察")
-    evid_foreign = _evidence_card("evid-observe", "觀察用",
-        "訊號日 <b>61</b>．筆數 <b>732-754</b>　勝率 <b>34-39%</b>　平均超額 <b>-0.42%~-1.11%</b>",
-        "盤整/空頭更差，連買本身沒有展現預測力")
-    evid_trust = _evidence_card("evid-observe", "觀察用",
-        "訊號日 <b>57</b>．筆數 <b>437-439</b>　勝率 <b>37-40%</b>　平均超額 <b>約0~+0.26%</b>",
-        "略優於外資版但仍不到50%")
-    evid_margin = _evidence_card("evid-verified", "已驗證",
+    # 2026-08-25 稽核未使用 research.verdict。保留原統計與觀測期間。
+    def audit(stats: str, note: str = "勝率看 D+5／10／14，平均超額看 D+14") -> str:
+        return _evidence_card("evid-observe", "未分級", stats, "2026-08-25 研究 · " + note)
+
+    evid_signal = audit(
+        "訊號日 <b>61</b>．筆數 <b>377</b>　勝率 <b>43-44%</b>　平均超額 <b>+1.55%</b>，中位數 -2.58%")
+    evid_dipbuy = _evidence_banner("weak", "2026-08-25 研究 · 未分級",
+        "1,722 筆，D+14 平均超額 -0.53%")
+    evid_stealth = audit(
+        "訊號日 <b>63</b>．筆數 <b>1615</b>　勝率 <b>42-43%</b>　平均超額 <b>+0.57%</b>")
+    evid_inst = audit("此處為族群彙總，請見外資籌碼的個股統計", "D+5／10／14，未單獨統計法人同步")
+    evid_foreign = audit(
+        "訊號日 <b>61</b>．筆數 <b>732-754</b>　勝率 <b>34-39%</b>　平均超額 <b>-0.42%~-1.11%</b>")
+    evid_trust = audit(
+        "訊號日 <b>57</b>．筆數 <b>437-439</b>　勝率 <b>37-40%</b>　平均超額 <b>約0~+0.26%</b>")
+    evid_margin = audit(
         "訊號日 <b>63</b>．筆數 <b>1154</b>　D+5避險命中 <b>54%</b>　D+10 <b>51%</b>　D+14 <b>47%</b>",
-        "短期(5日內)參考價值較高，拉長會退化——這是示警用途不是選股訊號")
-    evid_holder = _evidence_card("evid-observe", "觀察用",
-        "訊號日 <b>29</b>(樣本最小)．筆數 <b>834</b>　勝率 <b>37-40%</b>　平均超額 <b>+0.10%</b>",
-        "多頭市場平均超額反而-0.51%")
-    evid_insider = _evidence_banner("caution", "樣本不足，尚未驗證",
-        "集保揭露資料目前只有3個月頻快照(5月/6月/7月)，不足以做任何統計結論，"
-        "這裡顯示的是最新一期原始數字，僅供參考，等資料再累積幾個月後會補回測")
+        "避險命中率，期間為 D+5／10／14")
+    evid_holder = audit(
+        "訊號日 <b>29</b>．筆數 <b>834</b>　勝率 <b>37-40%</b>　平均超額 <b>+0.10%</b>，多頭市場 -0.51%")
+    evid_insider = _evidence_banner("caution", "董監持股 · 未分級",
+        "當時研究期間為 2026 年 5～7 月，共 3 份月頻快照。下表依各期原始資料顯示。")
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-TW">
@@ -1415,25 +1436,25 @@ def generate(
           <div class="tab-group">
             <span class="tab-group-label">特殊型態</span>
             <div class="tab-bar">
-              <button id="tab-btn-margin" type="button" role="tab" aria-controls="tab-margin" aria-selected="false" class="tab-btn" data-tab="tab-margin" onclick="switchTab('tab-margin')"><span>融資警示</span><span class="evid evid-verified">已驗證</span></button>
-              <button id="tab-btn-stealth" type="button" role="tab" aria-controls="tab-stealth" aria-selected="false" class="tab-btn" data-tab="tab-stealth" onclick="switchTab('tab-stealth')"><span>外資偷偷買</span><span class="evid evid-observe">觀察用</span></button>
-              <button id="tab-btn-dipbuy" type="button" role="tab" aria-controls="tab-dipbuy" aria-selected="false" class="tab-btn" data-tab="tab-dipbuy" onclick="switchTab('tab-dipbuy')"><span>越跌越買</span><span class="evid evid-weak">證據偏弱</span></button>
+              <button id="tab-btn-margin" type="button" role="tab" aria-controls="tab-margin" aria-selected="false" class="tab-btn" data-tab="tab-margin" onclick="switchTab('tab-margin')"><span>融資警示</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-stealth" type="button" role="tab" aria-controls="tab-stealth" aria-selected="false" class="tab-btn" data-tab="tab-stealth" onclick="switchTab('tab-stealth')"><span>外資偷偷買</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-dipbuy" type="button" role="tab" aria-controls="tab-dipbuy" aria-selected="false" class="tab-btn" data-tab="tab-dipbuy" onclick="switchTab('tab-dipbuy')"><span>越跌越買</span><span class="evid evid-observe">未分級</span></button>
             </div>
           </div>
           <div class="tab-group">
             <span class="tab-group-label">法人動向</span>
             <div class="tab-bar">
-              <button id="tab-btn-foreign" type="button" role="tab" aria-controls="tab-foreign" aria-selected="false" class="tab-btn" data-tab="tab-foreign" onclick="switchTab('tab-foreign')"><span>外資籌碼</span><span class="evid evid-observe">觀察用</span></button>
-              <button id="tab-btn-trust" type="button" role="tab" aria-controls="tab-trust" aria-selected="false" class="tab-btn" data-tab="tab-trust" onclick="switchTab('tab-trust')"><span>投信籌碼</span><span class="evid evid-observe">觀察用</span></button>
-              <button id="tab-btn-signal" type="button" role="tab" aria-controls="tab-signal" aria-selected="false" class="tab-btn" data-tab="tab-signal" onclick="switchTab('tab-signal')"><span>法人同步觀察</span><span class="evid evid-observe">觀察用</span></button>
+              <button id="tab-btn-foreign" type="button" role="tab" aria-controls="tab-foreign" aria-selected="false" class="tab-btn" data-tab="tab-foreign" onclick="switchTab('tab-foreign')"><span>外資籌碼</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-trust" type="button" role="tab" aria-controls="tab-trust" aria-selected="false" class="tab-btn" data-tab="tab-trust" onclick="switchTab('tab-trust')"><span>投信籌碼</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-signal" type="button" role="tab" aria-controls="tab-signal" aria-selected="false" class="tab-btn" data-tab="tab-signal" onclick="switchTab('tab-signal')"><span>法人同步觀察</span><span class="evid evid-observe">未分級</span></button>
             </div>
           </div>
           <div class="tab-group">
             <span class="tab-group-label">持股結構</span>
             <div class="tab-bar">
-              <button id="tab-btn-inst" type="button" role="tab" aria-controls="tab-inst" aria-selected="false" class="tab-btn" data-tab="tab-inst" onclick="switchTab('tab-inst')"><span>法人買賣</span><span class="evid evid-observe">觀察用</span></button>
-              <button id="tab-btn-holder" type="button" role="tab" aria-controls="tab-holder" aria-selected="false" class="tab-btn" data-tab="tab-holder" onclick="switchTab('tab-holder')"><span>大戶籌碼</span><span class="evid evid-observe">觀察用</span></button>
-              <button id="tab-btn-insider" type="button" role="tab" aria-controls="tab-insider" aria-selected="false" class="tab-btn" data-tab="tab-insider" onclick="switchTab('tab-insider')"><span>董監持股</span><span class="evid evid-unproven">待驗證</span></button>
+              <button id="tab-btn-inst" type="button" role="tab" aria-controls="tab-inst" aria-selected="false" class="tab-btn" data-tab="tab-inst" onclick="switchTab('tab-inst')"><span>法人買賣</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-holder" type="button" role="tab" aria-controls="tab-holder" aria-selected="false" class="tab-btn" data-tab="tab-holder" onclick="switchTab('tab-holder')"><span>大戶籌碼</span><span class="evid evid-observe">未分級</span></button>
+              <button id="tab-btn-insider" type="button" role="tab" aria-controls="tab-insider" aria-selected="false" class="tab-btn" data-tab="tab-insider" onclick="switchTab('tab-insider')"><span>董監持股</span><span class="evid evid-observe">未分級</span></button>
             </div>
           </div>
         </div>
@@ -1520,6 +1541,7 @@ def generate(
     if(!match)return clean.toLocaleLowerCase('zh-TW');
     let value=Number(match[0]);
     if(clean.includes('萬張'))value*=10000;
+    else if(clean.endsWith(' 股'))value/=1000;
     return value;
   }}
 
@@ -1597,7 +1619,19 @@ def generate(
         matchedKeys.add(sidText?'stock:'+sidText:'row:'+first);
       }}
     }});
-    document.getElementById('filter-result').textContent='本頁 '+matchedKeys.size+' 筆資料';
+    const counter=document.getElementById('filter-result');
+    if(panel && panel.id==='tab-holder'){{
+      let total=0;
+      const ids=new Set();
+      panel.querySelectorAll('.holder-card').forEach(card=>{{
+        const id=card.querySelector('.hc-sid').textContent.trim();
+        card.hidden=!!activeExchange && EXCH[id]!==activeExchange;
+        if(!card.hidden){{total++;ids.add(id)}}
+      }});
+      counter.textContent='本頁 '+total+' 張卡片，'+ids.size+' 檔（不重複）';
+    }}else{{
+      counter.textContent='本頁 '+matchedKeys.size+' 筆資料';
+    }}
   }}
 
   document.querySelectorAll('.exch-btn').forEach(btn=>btn.addEventListener('click',()=>{{

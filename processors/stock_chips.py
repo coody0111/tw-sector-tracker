@@ -29,10 +29,10 @@ HOLDER_HISTORY = 26
 INSIDER_MONTHS = 12
 
 SIGNAL_NAMES = {
-    "price_up_inst_sell": "價漲法人賣",
-    "price_up_holder_down": "價漲大戶減",
-    "margin_chase": "融資追高",
-    "holder_accumulate": "大戶吃貨",
+    "price_up_inst_sell": "10 日股價 vs 法人淨額",
+    "price_up_holder_down": "10 日股價 vs 大戶占比",
+    "margin_chase": "融資佔比百分位",
+    "holder_accumulate": "4 週大戶占比變化",
 }
 
 

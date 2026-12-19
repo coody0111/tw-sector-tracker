@@ -1978,7 +1978,7 @@ def test_generate_includes_weekly_return_pct_in_history_record_function(tmp_path
 
     html = output_path.read_text(encoding="utf-8")
     history_start = html.index("function buildHistoryRecord(meta)")
-    history_end = html.index("// 收盤價格式")
+    history_end = html.index("function _rollTd(", history_start)
     history_body = html[history_start:history_end]
 
     assert "meta.weekly_returns" in history_body
@@ -2184,7 +2184,7 @@ def test_heat_table_has_all_sectors_and_returns_sorted_by_5d_without_heat(tmp_pa
              data_mode="intraday", output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
     table = _merged_table(html)
-    for label in ("今日", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
+    for label in ("今日（12/02）", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
         assert f">{label}</th>" in table, label
     names = [table.index(f'data-meta-name="{n}"') for n in ("族群B", "族群A", "族群C")]
     assert names == sorted(names)                                      # 沒熱度：5 日 B 9 > A 3 > C -2

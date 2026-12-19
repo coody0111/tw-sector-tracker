@@ -10209,3 +10209,11 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 ### 🟡 既有分級邊界與證據
 - **Y1 共用 verdict 另案。** research/verdict.py:58–67 未在本次更動。另造跨月 100 筆完全相同的 0.01，理論殘差全零，依函式說明應 t=null。實際浮點尾差令 t 約 1.28×10¹⁶，主分級成「可信」。同樣 100 筆全 0.03 或 0.125 則 t=null、「方向一致、沒證實」。E 確有沿用指定 grade，建議共用函式另補零變異測試。未在真資料評估影響。
 - 證據 `/private/tmp/turn-e-debugger-20261219.KBz0Ai/`。見 targeted.log、fixture.py、summary.md、grid.log、mutations.log、grade.log、constant_report.log、loss.log、cli_loss.log、cli-loss/ 的新舊結果。重跑 E-R1 可由 repo 根設 PYTHONPATH=$PWD，以 pytest --noconftest -p no:cacheprovider 直接跑該目錄 lost_event.py，另指定新暫存目錄，保留其 market/ 與 project/。未跑全套、真資料分級、main、產頁、排程、Telegram 或推送，未寫正式 DB，未驗 D。正式結果留桌電，無上線判定。
+
+## [2026-12-19] 筆電報告 - E-R1 剛轉強分級缺事件表修後複驗（5d7be0b9）
+
+**✅ E-R1 通過，可結案。** 依 debug-tasks.md:8901 複驗 b2d6ac6b。只有 E 入口指定 require_events=True，實際讀取缺檔時會中止，沒有覆蓋舊結果。Y1 保留另案，未驗 C2。
+
+- **原案例與 CLI。** 原路徑 lost_event.py 原封重跑 3 passed。正常讀取、預檢前缺檔、唯讀連線後移走事件表的 DB 連線次數依序為 1、0、1。另逐位元複製原 cli_loss.py 及合成行情，換用新版入口。正常 CLI 退出 0，主設定 n=1、mean 約 0.124，JSON 與前輪正確結果逐位元一致。實際開檔瞬間暫移事件表，CLI 退出 1，stderr 指出 corporate_events.csv，stdout 0 位元組，舊 JSON 完全相同且無暫存殘檔。
+- **唯讀與相容。** 自建 10 例全過。另一程序實鎖 DuckDB、注入連線失敗、事件檔仍存在但讀取拋 FileNotFoundError 或 PermissionError，各驗有／無舊結果，均只嘗試一次 read_only=True。舊檔內容、inode、修改時間未變，原先無結果的情況也未建立輸出目錄。以 b2d6ac6b 父版對照新版預設 load_panel 與熱度 v2 _load_features，事件表有／無時各 2,990 列、17／38 欄逐值相同。有表 155 列還原，缺表仍為 adj=1。
+- **證據與界線。** `/private/tmp/turn-er1-debugger-20261219.4rK1fh/` 的 lost.log、cli.log、cli-loss/、compat.py、compat.log、targeted.log。grade_turn、bt_sector_heat_v2、recommend_data 定向 34 passed，停用會匯入 main 的共用 conftest。全程使用合成資料及暫存輸出，輸入與前輪 83 檔雜湊未變，repo 未產 JSON。未跑全套、真資料分級、main、正式產頁、排程、Telegram 或推送。

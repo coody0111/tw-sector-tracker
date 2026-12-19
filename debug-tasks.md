@@ -9396,3 +9396,21 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 全套 pytest（1529 passed, 1 skipped）
 - [ ] 跳過條件正確、不會漏補
+
+## [2026-12-19] 興櫃回補 R1：有月份失敗的股票整檔不寫
+
+回 bug-reports.md 最下面 🟡（報告 447d22fc）。
+
+### 改了什麼
+- `main.backfill_emerging`：某檔有月份重試 3 次仍失敗 → 那檔整檔不寫，最後 log 列出這些代號並提示再跑同一個指令會補
+- 測試 `test_backfill_emerging_does_not_write_stock_with_failed_month`
+
+### 盤點
+- 只有回補；「查無」月份本來就回空、不算失敗（不受影響）
+
+### 實際產出
+- 邏輯改動，沒有連外；跳過名單同上一則（231／145）
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest
+- [ ] 失敗的股票不寫、成功的照寫

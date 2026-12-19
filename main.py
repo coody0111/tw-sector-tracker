@@ -326,8 +326,9 @@ def backfill_emerging(months: int = 24, today: date | None = None) -> None:
     span = [(m // 12, m % 12 + 1) for m in range(first, today.year * 12 + today.month)]
     logger.info("=== 興櫃回補 %d 檔 × %d 個月（%d-%02d 起）===", len(names), len(span), *span[0])
     total = failed = 0
+    skipped: list[str] = []
     for i, (sid, _) in enumerate(names, 1):
-        rows = []
+        rows, stock_failed = [], False
         for year, month in span:
             for attempt in range(3):
                 try:
@@ -336,9 +337,13 @@ def backfill_emerging(months: int = 24, today: date | None = None) -> None:
                 except Exception as exc:
                     if attempt == 2:
                         failed += 1
+                        stock_failed = True
                         logger.warning("  %s %d-%02d 抓不到：%s", sid, year, month, exc)
                     _emerging_pause()
             _emerging_pause()
+        if stock_failed:                # 整檔不寫：下次重跑才會再補這檔（寫一半會被當成做完而跳過，12-19 Debugger 🟡）
+            skipped.append(sid)
+            continue
         con = connect_rw(_EMERGING_DB_PATH)
         try:
             total += emerging.upsert(con, rows)
@@ -347,6 +352,8 @@ def backfill_emerging(months: int = 24, today: date | None = None) -> None:
         if i % 20 == 0 or i == len(names):
             logger.info("  [%d/%d] 累計 %d 筆，失敗 %d 個月", i, len(names), total, failed)
     logger.info("=== 興櫃回補完成：%d 筆，失敗 %d 個月 ===", total, failed)
+    if skipped:
+        logger.warning("興櫃回補有 %d 檔沒寫（有月份抓不到），再跑一次同樣的指令會補：%s", len(skipped), "、".join(skipped))
 
 
 def _backfill_emerging_shareholder() -> None:

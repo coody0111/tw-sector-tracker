@@ -119,3 +119,20 @@ def test_backfill_emerging_skips_stocks_already_backfilled(db, monkeypatch):
     monkeypatch.setattr(main, "_emerging_pause", lambda: None)
     main.backfill_emerging(months=2, today=date(2026, 12, 17))
     assert asked == ["7881", "7881"]
+
+
+def test_backfill_emerging_does_not_write_stock_with_failed_month(db, monkeypatch):
+    """有月份重試 3 次仍失敗：那檔整檔不寫，下次重跑才不會因為「有舊資料」被跳過（12-19 Debugger 🟡）。"""
+    monkeypatch.setattr(te, "fetch_latest", lambda: (date(2026, 12, 17), [("4573", "高明鐵"), ("7881", "科明")], []))
+
+    def fetch_month(sid, year, month):
+        if sid == "7881" and month == 11:
+            raise te.EmergingDataError("斷線")
+        return [{"stock_id": sid, "date": date(year, month, 3), "high": 2.0, "low": 1.0, "avg": 1.5,
+                 "volume": 10, "amount": 15}]
+    monkeypatch.setattr(te, "fetch_month", fetch_month)
+    monkeypatch.setattr(main, "_emerging_pause", lambda: None)
+    main.backfill_emerging(months=3, today=date(2026, 12, 17))
+    with duckdb.connect(str(db), read_only=True) as con:
+        got = se.load(con, date(2026, 1, 1))
+    assert set(got) == {"4573"}

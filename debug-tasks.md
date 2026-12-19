@@ -9378,3 +9378,21 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 全套 pytest
 - [ ] 週／月暖機是均價；上市櫃週／月 MACD 不變
 - [ ] 3 項 🟡
+
+## [2026-12-19] 興櫃回補：中斷後重跑只補沒做完的
+
+### 改了什麼
+- 12-19 Cody 同意後在背景跑 `--backfill-emerging 24`：跑到 220/376（02:31）電腦停住，18:19 醒來網路沒通，背景工作又因記憶體不足被 Claude Code 停掉。Cody 選「只補沒做完的」。
+- `main.backfill_emerging`：開始前查 `storage.emerging.ids_with_data_before(today − 60 天)`，已經有舊資料的股票跳過（每檔全部月份抓完才一次寫入，有舊資料＝那檔做完了）
+- 測試 `test_backfill_emerging_skips_stocks_already_backfilled`
+
+### 盤點
+- 只有回補用；每日抓取、發布沒改。只有最近資料的股票（新上興櫃、或每日抓過）照樣會補
+
+### 實際產出（master 真 DB，唯讀）
+- `emerging_prices` 100,320 筆、236 檔、2025-01-02～2026-12-18
+- 名單 376 檔：跳過 231、要補 145（另外 5 檔只有近 60 天內的資料，會重抓，無害）
+
+### 請 Debugger 驗證
+- [ ] 全套 pytest（1529 passed, 1 skipped）
+- [ ] 跳過條件正確、不會漏補

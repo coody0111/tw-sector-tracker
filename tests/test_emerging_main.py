@@ -102,3 +102,20 @@ def test_emerging_shareholder_refetches_only_missing_stocks(db, monkeypatch):
     main._backfill_emerging_shareholder()                            # 7881 這次沒抓到
     main._backfill_emerging_shareholder()
     assert fetched == [["4573", "7881"], ["7881"]]
+
+
+def test_backfill_emerging_skips_stocks_already_backfilled(db, monkeypatch):
+    """回補中斷後重跑：已經有歷史（60 天前的資料）的股票跳過，只補沒做完的（12-19 回補跑到 220/376 被中斷）。
+    每檔是全部月份抓完才寫，所以有舊資料＝那檔做完了。"""
+    import duckdb as _ddb
+    with _ddb.connect(str(db)) as con:
+        se.upsert(con, [{"stock_id": "4573", "date": date(2026, 9, 1), "high": 2.0, "low": 1.0, "avg": 1.5,
+                         "volume": 10, "amount": 15},
+                        {"stock_id": "7881", "date": date(2026, 12, 15), "high": 2.0, "low": 1.0, "avg": 1.5,
+                         "volume": 10, "amount": 15}])                 # 7881 只有最近的（每日抓的），還要補
+    monkeypatch.setattr(te, "fetch_latest", lambda: (date(2026, 12, 17), [("4573", "高明鐵"), ("7881", "科明")], []))
+    asked = []
+    monkeypatch.setattr(te, "fetch_month", lambda sid, y, m: asked.append(sid) or [])
+    monkeypatch.setattr(main, "_emerging_pause", lambda: None)
+    main.backfill_emerging(months=2, today=date(2026, 12, 17))
+    assert asked == ["7881", "7881"]

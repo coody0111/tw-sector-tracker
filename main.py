@@ -313,6 +313,15 @@ def backfill_emerging(months: int = 24, today: date | None = None) -> None:
     init_db()
     _, names, _ = tpex_emerging.fetch_latest()
     emerging.write_universe(names)
+    # 中斷後重跑：已經有 60 天前資料的股票做過了，跳過（每檔全部月份抓完才寫，2026-12-19 回補中斷在 220/376）
+    con = connect_rw(_EMERGING_DB_PATH)
+    try:
+        done = emerging.ids_with_data_before(con, today - timedelta(days=60))
+    finally:
+        con.close()
+    if done:
+        logger.info("興櫃回補：%d 檔已經有歷史，跳過", len(done))
+    names = [(sid, name) for sid, name in names if sid not in done]
     first = (today.year * 12 + today.month - 1) - (months - 1)
     span = [(m // 12, m % 12 + 1) for m in range(first, today.year * 12 + today.month)]
     logger.info("=== 興櫃回補 %d 檔 × %d 個月（%d-%02d 起）===", len(names), len(span), *span[0])

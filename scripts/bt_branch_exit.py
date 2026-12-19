@@ -1,4 +1,4 @@
-"""強勢股分點離場回測（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §8）。
+"""強勢股分點離場回測（規格 docs/design/specs/2026-12-07-branch-exit.md §8）。
 
 問題：底部收籌碼分點／上漲段推升分點「離場」的強勢股，之後 20 個交易日報酬是不是比沒離場的差。
 樣本：2024～2026（2026-12-07 Cody）每週最後一個交易日，用跟頁面同一套 processors/branch_exit 規則。

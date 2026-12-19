@@ -1,4 +1,4 @@
-"""富邦證券（MoneyDJ 系統）券商分點前 15 買超／賣超（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）。
+"""富邦證券（MoneyDJ 系統）券商分點前 15 買超／賣超（規格 docs/design/specs/2026-12-07-branch-exit.md §7）。
 
 唯一准連富邦的檔（tests/test_data_source_boundary.py 擋）；只抓分點，不抓股價。非官方來源，
 頁面改版就會讀不到——解析不到表頭直接丟 FubonLayoutError，不要猜。

@@ -1,4 +1,4 @@
-"""docs/stocks/：個股籌碼 JSON（規格 docs/superpowers/specs/2026-11-27-stock-chips.md）。
+"""docs/stocks/：個股籌碼 JSON（規格 docs/design/specs/2026-11-27-stock-chips.md）。
 
 每檔一個 `<代號>.json`，加上 `_sectors.json`（主族群比較表）與 `_meta.json`（這批用的資料日期）。
 只讀 DB。同一組資料日期（行情、三大法人、融資、集保）已經產過就不重寫：排程收盤那輪、推薦發布那幾輪都會呼叫，

@@ -149,7 +149,7 @@ def _update_chips_db(trade_date: date, stock_ids: list, warnings: list | None = 
     --summary-json 的 warnings 欄位、進而出現在排程通知的「資料異常」提示裡——
     2026-08-27 全分支 review 抓到的殘留項目：舊版這些例外只寫 log，Telegram 摘要
     看不到，會顯示「資料完整性：正常」但其實資料沒收到（見
-    docs/superpowers/plans/2026-08-26-scheduler-telegram-notifications.md 最終
+    docs/design/plans/2026-08-26-scheduler-telegram-notifications.md 最終
     review 記錄）。"""
     try:
         init_db()
@@ -988,7 +988,7 @@ def _close_exit_alerts(fresh_after, trade_date, universe):
 def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                           max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False,
                           fresh_after: set | None = None) -> dict:
-    """強勢股分點（規格 docs/superpowers/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
+    """強勢股分點（規格 docs/design/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
     存 branch_ranges；晚上推薦那輪 refresh_latest=True，重抓當天的「拉回＋反彈」。
     某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
     失敗只記 log，不影響頁面與推薦。回傳 {"stocks", "fetched", "failed"}。"""
@@ -1028,7 +1028,7 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
 
 
 def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
-    """個股籌碼 JSON（2026-11-30 Cody，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）：
+    """個股籌碼 JSON（2026-11-30 Cody，規格 docs/design/specs/2026-11-27-stock-chips.md）：
     收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
     資料日期沒變就跳過；失敗只記 log，不影響頁面與推薦。回傳這次有沒有寫檔。"""
     from export.stock_chips_data import publish
@@ -1045,7 +1045,7 @@ def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
 
 
 def _publish_settlement_calendar() -> bool:
-    """結算日行事曆（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）。
+    """結算日行事曆（2026-12-16 Cody，規格 docs/design/specs/2026-12-16-settlement-calendar.md）。
     證交所休市日或 MSCI 抓不到：這輪不更新、記 log，保留上一版（鐵律 7）。回傳有沒有寫檔。"""
     from export.settlement_data import publish
     from scrapers.market_calendar import fetch_msci_review_dates, fetch_twse_holidays
@@ -1823,7 +1823,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         except Exception as exc:
             # 注意：observation_scores 現在只服務 momentum.html（index.html 改用熱區格版面
             # 自己的 classify_tier()，不再依賴 observation_scores 排序，見
-            # docs/superpowers/specs/2026-07-22-sector-overview-heatmap-implementation-design.md）。
+            # docs/design/specs/2026-07-22-sector-overview-heatmap-implementation-design.md）。
             logger.warning("觀察分計算失敗，momentum頁本次不產生: %s", exc)
             observation_scores = {}
 

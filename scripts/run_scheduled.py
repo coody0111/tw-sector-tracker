@@ -257,7 +257,7 @@ def compose_intraday_message(summary: dict) -> str:
 
 
 def settlement_line(kind: str, day: date, path: Path | None = None) -> str | None:
-    """結算提醒（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）。
+    """結算提醒（2026-12-16 Cody，規格 docs/design/specs/2026-12-16-settlement-calendar.md）。
     kind="today"：晨報（今天結算）；kind="tomorrow"：收盤摘要（下個交易日結算）。讀不到行事曆就不加、記 log。"""
     from export.settlement_data import load
     from processors.settlement_calendar import today_line, tomorrow_line

@@ -1,9 +1,9 @@
 topic,due,action,report,done
 P1／P2／P3／P5 預先登記,2027-01-04,先查 6108、6141 是否停牌，再對答案。P1 依據籌碼，P2 籌碼與基本面一致，P3 大戶籌碼與基本面不一致，P5 依據崩跌週籌碼及基本面。,research/2026-11-09-chips-preregistration.md,
-結算規則,2027-01-22,收盤後查期交所 TXO 每日行情是否掛出 202702W1、202702F1。,docs/superpowers/specs/2026-12-16-settlement-calendar.md,
+結算規則,2027-01-22,收盤後查期交所 TXO 每日行情是否掛出 202702W1、202702F1。,docs/design/specs/2026-12-16-settlement-calendar.md,
 大戶題,2027-12-01,確認集保資料滿 2 年後重跑大戶研究。,research/chips_backtests/bt_bigholder.py,
 熱度回測等級檔,2026-12-21,桌電用 TW_DATA_DIR 跑 research/chips_backtests/grade_heat.py，commit research/results/heat_v2_grade.json（首頁熱度說明要讀它）。,research/chips_backtests/README.md,
-剛轉強分級,2026-12-21,桌電跑 research/chips_backtests/grade_turn.py，commit research/results/turn_strong_grade.json；只有主設定「可信」才提上線。,docs/superpowers/specs/2026-12-19-turn-strong-grade.md,
-崩跌週大戶重跑,2026-12-21,"加 3,000 萬成交值門檻重跑 bt_bigholder.py 崩跌週那組，照實更新等級常數，核對股本 ±0.3% 邊界。",docs/superpowers/specs/2026-12-16-batch3-alerts.md,
-9105 漲停判定核對,2026-12-21,用桌電 corporate_events.csv 查 9105 在 2026-05-25 的官方漲停價，確認是否一字鎖漲停，結果回報筆電 Claude Code。,docs/superpowers/specs/2026-12-18-wall-backtest.md,
+剛轉強分級,2026-12-21,桌電跑 research/chips_backtests/grade_turn.py，commit research/results/turn_strong_grade.json；只有主設定「可信」才提上線。,docs/design/specs/2026-12-19-turn-strong-grade.md,
+崩跌週大戶重跑,2026-12-21,"加 3,000 萬成交值門檻重跑 bt_bigholder.py 崩跌週那組，照實更新等級常數，核對股本 ±0.3% 邊界。",docs/design/specs/2026-12-16-batch3-alerts.md,
+9105 漲停判定核對,2026-12-21,用桌電 corporate_events.csv 查 9105 在 2026-05-25 的官方漲停價，確認是否一字鎖漲停，結果回報筆電 Claude Code。,docs/design/specs/2026-12-18-wall-backtest.md,
 形態掃描兩套規則正式回測,2026-12-28,等 C2（含 C2-R1）驗過並推上 origin/laptop 收進桌電後，用 TW_DATA_DIR 跑 research/wall_backtests/bt_wall.py，報告 commit 進 research/；只跑一次，跑完不改參數。,research/wall_backtests/README.md,

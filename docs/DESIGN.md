@@ -9,7 +9,7 @@
 ### 視覺規範（2026-07-22 熱區格改版，取代舊卡片版配色）
 
 > 完整 CSS token 定義見
-> `docs/superpowers/specs/2026-07-15-sector-overview-heatmap-redesign.md` §「視覺設計」，
+> `docs/design/specs/2026-07-15-sector-overview-heatmap-redesign.md` §「視覺設計」，
 > 這裡只列摘要，避免兩處維護同一份數字漂移。
 
 | 項目 | 規定 |

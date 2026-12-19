@@ -2,8 +2,8 @@
 產生 docs/index.html — 族群總覽頁（熱區格版面）
 資料來源：processors/performance.py 的 calc_meta_performance()/calc_meta_signals()/
          calc_meta_chips_signals()/calc_cumulative_meta()/calc_meta_heatgrid_windows()
-視覺/互動設計：docs/superpowers/specs/2026-07-15-sector-overview-heatmap-redesign.md
-技術落地設計：docs/superpowers/specs/2026-07-22-sector-overview-heatmap-implementation-design.md
+視覺/互動設計：docs/design/specs/2026-07-15-sector-overview-heatmap-redesign.md
+技術落地設計：docs/design/specs/2026-07-22-sector-overview-heatmap-implementation-design.md
 第二波（信心分層+今日/本週異動合併）：CONTEXT.md、docs/adr/0005-confidence-tiering-across-index-page.md、docs/adr/0006-index-reuses-cross-page-signal-functions.md
 
 刻意的設計決定：這個模組取代 export/html_generator.py 在 main.py::run() 裡的角色，但不刪除
@@ -148,7 +148,7 @@ def find_rank_crossings(rank_history: Dict[str, Dict[str, Any]]) -> Dict[str, Li
     絕對報酬閘門：光跨過排名門檻還不夠，還要本週自身5日複利報酬方向跟排名方向一致，才算
     真的「進榜/掉出榜」——否則全市場普遍走弱時，「跌最少」的族群會被誤判成剛進榜(看起來
     像在噴，其實只是相對沒那麼差)，見
-    docs/superpowers/specs/2026-08-03-rank-crossing-absolute-return-gate-design.md。
+    docs/design/specs/2026-08-03-rank-crossing-absolute-return-gate-design.md。
     剛進榜需本週weekly_returns > 0；剛掉出榜需本週weekly_returns < 0。沒有weekly_returns
     資料(例如舊格式rank_history)時視為不通過閘門，不列入任一份清單。
 
@@ -251,7 +251,7 @@ def find_anomaly_cards(
 
 # 五級大盤方向 → 顯示樣式 + 對應筆記操作提示，從 export/html_generator.py::_REGIME_TIERS 原樣
 # 搬過來（提示文字是既有、已核准的產品文案，不是這次改版新寫的，設計依據見
-# docs/superpowers/specs/2026-07-09-market-regime-dashboard-design.md）。顏色改用新配色的
+# docs/design/specs/2026-07-09-market-regime-dashboard-design.md）。顏色改用新配色的
 # var(--up)/var(--down)/var(--ink-2)，不再用舊版寫死的hex。
 _REGIME_TIERS = {
     "大漲": {"color": "var(--up)",

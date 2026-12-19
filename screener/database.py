@@ -896,7 +896,7 @@ def get_all_stocks_latest(min_days: int = 10) -> pd.DataFrame:
 
 # ---------------------------------------------------------------------------
 # 季報基本面快照
-# spec: docs/superpowers/specs/2026-09-04-fundamentals-display-design.md
+# spec: docs/design/specs/2026-09-04-fundamentals-display-design.md
 # ADR : docs/adr/0007-fundamentals-availability-uses-statutory-deadline.md
 # ---------------------------------------------------------------------------
 

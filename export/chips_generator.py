@@ -144,7 +144,7 @@ def _section(title: str, body: str, icon: str = "") -> str:
 def _evidence_card(tier: str, badge_label: str, stats: str, note: str) -> str:
     """回測證據卡：固定顯示在有回測結果的 tab 面板頂部。tier 是 CSS class
     （evid-verified/evid-observe/evid-unproven），數字/文字全部是靜態字串，直接抄自
-    docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md 總表——回測結果是
+    docs/design/specs/2026-08-25-chips-page-signal-audit-design.md 總表——回測結果是
     離線跑 `python main.py --backtest-chips` 才會更新，不隨每日資料變動，故不接即時查詢。
     注意：`stats` 不會被 `_esc()` 處理，允許帶 `<b>` 之類的行內標記強調數字——僅限這裡
     硬編碼的回測文案使用，絕對不能傳入外部/使用者資料，信任邊界跟本檔其他呼叫端一致。"""

@@ -875,7 +875,7 @@ def _vol_turnover_section(signals: list) -> str:
 
 # 五級大盤方向 → 顯示樣式 + 對應筆記操作提示（逆轟動能派學習筆記章節）。
 # 提示文字 hard-code 在此（跟著 git 走），因為來源 notes/ 是 gitignored、不會發布到
-# 產出頁那台。設計文件：docs/superpowers/specs/2026-07-09-market-regime-dashboard-design.md
+# 產出頁那台。設計文件：docs/design/specs/2026-07-09-market-regime-dashboard-design.md
 _REGIME_TIERS = {
     "大漲": {"emoji": "🚀", "color": "#ff2d2d",
              "tip": "漲時加碼，找主流族群最強一檔追（可追漲停）。"},

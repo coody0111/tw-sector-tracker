@@ -1,4 +1,4 @@
-"""個股籌碼的頁面片段（規格 docs/superpowers/specs/2026-11-27-stock-chips.md，樣稿 docs/superpowers/mockups/2026-11-30-stock-chips/）。
+"""個股籌碼的頁面片段（規格 docs/design/specs/2026-11-27-stock-chips.md，樣稿 docs/design/mockups/2026-11-30-stock-chips/）。
 
 - `CHIPS_RENDER_JS`：長條、折線、正負號格式。chips.html 與 index.html 共用一份。
 - `STOCK_VIEW_*`：chips.html#stock=代號 的個股籌碼頁。

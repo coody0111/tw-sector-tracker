@@ -1,7 +1,7 @@
 """
 族群「觀察分」計算——決定族群優先展開順序，供首頁與逆轟策略頁共用。
 
-設計 spec：docs/superpowers/specs/2026-07-17-meta-observation-scores-design.md
+設計 spec：docs/design/specs/2026-07-17-meta-observation-scores-design.md
 
 刻意的設計決定：這個模組完全獨立，不呼叫 processors/performance.py 裡任何既有函式
 （calc_cumulative_meta/calc_universe_performance/calc_meta_signals/calc_meta_chips_signals），

@@ -1,4 +1,4 @@
-"""個股籌碼（2026-11-27 Cody 定案，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）。
+"""個股籌碼（2026-11-27 Cody 定案，規格 docs/design/specs/2026-11-27-stock-chips.md）。
 
 單一個股的籌碼資料與價量籌碼對照，全部是純函式：輸入已從 DB 讀好的 DataFrame，輸出可直接 json.dumps 的 dict。
 讀 DB、還原價、寫檔在 export/stock_chips_data.py。用語見 docs/CONTEXT.md「個股籌碼」。

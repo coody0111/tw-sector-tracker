@@ -1,4 +1,4 @@
-"""每週籌碼報告資料（規格 docs/superpowers/specs/2026-11-01-weekly-chips.md）。
+"""每週籌碼報告資料（規格 docs/design/specs/2026-11-01-weekly-chips.md）。
 集保資料日 D 到齊後產一次：指數、台指期、融資維持率(估)的大盤與個股、大戶與融資增減。
 2026-12-06 Cody：不再單獨出頁，併進集保資料日那份每日報告的「本週籌碼」段落（export/weekly_chips_generator.weekly_section）。
 融資維持率是估計值（docs/adr/0002-margin-maintenance-ratio-is-an-estimate.md），融資與大戶都是股票池合計。"""

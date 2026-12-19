@@ -3,7 +3,7 @@
 不碰 DB：build_fundamentals_snapshot() 刻意設計成吃 DataFrame 的純函式，
 所有規則都能用合成資料鎖住。
 
-spec: docs/superpowers/specs/2026-09-04-fundamentals-display-design.md
+spec: docs/design/specs/2026-09-04-fundamentals-display-design.md
 ADR : docs/adr/0007-fundamentals-availability-uses-statutory-deadline.md
 """
 from datetime import date

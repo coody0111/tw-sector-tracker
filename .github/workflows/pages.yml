@@ -30,7 +30,7 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Prepare public site
-        # 只發布 dashboard 頁面。docs/ 底下的 superpowers/（specs、plans、mockups）、
+        # 只發布 dashboard 頁面。docs/ 底下的 design/（specs、plans、mockups）、
         # adr/ 與各份 .md 屬於內部開發文件，不上 Pages、不被搜尋引擎索引。
         run: |
           mkdir -p _site

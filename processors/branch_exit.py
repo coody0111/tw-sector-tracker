@@ -1,4 +1,4 @@
-"""強勢股分點離場（規格 docs/superpowers/specs/2026-12-07-branch-exit.md）。純函式，不連網、不碰 DB。
+"""強勢股分點離場（規格 docs/design/specs/2026-12-07-branch-exit.md）。純函式，不連網、不碰 DB。
 
 波段用官方行情（daily_prices）的 high／low／close；分點只用富邦前 15 買超／賣超（scrapers/fubon_branch.py）。
 回測比較與等級見 BACKTEST 引用的報表，不參與個股分類。

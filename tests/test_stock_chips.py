@@ -1,4 +1,4 @@
-"""個股籌碼算法（docs/superpowers/specs/2026-11-27-stock-chips.md）。"""
+"""個股籌碼算法（docs/design/specs/2026-11-27-stock-chips.md）。"""
 import json
 
 import pandas as pd

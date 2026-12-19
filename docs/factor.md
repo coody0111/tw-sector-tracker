@@ -187,7 +187,7 @@ _本筆記為概念整理，非實作規格。實作族群因子健檢台時另�
 
 ## 10. 族群連漲（2026-12-09）
 
-詳見 `docs/superpowers/specs/2026-12-09-sector-streak-and-nigong-exit.md` §1。
+詳見 `docs/design/specs/2026-12-09-sector-streak-and-nigong-exit.md` §1。
 
 - `sector_up_streak` 族群層 10 日 RankIC：樣本內 +0.060，樣本外 −0.007。
 - 同期 `momentum_20` 族群層樣本外也掉到 −0.017：2026-06 以後的弱勢段，動能類因子全部失效。

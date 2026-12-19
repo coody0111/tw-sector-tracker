@@ -27,7 +27,7 @@ _UNIVERSE_PATH = "data/stock_universe.csv"
 # 拿去算「今日量 / 均量」會是無意義的雜訊，不能當正常訊號用。
 _MIN_WINDOW_DAYS = 20
 
-# 動能派均線健檢常數（見 docs/superpowers/specs/2026-07-14-momentum-strategy-page-design.md）
+# 動能派均線健檢常數（見 docs/design/specs/2026-07-14-momentum-strategy-page-design.md）
 _MIN_MA_HISTORY_DAYS = 65   # MA60 + 斜率比較所需最少交易日（60 + 緩衝）
 _EXIT_BIG_BLACK_PCT = -4.0  # 「重挫長黑」門檻，主觀預設值，可依實測調整
 _RS_WINDOW_DAYS = 5         # 相對強弱計算窗口，對齊現有累積漲跌 badge
@@ -201,7 +201,7 @@ def scan_momentum_health(
 
     均線排列口徑只看 close>MA5>MA10>MA60（三線，策略原始口徑）——ma20 仍會算、仍回傳，
     純資訊性欄位，不參與 ma_alignment 的判斷（見
-    docs/superpowers/specs/2026-07-14-momentum-strategy-page-design.md §1.1，早期草案曾誤把
+    docs/design/specs/2026-07-14-momentum-strategy-page-design.md §1.1，早期草案曾誤把
     MA20 也塞進判斷式，比策略定義更嚴格會漏抓，這裡已修正）。
 
     Parameters

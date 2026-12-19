@@ -1,5 +1,5 @@
 """每日報告頁 docs/report.html（永遠最新）＋ docs/reports/YYYY-MM-DD.html（歷史，全部保留）。
-規格 docs/superpowers/specs/2026-11-01-daily-report.md，設計稿 docs/superpowers/mockups/daily-report.html。
+規格 docs/design/specs/2026-11-01-daily-report.md，設計稿 docs/design/mockups/daily-report.html。
 歷史頁用 <base href="../"> 共用同一份 HTML，頁首導覽和日期選單的相對路徑都以 docs/ 為準。
 2026-12-06 Cody：每週籌碼併進來——集保資料日那份多「本週籌碼」段落、其他天最下面連到最新週報；大盤段落加櫃買與本週、距季線。"""
 import json

@@ -3,10 +3,10 @@
 資料來源：scan_momentum_health() + scan_bullish_alignment_new_high() +
          scan_consecutive_limit_up() + classify_market_regime() +
          calc_meta_observation_scores()
-設計依據：docs/superpowers/specs/2026-07-16-momentum-strategy-page-v2-design.md（v2，取代
+設計依據：docs/design/specs/2026-07-16-momentum-strategy-page-v2-design.md（v2，取代
          2026-07-14/2026-07-15 兩份舊 spec）。
 
-⚠️ docs/superpowers/plans/2026-07-16-momentum-strategy-page.md 是 v2 spec 定案前的舊 plan，
+⚠️ docs/design/plans/2026-07-16-momentum-strategy-page.md 是 v2 spec 定案前的舊 plan，
 裡面的函式（tier_action_text/regime_banner_content/resilience_candidates）使用 v2 明文禁止
 的命令式文案且誤用5日rs_market_score，本檔案函式名稱與邏輯跟那份舊 plan 完全不同、不相容，
 不要混用。

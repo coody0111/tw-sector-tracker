@@ -1,4 +1,4 @@
-"""個股推薦頁 docs/recommend.html（規格 §10、設計稿 docs/superpowers/mockups/recommend-page.html）。
+"""個股推薦頁 docs/recommend.html（規格 §10、設計稿 docs/design/mockups/recommend-page.html）。
 
 輸入是 recommend.daily.run_daily 的 payload；股數／停損用頁面上的總資金在瀏覽器算（只存 localStorage），
 伺服器端先用預設 100 萬算好一份，沒有 JS 也看得到。"""

@@ -1,7 +1,7 @@
 """
 籌碼頁（docs/chips.html）今日焦點 headline zone
-設計依據：docs/superpowers/mockups/2026-07-23-chips-v3-final.html（定案版）
-實作計畫：docs/superpowers/plans/2026-07-29-chips-headline-and-holder-redesign.md
+設計依據：docs/design/mockups/2026-07-23-chips-v3-final.html（定案版）
+實作計畫：docs/design/plans/2026-07-29-chips-headline-and-holder-redesign.md
 
 候選觀察卡片資料源是既有 screener/institutional.py::rank_joint_buy_candidates()（跟
 export/chips_generator.py::_build_section6() 的「法人同步買超觀察」完整榜單同一份資料，

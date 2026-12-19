@@ -1,7 +1,7 @@
 # 排程通知系統實作規格
 
 > **2026-08-26 更新**：這份規格最早寫成時，籌碼頁的訊號還沒做過回測驗證。同一個 session
-> 稍早完成「籌碼頁證據分級」（`docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md`）
+> 稍早完成「籌碼頁證據分級」（`docs/design/specs/2026-08-25-chips-page-signal-audit-design.md`）
 > 之後才發現：原本規格 §6/§7 的範例直接把 `joint_buy`（法人同步觀察，回測驗證 43-44% 勝率、
 > 沒有 edge）跟「score」（進貨分，回測驗證勝率同樣沒過半、最高分組空頭市場零驗證樣本，見
 > `bug-reports.md` 2026-07-15 條目 + 2026-08-26 補跑的 `--backtest-accumulation`）當成「重要結果」
@@ -377,7 +377,7 @@ logs/latest_summary.json
 > **證據等級對應說明**（2026-08-26 新增）：`margin_alerts`（融資背離警示，
 > `processors/performance.py::get_margin_divergence()` 的 `bearish` 清單）是這個排程系統裡
 > **唯一**回測驗證過的內容（`screener/backtest.py` 的 `margin_bearish` 規則，D+5 避險命中 54%，
-> 見 `docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md` 總表），文案上一律
+> 見 `docs/design/specs/2026-08-25-chips-page-signal-audit-design.md` 總表），文案上一律
 > 稱它「警示」不稱「訊號」或「推薦」。`flow_watch`（今日籌碼動向）是**純觀察**，只陳述已發生
 > 的事實（買超金額/相對均量異常倍數/成交值），不做任何評分或排名邏輯，跟網頁 🟡 觀察用分頁
 > 的定位一致。進貨分（`accumulation_score`）**第一版不進入這個系統**——回測顯示它勝率沒有

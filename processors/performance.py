@@ -806,7 +806,7 @@ def calc_meta_chips_signals(
 # ═══════════════════════════════════════════════════════════════════
 # 大盤分級儀表板（Market Regime Dashboard）— Phase 1
 # 兩條獨立軸線：(1) 五級大盤方向 (2) 資金集中度診斷。
-# 設計文件：docs/superpowers/specs/2026-07-09-market-regime-dashboard-design.md
+# 設計文件：docs/design/specs/2026-07-09-market-regime-dashboard-design.md
 # ═══════════════════════════════════════════════════════════════════
 
 def calc_market_breadth(prices_df: pd.DataFrame) -> Dict[str, Any]:
@@ -922,7 +922,7 @@ def _streak_and_windows_as_of(daily_pcts: List[float], cutoff_index: int) -> Opt
     """
     回推「假裝 cutoff_index 是今天」時的 streak/上週/本週窗口，供族群總覽頁熱區格改版的轉折點
     回推算法使用（不用開新的歷史快照表，見
-    docs/superpowers/specs/2026-07-22-sector-overview-heatmap-implementation-design.md §2.3）。
+    docs/design/specs/2026-07-22-sector-overview-heatmap-implementation-design.md §2.3）。
 
     daily_pcts：某族群「每日平均漲跌%」序列，舊→新排列，長度需涵蓋到 cutoff_index。
     cutoff_index：0-based index，這個位置視為「今天」。

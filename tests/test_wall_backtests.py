@@ -131,6 +131,21 @@ def test_n0_exact_holding_cap_and_incomplete_tail():
     assert nf.backtest(df.iloc[:-2], nf.N0).trades[0].exit is None
 
 
+@pytest.mark.parametrize("last,expected_exit", [
+    (20.75, 128), (20.80, None), (np.nextafter(20.80, 0), None), (20.85, None),
+])
+def test_n0_ma5_requires_an_actual_decline(last, expected_exit):
+    # 末日跌逾 4% 且收在 MA5 下。換入和移出同為 20.80 時兩日均線同為 21.74。
+    d = frame([19.] * 120 + [20., 20.1, 20.8, 21.7, 21.4, 21.9, 22.9, last, 21.15])
+    d["volume"] = 8000
+    d.loc[120, ["open", "low", "volume"]] = [19.3, 19.1, 16000]
+    d.loc[127, ["open", "high"]] = [22.9, 23.2]
+    t, = nf.backtest(d, nf.N0).trades
+    assert t.exit == expected_exit
+    if expected_exit is not None:
+        assert (t.fill, t.reason) == (21.15, "three")
+
+
 def test_locked_buy_cancel_and_sell_postpone_even_after_recovery():
     df = breakout([113, 106, 93, 96, 102])
     df['locked_up'] = df['locked_down'] = False
@@ -169,6 +184,33 @@ def test_k0_ema_only_from_third_day_and_target_is_observation():
     assert (trade.exit, trade.fill, trade.reason) == (45, 97, 'ema')
     df.loc[43, 'high'] = 167.99
     assert not kell.backtest(df, kell.K0).trades[0].hit3r
+
+
+@pytest.mark.parametrize("high,expected", [
+    (21.50, False), (21.55 - 1e-9, False), (21.55, True), (21.60, True),
+])
+def test_k0_high_exactly_at_3r_counts(high, expected):
+    # 樞紐 20.50，初停 20.15，3R 應為 21.55，當天高點不影響隔天停損。
+    d = frame([19.5] * 40 + [20.15] * 10 + [20.45, 21., 20.40])
+    d["volume"] = 9000
+    d.loc[50, "high"] = 20.50
+    d.loc[51, ["open", "high", "low"]] = [20.50, high, 20.35]
+    d.loc[52, "low"] = 20.25
+    t, = kell.backtest(d, kell.K0).trades
+    assert (t.exit, t.fill, t.reason) == (52, 20.35, "stop")
+    assert t.hit3r is expected
+
+
+@pytest.mark.parametrize("opening,expected", [(21.50, None), (21.55, True)])
+def test_open_at_3r_precedes_intraday_stop(opening, expected):
+    d = frame([19.5] * 40 + [20.15] * 10 + [20.45, 20.50, 20.25])
+    d["volume"] = 9000
+    d.loc[50, "high"] = 20.50
+    d.loc[51, "low"] = 20.35
+    d.loc[52, ["open", "high"]] = [opening, 21.60]
+    t, = kell.backtest(d, kell.K0).trades
+    assert (t.exit, t.fill) == (52, 20.35)
+    assert t.hit3r is expected
 
 
 def test_panel_correct_prices_events_and_raw_limits():
@@ -328,6 +370,38 @@ def test_kell_same_bar_ambiguity_not_counted_on_gap_open():
     df.loc[42, 'open'] = 102
     t, = kell.backtest(df, kell.K0).trades
     assert not t.ambiguous
+
+
+@pytest.mark.parametrize("opening,high,expected", [
+    (98., 103., None), (99., 103., None), (99.5, 103., None), (98., 102.5, False),
+])
+def test_kell_intraday_entry_stop_and_3r_order_in_report(tmp_path, opening, high, expected):
+    from research.wall_backtests.bt_wall import prepare_panel, run
+
+    d = frame([96.] * 40 + [99.] * 10 + [100., 101.]).assign(stock_id="0001")
+    d.loc[51, ["open", "high", "low"]] = [opening, high, 98.]
+    panel = prepare_panel(d, None)
+    t, = kell.backtest(panel, kell.K0).trades
+    assert t.ambiguous and t.price == 100 and t.stop == 99
+    assert (t.entry, t.exit, t.reason, t.fill) == (51, 51, "stop", min(opening, 99))
+    assert t.hit3r is expected
+    run(panel, tmp_path, "合成行情", formal=False)
+    report = pd.read_csv(tmp_path / "wall_kell.csv", dtype={"hit3r": str}, keep_default_na=False)
+    main = report[report.group == "K0"]
+    assert main.loc[main.kind == "trade", "hit3r"].item() == ("" if expected is None else "False")
+    summary = main[main.kind == "summary"].iloc[0]
+    assert float(summary.unknown3r) == int(expected is None)
+    assert float(summary.hits3r) == 0
+
+
+@pytest.mark.parametrize("opening", [98., 99.5])
+def test_kell_overnight_position_stops_at_open_before_3r(opening):
+    d = frame([96.] * 40 + [99.] * 10 + [100., 100., 101.])
+    d.loc[51, "low"] = 99.5
+    d.loc[52, ["open", "high", "low"]] = [opening, 103., 98.]
+    t, = kell.backtest(d, kell.K0).trades
+    assert (t.entry, t.exit, t.reason, t.fill) == (51, 52, "stop", opening)
+    assert not t.ambiguous and t.hit3r is False
 
 
 def test_n0_volume_average_uses_prior_twenty_raw_values_not_fractional_window():

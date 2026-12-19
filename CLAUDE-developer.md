@@ -246,6 +246,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-15 | 研究腳本搬進 repo，b1b2 從原始資料夾讀 DB，桌電剛好有複本跑得過、筆電一定壞 | `tests/test_research_chips_paths.py`（不准寫死路徑、DB 只從 DATA 讀） |
 | 12-16 | CSS 的 `CF` 被 Python 當八進位跳脫寫成看不見的 0x15，頁面圓點變「CF」（截圖才發現） | `tests/test_source_hygiene.py`（.py 不准有控制字元） |
 | 12-16 | 頁首加讀 `settlement.json`，pages.yml 沒 cp 進 _site，部署前檢查擋下整次部署才發現（本機測試、Debugger 都沒涵蓋 pages.yml） | `tests/test_check_pages_site.py::test_pages_workflow_copies_every_file_the_topbar_reads` |
+| 12-19 | 圖牆回測把持平 MA5 判成下彎，3R 等號漏記，盤中進場同棒觸雙線誤記未達 | `tests/test_wall_backtests.py`（均線換入移出價、開盤與最高價等號、同棒與隔夜持倉、CSV 未知值） |
 
 ---
 

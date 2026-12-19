@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isclose
 
 import numpy as np
 import pandas as pd
@@ -12,6 +13,12 @@ MAX_DAYS = 60
 HORIZON = 20
 LIQUIDITY = 100_000_000
 TURNOVER_DAYS = 20
+# 僅吸收還原價及浮點運算的尾差，隨價格等比例縮放，不用報價跳動單位。
+PRICE_RTOL = 8 * np.finfo(float).eps
+
+
+def _reached(price, target):
+    return price >= target or isclose(price, target, rel_tol=PRICE_RTOL)
 
 
 def eligible(df):
@@ -123,10 +130,12 @@ def simulate(df, signals, stops, sell, pivot_days=None):
                 if stopped and age == 1 and is_kell and o[i] < trade.price:
                     # 日線無法得知觸發與停損的先後，保留歧義筆數。
                     trade.ambiguous = True
-                if trade.hit3r is False and h[i] >= target:
-                    if o[i] >= target or not stopped:
+                if trade.hit3r is False and _reached(h[i], target):
+                    if _reached(o[i], target) or not stopped:
                         trade.hit3r = True
-                    elif o[i] > stop:
+                    elif trade.ambiguous or o[i] > stop:
+                        # 盤中才買入時，當日開盤價不能證明先停損。
+                        # 已持有且開盤即停損則維持 False，不採用後來的高點。
                         trade.hit3r = None
                 if stopped or age >= MAX_DAYS:
                     reason = "stop" if stopped else "time"

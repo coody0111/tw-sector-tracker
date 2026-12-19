@@ -60,9 +60,33 @@ def signals(df, params, features=None):
     return {i: (label,) for i in np.flatnonzero(ok.fillna(False))}
 
 
+def _three(df, f, params):
+    fast = f["fast"]
+    return (_above(fast, df.close) & f["fast_falling"] & (df.close < df.open)
+            & (f["change"] <= -params["drop"] + 1e-12)).to_numpy()
+
+
 def backtest(df, params, features=None):
     f = indicators(df, params) if features is None else features
-    fast = f["fast"]
-    sell = (_above(fast, df.close) & f["fast_falling"] & (df.close < df.open)
-            & (f["change"] <= -params["drop"] + 1e-12))
-    return simulate(df, signals(df, params, f), df.low.to_numpy(), sell.to_numpy())
+    return simulate(df, signals(df, params, f), df.low.to_numpy(), _three(df, f, params))
+
+
+# §6 成對對照，與 §2 的單參數敏感度分開登記。
+CONTROLS = ("N0-X12", "NG-X3", "NG-X12")
+
+
+def control(df, group, features=None):
+    if group not in CONTROLS:
+        raise ValueError(group)
+    f = indicators(df, N0) if features is None else features
+    site = group.startswith("NG-")
+    if site:
+        if "ng_candidate" not in df:
+            raise ValueError("缺逆轟頁 ng_candidate，不能以 N0 替代")
+        selected = df.ng_candidate.eq(True) & f["liquid"]
+        entries = {i: ("進場候選",) for i in np.flatnonzero(selected.fillna(False))}
+    else:
+        entries = signals(df, N0, f)
+    x12 = group.endswith("-X12")
+    return simulate(df, entries, df.low.to_numpy(), None if x12 else _three(df, f, N0),
+                    x12=x12, site_entry=site)

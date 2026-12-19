@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from research.verdict import grade
+from .rules_nifeng import CONTROLS
 
 SMOKE = "筆電試跑，非結論"
 DIMENSIONS = {"year": "訊號年", "regime": "加權指數", "limit_up": "訊號日漲停",
@@ -79,7 +80,7 @@ def _summary(rows):
                      mean_r=np.mean(multiples) if multiples else np.nan,
                      mean_days=np.mean([r["holding_days"] for r in closed]),
                      stop_rate=np.mean(reasons == "stop"),
-                     rule_rate=np.mean(np.isin(reasons, ["ema","three"])),
+                     rule_rate=np.mean(np.isin(reasons, ["ema", "three", "trail"])),
                      time_rate=np.mean(reasons == "time"),
                      hits3r=sum(r["hit3r"] is True for r in closed),
                      unknown3r=sum(r["hit3r"] is None for r in closed))
@@ -113,6 +114,11 @@ def write_report(out, strategy, samples, notes, formal):
     records = []
     summaries = []
     for group, sample in samples.items():
+        if sample is None:
+            # 缺歷史無法重建，不能用 0 筆交易或「樣本太少」冒充已評分。
+            records.append(dict(kind="summary", mode=mode, group=group,
+                                excess_label="無法重建", trade_label="無法重建"))
+            continue
         stats = dict(kind="summary", signals=sample.signals,
                      locked_buys=sample.locked, expired=sample.expired, **_summary(sample.rows))
         entries = [stats, *_subgroups(sample.rows, kell), *sample.rows]
@@ -123,8 +129,16 @@ def write_report(out, strategy, samples, notes, formal):
         records.extend(entries)
     prefix = out / ("wall_" + strategy)
     pd.DataFrame(records).to_csv(prefix.with_suffix(".csv"), index=False, encoding="utf-8-sig")
-    lines = [f"# {title} · {mode}", "", notes, "",
-             f"本次共試 {len(samples)} 組參數，含 {main} 與 {len(samples)-1} 組事前登記敏感度。"
+    controls = [key for key in samples if key in CONTROLS]
+    composition = f"含 {main} 與 {len(samples)-1-len(controls)} 組事前登記敏感度"
+    if controls:
+        composition += f"、{len(controls)} 組對照"
+    unavailable = [key for key, sample in samples.items() if sample is None]
+    if unavailable:
+        composition += (f"。其中 {'、'.join(unavailable)} 無法重建，未評分，"
+                        f"實際可計算 {len(samples) - len(unavailable)} 組")
+    lines = [f"# {title} · {mode}", "", notes.strip(), "",
+             f"本次共試 {len(samples)} 組參數，{composition}。"
              "只對主設定下結論。報表依 2026-12-18 規格，訊號自 2020-07-01 起。",
              "", "## 各組與主設定子群", "",
              "|組別|已出場|未出場|毛均|淨均|淨中位|淨勝率|均 R|天數|停損|規則出場|20 日 n|超額均|月群集 t|20 日等級|交易等級|",
@@ -141,6 +155,8 @@ def write_report(out, strategy, samples, notes, formal):
             ("mean_r",".2f"), ("mean_days",".1f"), ("stop_rate",".2%"), ("rule_rate",".2%"),
             ("excess_n","d"), ("excess_mean",".2%"), ("excess_t",".2f")])
         lines.append("|"+"|".join(cells+[r["excess_label"], r["trade_label"]])+"|")
+    for group in unavailable:
+        lines.append(f"|{group}|" + "—|" * 13 + "無法重建|無法重建|")
     lines += ["", "毛為未扣成本，淨為扣來回 0.585%。停損及規則出場比例分母為已平倉交易。"
               "20 日以實際進場價至含進場日的第 20 日收盤，減同日進場全池開盤至同期收盤均值。"
               "有第 20 日價格與比較池才評分，與是否已平倉分開。分級按訊號月群集，交易分級用淨報酬。",
@@ -163,6 +179,18 @@ def write_report(out, strategy, samples, notes, formal):
                      "日線同日盤中進場又碰停損時按觸停計並另計歧義。3R 只觀察，與停損同日無法排序時留空。")
     else:
         lines.append("- leader 按同族群當日 20 日漲幅排名，並列首名都算。三原則同日成立才於隔日開盤退出。")
+        if controls:
+            lines += [
+                "- NG-X3、NG-X12 沿用逆轟頁原始價掃描、大盤許可、全族群觀察分與決策表。"
+                "依現存日終資料重建，無法還原當年名單、盤後各次發布的到檔時刻或事後修訂。"
+                "依 §1 再套前 20 日成交值 1 億門檻，持倉逐組模擬，出場日不再收 NG 訊號。",
+                "- 加權漲跌幅依當日百分點、漲跌點數或兩份日曆均連續的前後收盤計算。"
+                "若有缺日，NG 僅列可重建日的試算，缺日可能影響後續持倉與去重，不作完整期間結論。",
+                "- NG-X3 同 N0 用訊號低點停損及三原則。N0-X12 與 NG-X12 的初始風險為進場價的 6%。"
+                "收盤先看停損 6%，再看自最高收盤回落 20%，最後看滿 60 根個股日線，按收盤成交。"
+                "規則出場欄在 X12 代表回落。正式版的成交及評分用還原價，網頁即時追蹤用原始價。",
+                "- 全組依 §1 檢查是否鎖在漲停價。即時追蹤以四價相同且高於前收判斷買不到，"
+                "在庫內價與估算漲停價不一致時，兩者可能不同。"]
     lines += ["", samples[main].example or "手算待補，本次主設定無已出場樣本。", ""]
     if formal:
         result = summaries[0]

@@ -16,7 +16,7 @@ from recommend.data import adj_multiplier, event_factors, read_events_asof
 from recommend.regime import REGIME_MA, below_ma_dates
 from recommend.ticks import limit_down_price, limit_up_price
 from research.wall_backtests.reports import SMOKE, Sample, collect, write_report
-from research.wall_backtests import _paths, rules_kell, rules_nifeng
+from research.wall_backtests import _paths, nigong, rules_kell, rules_nifeng
 from research.wall_backtests.engine import HORIZON, LIQUIDITY, START, TURNOVER_DAYS
 
 OHLC = ["open", "high", "low", "close"]
@@ -140,22 +140,41 @@ def load_market(data, taiex_path, formal):
     day_sizes = prices.groupby("date").size()
     notes.append(f"最少行情日 {day_sizes.idxmin().date()} 有 {day_sizes.min()} 檔，"
                  "各進場日的有效比較檔數見 CSV pool_n。")
-    return prepare_panel(prices, ev, tx), " ".join(notes)
+    panel = prepare_panel(prices, ev, tx)
+    replay = nigong.replay(data, panel.date.unique(), tx, progress=formal)
+    panel["ng_candidate"] = pd.Series(pd.NA, index=panel.index, dtype="boolean")
+    if replay.available:
+        known = panel.date.isin(replay.available)
+        keys = pd.MultiIndex.from_frame(panel.loc[known, KEYS])
+        panel.loc[known, "ng_candidate"] = keys.isin(list(replay.candidates))
+    panel.attrs["ng_coverage"] = replay.description
+    return panel, " ".join(notes)
 
 
 def run(panel, out, notes, formal):
     out.mkdir(parents=True, exist_ok=True)
+    has_ng = "ng_candidate" in panel and panel.ng_candidate.notna().any()
     for name, module in (("nifeng", rules_nifeng), ("kell", rules_kell)):
         groups = module.GROUPS
+        controls = rules_nifeng.CONTROLS if module is rules_nifeng else ()
         main = next(iter(groups))
         samples = {k: Sample() for k in groups}
+        for group in controls:
+            samples[group] = None if group.startswith("NG-") and not has_ng else Sample()
         for _, stock in panel.groupby("stock_id", sort=False):
             df = stock.reset_index(drop=True)
             features = module.indicators(df, groups[main])
             for group, params in groups.items():
                 result = module.backtest(df, params, features)
                 collect(samples[group], df, result, example=group == main)
-        write_report(out, name, samples, notes, formal)
+            for group in controls:
+                if samples[group] is not None:
+                    result = rules_nifeng.control(df, group, features)
+                    collect(samples[group], df, result)
+        info = notes
+        if controls:
+            info += " " + panel.attrs.get("ng_coverage", "")
+        write_report(out, name, samples, info, formal)
 
 
 def main(argv=None):

@@ -7,6 +7,8 @@ from math import isclose
 import numpy as np
 import pandas as pd
 
+from recommend import nigong_track
+
 START = "2020-07-01"
 COST = .00585
 MAX_DAYS = 60
@@ -42,10 +44,11 @@ class Trade:
     delayed: int = 0
     hit3r: bool | None = False
     ambiguous: bool = False
+    missing_days: int = 0
 
     @property
     def days(self):
-        return None if self.exit is None else self.exit - self.entry + 1
+        return None if self.exit is None else self.exit - self.entry + 1 - self.missing_days
 
     @property
     def gross(self):
@@ -70,9 +73,9 @@ class Result:
     expired: int = 0
 
 
-def simulate(df, signals, stops, sell, pivot_days=None):
+def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry=False):
     """訊號在收盤後才可用。每天先處理舊單，再接收今天的新訊號。"""
-    result = Result(signals)
+    result = Result(signals.copy() if site_entry else signals)
     if not signals:
         return result
     o, h, l, c, v = (df[k].to_numpy() for k in ("open", "high", "low", "close", "volume"))
@@ -81,6 +84,7 @@ def simulate(df, signals, stops, sell, pivot_days=None):
     down = df.locked_down.to_numpy() if "locked_down" in df else np.zeros(len(df), bool)
     is_kell = pivot_days is not None
     expiry = pivot_days if is_kell else 1
+    horizon = nigong_track.MAX_HOLD if x12 else MAX_DAYS
     pending = []
     trade = None
     due = None
@@ -100,7 +104,9 @@ def simulate(df, signals, stops, sell, pivot_days=None):
                         result.expired += 1
                     continue
                 price = max(o[i], h[s]) if is_kell else o[i]
-                trade = Trade(s, signals[s], i, price, stops[s])
+                initial = price * (1 - nigong_track.STOP) if x12 else stops[s]
+                trade = Trade(s, signals[s], i, price, initial)
+                peak = price
                 result.trades.append(trade)
                 if price <= trade.stop:
                     trade.hit3r = None
@@ -109,7 +115,10 @@ def simulate(df, signals, stops, sell, pivot_days=None):
             pending = waiting
 
         if trade is not None:
-            age = i - trade.entry + 1
+            # X12 以個股實際收盤列計數。補齊市場日曆時插入的空列不占 60 天。
+            if x12 and not np.isfinite(c[i]):
+                trade.missing_days += 1
+            age = i - trade.entry + 1 - trade.missing_days
             stop = trade.stop
             if is_kell and age >= 2:
                 stop = max(stop, l[trade.entry])
@@ -122,9 +131,23 @@ def simulate(df, signals, stops, sell, pivot_days=None):
                 else:
                     trade.delayed += 1
             elif not tradable[i] and not down[i]:
-                if age >= MAX_DAYS:
+                if age >= horizon:
                     due = "time"
                     trade.delayed += 1
+            elif x12:
+                # 同 nigong_track._status，入場當天算第 1 天，收盤才觸發。
+                # 3R 若盤中碰到，一定早於收盤出場。鎖跌停仍遵守 §1。
+                peak = max(peak, c[i])
+                if _reached(h[i], target):
+                    trade.hit3r = True
+                reason = ("stop" if c[i] <= stop else
+                          "trail" if c[i] <= peak * (1 - nigong_track.TRAIL) else
+                          "time" if age >= horizon else None)
+                if reason and down[i]:
+                    due = reason
+                    trade.delayed += 1
+                elif reason:
+                    trade.exit, trade.fill, trade.reason = i, c[i], reason
             else:
                 stopped = l[i] <= stop
                 if stopped and age == 1 and is_kell and o[i] < trade.price:
@@ -149,6 +172,10 @@ def simulate(df, signals, stops, sell, pivot_days=None):
                     due = "ema" if is_kell else "three"
             if trade.exit is not None:
                 trade = None
+                if site_entry:
+                    # 逆轟頁當天的「出場條件命中」優先於「進場候選」。
+                    result.signals.pop(i, None)
+                    continue
         if trade is None and i in signals:
             pending.append(i)
     return result

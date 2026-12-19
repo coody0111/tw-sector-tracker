@@ -296,7 +296,7 @@ def test_separate_reports_include_open_trades_and_no_invented_future(tmp_path):
     from research.wall_backtests.bt_wall import prepare_panel, run
     p = prepare_panel(breakout([104]*60).assign(stock_id='0010', meta_sector='A'), None)
     run(p, tmp_path, '測試行情', formal=False)
-    for name, group, count in [('nifeng','N0',11), ('kell','K0',8)]:
+    for name, group, count in [('nifeng','N0',14), ('kell','K0',8)]:
         md = (tmp_path/f'wall_{name}.md').read_text()
         assert '筆電試跑，非結論' in md and f'共試 {count} 組參數' in md
         assert '樣本太少' in md and '倖存者' in md and '手算' in md
@@ -305,6 +305,10 @@ def test_separate_reports_include_open_trades_and_no_invented_future(tmp_path):
         assert len(table.loc[table.kind=='summary']) == count
         assert set(table.group.str[0]) == {group[0]}
         if name=='nifeng':
+            ng = table[table.group.isin(["NG-X3", "NG-X12"])]
+            assert len(ng) == 2 and ng.signals.isna().all()
+            assert set(ng.trade_label) == {"無法重建"}
+            assert "無法重建" in md and "3 組對照" in md
             row, = table.loc[(table.kind=='trade') & (table.group==group)].itertuples()
             assert row.exit_reason == 'time'
             assert row.holding_days == 60
@@ -541,3 +545,289 @@ def test_limit_group_is_signal_close_not_fill_or_full_day_lock(tmp_path):
     assert dict(zip(sub.value, sub.entries)) == {"True": 1, "False": 0}
     report = (tmp_path / "wall_nifeng.md").read_text()
     assert "訊號日漲停" in report
+
+
+@pytest.mark.parametrize("closes,reason", [
+    ([100, 94.01, 94], "stop"), ([125, 100.01, 100], "trail"),
+    ([125, 94], "stop"), ([100] * 60, "time"),
+])
+def test_x12_matches_site_close_inclusive_and_ignores_intraday_low(closes, reason):
+    from recommend import nigong_track
+
+    assert (nigong_track.STOP, nigong_track.TRAIL, nigong_track.MAX_HOLD) == (.06, .2, 60)
+    d = breakout(closes)
+    d.loc[121, ["open", "low", "high"]] = [100, 90, 160]
+    actual = nigong_track._status(d, d.date[120])
+    result = nf.control(d, "N0-X12")
+    assert result.signals == nf.signals(d, nf.N0)
+    t, = result.trades
+    assert (t.price, t.stop, t.reason) == (100, 94, reason)
+    assert t.days == actual["hold"] == len(closes)
+    assert d.date[t.exit] == actual["exit_date"]
+    assert t.fill == actual["close"] == closes[-1]
+    assert t.r == pytest.approx((t.fill - 100) / 6)
+    assert nf.control(d.iloc[:-1], "N0-X12").trades[0].exit is None
+
+
+def test_ng_controls_share_site_candidates_and_liquidity_but_not_exits():
+    d = frame([100] * 25 + [101, 106, 105, 101, 99, 94])
+    d["ng_candidate"] = d.index.isin([1, 24, 26])
+    d.loc[25, ["open", "low"]] = [100, 99]
+    d.loc[30, "open"] = 98
+    x3 = nf.control(d, "NG-X3")
+    x12 = nf.control(d, "NG-X12")
+    assert list(x3.signals) == list(x12.signals) == [24, 26]
+    a, again = x3.trades
+    assert again.signal == 26  # X3 已平倉，X12 還在持有
+    b, = x12.trades
+    assert (a.entry, a.exit, a.fill, a.reason) == (25, 25, 100, "stop")
+    assert (b.entry, b.exit, b.fill, b.reason) == (25, 30, 94, "stop")
+    assert not nf.signals(d, nf.N0)
+    d["volume"] = 900
+    assert not nf.control(d, "NG-X12").signals
+
+
+def test_x12_lock_handling_site_exit_priority_and_missing_candidates():
+    d = frame([100] * 30)
+    d["ng_candidate"] = d.index.isin([20, 21, 23, 25, 26])
+    d.loc[21, ["open", "high", "low", "close"]] = 110
+    d["locked_up"] = d.index == 21
+    d.loc[23:24, ["open", "high", "low", "close"]] = 90
+    d["locked_down"] = d.index.isin([23, 24])
+    d.loc[25, "open"] = 91
+    d["ng_candidate"] = d.ng_candidate.astype("boolean")
+    d.loc[27, "ng_candidate"] = None
+    result = nf.control(d, "NG-X12")
+    assert result.locked_buys == 1
+    a, b = result.trades
+    assert (a.signal, a.exit, a.fill, a.delayed) == (21, 25, 91, 2)
+    assert b.signal == 26 and b.exit is None and 27 not in result.signals
+    with pytest.raises(ValueError, match="ng_candidate"):
+        nf.control(d.drop(columns="ng_candidate"), "NG-X3")
+
+
+def _site_market(folder, *, size=6, future=True, margin=True):
+    """第 121 日只有 0000 放量，後段全族群走弱，法人方向反轉。"""
+    import duckdb
+    folder.mkdir()
+    universe = pd.DataFrame([dict(stock_id=f"{n:04d}", stock_name=f"股{n}",
+                                  meta_sector="設備", exchange="TWSE") for n in range(size)])
+    universe.to_csv(folder / "stock_universe.csv", index=False)
+    d = breakout([101, 100, 99, 98, 97, 96] if future else [])
+    px = pd.concat([d.assign(stock_id=sid) for sid in universe.stock_id], ignore_index=True)
+    day = d.date[120]
+    px["change_pct"] = px.groupby("stock_id").close.pct_change().fillna(0) * 100
+    px.loc[(px.stock_id != "0000") & (px.date == day), "volume"] = 2000
+    px["foreign_net"] = np.where(px.date <= day, 100, -100)
+    m = px if margin else px[px.date != day]
+    with duckdb.connect(str(folder / "screener.db")) as con:
+        con.execute("CREATE TABLE daily_prices AS SELECT * FROM px")
+        con.execute("CREATE TABLE institutional AS SELECT stock_id,date,foreign_net FROM px")
+        con.execute("CREATE TABLE margin AS SELECT stock_id,date FROM m")
+    return day
+
+
+def test_site_replay_existing_scans_decision_table_and_asof(tmp_path, monkeypatch):
+    from export import momentum_generator as page
+    from research.wall_backtests import nigong
+
+    original = page.build_decision_table
+    calls = []
+
+    def checked(momentum, bullish, permission, states, **kwargs):
+        calls.append((len(momentum), len(bullish), permission, states))
+        return original(momentum, bullish, permission, states, **kwargs)
+
+    monkeypatch.setattr(page, "build_decision_table", checked)
+    for n, future in [(6, True), (6, False), (4, True)]:
+        folder = tmp_path / f"{n}-{future}"
+        day = _site_market(folder, size=n, future=future)
+        tx = pd.DataFrame({"date": [day], "close": [1001], "change_pct": [.1]})
+        before = {p.name: p.read_bytes() for p in folder.iterdir()}
+        r = nigong.replay(folder, [day], tx)
+        assert r.candidates == ({("0000", day)} if n == 6 else set())
+        assert r.available == {day}
+        assert calls[-1] == (n, n, "selective", {"設備": "主升"})
+        assert before == {p.name: p.read_bytes() for p in folder.iterdir()}
+
+    # 確認直接使用網站回傳值，即使價格與成交量一樣也不可自行判定進場。
+    monkeypatch.setattr(page, "build_decision_table", lambda *a, **kw: [])
+    assert not nigong.replay(tmp_path / "6-True", [day], tx).candidates
+
+
+def test_site_missing_market_and_chips_never_fill_forward(tmp_path):
+    from research.wall_backtests import nigong
+
+    folder = tmp_path / "market"
+    day = _site_market(folder, margin=False)
+    prev, after = day - pd.offsets.BDay(), day + pd.offsets.BDay()
+    tx = pd.DataFrame({"date": [prev, day], "close": [100, 101], "change_pct": [0, 1]})
+    replay = nigong.replay(folder, [prev, day, after], tx)
+    assert replay.available == {prev}
+    assert not replay.candidates
+    assert "margin" in replay.description and "加權" in replay.description
+    assert str(day.date()) in replay.description and str(after.date()) in replay.description
+    assert not nigong.replay(folder, [prev], None).available
+
+
+def test_c2_full_reader_grade_and_separate_controls(tmp_path):
+    from research.wall_backtests.bt_wall import load_market, run
+    from research.verdict import grade
+
+    data = tmp_path / "full"
+    day = _site_market(data)
+    tx = tmp_path / "index.csv"
+    pd.DataFrame({"date": [day], "close": [1000], "change": [5]}).to_csv(tx, index=False)
+    before = (data / "screener.db").read_bytes()
+    p, notes = load_market(data, tx, formal=False)
+    assert list(p.loc[p.ng_candidate, "stock_id"]) == ["0000"]
+    assert p.ng_candidate.isna().sum() == 126 * 6
+    run(p, tmp_path, notes, formal=False)
+    assert (data / "screener.db").read_bytes() == before
+    report = pd.read_csv(tmp_path / "wall_nifeng.csv", dtype={"stock_id": str})
+    md = (tmp_path / "wall_nifeng.md").read_text()
+    other = (tmp_path / "wall_kell.md").read_text()
+    assert "1/127" in md and "6%" in md and "20%" in md
+    assert "逆轟" not in other and "NG-X" not in other
+    assert list(report.loc[report.kind == "summary", "group"]) == [
+        *nf.GROUPS, "N0-X12", "NG-X3", "NG-X12"]
+    for name in ["N0-X12", "NG-X3", "NG-X12"]:
+        group = report[report.group == name]
+        summary, = group[group.kind == "summary"].itertuples()
+        t, = group[group.kind == "trade"].itertuples()
+        assert summary.signals == summary.entries == 1
+        assert t.stock_id == "0000" and t.signal_date == str(day.date())
+        assert t.entry_price == 101 and summary.excess_n == 0
+        assert t.initial_stop == (99 if name == "NG-X3" else 101 * .94)
+        assert summary.trade_n == int(name == "NG-X3")
+        assert summary.trade_label == grade([t.net], [t.signal_date])["label"]
+        assert summary.excess_label == "樣本太少"
+
+
+def test_ng_x3_three_principles_and_x12_trail_in_reports(tmp_path):
+    from research.wall_backtests.bt_wall import prepare_panel, run
+
+    d = breakout([110] * 6 + [105.6, 102, 130, 104] + [108]*15).assign(stock_id="A")
+    d.loc[127, ["high", "open"]] = 110
+    d.loc[128, ["high", "close"]] = 104  # 開盤 102，收盤高於 103.4 的停損線
+    p = prepare_panel(d, None)
+    p["ng_candidate"] = p.index == 120
+    run(p, tmp_path, "測試", formal=False)
+    table = pd.read_csv(tmp_path / "wall_nifeng.csv")
+    for name, reason, price in [("NG-X3", "three", 102), ("NG-X12", "trail", 104),
+                                ("N0-X12", "trail", 104)]:
+        group = table[table.group == name]
+        t, = group[group.kind == "trade"].itertuples()
+        assert (t.exit_reason, t.exit_price) == (reason, price)
+        summary, = group[group.kind == "summary"].itertuples()
+        assert summary.rule_rate == 1 and summary.stop_rate == 0
+        assert summary.trade_mean == pytest.approx(price / 110 - 1 - engine.COST)
+        assert summary.excess_n == summary.trade_n == 1
+        assert summary.excess_mean == pytest.approx(0)
+
+
+def test_x12_3r_before_close_and_no_ng_on_exit_date(tmp_path):
+    from research.wall_backtests.bt_wall import prepare_panel, run
+    d = frame([100] * 124)
+    d.loc[101, ["open", "high", "low", "close"]] = [100, 118, 90, 94]
+    p = prepare_panel(d.assign(stock_id="A"), None)
+    p["ng_candidate"] = p.index.isin([100, 101])
+    run(p, tmp_path, "合成", formal=False)
+    table = pd.read_csv(tmp_path / "wall_nifeng.csv")
+    row, = table[(table.group == "NG-X12") & (table.kind == "summary")].itertuples()
+    assert row.hits3r == 1
+    assert row.signals == row.entries == row.n == 1
+
+
+def test_site_real_daily_scores_exclude_future_and_all_connections_read_only(tmp_path, monkeypatch):
+    import duckdb
+    from processors.observation_scores import calc_meta_observation_scores
+    from research.wall_backtests import nigong
+
+    folder = tmp_path / "future"
+    day = _site_market(folder)
+    short = tmp_path / "short"
+    _site_market(short, future=False)
+    universe = pd.read_csv(folder / "stock_universe.csv", dtype=str)
+    db = str(folder / "screener.db")
+    expected = calc_meta_observation_scores(universe, str(short / "screener.db"))
+    assert calc_meta_observation_scores(universe, db) != expected
+    opened = []
+    connect = duckdb.connect
+
+    def guard(path, **kwargs):
+        assert path == db and kwargs == {"read_only": True}
+        opened.append(path)
+        return connect(path, **kwargs)
+
+    monkeypatch.setattr(duckdb, "connect", guard)
+    assert nigong._scores(universe, db, str(day.date())) == expected
+    tx = pd.DataFrame({"date": [day], "close": [1000.], "change_pct": [1.]})
+    assert nigong.replay(folder, [day], tx).candidates == {("0000", day)}
+    assert len(opened) >= 4
+
+
+def test_ng_index_source_percentage_points_no_stale_or_future_value():
+    from research.wall_backtests.nigong import _index_changes
+    days = pd.bdate_range("2025-01-02", periods=5)
+    tx = pd.DataFrame({"date": days[[0, 1, 3, 4]], "close": [100, 99.7, 100, 101.5]})
+    assert _index_changes(tx, days) == {days[1]: -.3, days[4]: 1.5}
+    tx["change"] = [0., -.3, 1., 1.5]
+    assert _index_changes(tx, days)[days[3]] == 1.01
+    tx["change_pct"] = [0, -.3, None, 1.5]
+    assert days[3] not in _index_changes(tx, days)
+    with pytest.raises(ValueError):
+        _index_changes(pd.concat([tx, tx]), days)
+
+
+def test_ng_market_permission_uses_index_and_whole_universe_breadth(tmp_path):
+    import duckdb
+    from research.wall_backtests import nigong
+
+    folder = tmp_path / "normal"
+    day = _site_market(folder)
+    with duckdb.connect(str(folder / "screener.db")) as con:
+        con.execute("UPDATE daily_prices SET change_pct = -0.1 WHERE date = ? AND stock_id <> '0000'", [day])
+    tx = pd.DataFrame({"date": [day], "close": [1000.], "change_pct": [-.29]})
+    assert nigong.replay(folder, [day], tx).candidates == {("0000", day)}
+    tx["change_pct"] = -.30
+    defensive = nigong.replay(folder, [day], tx)
+    assert defensive.available == {day} and not defensive.candidates
+
+
+def test_ng_missing_schema_and_real_connection_failure(tmp_path, monkeypatch):
+    import duckdb
+    from research.wall_backtests import nigong
+
+    folder = tmp_path / "market"
+    day = _site_market(folder)
+    tx = pd.DataFrame({"date": [day], "close": [1000.], "change_pct": [0.]})
+    with duckdb.connect(str(folder / "screener.db")) as con:
+        con.execute("ALTER TABLE institutional DROP COLUMN foreign_net")
+    result = nigong.replay(folder, [day], tx)
+    assert "institutional.foreign_net" in result.description and not result.available
+    attempts = []
+
+    def locked(path, **kw):
+        attempts.append(kw)
+        raise duckdb.ConnectionException("locked")
+
+    monkeypatch.setattr(duckdb, "connect", locked)
+    with pytest.raises(duckdb.ConnectionException, match="locked"):
+        nigong.replay(folder, [day], tx)
+    assert attempts == [{"read_only": True}]
+
+
+def test_x12_counts_real_stock_bars_across_missing_market_day():
+    from recommend.nigong_track import _status
+
+    df = breakout([100] * 61)
+    df.loc[130, ["open", "high", "low", "close", "volume"]] = np.nan
+    expected = _status(df.dropna(), df.date[120])
+    assert expected["hold"] == 60
+    assert expected["exit_date"] == df.date[181]
+    df["ng_candidate"] = df.index == 120
+    for name in ["N0-X12", "NG-X12"]:
+        t, = nf.control(df, name).trades
+        assert (t.exit, t.days, t.reason) == (181, 60, "time")
+        assert nf.control(df.iloc[:-1], name).trades[0].exit is None

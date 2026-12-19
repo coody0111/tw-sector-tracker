@@ -64,10 +64,14 @@ def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) ->
 
 _REPORT = re.compile(r"<title>每日報告 (\d{4}-\d{2}-\d{2})</title>")
 _CAPITAL = re.compile(
-    r"^var cap=null;try\{cap=parseFloat\(String\(localStorage\.getItem\([^\n]*\n"
-    r"if\(cap>0\)document\.querySelectorAll\('tr\[data-close\]'\)\.forEach\(function\(tr\)\{[^\n]*\n",
-    re.M)
+    r"\bvar\s+cap\s*=\s*null\s*;\s*try\s*\{[^{}<]*localStorage\.getItem\([^{}<]*\}"
+    r"\s*catch\s*\(\w+\)\s*\{\s*\}\s*")
+_RECALCULATE = re.compile(
+    r"""\bif\s*\(\s*cap\s*>\s*0\s*\)\s*document\.querySelectorAll\(\s*['"]tr\[data-close\]['"]\s*\)"""
+    r"\.forEach\(\s*function\s*\(\s*tr\s*\)\s*\{[^{}<]*\.shares[^{}<]*\}\s*\)\s*;?\s*")
 _OLD_NOTE = re.compile(r'<p class="note">股數用你在個股推薦頁輸入的總資金計算[^<]*</p>')
+_FIXED_NOTE = re.compile(r'<p class="note">當日試算（本金 [\d,]+ 元、停損 [\d.]+%）')
+_UNKNOWN_NOTE = "舊存檔缺當日本金或試算參數，無法還原股數。"
 _SHARES = re.compile(r'(<td class="r shares">)[^<]*(</td>)')
 
 
@@ -77,20 +81,21 @@ def _freeze_report(html: str) -> str:
     if not day:
         return html
     html = dated_copy(html, day[1])
-    script = _CAPITAL.search(html)
-    if not script:
-        return html
-    html = html[:script.start()] + html[script.end():]
-    if not _SHARES.search(html):
+    # 移除即時重算與確認當日試算是兩件事。腳本缺失時也要核對股數來源。
+    script = _RECALCULATE.search(html)
+    html = _RECALCULATE.sub("", _CAPITAL.sub("", html))
+    if not _SHARES.search(html) or _FIXED_NOTE.search(html):
         return html
     note = _OLD_NOTE.search(html)
     # 舊報告的預設本金、停損價乘數及 JS 比例要能互相核對。
     if (note and "未輸入時用 1,000,000 元" in note[0] and "× 0.94" in note[0]
-            and "cap*0.01/(parseFloat(tr.dataset.close)*0.06)" in script[0]):
+            and script and "cap*0.01/(parseFloat(tr.dataset.close)*0.06)" in re.sub(r"\s+", "", script[0])):
         text = "當日試算（本金 1,000,000 元、停損 6%）。保留產生當天的股數，每筆風險 1%。"
     else:
         html = _SHARES.sub(r"\g<1>—\g<2>", html)
-        text = "舊存檔缺當日本金或試算參數，無法還原股數。"
+        if _UNKNOWN_NOTE in html:
+            return html
+        text = _UNKNOWN_NOTE
     replacement = f'<p class="note">{text}</p>'
     if note:
         return _OLD_NOTE.sub(replacement, html, count=1)

@@ -62,6 +62,13 @@ def shareholder_dates(con) -> set[str]:
     return {d.strftime("%Y%m%d") for (d,) in con.execute("SELECT DISTINCT date FROM emerging_shareholder").fetchall()}
 
 
+def ids_with_data_before(con, day: date) -> set[str]:
+    """在 day 之前就有行情的代號（回補做完的股票；每日抓取只會寫最近的日子）。"""
+    if not _has(con, "emerging_prices"):
+        return set()
+    return {s for (s,) in con.execute("SELECT DISTINCT stock_id FROM emerging_prices WHERE date < ?", [day]).fetchall()}
+
+
 def shareholder_stock_ids(con, day: str) -> set[str]:
     """某一週（'YYYYMMDD'）已經有集保的興櫃代號。"""
     if not _has(con, "emerging_shareholder"):

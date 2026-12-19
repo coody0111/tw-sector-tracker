@@ -547,6 +547,26 @@ def test_limit_group_is_signal_close_not_fill_or_full_day_lock(tmp_path):
     assert "訊號日漲停" in report
 
 
+@pytest.mark.parametrize("group", ["N0-X12", "NG-X12"])
+@pytest.mark.parametrize("entry,peak,cents,reason", [
+    (10.00, 10.00, 940, "stop"),   # 10 × 0.94 的浮點值略低於 9.40
+    (7.50, 9.20, 736, "trail"),    # 9.20 × 0.8 的浮點值略低於 7.36
+])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_x12_close_at_exit_line_and_one_cent_either_side(group, entry, peak, cents, reason, offset):
+    close = (cents + offset) / 100
+    df = frame([entry] * 120 + [round(entry * 1.04, 2), entry, peak, close])
+    df["volume"] = 20_000
+    df.loc[120, "volume"] = 45_000
+    df["ng_candidate"] = df.index == 120
+    trade, = nf.control(df, group).trades
+    assert trade.entry == 121
+    if offset <= 0:
+        assert (trade.exit, trade.reason, trade.fill) == (123, reason, close)
+    else:
+        assert trade.exit is None
+
+
 @pytest.mark.parametrize("closes,reason", [
     ([100, 94.01, 94], "stop"), ([125, 100.01, 100], "trail"),
     ([125, 94], "stop"), ([100] * 60, "time"),

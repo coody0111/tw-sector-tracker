@@ -23,6 +23,11 @@ def _reached(price, target):
     return price >= target or isclose(price, target, rel_tol=PRICE_RTOL)
 
 
+def _at_or_below(price, threshold):
+    # 收盤含等號。10 × 0.94 可能略小於 9.40，沿用 3R 的相對尾差容許值。
+    return price <= threshold or isclose(price, threshold, rel_tol=PRICE_RTOL)
+
+
 def eligible(df):
     # 成交值用原始價，不能隨未來除權息的還原因子變化。
     turn = df.get("raw_close", df.close) * df.volume * 1000
@@ -140,8 +145,8 @@ def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry
                 peak = max(peak, c[i])
                 if _reached(h[i], target):
                     trade.hit3r = True
-                reason = ("stop" if c[i] <= stop else
-                          "trail" if c[i] <= peak * (1 - nigong_track.TRAIL) else
+                reason = ("stop" if _at_or_below(c[i], stop) else
+                          "trail" if _at_or_below(c[i], peak * (1 - nigong_track.TRAIL)) else
                           "time" if age >= horizon else None)
                 if reason and down[i]:
                     due = reason

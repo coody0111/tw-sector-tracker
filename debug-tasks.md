@@ -8897,3 +8897,17 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 對照 §5.3 和 E 事前登記，獨立手算一次觸發與 10 日超額，檢查缺值、完整窗、12 組交叉、去重邊界、排除區間及日期群集、三期分級與報表首行。
 - [ ] 限測試資料與暫存輸出。驗真實入口只用唯讀連線、鎖住時無可寫重試，正式結果路徑不被測試覆蓋。不要跑真資料分級、main.py、正式產頁、排程、Telegram 或 push。
 - [ ] 僅追加及提交自身 bug-reports.md，回覆結果與報告 hash。
+
+## [2026-12-19] 筆電：E-R1 剛轉強分級缺事件表修後複驗
+
+### 改了什麼
+- 報告 f6ba3f83 已合入。修正 b2d6ac6b。`research/chips_backtests/grade_turn.py` 經 `scripts/bt_sector_heat_v2._load_features` 傳入 `require_events=True`，由 `recommend/data.py` 的 `load_panel` 在實際讀事件表時傳回 FileNotFoundError。保留預檢、唯讀連線與成品原子替換。`tests/test_grade_turn.py` 補讀取瞬間失敗且路徑仍存在的回歸。
+- 盤點 `load_panel` 其他使用者，只有 E 開啟新參數，既有熱度回測、推薦端缺事件表預設行為不變。沒有改分級公式、策略、網站、存檔或發布路徑，無需重產頁面。請 Claude Code 另評估 f6ba3f83 的 Y1，共用 verdict 在 100 個相同 0.01 的合成樣本可能因浮點殘差誤列可信，這輪未動。
+
+### 實際產出
+- 新回歸及原封 lost_event.py 的 after_check 先紅，其餘兩控制綠。修後同一獨立腳本 3 passed，grade_turn／bt_sector_heat_v2／recommend_data 共 34 passed。全套 1536 passed，1 Windows 專用 skipped，3 既有警告。
+- 僅合成資料。複製原 cli_loss.py 與 market 到 `/private/tmp/tw-wall-c2-20261219.EvQZNrLs/e-r1/`，換用新版入口。正常 CLI exit 0，主設定 n=1、mean=0.124。「開啟瞬間移走」exit 1，stdout 空白，JSON 逐位元相同。見 cli_loss.log、cli-loss/ 與 suite.log。未跑筆電正式資料分級，無研究結果提交。
+
+### 請 Debugger 驗證
+- [ ] 原失敗與兩個控制、實際 CLI 讀取瞬間缺檔、無成功摘要與舊結果保留。測試資料確認唯讀無重試及其他使用者預設相容。僅驗 E-R1，不混驗 C2。
+- [ ] 僅使用暫存資料，勿動正式 DB、main.py、產頁、排程、Telegram 或 push。只追加及提交自己的 bug-reports.md，回覆結果與報告 hash。

@@ -99,7 +99,11 @@ def _freeze_report(html: str) -> str:
     replacement = f'<p class="note">{text}</p>'
     if note:
         return _OLD_NOTE.sub(replacement, html, count=1)
-    return html.replace("</main>", replacement + "</main>", 1)
+    # 連說明段落都缺的舊檔，提示放在買幾股表格捲動區正下方。
+    cell = _SHARES.search(html)
+    end = re.compile(r"</table>(?:\s*</div>)?").search(html, cell.end())
+    at = end.end() if end else len(html)
+    return html[:at] + replacement + html[at:]
 
 
 def stale_pages(docs: Path) -> list[Path]:

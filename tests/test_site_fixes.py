@@ -235,7 +235,7 @@ def test_old_reports_freeze_once_even_with_current_header(tmp_path, has_inputs, 
     from tests.test_daily_report import _payload, CHIPS, build_report, render
     report = build_report(_payload(), CHIPS)
     html = render(report, [report["date"]], base="../")
-    old = """<table><tr data-close="151.5"><th scope="row">3029</th><td class="r shares">1,100</td></tr></table>"""
+    old = """<div class="tw"><table><tr data-close="151.5"><th scope="row">3029</th><td class="r shares">1,100</td></tr></table></div>"""
     if has_inputs:
         old += '<p class="note">股數用你在個股推薦頁輸入的總資金計算（未輸入時用 1,000,000 元），以收盤價估算。停損請用實際買進價 × 0.94。</p>'
     js = """var cap=null;try{cap=parseFloat(String(localStorage.getItem("tw-recommend-capital-v1")).replace(/,/g,''))}catch(e){}
@@ -246,6 +246,7 @@ if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){var s=
         js = js.replace("if(cap>0)document", "if (cap>0) document")
     elif variant == "wrong_rate":
         js = js.replace("*0.06", "*0.08")
+    old += '<h3>有效中</h3>'
     folder = tmp_path / 'reports'
     folder.mkdir()
     path = folder / '2026-10-30.html'
@@ -258,6 +259,7 @@ if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){var s=
         assert '當日試算（本金 1,000,000 元、停損 6%）' in fixed and '>1,100</td>' in fixed
     else:
         assert '無法還原' in fixed and '>1,100</td>' not in fixed
+        assert fixed.index("無法還原") < fixed.index("<h3>有效中</h3>")
     assert page_shell.refresh_pages(tmp_path) == ([], [])
     assert path.read_text(encoding="utf-8") == fixed
 

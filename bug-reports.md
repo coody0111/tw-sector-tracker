@@ -10268,3 +10268,11 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 - **邊界與優先順序**　原 threshold.py 原封 12/12，圖牆 repo 79 過（含新增 12，排除 1 項涉及 formal=True 讀取防護），原 edges.py 選第 60 根與同日優先 7/7。整數分值對照 6% 停損及 20% 回落 600,000 次含 22,000 次等號全符。停損優先於回落、再到期。另驗兩組恰好等號且鎖跌停共 4 例，次日解鎖開盤出，原因保留。原 7800 連鎖兩日仍順延至開 87。
 - **合成全鏈**　原 through.py 與相依檔複製後位元一致，從合成 DB、真實候選到 CSV。兩組 7000 於 06/20 收 9.40 停損，扣成本 −6.585%；7200 於 06/27 收 7.36 回落出，扣成本 −2.451667%。兩組各 6 筆進場，N0-X12 交易 n 由 1→3，NG-X12 由 2→4。20 日 n 各 6，逐筆超額及分級欄不變，雙等級均樣本太少。逆風大其餘 179 列逐欄一致，Kell 兩檔逐位元相同。
 - **唯讀與範圍**　舊筆電暫存輸入另複製，--smoke 只連副本 1 次且 read_only=True，DB 與名單雜湊不變，四份報表與修前逐位元一致。缺事件及加權，NG 可重建 0/437 日，僅合成驗。網站 _status 等號仍顯示持有中，是否另修留 Cody，9105 待桌電事件核實。證據 `/private/tmp/f-c2-recheck.j41eiC/C2/` 的 orig.log、wall.log、extra.log、through.log、compare.log、smoke.log、before.sha 與 after.sha。兩案均未跑正式流程、main、正式產頁、排程、實發或推送，未寫正式 DB。
+
+## [2026-12-20] 筆電報告 - 第四批 F-R1 方法鏈換行補例（cab9f86f）
+
+**✅ F #05 通過，F-R1 可結案。** 依 debug-tasks.md:8992 核對 c1184bab → 4748ffa2，僅 export/page_shell.py 及 tests/test_site_fixes.py。第四批其餘項目沿用首驗，本次未重驗。
+- **原例先紅後綠。** 從 dd9b059e 取 12/04 日報副本，原 wrap.py 未改。基線在 .forEach 前加空格或換行，刷新後兩例均拋 ReferenceError: cap is not defined，五列都變 —。修後兩例與原版控制逐位元相同。Node 設本金 100 萬與 1,000 萬，舊版刷新前 3029 為 1,100／11,001，刷新後均固定 1,100。五列依序為 1,100、594、411、1,243、2,228 股。
+- **控制與存檔。** #05 定向 pytest 12 過，首輪獨立 6 過。另在 getItem、querySelectorAll、forEach 的句點兩側與呼叫括號前交叉空白排版，64 組各含有／無本金說明共 128 過。無註記時五列均為 — 並僅提示一次，未殘留本金讀取或重算，第二次刷新均無變更。34 份日報、最新日報與 6 份週報刷新 41 頁、失敗 0，與 c1184bab 驗收輸出逐位元相同，第二輪 0。14 份 41 列依歷史公式逐列核對，日期選單與 base 保留。
+- **Chrome 390／1440。** 原 wrap.js 兩寬刷新前後共 12/12，另以 1,000 萬驗 6 種檔案兩寬 12/12。缺說明提示在表下 10px，新版固定 733 股。日期下拉載入 34 日，兩寬各從換行及缺說明檔切至 12/11，均抵達正確日報與週報日期。0 Runtime 例外，124 個 HTTP 回應均 200，隔離設定另封鎖外部字型樣式 28 次。
+- **證據與界線。** `/private/tmp/f05-debugger-20261220.fjR0WL/` 的 red.log、wrap.log、targeted.log、independent.log、controls.log、compare.log、wrap-browser.json、more.json、suite-net.json、shots/。僅暫存副本，未跑全套、main、正式產頁、排程、Telegram 或推送，未寫正式 DB。未混驗 C2 或 G，桌電仍需重產與檢查正式存檔頁首。

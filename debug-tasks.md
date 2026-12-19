@@ -8879,3 +8879,21 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 複驗
 - [ ] 依 bug-reports.md:10169 重跑原案例及控制，核對修正版實際報表及前後差異。請以自己的暫存輸出獨立驗，留存原證據。只追加並提交 bug-reports.md，回覆結果與 hash。
 - [ ] 只跑筆電 --smoke，不寫真 DB、不跑桌電正式回測、main.py、產頁、抓資料、排程、Telegram 或 push。
+
+## [2026-12-19] 筆電：E ④ 剛轉強分級重算
+
+### 改了什麼
+- 規格 64a5ec2b 的 `docs/superpowers/specs/2026-12-19-turn-strong-grade.md`。實作 2658db2a，只含 `research/chips_backtests/grade_turn.py`、同目錄 README 和 `tests/test_grade_turn.py`。D 審查只是一份文件，本輪不混驗。
+- 沿用熱度 v2 的 `ignition_flags`、`_ignition_mask`、前瞻報酬及 `_load_features(DATA)`。訊號用還原行情，t+1 起算原始收盤的族群等權報酬，扣同日同期間全族群平均。從 2025-01-02 起需 25 個市場日暖機，沿用三期共同尾端留 20 日。資料缺事件表或沒有 11/24 時不產正式結果。
+- 名次 5／10 × 上漲家數 50%／60% × 成交值 1 億／5,000 萬／3,000 萬，共 12 組。成交值增幅 ≥30%。僅 N10／B60%／1 億、完整期間去重後 10 日為主分級。另列 5、20 日。各組含去重、原始及排除 2026-11-24 前後各 20 個交易日的兩種對照。先選訊號日，期間不刪行情，再依族群從上次保留日計數，t+10 不算、t+11 可重計。最後才按各期有效值交 `verdict.grade`，JSON 保留小數單位，無法計算寫 null。
+- 盤點範圍僅離線研究。未改熱度或推薦計算、盤中／收盤流程、網頁、存檔、排程或 Telegram，不需重產任何頁面。只用既有唯讀資料入口，不抓資料。
+
+### 實際產出
+- 筆電資料唯讀確認為 2025-01-02 至 2026-10-22 共 437 個市場日，沒有 `corporate_events.csv`，也無法覆蓋 11/24。依 Cody 交接只跑測試。未對筆電真資料跑分級、未在 repo 產生或提交 JSON。DB、股票池 SHA-256 驗前後相同。桌電依 README 以 `TW_DATA_DIR` 指定資料後執行，產出 `research/results/turn_strong_grade.json` 及 stdout Markdown，交 Claude Code 對照分級。沒有上線決定。
+- 合成測試 11/24 手算。甲族群前次排名 11，本次第 1，3/5 上漲，近 5 日成交值日均 6.5 億，前 20 日日均 5 億。12 個族群含低流動性比較組，甲觸發之後 10 日 +12%，其餘 11 個皆 0%，同日平均 +1%，超額 +11 個百分點。CLI 主設定 n=1、mean 約 0.11、t=null、「樣本太少」，排除版 n=0。僅驗計算，不是市場結論。
+- 新增 14 項，含原 v2、verdict、路徑等定向 60 passed。全套 1535 passed、1 Windows 專用 skipped、3 既有警告。證據 `/private/tmp/tw-grade-turn-20261219.4Yd0FhPI/` 內 targeted.log、suite.log、source.sha、fixture-report.md。隔離 CLI 的測試檔在 `targeted/test_script_markdown_and_json_0/research/results/turn_strong_grade.json`。
+
+### 請 Debugger 驗證
+- [ ] 對照 §5.3 和 E 事前登記，獨立手算一次觸發與 10 日超額，檢查缺值、完整窗、12 組交叉、去重邊界、排除區間及日期群集、三期分級與報表首行。
+- [ ] 限測試資料與暫存輸出。驗真實入口只用唯讀連線、鎖住時無可寫重試，正式結果路徑不被測試覆蓋。不要跑真資料分級、main.py、正式產頁、排程、Telegram 或 push。
+- [ ] 僅追加及提交自身 bug-reports.md，回覆結果與報告 hash。

@@ -252,3 +252,26 @@ def test_script_markdown_and_json_in_isolated_project(inputs, tmp_path):
     failure = execute()
     assert failure.returncode != 0 and "corporate_events.csv" in failure.stderr
     assert output.read_text(encoding="utf-8") == payload
+
+
+def test_missing_at_event_read_cannot_replace_grade(inputs, tmp_path, monkeypatch, capsys):
+    output = tmp_path / "research/results/turn_strong_grade.json"
+    output.parent.mkdir(parents=True)
+    output.write_bytes(b'{"previous":true}')
+    original = pd.read_csv
+    events = inputs / "corporate_events.csv"
+    attempts = []
+
+    def interrupted_read(path, *args, **kwargs):
+        if Path(path) == events:
+            attempts.append(path)
+            raise FileNotFoundError(str(events))  # 預檢和事後檢查都看得到檔案
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_csv", interrupted_read)
+    with pytest.raises(FileNotFoundError, match="corporate_events.csv"):
+        turn.main(inputs, tmp_path)
+    assert len(attempts) == 1
+    assert output.read_bytes() == b'{"previous":true}'
+    assert capsys.readouterr().out == ""
+    assert list(output.parent.iterdir()) == [output]

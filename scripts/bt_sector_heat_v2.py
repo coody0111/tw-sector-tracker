@@ -200,9 +200,10 @@ def render_markdown(result: dict) -> str:
                       "尾端未有完整 20 日前瞻的訊號日不計。缺資料以 — 標示。", "", *lines, ""])
 
 
-def _load_features(data_dir: Path) -> pd.DataFrame:
+def _load_features(data_dir: Path, *, require_events: bool = False) -> pd.DataFrame:
     panel = load_panel(db_path=str(data_dir / "screener.db"), universe_path=str(data_dir / "stock_universe.csv"),
-                       events_path=str(data_dir / "corporate_events.csv"), allow_writable_fallback=False)
+                       events_path=str(data_dir / "corporate_events.csv"), allow_writable_fallback=False,
+                       require_events=require_events)
     panel["total_shares"] = panel["total_shares"].where(panel["big_date"].notna())
     return _prepare(add_chip_features(add_price_features(panel)))
 

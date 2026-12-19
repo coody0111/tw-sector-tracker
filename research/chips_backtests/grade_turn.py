@@ -127,7 +127,7 @@ def evaluate(data_dir: Path) -> dict:
     events = data_dir / "corporate_events.csv"
     if not events.is_file():
         raise FileNotFoundError(f"缺少還原價所需的 {events}")
-    features = _load_features(data_dir)
+    features = _load_features(data_dir, require_events=True)
     days = list(pd.DatetimeIndex(sorted(features["date"].unique())))
     anchor, _ = SPIKE_EXCLUSION
     if anchor not in days:

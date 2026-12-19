@@ -64,11 +64,13 @@ def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) ->
 
 _REPORT = re.compile(r"<title>每日報告 (\d{4}-\d{2}-\d{2})</title>")
 _CAPITAL = re.compile(
-    r"\bvar\s+cap\s*=\s*null\s*;\s*try\s*\{[^{}<]*localStorage\.getItem\([^{}<]*\}"
+    r"\bvar\s+cap\s*=\s*null\s*;\s*try\s*\{[^{}<]*localStorage\s*\.\s*getItem\s*\([^{}<]*\}"
     r"\s*catch\s*\(\w+\)\s*\{\s*\}\s*")
+# 舊稿的 JS 方法鏈可以在句點或呼叫括號前換行，移除本金讀取時也要移除使用 cap 的迴圈。
 _RECALCULATE = re.compile(
-    r"""\bif\s*\(\s*cap\s*>\s*0\s*\)\s*document\.querySelectorAll\(\s*['"]tr\[data-close\]['"]\s*\)"""
-    r"\.forEach\(\s*function\s*\(\s*tr\s*\)\s*\{[^{}<]*\.shares[^{}<]*\}\s*\)\s*;?\s*")
+    r"\bif\s*\(\s*cap\s*>\s*0\s*\)\s*document\s*\.\s*querySelectorAll\s*"
+    r"""\(\s*['"]tr\[data-close\]['"]\s*\)\s*\.\s*forEach\s*"""
+    r"\(\s*function\s*\(\s*tr\s*\)\s*\{[^{}<]*\.shares[^{}<]*\}\s*\)\s*;?\s*")
 _OLD_NOTE = re.compile(r'<p class="note">股數用你在個股推薦頁輸入的總資金計算[^<]*</p>')
 _FIXED_NOTE = re.compile(r'<p class="note">當日試算（本金 [\d,]+ 元、停損 [\d.]+%）')
 _UNKNOWN_NOTE = "舊存檔缺當日本金或試算參數，無法還原股數。"

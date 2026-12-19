@@ -229,6 +229,8 @@ def test_daily_size_frozen_while_recommendation_is_live():
     (True, "original", True), (False, "original", False),
     (False, "no_script", False), (True, "no_script", False),
     (True, "spaced", True), (False, "spaced", False), (True, "wrong_rate", False),
+    (True, "space_chain", True), (True, "line_chain", True),
+    (False, "line_chain", False), (True, "split_calls", True),
 ])
 def test_old_reports_freeze_once_even_with_current_header(tmp_path, has_inputs, variant, keep):
     from export import page_shell
@@ -244,6 +246,14 @@ if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){var s=
         js = ""
     elif variant == "spaced":
         js = js.replace("if(cap>0)document", "if (cap>0) document")
+    elif variant == "space_chain":
+        js = js.replace(").forEach", ") .forEach")
+    elif variant == "line_chain":
+        js = js.replace(").forEach", ")\n  .forEach")
+    elif variant == "split_calls":
+        js = js.replace("localStorage.getItem(", "localStorage\n  .getItem (")
+        js = js.replace("document.querySelectorAll(", "document\n  .querySelectorAll (")
+        js = js.replace(".forEach(", ".forEach (")
     elif variant == "wrong_rate":
         js = js.replace("*0.06", "*0.08")
     old += '<h3>有效中</h3>'
@@ -254,6 +264,7 @@ if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){var s=
     assert page_shell.refresh_pages(tmp_path) == ([path], [])
     fixed = path.read_text(encoding="utf-8")
     assert 'tw-recommend-capital-v1' not in fixed
+    assert 'if(cap>0)' not in fixed and 'cap*0.01' not in fixed
     assert 'reports/index.json' in fixed and '<base href="../">' in fixed
     if keep:
         assert '當日試算（本金 1,000,000 元、停損 6%）' in fixed and '>1,100</td>' in fixed

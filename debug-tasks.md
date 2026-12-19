@@ -8961,3 +8961,30 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 
 - [ ] 請依 12-19 缺陷審查及 Q37～43 驗 20 項。優先檢查鍵盤 Enter／Space／Tab／Escape 回焦、兩處 META、篩選計數、價格精度、零與未接入、跨日口徑、兩尺寸橫捲、股與張排序、各研究文字含舊 JSON。
 - [ ] 新舊日報、變更本金、缺參數、日期選單、週報錨點、熱度 patch 和重複 refresh。只在 tmp 讀副本。桌電 Debugger 要再驗正式資料、盤中／收盤／推薦發布、存檔刷新、全 docs 頁首及實際日期。筆電不宣稱正式發布、排程、實機／Safari 或桌電通過。只追加並提交自己的 bug-reports.md，不推送。
+
+## [2026-12-19] 筆電：第四批網站修正 F-R1 複驗
+
+### 改了什麼
+- 請先複驗本項。原報告 844a006a，bug-reports.md:10238。只看 1c6e00db、6026f5dc 的 export/page_shell.py 與 tests/test_site_fixes.py。先拆開舊本金讀取與改寫股數兩段，再獨立核對當日試算依據。已有固定本金及停損註記則保留。辨識不到當日參數或舊比例不符時，整張表股數改 —，提示跟在表格捲動區後方。
+- 更正首輪交接。dd9b059e 的 1,041 份個股 JSON 經逐檔核對是 v4，v3 缺事件是相容測例。首輪完整瀏覽器結果見 first-check.log、first-net.json 及 audit.json，這次 check.log 是日報專測。
+
+### 實際產出
+- 證據 `/private/tmp/tw-F-20261219.L31uh0wg/`。原獨立 test_freeze_independent.py 先 2 失敗／4 通過，修後 6 過。repo 舊檔測試先 4 敗／3 過。追加提示位置紅測後共 7 過。見 recheck/red.log、inline-red.log、inline-green.log。dd9b059e 日週報 41 頁 refresh 與 F 首輪結果逐位元一致，再跑 0。
+- Chrome 390、1440，兩種本金 × 六種檔案，共 24 組通過。12/04 缺兩者的 5 列全是 —，股數表下有「舊存檔缺當日本金或試算參數，無法還原股數」。加空格的 JS 變體保留 1,100 股，固定新版 733 股。日期下拉可載入，多次刷新結果不變。第一次將無 base 的新日報放入 reports 子目錄造成選單只有 1 筆，改按原輸出位置在根目錄完整重跑。最終無 HTTP 失敗或 Runtime 例外，外部樣式與 favicon 刻意攔截。見 recheck/visual.json、shots/f-r1-missing_both-390.png 及 shots/f-r1-spaced_js-1440.png。
+- 另案 0f0ab02f 只修 tests/test_morning_brief.py。Claude Code 的 f43ee7fa 新增多筆 12 月待辦，舊測試用 1/1 單換行分隔內容比 1/4 晨報，既有逾期天數和段落自然不同。保留 1/1 內容驗收，改以 1/4 當日的多段全文核對 1/4 模擬。未改 due.csv 或發送程式。連同下項最終全套 1,603 passed，1 Windows 專用 skipped，3 既有 warnings，見 recheck/final/suite.log。
+
+### 請 Debugger 驗證
+- [ ] 先獨立重跑 F-R1 原 6 項、參數缺漏／比例控制、一頁二次刷新、新舊日報與下拉。確認提示在表格附近。桌電收進仍須驗全站存檔 refresh、實際產頁及頁首版本。另單列晨報測試，僅 mock，無實發。
+
+## [2026-12-19] 筆電：C2-R1 兩組 X12 等號複驗
+
+### 改了什麼
+- 待上項驗完再驗本項，結果分開。基線 1c6e00db → 710b84d8，原報告 ae6f4a78，bug-reports.md:10221。只改 research/wall_backtests/engine.py 和 tests/test_wall_backtests.py。N0-X12 與 NG-X12 共用收盤 ≤ 門檻判斷，沿用 3R 的 8 倍浮點 epsilon 相對尾差；先停損，後回落，再到期。未調參、未改 NG 候選、鎖跌停順延、X3、Kell、網站或正式流程。
+- **請 Claude Code 核對**。原網站 recommend/nigong_track.py 的 6%／20% 乘積也可能有同樣尾差，本批授權僅研究端。是否另案修正請 Cody 決定。9105 估算 7.37 與 7.36 四價簡判仍待桌電依正式事件檔核實，未變更 §1。
+
+### 實際產出
+- `/private/tmp/tw-F-20261219.L31uh0wg/c2-r1/`。原 threshold.py 未改及新測各 4 敗／8 過，修後各 12 過（red-scoped.log、green.log）。門檻與前後一分另以整數乘法比對 600,000 次相符。原合成 end2end DB 唯讀 → 真實 load_market／run → CSV，兩組 7000 均 06/20 收 9.40 停損，7200 均 06/27 收 7.36 回落。各 6 筆進場、20 日各 6，交易 n 依序 3、4。其餘 179 列及 Kell 兩檔不變，見 verify.log、new/。
+- 筆電試跑，非結論。--smoke 導向獨立暫存輸出，四份報表與修前逐位元一致。資料缺加權與事件，不宣稱 NG 已用正式資料驗過。輸入檔雜湊不變。晨報＋圖牆定向 101 項通過。兩案共用同一份最終全套結果。
+
+### 請 Debugger 驗證
+- [ ] 重跑原邊界及合成全鏈，包含 6%／20% 上下、等號、20 日 n、出場優先順序、鎖跌停及舊組回歸。僅 tmp、唯讀及 --smoke。兩案分開報告，只提交 bug-reports.md。未核准推送、網站調整、正式回測、正式產頁或排程。

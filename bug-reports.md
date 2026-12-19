@@ -10276,3 +10276,12 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 - **控制與存檔。** #05 定向 pytest 12 過，首輪獨立 6 過。另在 getItem、querySelectorAll、forEach 的句點兩側與呼叫括號前交叉空白排版，64 組各含有／無本金說明共 128 過。無註記時五列均為 — 並僅提示一次，未殘留本金讀取或重算，第二次刷新均無變更。34 份日報、最新日報與 6 份週報刷新 41 頁、失敗 0，與 c1184bab 驗收輸出逐位元相同，第二輪 0。14 份 41 列依歷史公式逐列核對，日期選單與 base 保留。
 - **Chrome 390／1440。** 原 wrap.js 兩寬刷新前後共 12/12，另以 1,000 萬驗 6 種檔案兩寬 12/12。缺說明提示在表下 10px，新版固定 733 股。日期下拉載入 34 日，兩寬各從換行及缺說明檔切至 12/11，均抵達正確日報與週報日期。0 Runtime 例外，124 個 HTTP 回應均 200，隔離設定另封鎖外部字型樣式 28 次。
 - **證據與界線。** `/private/tmp/f05-debugger-20261220.fjR0WL/` 的 red.log、wrap.log、targeted.log、independent.log、controls.log、compare.log、wrap-browser.json、more.json、suite-net.json、shots/。僅暫存副本，未跑全套、main、正式產頁、排程、Telegram 或推送，未寫正式 DB。未混驗 C2 或 G，桌電仍需重產與檢查正式存檔頁首。
+
+## [2026-12-20] 筆電報告 - G 規劃資料夾改名（e866324a）
+
+**✅ G 筆電驗證通過。** 依 debug-tasks.md:9005 與 docs/design/specs/2026-12-19-rename-design-folder.md 核對 784bf9af → d072e0a9，未發現搬移新增的缺檔或 Pages 誤發。
+- **路徑與歷史**　50 份規格、34 份計畫、19 個原型相關檔共 103 檔，逐一核對相對路徑和檔案模式。Git 全數辨識改名，逐檔用 log --follow 比對搬移前最後一筆提交，103/103 相符。52 檔逐位元相同，50 檔只換根路徑，另 1 份為本次改名規格的對照及操作說明調整。
+- **角色與紀錄**　兩份 CLAUDE 範本各一行新舊路徑對照。追蹤檔掃描除對照及兩份追加式紀錄外舊路徑 0 處。實作提交兩份紀錄均未改，交接僅追加 debug-tasks.md。Developer 本地角色與新版範本相同，Debugger 本地 CLAUDE.md 雜湊未變，未同步或覆蓋。
+- **引用**　30 份 Python 檔統一路徑後 AST 一致。C2 的 docs/design/specs/2026-12-18-wall-backtest.md 前後 Git blob 均為 58ef0118。規劃文件與研究 README 共 11 個本機相對檔案連結可讀，含研究 README 兩個連結，research/due.csv 四處改指的檔案都存在。另比對明列的規劃檔路徑，153 處有效，12 處指向 6 個已缺的歷史檔名，與基線逐來源一致。桌電合併時若舊目錄另有新增檔，仍須一併搬移及核對引用。
+- **Pages**　從兩版 pages.yml 原樣抽出 Prepare public site，在獨立暫存副本打包。兩版檢查皆回 0，1,096 個相對路徑及 SHA-256 全同（49 HTML、1,046 JSON、.nojekyll），沒有規劃檔或同內容副本。單獨加入 design/ 下規格 Markdown、計畫 Markdown、原型 HTML、JSON、深層 HTML 及 .nojekyll，六次均回 1 並點名該檔。另以整個 design/ 副本驗證，103 檔全數列為禁止發布。新增 HTML／JSON 測試套在基線會失敗，新版 tests/test_check_pages_site.py 13/13 通過。
+- **界線**　證據 `/private/tmp/g-debugger-20261220.EdrJcN/`，見 history.tsv、audit.log、grep.log、refs.log、relative.tsv、before.json、after.json、package.log、baseline.log、check.log。refs.log 初掃文件子集時的相對路徑候選已排除兩個程式片段，跨目錄連結再以完整 Git 樹核對，結果見 relative.tsv。未跑全套、F、C2、main、正式產頁、排程或 Telegram，未寫正式 DB、部署或推送。

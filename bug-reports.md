@@ -10285,3 +10285,13 @@ headless Chrome 在 1440／1024／390 量 bounding box、頁面 scrollWidth，�
 - **引用**　30 份 Python 檔統一路徑後 AST 一致。C2 的 docs/design/specs/2026-12-18-wall-backtest.md 前後 Git blob 均為 58ef0118。規劃文件與研究 README 共 11 個本機相對檔案連結可讀，含研究 README 兩個連結，research/due.csv 四處改指的檔案都存在。另比對明列的規劃檔路徑，153 處有效，12 處指向 6 個已缺的歷史檔名，與基線逐來源一致。桌電合併時若舊目錄另有新增檔，仍須一併搬移及核對引用。
 - **Pages**　從兩版 pages.yml 原樣抽出 Prepare public site，在獨立暫存副本打包。兩版檢查皆回 0，1,096 個相對路徑及 SHA-256 全同（49 HTML、1,046 JSON、.nojekyll），沒有規劃檔或同內容副本。單獨加入 design/ 下規格 Markdown、計畫 Markdown、原型 HTML、JSON、深層 HTML 及 .nojekyll，六次均回 1 並點名該檔。另以整個 design/ 副本驗證，103 檔全數列為禁止發布。新增 HTML／JSON 測試套在基線會失敗，新版 tests/test_check_pages_site.py 13/13 通過。
 - **界線**　證據 `/private/tmp/g-debugger-20261220.EdrJcN/`，見 history.tsv、audit.log、grep.log、refs.log、relative.tsv、before.json、after.json、package.log、baseline.log、check.log。refs.log 初掃文件子集時的相對路徑候選已排除兩個程式片段，跨目錄連結再以完整 Git 樹核對，結果見 relative.tsv。未跑全套、F、C2、main、正式產頁、排程或 Telegram，未寫正式 DB、部署或推送。
+
+## [2026-12-20] 筆電報告 - C2-R1 網站等號與漲停判定差異（aeaae3d6）
+
+**✅ 筆電驗證通過，未發現本次修正新增的缺陷。** 依 debug-tasks.md:9019 及圖牆回測規格 §1、§6，核對 8d57e6ba → 0343c371 七檔。僅試跑，正式回測與網站收盤流程待桌電驗證。
+- **出場**　原 threshold.py 12/12、原 edges.py 選驗 8/8。另用記憶體 DuckDB 寫合成候選後呼叫 positions，進 10 收 9.40 停損、最高收 9.20 回落到 7.36 出場，兩者低 0.01 也出、高 0.01 續抱，出場隔日不列。三種尺度 8 倍 epsilon 接受、9 倍不接受。第 60 日同時命中依停損、回落、到期排序。兩組 X12 等號鎖跌停延至可成交日開盤，網站仍只擋原始四價相同且高於前收。
+- **官價與估算**　官方 7.36 可鎖住前收 6.70 的四價 7.36，官方 7.38 時四價 7.37 不鎖。事件有 base／ref 但官價缺欄、空白、零、負、正負無窮均按原始前收估算。用 Decimal 獨算六檔跳動單位，估算價與低一檔共 72 組符合。跌停依序用 base、ref、前收。
+- **雙向差異**　合成五檔，N0、N0-X12、NG-X3、NG-X12 各取消 3 筆、成交 2 筆、差異 3 筆。0011 原始前收 6.70、還原後 6.00、四價與官價 6.60，研究取消且無交易列，網站未鎖，差異仍在。反向兩筆研究可買、網站擋，持倉後再觸發未重計。各組 CSV 摘要、明細及 Markdown 日期、旗標與組名一致，36 組別明細合併為 3 筆。
+- **筆電副本**　--smoke 唯讀連線一次。從原始四價與前收複核 2,326 筆交易，23 筆組別差異跨組合併 12 筆。N-E2E3 另外取消的 2332、6217、6933 兩邊都鎖，未列差異正確。N0、N0-X12 各 1 筆，均為 9105 於 2026-05-22 訊號、05-25 試買，前收 6.70 估 7.37、四價 7.36，研究未鎖、網站鎖。副本缺事件及加權，NG 可重建 0/437 日，兩組標無法重建且差異數留空。9105 真實官價與 NG 仍須桌電核對。
+- **合成與回歸**　合成 DB 可重建 1/141 日，兩組 X12 皆為 7000 於 06-20 停損、7200 於 06-27 回落、7800 順延兩天以 87 出場，扣費後淨報酬符合手算。N0-X12、NG-X12 已出場 3、4 筆，20 日各 6 筆。與上輪獨立輸出比對，筆電 2,459 列及合成 211 列原欄位含評分逐值相同，兩份 Kell CSV 逐位元相同且無四價對照。
+- **範圍與證據**　定向 pytest 103 過，排除 2 項 main 整合及 1 項包含正式模式的防護測試，未跑全套。證據 `/private/tmp/c2-site-debugger-20261220.La71Dh/`，見 threshold.log、target.log、web.log、mixed.log、smoke.log、cancel.log、synth.log、check.log、out、mixed、boundaryout。兩套輸入前後 SHA-256 一致。未執行正式回測、main、正式產頁、排程、Telegram 或推送，未寫正式 DB。盤中與盤後實頁及後續收盤流程待桌電。

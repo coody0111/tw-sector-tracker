@@ -1,5 +1,5 @@
 """結算日行事曆的外部資料：證交所未來休市日（OpenAPI）、MSCI 季度調整日期（官方 CSV）。
-規格：docs/superpowers/specs/2026-12-16-settlement-calendar.md。抓不到就丟例外，呼叫端這輪不更新（鐵律 7）。"""
+規格：docs/design/specs/2026-12-16-settlement-calendar.md。抓不到就丟例外，呼叫端這輪不更新（鐵律 7）。"""
 import requests
 
 TWSE_HOLIDAYS_URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule"

@@ -1,6 +1,6 @@
 """瀏覽器端 MACD（跟 processors/indicators.py 同一套算法；tests/test_macd.py 對答案）。
 
-規格：docs/superpowers/specs/2026-12-16-macd.md。只畫線跟數字，不標交叉、不當訊號。
+規格：docs/design/specs/2026-12-16-macd.md。只畫線跟數字，不標交叉、不當訊號。
 插進頁面時是一般字串（不是 f-string），大括號不用跳脫。
 """
 

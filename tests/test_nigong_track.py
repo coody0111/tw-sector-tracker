@@ -122,3 +122,30 @@ def test_exit_day_evidence_says_exit_and_name_fallback():
          "peak": 100.0, "hold": 3, "stop": 94.0, "trail": 80.0, "signal_date": "2026-11-28", "stock_name": "台積電"}
     assert _exit_evidence(p)[0] == ("出場：12/01 進場 100.00", True)
     assert "2330 台積電" in _positions_html({"2330": p}, {}, None)
+
+
+@pytest.mark.parametrize("entry,peak,edge,reason", [
+    (10., 10., 940, "停損"), (7.5, 9.2, 736, "回落"),
+])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_positions_inclusive_exit_at_one_cent_boundary(tmp_path, entry, peak, edge, reason, offset):
+    con, days = _db(tmp_path, [entry, entry, peak, (edge + offset) / 100])
+    with con:
+        nt.record_candidates(con, [_row(close=entry)], days[0])
+        today = nt.positions(con, days[-1])["2330"]
+        assert today["hit"] == (reason if offset <= 0 else None)
+
+
+def test_positions_stop_first_even_on_day_60(tmp_path):
+    con, days = _db(tmp_path, [10.] * 59 + [12., 9.40])
+    with con:
+        nt.record_candidates(con, [_row(close=10.)], days[0])
+        assert nt.positions(con, days[60])["2330"]["hit"] == "停損"
+
+
+def test_positions_still_skips_flat_rise_below_estimated_limit(tmp_path):
+    con, days = _db(tmp_path, [6.70, 7.36], sid="9105", start="2026-05-22")
+    with con:
+        con.execute("UPDATE daily_prices SET high=close, low=close WHERE date=?", [days[1]])
+        nt.record_candidates(con, [_row("9105", close=6.70)], days[0])
+        assert nt.positions(con, days[1]) == {}

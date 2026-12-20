@@ -13,7 +13,7 @@
 
 筆電由 Claude Code 負責需求與規劃，Codex 擔任 Developer，另一個獨立 Codex 對話在 debug worktree 擔任 Debugger；兩個 Codex 不共用對話，不以 Developer 自驗取代獨立驗證。各工具共用對應角色的規則與交接文件。
 
-1. **Claude Code 定義需求與規劃**：訪談 Cody、釐清目標與非目標、功能與 UI 行為、資料口徑、邊界案例及驗收條件；維護 `docs/superpowers/specs/` 的需求規格、`docs/superpowers/plans/` 的實作計畫，以及必要的領域詞彙／ADR。
+1. **Claude Code 定義需求與規劃**：訪談 Cody、釐清目標與非目標、功能與 UI 行為、資料口徑、邊界案例及驗收條件；維護 `docs/design/specs/` 的需求規格、`docs/design/plans/` 的實作計畫，以及必要的領域詞彙／ADR。
 2. **Cody 確認後才交接實作**：Claude Code 的交接需列出 spec／plan 路徑、已確認範圍、待決問題及驗收方式，記錄 Cody 的實際確認狀態。文件存在、原型驗過或代理說「通過」，都不等於需求已獲核准。
 3. **Codex 依核准規格實作**：先讀對應 spec／plan 與確認紀錄，再修改程式、補測試、修 bug、更新進度及技術交接。範圍內的程式組織與實作細節可自行處理，不必把每個 coding 步驟重新送規劃。
 4. **需求缺口交回 Claude Code**：新增需求、變更功能／UI 行為、資料定義、策略門檻、範圍或驗收條件時，Codex 整理問題、技術限制與選項，請 Claude Code 補定義並由 Cody 確認；不自行訪談定案、補造產品規格或把假設當核准。可先處理不依賴該決策的已核准工作。
@@ -24,6 +24,8 @@
 ---
 
 ## 專案結構
+
+2026-12-19 前的紀錄寫 `docs/superpowers/`，即現在的 `docs/design/`。
 
 ```
 tw-sector-tracker/
@@ -251,6 +253,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-17 | Cody 一直說首頁搜尋找不到、頁首大小不同，我用網站重現不出來：他是直接開電腦裡的 `file:///…/docs/index.html`，Chrome 不讓本機檔 fetch 資料檔（搜尋、結算條、個股籌碼都讀不到） | `test_header_search_explains_local_file_and_links_to_site`：本機開檔時搜尋框直接說明並連到網站同一頁；**Cody 回報重現不出來時，先問網址列整串網址** |
 | 12-18 | 週／月 K 的 MACD 只拿 1 年資料暖機，950 檔裡 59 檔 MACD 線正負號反了（6166 網頁 +0.60、正確 −1.48）。測試只比「網頁＝同一份 json 重算」，沒比「用長期資料算」 | `tests/test_stock_chips_data.py::test_week_month_carry_warmup_closes_for_macd`（json 帶 6 年暖機收盤）＋首頁測試「暖機＋週收盤」；**指標類數字要跟用完整歷史算的對答案** |
 | 12-18 | 興櫃測試 patch 了 `UNIVERSE_PATH`，但函式預設參數在定義時就綁死真路徑，測試寫進真的 `data/emerging_universe.csv`（在 master 跑會蓋掉興櫃清單）；上市櫃個股 json 清舊檔會把同資料夾的興櫃 json 刪光 | `tests/conftest.py` data/ 防護（測試改到 repo 的 data/ 整輪失敗，排程執行中只提醒）＋預設路徑改成呼叫時才讀；`test_publish_keeps_emerging_json_in_same_folder` |
+| 12-19 | 圖牆回測把持平 MA5 判成下彎，3R 等號漏記，盤中進場同棒觸雙線誤記未達 | `tests/test_wall_backtests.py`（均線換入移出價、開盤與最高價等號、同棒與隔夜持倉、CSV 未知值） |
+| 12-20 | 合筆電：筆電新測試 `read_text()` 沒給 encoding，Mac 過、桌電 cp950 讀中文 8 個失敗（12-18 合筆電也踩過同類） | `tests/test_source_hygiene.py::test_read_text_always_names_encoding`（全 repo `read_text()` 一律寫 encoding） |
 
 ---
 
@@ -328,7 +332,7 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 每週集保更新後（週五資料，通常週六晚上公布）就要出籌碼報告給 Cody，讓他週末能看。不用等他問。
 已自動化。**2026-12-06 起併進集保資料日（通常週五）那份每日報告的「本週籌碼」段落**（`main._build_weekly` →
 `export/weekly_chips_generator.weekly_section`），Telegram 跟那則每日報告合併成一則（最後加 2 行重點）；週一～四報告最下面連最新週報。
-`docs/weekly.html` 只剩轉址，`docs/weekly/` 舊版 6 份原封不動，由 `sync_weekly_links()` 在對應的報告補連結。規格見 `docs/superpowers/specs/2026-11-01-weekly-chips.md`。
+`docs/weekly.html` 只剩轉址，`docs/weekly/` 舊版 6 份原封不動，由 `sync_weekly_links()` 在對應的報告補連結。規格見 `docs/design/specs/2026-11-01-weekly-chips.md`。
 內容：加權、櫃買、台指期與三大法人台指期未平倉；融資維持率(估)的大盤與個股；大戶增加／減少最多各 10 檔、族群大戶增減、融資增減。
 融資維持率一律標明是估計值。報告要用 `shareholder` 最新資料日，先確認資料已到才出。
 
@@ -336,7 +340,7 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 
 找族群時搭配看籌碼：族群頁個股卡片有籌碼摘要，「完整籌碼 →」到 `chips.html#stock=代號`（大戶每週增減、融資融券、主族群比較、籌碼燈號）。
 資料是 `docs/stocks/<代號>.json`，`main._publish_stock_chips` 在收盤那輪與推薦發布那幾輪產生，資料日期沒變就不重寫。
-規格 `docs/superpowers/specs/2026-11-27-stock-chips.md`；燈號門檻在 `processors/stock_chips.py` 最上面，都沒回測，只能標「觀察用」。
+規格 `docs/design/specs/2026-11-27-stock-chips.md`；燈號門檻在 `processors/stock_chips.py` 最上面，都沒回測，只能標「觀察用」。
 
 ## 其他注意事項
 
@@ -352,7 +356,7 @@ python scripts/healthcheck.py --json --data-dir C:\Users\Cody\Desktop\tw-sector-
 1. 這份 `CLAUDE.md`（了解你的角色）
 2. `bug-reports.md`（有沒有待修的問題）
 3. `git log --oneline -5`（確認最近做了什麼）
-4. `docs/superpowers/specs/` 底下有沒有還沒對應 `docs/superpowers/plans/` 計畫的 spec（代表有已核准但還沒拆解成實作任務的設計，換平台/換機器接續工作時容易漏掉）
+4. `docs/design/specs/` 底下有沒有還沒對應 `docs/design/plans/` 計畫的 spec（代表有已核准但還沒拆解成實作任務的設計，換平台/換機器接續工作時容易漏掉）
 5. （桌電才做）`git fetch` → `git log --oneline dev..origin/laptop`：筆電有新東西就照「💻 筆電開發流程 → 回到桌電」審完合進來
 
 然後告訴 Cody：目前狀態是什麼、有沒有未完成的事。

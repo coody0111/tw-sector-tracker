@@ -14,6 +14,8 @@ bug-reports.md 寫下發現＋改法＋驗證結果，不能只改不留紀錄�
 
 ## 專案結構
 
+2026-12-19 前的紀錄寫 `docs/superpowers/`，即現在的 `docs/design/`。
+
 ```
 tw-sector-tracker-debug/
 ├── main.py

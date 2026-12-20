@@ -5,7 +5,7 @@
 ### 需求來源
 
 - Cody：需要 EPS、各種財報數字與月增／年增，並指定只使用上市／上櫃官方資料，不使用 FinMind。
-- Spec：`docs/superpowers/specs/2026-08-31-official-fundamentals-data-design.md`
+- Spec：`docs/design/specs/2026-08-31-official-fundamentals-data-design.md`
 
 ### 預計範圍
 
@@ -59,7 +59,7 @@
 （`screener/backtest.py`）驗證，資料更貼近實際使用情境。
 
 **進度：** spec 已寫好+commit：
-`docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md`。**尚未開始視覺/資訊架構
+`docs/design/specs/2026-08-25-chips-page-signal-audit-design.md`。**尚未開始視覺/資訊架構
 改版**，`ui-ux-pro-max` 還沒跑。
 
 **做了什麼：**
@@ -68,7 +68,7 @@
    讓 7 個 tab 有回測結果可查——族群層級訊號改用個股自己的 `price_cum_pct`(5日) +
    `foreign_streak`/`trust_streak` 做近似（回測需要買到具體個股，沒有可交易的族群標的）
 3. review 過回測框架核心機制（進出場時序/成本處理/漲停剔除/regime分段），確認無前瞻偏誤，
-   唯一 caveat 是「大盤基準」用的是等權平均而非真正 TAIEX（`docs/superpowers/plans/
+   唯一 caveat 是「大盤基準」用的是等權平均而非真正 TAIEX（`docs/design/plans/
    2026-07-14-backtest-framework.md` 記錄的刻意決定，非 bug）
 4. 「董監持股」查證後資料只有 3 個月頻快照，樣本不足，本次不勉強補回測
 
@@ -84,7 +84,7 @@ spec。
 ## 2026-08-25 首頁（index.html）版面/視覺重設 — brainstorming 完成，等 Cody review spec
 
 **進度：** `superpowers:brainstorming` 走完全程，spec 已寫好+commit：
-`docs/superpowers/specs/2026-08-24-index-homepage-redesign-design.md`（commit `4744d19`）。
+`docs/design/specs/2026-08-24-index-homepage-redesign-design.md`（commit `4744d19`）。
 **尚未開始實作**，`writing-plans` 也還沒跑。
 
 **定案的 6 項改動：**
@@ -106,7 +106,7 @@ spec。
 **順便撿到的舊帳：** 2026-07-23 遺留的兩項驗證欠款（熱區格鍵盤操作 Tab/Enter/Space、手機版
 responsive）已經寫進這次 spec 的測試策略，要求跟這次新排版一起補測，不是另開新欠款。
 
-**下一步：** 等 Cody review `docs/superpowers/specs/2026-08-24-index-homepage-redesign-design.md`，
+**下一步：** 等 Cody review `docs/design/specs/2026-08-24-index-homepage-redesign-design.md`，
 確認後續跑 `writing-plans` 拆成實作任務。
 
 ---
@@ -125,7 +125,7 @@ responsive）已經寫進這次 spec 的測試策略，要求跟這次新排版�
 
 **commit：** `5d1206f`
 
-**下一步：** Task 2-10 待接續（詳見 docs/superpowers/plans/2026-07-22-sector-overview-heatmap.md）
+**下一步：** Task 2-10 待接續（詳見 docs/design/plans/2026-07-22-sector-overview-heatmap.md）
 
 ---
 
@@ -648,7 +648,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 ## 2026-09-01：Index 桌面工作區精簡規格
 
 - 需求來源：Cody 與 Codex 的 grilling 設計訪談。
-- 新增 spec：`docs/superpowers/specs/2026-09-01-index-desktop-workspace-simplification-design.md`。
+- 新增 spec：`docs/design/specs/2026-09-01-index-desktop-workspace-simplification-design.md`。
 - 本次只整理規格，尚未依最終 spec 實作；`export/index_generator.py` 已存在訪談前的 WIP 版面修改，正式實作時需依新 spec 重新對照，不能把 WIP 視為已完成。
 - Index 主流程確定為：精簡 Header、目前市場、完整寬度巨量換手、族群 Top 10、三組研究摘要、原地展開全部族群、右側個股詳情抽屜。
 - 首頁移除轉折點、悄悄佈局、重複量能排行與長篇方法說明，但底層資料保留。
@@ -660,7 +660,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 
 ## 2026-09-01：Index 桌面工作區精簡實作
 
-- 使用者以「繼續」核准 `docs/superpowers/specs/2026-09-01-index-desktop-workspace-simplification-design.md` 進入實作。
+- 使用者以「繼續」核准 `docs/design/specs/2026-09-01-index-desktop-workspace-simplification-design.md` 進入實作。
 - 預計修改：`export/index_generator.py`、`tests/test_index_generator.py`，以及 `main.py` 的盤中／收盤模式透傳；不手動修改產生檔 `docs/index.html`。
 - 先移除訪談前 WIP 的 280px sticky 左欄，依 spec 改為市場現況 → 完整寬度巨量換手 → Top 10 → 三組研究摘要。
 - 主要風險：既有測試仍鎖定舊版 secondary-row 與 inline detail panel；JavaScript 的 XSS escaping、deep link、鍵盤操作及完整個股欄位不可退化。
@@ -679,7 +679,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 
 ## 2026-09-04：Oliver Kell 個人自選股 MVP
 
-- 依 `docs/superpowers/specs/2026-09-04-personal-watchlist-design.md` 實作個人自選股：scanner 只提供候選，使用者從首頁手動加入，資料以 `tw-sector-watchlist-v1` 存在瀏覽器 localStorage。
+- 依 `docs/design/specs/2026-09-04-personal-watchlist-design.md` 實作個人自選股：scanner 只提供候選，使用者從首頁手動加入，資料以 `tw-sector-watchlist-v1` 存在瀏覽器 localStorage。
 - 新增 `export/watchlist_generator.py` 與 `docs/watchlist.html` 產出流程；保留未知／暫無行情的自選股，顯示最新價格、漲跌、5/7/10/14 日報酬、法人淨買賣與 Oliver 欄位預留狀態。
 - `export/index_generator.py` 加入「＋自選／★ 已在自選」按鈕；`main.py::_push_html()` 納入 `docs/watchlist.html`。
 - 新增自選股 generator 測試，並更新 index generator 契約測試確認按鈕、localStorage key 與導覽連結存在。
@@ -689,14 +689,14 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 ## 2026-09-04：Oliver 週線／日線結構分析（開工）
 
 - 需求來源：使用者在自選股 MVP 後要求繼續實作 Oliver Kell 分析。
-- 開發依據：`docs/superpowers/specs/2026-09-04-oliver-structure-analysis-design.md`。
+- 開發依據：`docs/design/specs/2026-09-04-oliver-structure-analysis-design.md`。
 - 公開測試 seam：單股 point-in-time OHLCV → 完整分析 record；全市場 DB adapter → stock id map；watchlist generator → 安全呈現。
 - 來源概念與專案參數分離：10-week EMA、週線優先、daily price cycle、Pivotal Point 與風險語意來自講義框架；8%／15% extension、12% base、1.5× volume、8% defined-risk 均是待回測的專案參數。
 - 初步風險：目前 index sparkline 只有 11 日，不足週線判讀；本功能另讀約 90 個交易日，不改大頁面既有 payload。資料不足時必須輸出 unknown，不以短樣本硬猜。
 ## 2026-09-01 Index 第二輪視覺與個股 K 線調整（開工）
 
 - 需求來源：Cody 檢視 `python main.py` 產生並發布的新版 Index 後提出五項修正。
-- 開發依據：`docs/superpowers/specs/2026-09-01-index-desktop-workspace-simplification-design.md`。
+- 開發依據：`docs/design/specs/2026-09-01-index-desktop-workspace-simplification-design.md`。
 - 已確認範圍：
   1. 右側族群抽屜加寬至 `min(1180px, 80vw)`；個股文字改用無襯線，數字保留等寬。
   2. Top 10 卡片改用固定漲跌幅區間的紅／綠強度色階，不用當日相對最大值放大。
@@ -723,7 +723,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 # 2026-09-04：跨頁視覺系統拓展（開工）
 
 - 需求來源：使用者核准 grilling 訪談結論，將 index 視覺延伸至 chips、形態與逆轟頁。
-- 開發依據：`docs/superpowers/specs/2026-09-04-cross-page-visual-system-design.md`。
+- 開發依據：`docs/design/specs/2026-09-04-cross-page-visual-system-design.md`。
 - 預計範圍：共用 CSS／topbar／nav／card／badge／展開互動；chips 資金流向卡片；patterns compact card 與跳空 UI；momentum 頁面層級統一。
 - 明確保留：既有資料邏輯、逆轟權限與市場環境 banner、chips 證據分級、index 產物由 generator 生成。
 - 主要風險：三頁目前 generator 的 CSS 與 DOM 差異大；需避免抽共用樣式時破壞既有 tab、deep link、篩選與手機版行為。
@@ -749,7 +749,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 ## 2026-09-07：Oliver 大盤週線 Market Context（開工）
 
 - 需求來源：使用者確認繼續實作上一輪列出的剩餘項目，優先做大盤週線 Market Structure。
-- 開發依據：`docs/superpowers/specs/2026-09-07-oliver-market-context-design.md`。
+- 開發依據：`docs/design/specs/2026-09-07-oliver-market-context-design.md`。
 - 測試 seam：官方 FMTQIK 多月資料合併、TAIEX close history → point-in-time market context、market context → 個股 action gate、watchlist 呈現。
 - 現況：既有 `classify_market_regime()` 只有單日 TAIEX 漲跌與當日廣度，不等於 Oliver 週線 context；FMTQIK 未保存歷史，本輪先抓四個月份並 fail-soft，不混用電子股 universe 等權資料冒充 TAIEX。
 - 平行工作保護：worktree 仍有跨頁視覺系統未提交變更，本輪不修改／不 stage `ui_theme.py`、chips、momentum、patterns 相關檔案。
@@ -818,7 +818,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
   intraday/close這兩支模式全程只用logging寫檔沒有print到stdout，改用無視窗版本安全。
 
 ### 其他
-- `docs/superpowers/`清理：刪除3份已放棄/被取代的spec+plan（React前端重寫、逆轟策略頁v1）、
+- `docs/design/`清理：刪除3份已放棄/被取代的spec+plan（React前端重寫、逆轟策略頁v1）、
   27個被後續Wave1/2重設計繞過的舊`index-v1`~`v27` mockup。
 - `NEXT.md`（自稱「單一最新的接下來做什麼」但停在07-14嚴重過期）整份刪除，待辦追蹤統一
   用`debug-tasks.md`（append-only，從最下面找）。
@@ -837,7 +837,7 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 
 - Cody 要導入 Lauren Tan（poteto）的 agent 開發思維：能強制的就不要用講的，每次失敗都補強環境。
 - 起因：11/25 查 Pages 部署一直失敗，發現 repo 的 Pages 設定一直是 legacy，8/28 定的「內部文件不上網」
-  從沒生效（superpowers/、CONTEXT.md 都公開）；改走 Actions 時又漏了 reports/、weekly/，歷史切換 404。
+  從沒生效（design/、CONTEXT.md 都公開）；改走 Actions 時又漏了 reports/、weekly/，歷史切換 404。
 
 ### 完成內容
 
@@ -871,8 +871,8 @@ scrapers（twse / tpex / moneydj / finmind / chips）
 
 ### 完成內容
 
-- 規格 `docs/superpowers/specs/2026-11-27-stock-chips.md`、樣稿 `docs/superpowers/mockups/2026-11-30-stock-chips/`、
-  計畫 `docs/superpowers/plans/2026-11-30-stock-chips.md`；CONTEXT.md 加「個股籌碼」用語。
+- 規格 `docs/design/specs/2026-11-27-stock-chips.md`、樣稿 `docs/design/mockups/2026-11-30-stock-chips/`、
+  計畫 `docs/design/plans/2026-11-30-stock-chips.md`；CONTEXT.md 加「個股籌碼」用語。
 - `processors/stock_chips.py`（算法＋四個籌碼燈號）、`export/stock_chips_data.py`（docs/stocks/ JSON，資料日期沒變不重寫）、
   `main._publish_stock_chips`（收盤＋推薦發布）、`export/stock_chips_view.py`（chips.html#stock= 與卡片摘要共用 JS）。
 

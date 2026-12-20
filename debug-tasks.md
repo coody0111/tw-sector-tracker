@@ -9414,3 +9414,224 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請 Debugger 驗證
 - [ ] 全套 pytest
 - [ ] 失敗的股票不寫、成功的照寫
+## [2026-12-18] 筆電：B2 標籤改名
+
+### 改了什麼
+- 依待開發.md Q33 與第三批 spec §D，ab9dc370 將 export/platform_badge.py 形態頁與推薦卡共用標籤及說明改稱「創波段高帶量」。更新 screener/platform_breakout.py 的說明與缺資料警告、tests/test_platform_breakout.py 和 spec §D。保留內部檔名、函式名、CSS 類別與資料欄位，避免舊資料失效。
+- 盤點盤中及收盤形態、推薦發布，兩頁皆用同一標示。歷史研究比較題、決定紀錄、舊計畫、不同的 MA 平台型態及規則草稿不改。日報／週報存檔不含此卡。無改條件、排序、回測期間與 t、通知、資料及正式頁面。
+### 實際產出
+- 先更新測試，舊版 2 失敗／4 通過。改名後定向 26 通過，全套 1469 passed、1 skipped（Windows 專用探活）、3 既有警告。暫存 /private/tmp/tw-b2-q33-20261218/ 含 red.log、pytest.log、actual.log 與 proof/。
+- 沿用上輪 09/18 筆電真 DB 唯讀副本與官方事件、加權歷史，重產形態及推薦至暫存。形態 315 檔內 6668、3094 命中，共 4 張卡。推薦 6168、3094、2468 共 3 張。全數標示「創波段高帶量（可信，回測 20 日）」，展開含「創波段高帶量在 2020 年 7 月至 2026 年的回測中，20 日超額報酬按月群集 t 2.69。」兩頁舊名均 0 處。只替換上述兩段文字與更新時間後，與 3b 複驗產頁逐字相符。
+### 請 Debugger 驗證
+- [ ] 僅驗 Q33 改名，兩頁標籤、展開說明、未命中無標籤、條件與排序不變，含窄版。請只追加並提交自己的報告。B 圖牆技術分析不交驗。勿跑正式流程、研究回測或 push。
+
+## [2026-12-19] 筆電：圖牆兩套規則回測 C（逆風大、Kell）
+
+### 改了什麼
+- 56cc46fb，僅研究腳本、測試與技術分析補記。以 docs/superpowers/specs/2026-12-18-wall-backtest.md 為準，含 f6312f37 §1 漲跌停與 1f0f36cd §2 兩種變體。N-E2E3 僅去掉平台兩條，保留量與漲幅。未改事前登記、產品程式或圖牆。
+- research/wall_backtests/README.md 有試跑和桌電命令。筆電僅 --smoke，DB 僅 read_only=True，輸出 research/output/wall_backtests/ 下 wall_nifeng 與 wall_kell 各 md＋csv（忽略、不提交）。缺事件沿用庫內價，缺加權列未知。正式資料交桌電。
+
+### 實際產出
+- tests/test_wall_backtests.py 36 passed。初跑全套只遇 localhost bind 被沙箱擋住，核准後最新版全套 1505 passed、1 Windows skipped、3 既有警告。證據 /private/tmp/tw-wall-c-20261218/ 的 suite-final.log、latest.log、latest-audit.log、before.sha。唯讀 DB 與股票池 SHA-256 前後一致。
+- **筆電試跑，非結論**。行情 2025-01-02～2026-10-22。N0 共 11 組，主組 85 訊號／80 進場／78 已出場／75 筆可計 20 日。K0 共 8 組，主組 1979 訊號／1157 進場／1152 已出場／738 可計 20 日，7 筆鎖漲停取消、2 筆延後出場。19 組各維度加總、同檔無部位重疊、交易與固定窗欄位逐筆核算。
+- 抽算 1560 09/11 訊號低 744，09/14 開 775、低 740，停損 744。1303 08/05 樞紐 184、三日低 162，08/06 高 182 未觸，08/07 開 189、低 178.5，08/10 起防守移到 178.5，08/11 開 183、低 172.5，成交 178.5。
+- 日線限制已回寫分析檔。K0 主組有 22 筆同日盤中觸發又碰初始停損，試跑按觸停計且標 ambiguous。20 日以實際成交價至第 20 日收盤，減同進場日全池開盤至同期收盤均值。口徑交規劃方核對。2025-08-01 僅 2 檔，核對 pool_n 與資料尾端。
+
+### 請 Debugger 獨立驗證
+- [ ] 驗事前登記、主組與逐一變動、成交與訊號時間、首次與到期、鎖漲跌停與零量、訊號日漲停子群、同股部位、3R、分組後樣本與 grade、逐根手算。請另建暫存輸出與合成事件／加權行情，確認 DB 唯讀且無可寫重試。
+- [ ] 只驗 C，不跑正式回測、main.py、抓資料、產正式頁、排程、Telegram 或推送。只追加並提交你的 bug-reports.md，請回覆缺陷或驗證結果和報告 hash。
+
+## [2026-12-19] 筆電：圖牆回測 C-R1～R3 修後複驗
+
+### 改了什麼
+- 先快轉合入筆電報告 8d3cd518，修正 df388919。C-R1 逆風大完整均線窗用換入與移出收盤判斷方向，盤點同類 E3 三條上揚、排列和出場收盤與 MA5 的嚴格比較。C-R2 共用引擎的開盤／最高價對 3R 等號採同一浮點相對容差（8 倍 float64 epsilon）。C-R3 區分盤中才進場同棒觸雙線的未知順序，以及原持倉在開盤已停損的未達。後兩項只改 3R 觀察欄位及其彙總。
+- 先加 16 項回歸，含一檔上下、開盤與最高價恰等於 3R、盤中與隔夜、交易與 CSV 空白／unknown3r。補 Harness 對照表，Developer 本地 CLAUDE 同步。範圍只在研究回測、測試與對照表，既有報表重新試跑。沒有網頁或存檔要重產，沒改產品程式、事前登記、分組與分級門檻。
+
+### 實際產出
+- 筆電試跑，非結論。先原封跑 ma_red.py、red.py 兩輪，各 5 failed／7 passed。修後加原 controls.py 共 19 passed。repo 定向 52 passed，全套 1521 passed、1 Windows skipped、3 既有警告。證據 /private/tmp/tw-wall-cr-20261219.Bpj8t94U/ 內 red-1.log、red-2.log、fixed-original.log、suite.log、before/、out/、audit.log、replay.log 與 source.sha。Debugger 原證據、DB、股票池 SHA 一致。
+- N-E2E3 8105 06/23 MA5 持平，06/01 訊號對應交易由 06/24 提前出改成 07/02 開 21.20 出，移除 06/25 重複訊號的進場。此組進場／已出／20 日 n＝771／762／735。K-rev5 3481、N-E1E3 2337 的 hit3r 各 False → True，其他共同交易逐欄相同。19 組訊號數及兩類主表等級未變。N0 85／80／78／75，K0 1979／1157／1152／738。
+- Developer 用原 audit.py、replay.py 的逐位元副本對修後輸出核對 13,380 筆、189 子群，3R 差異 0，19 組重播差異 0。缺事件／加權、K0 比較池僅 1 檔的 41 筆及盤中先後不明限制保留。
+
+### 請 Debugger 複驗
+- [ ] 依 bug-reports.md:10169 重跑原案例及控制，核對修正版實際報表及前後差異。請以自己的暫存輸出獨立驗，留存原證據。只追加並提交 bug-reports.md，回覆結果與 hash。
+- [ ] 只跑筆電 --smoke，不寫真 DB、不跑桌電正式回測、main.py、產頁、抓資料、排程、Telegram 或 push。
+
+## [2026-12-19] 筆電：E ④ 剛轉強分級重算
+
+### 改了什麼
+- 規格 64a5ec2b 的 `docs/superpowers/specs/2026-12-19-turn-strong-grade.md`。實作 2658db2a，只含 `research/chips_backtests/grade_turn.py`、同目錄 README 和 `tests/test_grade_turn.py`。D 審查只是一份文件，本輪不混驗。
+- 沿用熱度 v2 的 `ignition_flags`、`_ignition_mask`、前瞻報酬及 `_load_features(DATA)`。訊號用還原行情，t+1 起算原始收盤的族群等權報酬，扣同日同期間全族群平均。從 2025-01-02 起需 25 個市場日暖機，沿用三期共同尾端留 20 日。資料缺事件表或沒有 11/24 時不產正式結果。
+- 名次 5／10 × 上漲家數 50%／60% × 成交值 1 億／5,000 萬／3,000 萬，共 12 組。成交值增幅 ≥30%。僅 N10／B60%／1 億、完整期間去重後 10 日為主分級。另列 5、20 日。各組含去重、原始及排除 2026-11-24 前後各 20 個交易日的兩種對照。先選訊號日，期間不刪行情，再依族群從上次保留日計數，t+10 不算、t+11 可重計。最後才按各期有效值交 `verdict.grade`，JSON 保留小數單位，無法計算寫 null。
+- 盤點範圍僅離線研究。未改熱度或推薦計算、盤中／收盤流程、網頁、存檔、排程或 Telegram，不需重產任何頁面。只用既有唯讀資料入口，不抓資料。
+
+### 實際產出
+- 筆電資料唯讀確認為 2025-01-02 至 2026-10-22 共 437 個市場日，沒有 `corporate_events.csv`，也無法覆蓋 11/24。依 Cody 交接只跑測試。未對筆電真資料跑分級、未在 repo 產生或提交 JSON。DB、股票池 SHA-256 驗前後相同。桌電依 README 以 `TW_DATA_DIR` 指定資料後執行，產出 `research/results/turn_strong_grade.json` 及 stdout Markdown，交 Claude Code 對照分級。沒有上線決定。
+- 合成測試 11/24 手算。甲族群前次排名 11，本次第 1，3/5 上漲，近 5 日成交值日均 6.5 億，前 20 日日均 5 億。12 個族群含低流動性比較組，甲觸發之後 10 日 +12%，其餘 11 個皆 0%，同日平均 +1%，超額 +11 個百分點。CLI 主設定 n=1、mean 約 0.11、t=null、「樣本太少」，排除版 n=0。僅驗計算，不是市場結論。
+- 新增 14 項，含原 v2、verdict、路徑等定向 60 passed。全套 1535 passed、1 Windows 專用 skipped、3 既有警告。證據 `/private/tmp/tw-grade-turn-20261219.4Yd0FhPI/` 內 targeted.log、suite.log、source.sha、fixture-report.md。隔離 CLI 的測試檔在 `targeted/test_script_markdown_and_json_0/research/results/turn_strong_grade.json`。
+
+### 請 Debugger 驗證
+- [ ] 對照 §5.3 和 E 事前登記，獨立手算一次觸發與 10 日超額，檢查缺值、完整窗、12 組交叉、去重邊界、排除區間及日期群集、三期分級與報表首行。
+- [ ] 限測試資料與暫存輸出。驗真實入口只用唯讀連線、鎖住時無可寫重試，正式結果路徑不被測試覆蓋。不要跑真資料分級、main.py、正式產頁、排程、Telegram 或 push。
+- [ ] 僅追加及提交自身 bug-reports.md，回覆結果與報告 hash。
+
+## [2026-12-19] 筆電：E-R1 剛轉強分級缺事件表修後複驗
+
+### 改了什麼
+- 報告 f6ba3f83 已合入。修正 b2d6ac6b。`research/chips_backtests/grade_turn.py` 經 `scripts/bt_sector_heat_v2._load_features` 傳入 `require_events=True`，由 `recommend/data.py` 的 `load_panel` 在實際讀事件表時傳回 FileNotFoundError。保留預檢、唯讀連線與成品原子替換。`tests/test_grade_turn.py` 補讀取瞬間失敗且路徑仍存在的回歸。
+- 盤點 `load_panel` 其他使用者，只有 E 開啟新參數，既有熱度回測、推薦端缺事件表預設行為不變。沒有改分級公式、策略、網站、存檔或發布路徑，無需重產頁面。請 Claude Code 另評估 f6ba3f83 的 Y1，共用 verdict 在 100 個相同 0.01 的合成樣本可能因浮點殘差誤列可信，這輪未動。
+
+### 實際產出
+- 新回歸及原封 lost_event.py 的 after_check 先紅，其餘兩控制綠。修後同一獨立腳本 3 passed，grade_turn／bt_sector_heat_v2／recommend_data 共 34 passed。全套 1536 passed，1 Windows 專用 skipped，3 既有警告。
+- 僅合成資料。複製原 cli_loss.py 與 market 到 `/private/tmp/tw-wall-c2-20261219.EvQZNrLs/e-r1/`，換用新版入口。正常 CLI exit 0，主設定 n=1、mean=0.124。「開啟瞬間移走」exit 1，stdout 空白，JSON 逐位元相同。見 cli_loss.log、cli-loss/ 與 suite.log。未跑筆電正式資料分級，無研究結果提交。
+
+### 請 Debugger 驗證
+- [ ] 原失敗與兩個控制、實際 CLI 讀取瞬間缺檔、無成功摘要與舊結果保留。測試資料確認唯讀無重試及其他使用者預設相容。僅驗 E-R1，不混驗 C2。
+- [ ] 僅使用暫存資料，勿動正式 DB、main.py、產頁、排程、Telegram 或 push。只追加及提交自己的 bug-reports.md，回覆結果與報告 hash。
+
+## [2026-12-19] 筆電：C2 圖牆回測三組對照
+
+### 改了什麼
+- 規格 0a1e4700 之 `docs/superpowers/specs/2026-12-18-wall-backtest.md` §1、§6，Cody Q34／Q35。實作 621b3708，直接父版 da85dcf1 是另案文件。只改 `research/wall_backtests/` 下 bt_wall、engine、rules_nifeng、reports、README、新增 nigong.py 及 `tests/test_wall_backtests.py`。E-R1 報告 0e720dee 已收，C2 獨立驗證。
+- 共登記 22 組。逆風大 14 組含原主設定與 10 組敏感度、N0-X12、NG-X3、NG-X12，Kell 8 組分開。三組對照都有可重建資料時分別跑 20 日超額及交易淨報酬的 verdict.grade，主設定不變。X3 同 N0，X12 依 12-09 收盤停損 6%、最高收盤回落 20%、60 根個股日線，當日收盤成交，鎖跌停順延。NG 兩組共享原始候選、逐組追蹤持倉，出場日優先。前 20 日流動性、固定 20 市場日比較池、漲跌停與成本依 §1。
+- 盤點現行收盤流程。讀同一份股票池、加權、daily_prices、institutional、margin。專用唯讀連線只註冊截至該日的暫存檢視，借用原觀察分函式。沿用市場分級、market_permission、全量 classify_sector_state、scan_momentum_health、scan_bullish_alignment_new_high 和 build_decision_table 取「進場候選」。未套顯示用前五。網站掃描用庫內原始價，正式成交和評分依 §1 用還原價。沒有改產品、逆轟頁、持倉紀錄、推薦、發布、歷史存檔或排程，不需重產網站。
+
+### 實際產出
+- 筆電 --smoke，非結論。行情 2025-01-02～2026-10-22，DB 與名單 SHA-256 前後相同。缺事件、加權歷史，季線未知，NG 0/437 日能重建。兩組明列「無法重建」，空白筆數不作 0 筆或分級。N0-X12 訊號 85、進場 77、已出 71、20 日可評 72。Kell 兩檔與舊版逐位元相同，逆風大原 11 組 2,369 列逐欄相同。
+- 手算 2324，2026-05-25 訊號，次日開高 35.95、低 32.80、收 33.60。35.95 × 0.94 = 33.793，按收盤 33.60 退出，毛 −6.536857%、淨 −7.121857%。逐筆對照 nigong_track._status，76/77 相符。跨 2025-08-01 個股缺價的 6 筆初版到期早一日，已補失敗測試並改按個股收盤列計數，餘下差異列於下段。
+- 隔離 6 股合成資料 127/127 日，三組各一筆。0000 在 2022-06-20 訊號、6/21 開 101，NG-X3 於 6/23 出 99，兩個 X12 初始停損 94.94 仍持有。三組均走雙分級，樣本太少。另驗 3R、60 日、門檻等號、跳空、未來資料隔離、缺日與鎖檔。定向 193 passed，含圖牆 68 項。全套 1552 passed、1 Windows 專用 skipped、3 既有警告。
+- 證據 `/private/tmp/tw-wall-c2-20261219.EvQZNrLs/` 的 baseline/、final/check.log、final/fixture.log、fixture-output/、targeted.log、final/suite.log、data.sha256。筆電輸出在已忽略的 research/output/wall_backtests/，未提交任何試跑結果。
+
+### 請 Claude Code 核對
+- §1 明訂以官方或估算漲停價檢查。9105 在 2026-05-22 收 6.70，05-25 四價皆 7.36，估算漲停為 7.37。回測依 §1 列成交，逆轟即時追蹤以四價相同且高於前收判買不到。請在桌電正式跑前核對原始報價、事件及 §6「同 nigong_track」與 §1 的差異，本次未擅加容差或改成只看四價。
+- NG 能按現存日終歷史重播，不能還原當年股票池、每次收盤執行時的籌碼到檔時刻及修訂前數值。未到齊的市場日明列，未用前值或放寬門檻。若要逐日重現當時實際網站，需歷史發布快照。正式數字仍待桌電補齊加權、事件與同日籌碼、確認口徑後執行。
+
+### 請 Debugger 驗證
+- [ ] 獨立手算三組，對照現行頁面決策、當日市場許可與全量觀察分、未來資料隔離、低樣本、缺檔缺日、無持倉寫入。檢查 §1 限價和上列差異。X3 三原則與停損、X12 實際個股 60 日及到期優先序、同日進出、回落、3R、鎖住與未平倉。
+- [ ] 核對 14＋8、雙分級、子群與舊組回歸。只用暫存測試資料與筆電唯讀 --smoke，不跑桌電正式、main.py、產頁、抓資料、排程、Telegram 或 push。僅追加及提交自己的 bug-reports.md，回覆結果與報告 hash。
+
+## [2026-12-19] 筆電：第四批網站修正
+
+### 版本、同類問題與發布流程盤點
+
+依 26556cbc 的 Q37～Q43，基線 ae6f4a78，實作 0e26ad83。只驗 F，不混驗另案 C2。未改策略、排序、股數公式或資料來源。正式網頁要由桌電產生器與 refresh_pages 更新，沒有提交頁面。
+
+| 編號 | 影響與覆蓋 | 存檔／其他路徑 |
+|---|---|---|
+| #01、09、20 | patterns_generator 盤中與收盤。研究總覽與獨立 META 的展開目標分開，原生按鈕，兩份明細跟交易所篩選及重計。摘要明示全市場。缺跳空欄位為 —，有接入且零命中才是 0 | 無日週存檔，未接入的掃描流程不補造事件 |
+| #03 | formatting 共用 Python、JS 收盤顯示，涵蓋首頁列表與彈窗、形態卡與 META、籌碼卡表、個股、自選、推薦、逆轟持有、日報、週表及舊 html_generator | 新產頁用原值。舊報告的靜態字串可能已截斷，無原精度可回推，未批量改寫。試算價與百分比仍用原精度 |
+| #04、06、08、18 | chips_generator 與 processors/performance。卡片及表格共用市場篩選，卡數與不重複檔數分列。融資背離以共同交易日、擴張以各檔實際行情和融資日。三大合計與外資＋投信占量分開，股數未滿張時用股，排序換回張。手機固定識別欄 | 日報買幾股表透過 report_styles 與 refresh 同步。chips_headline 目前未接入產頁。只取得已換算張數的來源不推算原股數 |
+| #07、10、11 | screener/database 回傳區間最新有效收盤日期，watchlist_generator 標註缺價與原始價截止日。index_generator 列鍵盤事件只接列本身，個股用原生 dialog、Tab 循環及關閉回焦 | 盤中、盤後共用，無報告存檔，未變更本機自選鍵 |
+| #02、15 | processors/stock_chips 新資料與 stock_chips_view 已發布的 v3 JSON 都依 key 顯示中性標題。股價對照用法人日、集保日標期別，adj_missing 明示原始價。首頁／自選以原始價標示。推薦 21 日屬還原價 | 第二張依 Q38 同時展示既有 summary.r10 與原 4 週明細，大戶仍按集保週期。未把 4 週數字改稱 10 日，未改 JSON 版本。比較表 4 週欄同步，量比不改成淨額 |
+| #12、13、16、17、19 | 形態標綜合分與真實雙條件、固定盈虧假設。個股與完整籌碼、推薦、逆轟標研究期間及未分級，董監三快照是當時樣本。test_visual_rules 掃九種產頁輸出 | 分點、創波段高帶量、熱度、崩跌週已附既有等級的照原流程。無新增回測，未回寫舊週報研究文字 |
+| #05、14 | report_generator 只產固定股數，推薦保留即時試算。report_dates、weekly_chips_generator 補日期和週報錨點，跨週末用次一交易日。heat_section 同時覆蓋兩版首頁及推薦發布 patch，以行情頁日期分開標出等權漲幅與熱度 | page_shell 冪等移除舊日報重算腳本。舊版預設本金與停損參數可核對就留當日股數，缺參數隱藏並註明。保留日期下拉、base、舊週報連結 |
+
+### 實際產出與限制
+
+- 開發端全套 1586 passed，1 Windows 專用 skipped，3 warnings（既有 escape、pandas）。Node 有執行。提交前刪兩檔尾空行後另跑 site_fixes 與 visual_rules 86 項通過。先鎖各項紅測試，另更新舊文字與格式斷言。定位 tests/test_site_fixes.py、test_visual_rules.py。暫存證據 `/private/tmp/tw-F-20261219.L31uh0wg/` 下 f-ready/suite.log、build.py、build.log、verified.sha、audit.json、check.log、check-net.json。
+- origin/master dd9b059e 唯讀 docs 副本。34 份 reports、最新 report.html 及 6 份 weekly 經 refresh 共 41 頁，失敗 0，第二次 0。舊日報 14 份共 41 列原股數逐列保留，全部符合當時 100 萬 × 1% ÷（收盤 × 6%），無須隱藏。12/04 的 3029 收 151.50，改本金 100 萬→1,000 萬仍 1,100 股。新日報相同收盤依現行估損 9% 算 733 股，停損仍 6%。另用推薦頁 fixture 驗即時 329→3,292。12/11 錨點為「本週籌碼（截至 2026-12-11）」。
+- 用 master STOCKS、CARD_META 及 1,041 檔 stocks JSON 重新餵首頁與自選產生器，兩模式共用 12/18 快照，12/17 熱度日期為錯期測例。2330 原始價 10 日 −5.97%，籌碼還原價 −5.7%（r10 −5.66%）。5371 顯示「原始價 · 最後行情日 8/21」及 10 日 +0.60%。個股讀正式舊 JSON。完整籌碼與形態使用筆電 10/22 DB 隔離副本，2,301 筆法人、1,036 筆集保、242 筆形態。混合融資日期、失參數舊檔與跨日案例另用 fixture。筆電 DB／名單雜湊不變。
+- 隔離 Chrome 390／1440 合計 87 項，0 失敗，0 Runtime 例外。停用外網及 favicon，K 線用本機快取 library。390 法人表內捲 391px、日報 166px 後股票欄仍在左側。截圖根目錄 `/private/tmp/tw-F-20261219.L31uh0wg/shots/`，兩尺寸檔名如 daily-390.png、daily-1440.png、stock-390.png、watch-390.png、institutions-390.png、patterns-overview-390.png、index-1440.png、intraday-1440.png。
+- **請 Claude Code 排桌電補等級**。形態 2026H1 的 D+3／5／10 與固定盈虧假設，2026-08-25 稽核的法人同步、越跌越買、外資偷偷買、族群法人、外資、投信、融資避險、大戶，董監 2026 年 5～7 月三期，個股 45 週大戶單週增減，推薦的停損估損／成績單基準、族群連漲、21 日前二十分組。逆轟兩種出場比較交 C2，仍待桌電。未捏造研究起訖日或回填等級。舊靜態報表缺原價精度、無法還原的內容請另決定。
+
+### 請筆電 Debugger 獨立驗證
+
+- [ ] 請依 12-19 缺陷審查及 Q37～43 驗 20 項。優先檢查鍵盤 Enter／Space／Tab／Escape 回焦、兩處 META、篩選計數、價格精度、零與未接入、跨日口徑、兩尺寸橫捲、股與張排序、各研究文字含舊 JSON。
+- [ ] 新舊日報、變更本金、缺參數、日期選單、週報錨點、熱度 patch 和重複 refresh。只在 tmp 讀副本。桌電 Debugger 要再驗正式資料、盤中／收盤／推薦發布、存檔刷新、全 docs 頁首及實際日期。筆電不宣稱正式發布、排程、實機／Safari 或桌電通過。只追加並提交自己的 bug-reports.md，不推送。
+
+## [2026-12-19] 筆電：第四批網站修正 F-R1 複驗
+
+### 改了什麼
+- 請先複驗本項。原報告 844a006a，bug-reports.md:10238。只看 1c6e00db、6026f5dc 的 export/page_shell.py 與 tests/test_site_fixes.py。先拆開舊本金讀取與改寫股數兩段，再獨立核對當日試算依據。已有固定本金及停損註記則保留。辨識不到當日參數或舊比例不符時，整張表股數改 —，提示跟在表格捲動區後方。
+- 更正首輪交接。dd9b059e 的 1,041 份個股 JSON 經逐檔核對是 v4，v3 缺事件是相容測例。首輪完整瀏覽器結果見 first-check.log、first-net.json 及 audit.json，這次 check.log 是日報專測。
+
+### 實際產出
+- 證據 `/private/tmp/tw-F-20261219.L31uh0wg/`。原獨立 test_freeze_independent.py 先 2 失敗／4 通過，修後 6 過。repo 舊檔測試先 4 敗／3 過。追加提示位置紅測後共 7 過。見 recheck/red.log、inline-red.log、inline-green.log。dd9b059e 日週報 41 頁 refresh 與 F 首輪結果逐位元一致，再跑 0。
+- Chrome 390、1440，兩種本金 × 六種檔案，共 24 組通過。12/04 缺兩者的 5 列全是 —，股數表下有「舊存檔缺當日本金或試算參數，無法還原股數」。加空格的 JS 變體保留 1,100 股，固定新版 733 股。日期下拉可載入，多次刷新結果不變。第一次將無 base 的新日報放入 reports 子目錄造成選單只有 1 筆，改按原輸出位置在根目錄完整重跑。最終無 HTTP 失敗或 Runtime 例外，外部樣式與 favicon 刻意攔截。見 recheck/visual.json、shots/f-r1-missing_both-390.png 及 shots/f-r1-spaced_js-1440.png。
+- 另案 0f0ab02f 只修 tests/test_morning_brief.py。Claude Code 的 f43ee7fa 新增多筆 12 月待辦，舊測試用 1/1 單換行分隔內容比 1/4 晨報，既有逾期天數和段落自然不同。保留 1/1 內容驗收，改以 1/4 當日的多段全文核對 1/4 模擬。未改 due.csv 或發送程式。連同下項最終全套 1,603 passed，1 Windows 專用 skipped，3 既有 warnings，見 recheck/final/suite.log。
+
+### 請 Debugger 驗證
+- [ ] 先獨立重跑 F-R1 原 6 項、參數缺漏／比例控制、一頁二次刷新、新舊日報與下拉。確認提示在表格附近。桌電收進仍須驗全站存檔 refresh、實際產頁及頁首版本。另單列晨報測試，僅 mock，無實發。
+
+## [2026-12-19] 筆電：C2-R1 兩組 X12 等號複驗
+
+### 改了什麼
+- 待上項驗完再驗本項，結果分開。基線 1c6e00db → 710b84d8，原報告 ae6f4a78，bug-reports.md:10221。只改 research/wall_backtests/engine.py 和 tests/test_wall_backtests.py。N0-X12 與 NG-X12 共用收盤 ≤ 門檻判斷，沿用 3R 的 8 倍浮點 epsilon 相對尾差；先停損，後回落，再到期。未調參、未改 NG 候選、鎖跌停順延、X3、Kell、網站或正式流程。
+- **請 Claude Code 核對**。原網站 recommend/nigong_track.py 的 6%／20% 乘積也可能有同樣尾差，本批授權僅研究端。是否另案修正請 Cody 決定。9105 估算 7.37 與 7.36 四價簡判仍待桌電依正式事件檔核實，未變更 §1。
+
+### 實際產出
+- `/private/tmp/tw-F-20261219.L31uh0wg/c2-r1/`。原 threshold.py 未改及新測各 4 敗／8 過，修後各 12 過（red-scoped.log、green.log）。門檻與前後一分另以整數乘法比對 600,000 次相符。原合成 end2end DB 唯讀 → 真實 load_market／run → CSV，兩組 7000 均 06/20 收 9.40 停損，7200 均 06/27 收 7.36 回落。各 6 筆進場、20 日各 6，交易 n 依序 3、4。其餘 179 列及 Kell 兩檔不變，見 verify.log、new/。
+- 筆電試跑，非結論。--smoke 導向獨立暫存輸出，四份報表與修前逐位元一致。資料缺加權與事件，不宣稱 NG 已用正式資料驗過。輸入檔雜湊不變。晨報＋圖牆定向 101 項通過。兩案共用同一份最終全套結果。
+
+### 請 Debugger 驗證
+- [ ] 重跑原邊界及合成全鏈，包含 6%／20% 上下、等號、20 日 n、出場優先順序、鎖跌停及舊組回歸。僅 tmp、唯讀及 --smoke。兩案分開報告，只提交 bug-reports.md。未核准推送、網站調整、正式回測、正式產頁或排程。
+
+## [2026-12-20] 筆電：第四批 F-R1 方法鏈換行補例
+
+### 改了什麼
+- 對應 c1184bab 的 bug-reports.md:10254，僅驗 4748ffa2。export/page_shell.py 辨識舊報表讀本金和重算股數時容許 JS 方法鏈的空格、換行與呼叫括號前空白。原核對本金、停損和試算比例規則不變。tests/test_site_fixes.py 多四例，含無註記控制，檢查沒有殘留 cap 重算。
+- C2-R1 依同一報告結案。網站狀態等號與 9105 查核另案。G 的部署測試與檢查腳本在 Developer 工作區準備中，未納入本提交。
+
+### 實際產出
+- 證據 `/private/tmp/tw-rename-G-20261219.R1cdetXL/F/`。複製上輪 wrap.py 和 12/04 舊日報到新目錄，修前 space／line 都拋 ReferenceError，五列都是 —。修後三種排版在 100 萬／1,000 萬仍固定首列 1,100，逐列為 1,100、594、411、1,243、2,228。Chrome 390／1440 原腳本前後 12 組皆顯示這五列，日期下拉載入 34 日，0 Runtime 例外、0 HTTP 錯誤，隔離設定阻擋外部樣式。見 red-wrap.log、wrap.log、wrap-browser.json、wrap-net.json。
+- 41 頁刷新與 c1184bab 逐位元相同，第二次刷新 0（compare.log）。新增案例先 4 敗，修後 site_fixes 與 page_shell 共 41 過。全套含準備中的 G 部署測試 1,608 過、Windows 專用 1 略過、3 警告（suite.log）。未改正式網頁。
+
+### 請 Debugger 驗證
+- [ ] 僅複驗第四批 #05。請原封重跑方法鏈空格及換行兩個紅例與原版控制、雙寬度、日期下拉、無註記與重複刷新。舊資料只在暫存副本驗，桌電仍需重產及檢查正式存檔頁首。
+
+## [2026-12-20] 筆電：G 規劃資料夾改名
+
+### 改了什麼
+- 只驗 784bf9af → d072e0a9。依 `docs/design/specs/2026-12-19-rename-design-folder.md`（Q44、Q45）搬移 50 份規格、34 份計畫、19 個原型相關檔案，調整程式註解、研究、規格、計畫、工作流程與角色文件引用。兩份 CLAUDE 範本均補舊路徑對照。Developer 本地 CLAUDE.md 已同步，未覆蓋 Debugger 本地角色檔。兩份追加式紀錄原文未改。
+- 收到 G 時 C2 已實作並交驗，保留已完成的提交順序。C2-R1 及 F #05 補例均已在搬移前複驗通過。後續形態掃描回測規格改讀 `docs/design/specs/2026-12-18-wall-backtest.md`，檔案內容不變。
+- **桌電收進時若桌電在 `docs/superpowers/` 新增了檔案，合併後要搬到 `docs/design/`。** 請核對相應路徑與連結，保留既有紀錄。
+
+### 實際產出
+- 103 個檔案均由 Git 辨識為改名。以 /usr/bin/grep -rn 掃追蹤檔，排除兩份追加式紀錄及兩份範本對照行後，舊路徑 0 處。30 份 Python 檔排除說明文字後語法樹相同，另有部署檢查及其測試。研究 README 的兩個連結皆可讀。逐一對照搬移前後規劃檔名引用，原先有 12 處指向 6 個已不在工作樹的歷史檔名，沒有新增缺檔，未自行改指其他版本。
+- 從工作流程原樣取出 Prepare public site，在新暫存目錄前後打包，1,096 個檔案的相對路徑與 SHA-256 全同，兩次檢查皆通過。分開注入 `design/specs/a.md`、`design/mockups/preview.html`、`design/mockups/data.json`，各自退出 1 且列出對應檔名。舊檢查誤放 HTML 和 JSON 的測試先失敗，修後部署定向 13 過。全套 1,608 過、1 項 Windows 專用略過、3 警告。證據 `/private/tmp/tw-rename-G-20261219.R1cdetXL/` 內的 red.log、green.log、grep.log、pack-before.log、pack-after.log、suite.log。未部署或推送。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 僅驗路徑、Pages 白名單及測試。確認 103 檔對應、舊紀錄與角色對照、研究引用及 C2 新路徑。以暫存打包排除內部文件，額外放入原型和規格確認部署檢查會擋。無須重跑 F、C2、正式流程或部署。
+
+## [2026-12-20] 筆電：C2-R1 網站等號與漲停判定差異
+
+### 改了什麼
+- F、G 已結案。基線 8d57e6ba → 0343c371（7 檔）。Claude Code 追加核准網站修正，接續上輪研究等號複驗。依 `docs/design/specs/2026-12-18-wall-backtest.md` §1、§6 與本次口徑，網站 recommend/nigong_track.py 與研究兩組 X12 共用含等號判斷，僅吸收 8 倍浮點 epsilon 的相對尾差。順序維持停損、回落、到期。網站四價簡判、名單與策略數值不動。
+- 研究 bt_wall.py 漲停先用有效官方 limit_up，否則用原始前收 × 1.10 按跳動單位向下取整。舊版在有事件但無有效官方價時會先用 base／ref，這次按交接改用前收。跌停原樣。原始行情先比較，還原價不參與鎖漲停判斷。逆風大各組實際試買時記差異，含研究鎖住取消者，持倉中不重計。reports.py 在 CSV summary 列 limit_mismatches、逐組 kind=limit_mismatch 明細，Markdown 同股號、訊號日、試買日跨組合併另列各組數，無法重建留空。Kell 不做網站四價對照。
+- 影響盤中與盤後逆轟頁讀取的 positions，桌電須驗實際產頁與後續收盤流程。既有 HTML 不由 refresh_pages 回算，舊日週報與其他存檔無變更。未調整 scorecard、正式 DB、排程或通知。
+
+### 實際產出
+- 證據 `/private/tmp/c2-limit-20261220.OEcAqwFS/`。網站先 3 敗，含第 60 天同時觸發。原 threshold.py 12/12，兩組進 10 收 9.40 均停損，最高收 9.20 收到 7.36 均回落，網站同日出場。官價缺漏、明細與分組計數先紅後綠。定向 106 過，全套 1,622 過、1 Windows 專用略過、3 既有警告。見 web-red、limit-red、report-red、count-red、threshold.log、target-final.log、suite.log。
+- 筆電試跑，非結論。上輪筆電資料副本 --smoke 唯讀連線一次，缺事件及加權，NG 0/437 日無法重建。N0 與 N0-X12 各 1 筆差異，均為 9105 訊號 05/22、試買 05/25（前收 6.70，估 7.37，原始四價 7.36，研究未鎖、網站鎖）。所有可重建組別共 23 組別明細，跨組去重 12 筆。桌電仍須核對真實事件與加權再正式回測，未假定官方價。見 out/wall_nifeng.md、CSV、smoke-final.log。
+- 複製上輪已建好的 end2end 暫存 DB 與 tx.csv，唯讀重跑。7000、7200 兩組均各自停損、回落，N0-X12 與 NG-X12 的 trade_n 仍為 3、4，20 日各 6。合成 211 列與試跑 2,459 列原欄位逐值相同，Kell CSV 均逐位元不變，兩套輸入雜湊相同。見 check.log、before。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 原等號與 ±0.01 控制、同日優先、鎖跌停順延、網站 positions 和四價簡判不變。另驗官方價與估算、事件缺值有 base、兩種方向差異、持倉去重與取消訂單、NG 缺資料和合成可重建、CSV 與 Markdown 筆數日期、原評分及 Kell。只用暫存副本，筆電僅 --smoke。
+
+## [2026-12-20] 合筆電：origin/laptop 3eb50f95（第四批網站修正、圖牆回測 C／C2、剛轉強分級 E、規劃資料夾改名 G 等）
+
+### 改了什麼
+- 在 dev `git merge origin/laptop`（3eb50f95）。先審：沒動 `docs/*.html`、`.env`、`data/`、排程；12 則「筆電：」交接在 bug-reports 都有筆電 Debugger 最終 ✅（C、E、C2、F 首驗 🔴，修後複驗 ✅）
+- 衝突（手動解）：
+  - `bug-reports.md`／`debug-tasks.md`／`待開發.md`／`CLAUDE-developer.md` 表格：兩段都留
+  - `export/stock_chips_view.py` 標題：筆電的 `fmtPrice` ＋桌電的「＋自選」按鈕
+  - `export/watchlist_generator.py` 卡片：桌電的 K 線圖、籌碼摘要、`data-market` ＋筆電的 `fmtPrice`、「原始價 · 截至 M/D」（興櫃改寫「成交均價 · 截至」）；`PRICE_JS` 已含在 `CHIPS_RENDER_JS`，拿掉重複那份
+  - 桌電 12-18 新的 spec／plan（MACD、自選圖、興櫃）跟著 G 搬到 `docs/design/`；程式註解的 `docs/superpowers/` 改 `docs/design/`
+- 合併後全套 pytest：`tests/test_wall_backtests.py` 8 個失敗（筆電新測試 `read_text()` 沒給 encoding，桌電 cp950 讀中文失敗）→ 全 repo 12 處 `read_text()` 補 `encoding="utf-8"`；
+  新增 `tests/test_source_hygiene.py::test_read_text_always_names_encoding`；CLAUDE-developer.md 加 12-20 列
+
+### 資料來源相關
+- 筆電改到資料相關：`processors/performance.py`（加 `price_date`）、`screener/database.get_rolling_returns`（回傳多一個 `last_price_date` 鍵）、`recommend/data.load_panel(require_events=)`、`recommend/nigong_track`（出場含等號）。上市／上櫃來源沒改
+- **請特別看**：`get_rolling_returns` 每檔 dict 多了 `last_price_date` 字串鍵，有沒有呼叫端用迴圈把所有鍵當期數／數字處理
+
+### 請 Debugger 驗證（桌電要驗：有衝突、改到 tests／資料相關程式，筆電 data/ 是另一份）
+- [ ] 全套 pytest（我這邊 1684 passed, 1 skipped）
+- [ ] 用桌電真 DB：首頁、籌碼頁、自選頁、推薦頁、形態頁、逆轟頁產得出來、數字合理（`get_rolling_returns` 新鍵沒弄壞近 N 日）
+- [ ] 興櫃（12-18～12-19 上線的）沒被合併弄壞：搜尋、個股頁、自選卡、Telegram
+- [ ] `.github/workflows/pages.yml`、`scripts/check_pages_site.py` 改動（G：規劃資料夾不上網站）
+
+### 實際產出（scratchpad，讀 master 真 DB／線上 json，只讀）
+- 無頭 Chrome（合併後 dev 程式）：
+  - 籌碼頁 `#stock=2330`：「台積電 2330 · 上市 2,125 ▲ +1.67%」＋「★ 已在自選」；主族群、行情／法人／融資／集保日期都 2026-12-18
+  - 籌碼頁 `#stock=4573`：「高明鐵 4573 · 興櫃 353.06 ▲ +0.98%」＋「★ 已在自選」，均價 2026-12-18、集保 2026-12-18
+  - 自選頁 4573 卡：353.06 +0.98%、「成交均價 · 截至 12/18」、近5／7／10／14 日 +4.96／+3.76／−10.40／−4.64%、均價圖 MACD `-30.81 / -36.11 / 5.29`、籌碼摘要「興櫃沒有法人、融資資料」大戶 44.86%
+  - 自選頁 2330 卡：K 線＋MACD `-55.06 / -53.07 / -2.00`、大戶／外資／投信／融資摘要正常（價格「—」是我測試只餵一列行情，不是程式問題）

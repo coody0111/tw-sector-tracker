@@ -407,3 +407,24 @@ def test_heat_text_contrast_at_maximum_tint(homepage):
     for direction, foreground in (('up', gain), ('down', palette['down'])):
         background = blend(palette[direction], palette['surface'], tint)
         assert (luminance(foreground) + .05) / (luminance(background) + .05) >= 4.5
+
+def test_research_language_on_every_page(page):
+    banned = r"已驗證|表現(?:相對|也)?最[好差]|長期正期望|沒有預測力|參考價值較高"
+    assert not re.findall(banned, page)
+
+
+def test_old_stock_payload_uses_current_comparison_names_and_basis():
+    _run_chip_view_js(r"""
+const p = {signals:['price_up_inst_sell','price_up_holder_down','margin_chase','holder_accumulate']
+    .map(key=>({key,name:'舊名',detail:'原數字'})),summary:{r10:-5.66},
+    asof:{inst:'2026-12-17',price:'2026-12-18',holder:'2026-12-11'}};
+const html = _skvSignals(p);
+for (const label of ['10 日股價 vs 法人淨額','10 日股價 vs 大戶占比','融資佔比百分位','4 週大戶占比變化',
+                     '還原價','2026-12-17','2026-12-11','−5.7%']) assert.ok(html.includes(label),label);
+assert.equal(html.match(/原數字/g).length,4);
+assert.doesNotMatch(html,/舊名/);
+const fallback = _skvSignals({...p,adj_missing:true});
+assert.match(fallback,/原始價/);
+assert.doesNotMatch(fallback,/還原價/);
+assert.ok(_SKV_COLS.some(([k,v])=>k==='w4' && v==='4 週大戶占比變化'));
+""")

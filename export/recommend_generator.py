@@ -1,10 +1,12 @@
-"""個股推薦頁 docs/recommend.html（規格 §10、設計稿 docs/superpowers/mockups/recommend-page.html）。
+"""個股推薦頁 docs/recommend.html（規格 §10、設計稿 docs/design/mockups/recommend-page.html）。
 
 輸入是 recommend.daily.run_daily 的 payload；股數／停損用頁面上的總資金在瀏覽器算（只存 localStorage），
 伺服器端先用預設 100 萬算好一份，沒有 JS 也看得到。"""
 from html import escape
+from export.formatting import format_price as _price
 from pathlib import Path
 
+from export.report_dates import dated_copy
 from export.platform_badge import platform_badge
 from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
@@ -25,16 +27,6 @@ TYPE_LABELS = {"整理": ("整理型", "box"), "續攻": ("續攻型", "run")}
 
 def _e(v) -> str:
     return escape("" if v is None else str(v))
-
-
-def _price(v) -> str:
-    if v is None:
-        return "—"
-    v = float(v)
-    if v >= 1000:
-        return f"{v:,.0f}"
-    s = f"{v:.2f}".rstrip("0")
-    return s + "0" if s.endswith(".") else s          # 595 → 595.0、337.5、317.25
 
 
 def _signed(v, suffix: str = "%", nd: int = 1) -> str:
@@ -101,7 +93,7 @@ def _capital() -> str:
         f'{DEFAULT_CAPITAL * RISK:,.0f}</b> 元</span><span>停損 <b class="num">{STOP:.0%}</b></span>'
         f'<span>出場：最高收盤回落 <b class="num">{TRAIL:.0%}</b>，最多 {MAX_HOLD} 天</span></div>'
         '<span class="capital-hint" id="capital-hint">只存在你的瀏覽器，不會上傳。股數以收盤價估算，'
-        f'停損請用實際買進價 × {1 - STOP:.2f}。停損看收盤，常一天跌過 {STOP:.0%}，回測停損平均虧約 {SIZE_LOSS:.0%}，'
+        f'停損請用實際買進價 × {1 - STOP:.2f}。停損看收盤，常一天跌過 {STOP:.0%}，回測（2025-01～2026-12，未分級）停損平均虧約 {SIZE_LOSS:.0%}，'
         '股數照這個算。</span></div></div>'
     )
 
@@ -180,7 +172,7 @@ def _streak_row(r: dict) -> str:
 def _streak_section(rows: list) -> str:
     head = ('<div class="sec-head"><h2 id="streak-h">族群連漲觀察</h2>'
             f'<span class="count">{len(rows)} 檔</span><span class="hint">族群（等權）連續收漲 ≥ 3 天，成員今天收漲、量 ≥ 前 20 日均量 1.5 倍。'
-            '只是觀察，不是推薦、不記成績單。回測（2025 起，加權在季線上的日子）：之後 20 日平均 +5.8%，'
+            '只是觀察，不是推薦、不記成績單。回測（2025 起，加權在季線上的日子，未分級）：之後 20 日平均 +5.8%，'
             '股票池平均 +3.2%、只看帶量上漲 +4.6%；季線下沒有穩定優勢</span></div>')
     if not rows:
         return f'<section aria-labelledby="streak-h">{head}<div class="ui-empty">今天沒有族群連漲 3 天以上又帶量上漲的股票。</div></section>'
@@ -305,8 +297,8 @@ def _sector_row(i: int, r: dict) -> str:
 def _leaders_section(lead: dict) -> str:
     lead = lead or {}
     sectors, stocks = lead.get("sectors") or [], lead.get("stocks") or []
-    head = ('<div class="sec-head"><h2 id="lead-h">近 21 天最強</h2><span class="hint">漲幅排行；標「拉回中」的是離 21 日高點'
-            '已跌 10% 以上（族群 8%）。回測：前 20 名裡拉回中之後 20 天平均 +7.9%，上攻中 +5.4%，整理中 +1.8%</span></div>')
+    head = ('<div class="sec-head"><h2 id="lead-h">近 21 天最強</h2><span class="hint">漲幅排行採還原價。標「拉回中」的是離 21 日高點'
+            '已跌 10% 以上（族群 8%）。回測（2025-01～2026-10，未分級）前 20 名裡拉回中之後 20 日平均 +7.9%，上攻中 +5.4%，整理中 +1.8%</span></div>')
     if not stocks and not sectors:
         return f'<section aria-labelledby="lead-h">{head}<div class="ui-empty">資料不足 22 個交易日。</div></section>'
     sec_rows = "".join(_sector_row(i, r) for i, r in enumerate(sectors))
@@ -425,12 +417,12 @@ def _detail_table(rows: list) -> str:
 
 def _score_section(summary: dict, rows: list) -> str:
     head = ('<div class="sec-head"><h2 id="score-h">推薦成績單</h2><span class="hint">每筆推薦依規則追蹤到出場'
-            f'（停損 {STOP:.0%}、回落 {TRAIL:.0%}、{MAX_HOLD} 天），跟回測並列</span></div>')
+            f'（停損 {STOP:.0%}、回落 {TRAIL:.0%}、{MAX_HOLD} 天），跟回測（2025-01～2026-12，未分級）並列</span></div>')
     s = summary or {}
     if not s.get("n") and not s.get("open_n") and not rows:
         return f'<section aria-labelledby="score-h">{head}<div class="ui-empty">還沒有推薦紀錄。</div></section>'
     note = ('<p class="score-note">已出場滿 20 筆才比較高低。實際明顯比回測差時，要回頭檢查規則是否過度擬合，'
-            '或市場是否改變。回測：官方行情 2025-01 起。</p>')
+            '或市場是否改變。回測採官方行情（2025-01～2026-12，未分級）。</p>')
     return f'<section aria-labelledby="score-h">{head}{_score_tiles(s)}{note}{_score_tables(s)}{_detail_table(rows)}</section>'
 
 
@@ -592,7 +584,7 @@ def render(payload: dict) -> str:
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>個股推薦 {_e(p.get("trade_date"))}</title><style>{SHARED_CSS}{PAGE_CSS}</style></head><body>'
         f'{render_topbar("個股推薦", "recommend.html", p.get("trade_date"))}'
-        f'<main class="ui-main">{body}</main><script>{js}</script></body></html>'
+        f'<main class="ui-main">{dated_copy(body, p.get("trade_date"))}</main><script>{js}</script></body></html>'
     )
 
 

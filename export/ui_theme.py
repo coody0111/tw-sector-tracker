@@ -394,7 +394,7 @@ def format_data_date(data_date, generated_at: datetime | None = None, note: str 
 
 
 # 頁首版本含共用樣式、報告樣式、頁首 script 與導覽，寫在 <header data-ui>。改了任何一樣，舊頁面的版本就對不上：
-# 頁首結算日細列（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）：
+# 頁首結算日細列（2026-12-16 Cody，規格 docs/design/specs/2026-12-16-settlement-calendar.md）：
 # 讀 settlement.json、用瀏覽器當下的台北日期挑每類最近一個；不寫死在 HTML，歷史存檔也不會顯示過期日期。
 _SETTLE_JS = r"""
 (function(){var b=document.querySelector('.ui-settle');if(!b||!window.fetch||!window.Intl)return;

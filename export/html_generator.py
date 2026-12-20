@@ -1,6 +1,7 @@
 import json
 import pandas as pd
 from html import escape as _html_escape
+from export.formatting import format_price as _fmt_price
 from pathlib import Path
 from datetime import date
 from config import classify_sector, SECTOR_GROUPS
@@ -129,12 +130,6 @@ def _bar(up: int, down: int, flat: int) -> str:
         f'<span style="display:inline-block;height:6px;width:{w_dn}px;background:#009933;vertical-align:middle"></span>'
         f'<span style="display:inline-block;height:6px;width:{w_fl}px;background:#1e293b;border-radius:0 2px 2px 0;vertical-align:middle"></span>'
     )
-
-
-def _fmt_price(val: float) -> str:
-    if val >= 100 and val == int(val):
-        return f"{int(val):,}"
-    return f"{val:.2f}"
 
 
 def _weekly_pct(spark: list) -> float:
@@ -880,7 +875,7 @@ def _vol_turnover_section(signals: list) -> str:
 
 # 五級大盤方向 → 顯示樣式 + 對應筆記操作提示（逆轟動能派學習筆記章節）。
 # 提示文字 hard-code 在此（跟著 git 走），因為來源 notes/ 是 gitignored、不會發布到
-# 產出頁那台。設計文件：docs/superpowers/specs/2026-07-09-market-regime-dashboard-design.md
+# 產出頁那台。設計文件：docs/design/specs/2026-07-09-market-regime-dashboard-design.md
 _REGIME_TIERS = {
     "大漲": {"emoji": "🚀", "color": "#ff2d2d",
              "tip": "漲時加碼，找主流族群最強一檔追（可追漲停）。"},
@@ -1438,7 +1433,7 @@ def generate(
       document.getElementById('stock-search').value='';
       // 族群項目的 name 是 meta_sector 名稱，對應的是 .mc-card[data-meta-name]（不是
       // 外層大分類）。直接委派給 openMetaByName，跟 chips.html 連結／hash 進來
-      // 走同一條已驗證可用的路徑：展開該族群面板、標記 active、捲動置中。
+      // 走同一條既有的路徑：展開該族群面板、標記 active、捲動置中。
       openMetaByName(name);
     }}
     function selectSearchStock(sid) {{

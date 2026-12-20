@@ -110,7 +110,7 @@ def test_friday_report_has_weekly_section_and_escapes():
 def test_daily_market_has_index_table_without_duplicate_close():
     html = render(_report(), ["2026-10-30"])
     market = html[html.index('id="rp-m"'):html.index('id="rp-c"')]
-    assert "櫃買" in market and "本週" in market and "距季線" in market and "317.90" in market and "+11.24%" in market
+    assert "櫃買" in market and "本週" in market and "距季線" in market and ">317.9<" in market and "+11.24%" in market
     assert "加權收盤" not in market                     # 收盤在表裡，格子不重複放
     no_idx = render(_report(indices=[]), ["2026-10-30"])
     assert "加權收盤" in no_idx[no_idx.index('id="rp-m"'):]   # 指數抓不到時保留原本的格子

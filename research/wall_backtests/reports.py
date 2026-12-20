@@ -18,6 +18,7 @@ LABELS = {"True": "是", "False": "否", "wedge": "楔形突破", "retest": "回
 @dataclass
 class Sample:
     rows: list[dict] = field(default_factory=list)
+    mismatches: list[dict] = field(default_factory=list)
     signals: int = 0
     locked: int = 0
     expired: int = 0
@@ -45,6 +46,11 @@ def collect(sample, df, result, example=False):
     sample.signals += len(result.signals)
     sample.locked += result.locked_buys
     sample.expired += result.expired
+    for s, i in result.limit_mismatches:
+        sample.mismatches.append(dict(
+            kind="limit_mismatch", stock_id=df.stock_id.iat[i],
+            signal_date=df.date.iat[s].date(), attempt_date=df.date.iat[i].date(),
+            research_locked=bool(df.locked_up.iat[i]), site_locked=bool(df.site_locked_up.iat[i])))
     for t in result.trades:
         signal = df.iloc[t.signal]
         entry = df.iloc[t.entry]
@@ -106,6 +112,29 @@ def _value(number, spec):
     return "—" if pd.isna(number) else format(number, spec)
 
 
+def _limit_comparison(samples):
+    attempts = {}
+    counts = []
+    for group, sample in samples.items():
+        if sample is None:
+            counts.append(f"{group} 無法重建")
+            continue
+        counts.append(f"{group} {len(sample.mismatches)} 筆")
+        for row in sample.mismatches:
+            key = (row["stock_id"], row["signal_date"], row["attempt_date"], row["research_locked"])
+            attempts.setdefault(key, []).append(group)
+    lines = ["", f"## 與網站四價簡判不一致，共 {len(attempts)} 筆", "",
+             "只計可重建組實際試買的訊號。同股、同訊號日與同試買日跨組只計一次。"
+             "網站以原始四價相同且高於前收判定，成交仍依研究規格 §1。", "",
+             "、".join(counts) + "。"]
+    if attempts:
+        lines += ["", "|股號|訊號日|試買日|研究鎖漲停|網站鎖漲停|組別|", "|---|---|---|---|---|---|"]
+        for (sid, signal, day, locked), groups in sorted(attempts.items()):
+            flags = "是|否" if locked else "否|是"
+            lines.append(f"|{sid}|{signal}|{day}|{flags}|{'、'.join(groups)}|")
+    return lines
+
+
 def write_report(out, strategy, samples, notes, formal):
     kell = strategy == "kell"
     main = "K0" if kell else "N0"
@@ -121,12 +150,15 @@ def write_report(out, strategy, samples, notes, formal):
             continue
         stats = dict(kind="summary", signals=sample.signals,
                      locked_buys=sample.locked, expired=sample.expired, **_summary(sample.rows))
+        if not kell:
+            stats["limit_mismatches"] = len(sample.mismatches)
         entries = [stats, *_subgroups(sample.rows, kell), *sample.rows]
         for entry in entries:
             entry.update(mode=mode, group=group)
             if entry["kind"] != "trade":
                 summaries.append(entry)
         records.extend(entries)
+        records.extend(dict(row, mode=mode, group=group) for row in sample.mismatches)
     prefix = out / ("wall_" + strategy)
     pd.DataFrame(records).to_csv(prefix.with_suffix(".csv"), index=False, encoding="utf-8-sig")
     controls = [key for key in samples if key in CONTROLS]
@@ -166,12 +198,14 @@ def write_report(out, strategy, samples, notes, formal):
         if r["kind"] == "summary":
             lines.append(f"|{r['group']}|{r['signals']}|{r['locked_buys']}|{r['expired']}|"
                          f"{r['delayed']}|{r['ambiguous']}|")
+    if not kell:
+        lines += _limit_comparison(samples)
     lines += ["", "## 自查", "",
               "- 門檻正向判斷。缺價、暖機不足不以取反條件通過。未知季線與分類分列。",
               "- 各組每股只持一筆。先按時間去重再分組，同一維度互斥。"
               "另附 CSV 的 subgroup 列包含所有敏感度的分組。",
               "- 使用當天與之前的行情。未來 20 日欄限評分。現行名單有倖存者偏差，族群只用目前歸屬。",
-              "- 漲跌停優先用事件官方價與基準價，無事件以前收 ×1.10／0.90 取跳動單位近似。"
+              "- 漲停採官方價，缺值才以前收 ×1.10 取跳動單位近似。跌停用事件基準價或參考價，缺時用前收 ×0.90 取跳動單位近似。"
               "進場鎖漲停取消，出場鎖跌停延至可交易開盤。第 60 天收盤到期。",
               "- 訊號日漲停按當天收盤是否為漲停價分組，當日量比可能被低估。成交限制另看進出日是否全日鎖住。"]
     if kell:

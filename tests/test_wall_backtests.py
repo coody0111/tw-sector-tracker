@@ -851,3 +851,64 @@ def test_x12_counts_real_stock_bars_across_missing_market_day():
         t, = nf.control(df, name).trades
         assert (t.exit, t.days, t.reason) == (181, 60, "time")
         assert nf.control(df.iloc[:-1], name).trades[0].exit is None
+
+
+def test_limit_up_estimate_uses_previous_close_even_with_event_reference():
+    from research.wall_backtests.bt_wall import prepare_panel
+
+    d = frame([6.70, 7.36, 8.09]).assign(stock_id="9105")
+    events = pd.DataFrame(dict(stock_id=["9105"] * 2, date=d.date.iloc[1:],
+                               pre_close=[6.70, 7.36], ref=[6.69, 7.30],
+                               base=[6.69, 7.30], limit_up=[np.nan, 0.0]))
+    p = prepare_panel(d, events)
+    assert list(p.locked_up) == [False, False, True]
+    events.loc[:, "limit_up"] = [7.36, 8.03]
+    assert list(prepare_panel(d, events).locked_up) == [False, True, False]
+
+
+@pytest.mark.parametrize("quote,official,reference,blocked,diff", [
+    (7.36, None, 6.70, False, True),    # 9105，前收估算漲停為 7.37
+    (7.36, 7.36, 6.70, True, False),   # 官方價優先，兩邊都擋
+    (6.60, 6.60, 6.00, True, True),    # 除權後官方鎖漲停，原始價低於前收
+    (7.37, None, 6.70, True, False),
+])
+def test_report_four_price_disagreements_on_attempts(tmp_path, quote, official, reference, blocked, diff):
+    from research.wall_backtests.bt_wall import prepare_panel, run
+
+    d = frame([6.45] * 120 + [6.70, quote, 7.5]).assign(stock_id="9105", volume=20_000)
+    d.loc[120, "volume"] = 45_000
+    events = None if official is None else pd.DataFrame([dict(
+        stock_id="9105", date=d.date[121], pre_close=6.70, ref=reference, limit_up=official)])
+    panel = prepare_panel(d, events)
+    panel["ng_candidate"] = panel.index.isin([120, 121]) if not blocked else panel.index == 120
+    run(panel, tmp_path, "合成", False)
+    rows = pd.read_csv(tmp_path / "wall_nifeng.csv", dtype={"stock_id": str})
+    md = (tmp_path / "wall_nifeng.md").read_text()
+    assert f"與網站四價簡判不一致，共 {int(diff)} 筆" in md
+    assert f"NG-X12 {int(diff)} 筆" in md
+    for group in ("N0", "N0-X12", "NG-X3", "NG-X12"):
+        part = rows[rows.group == group]
+        summary, = part[part.kind == "summary"].itertuples()
+        assert summary.locked_buys == int(blocked)
+        assert summary.entries == int(not blocked)
+        assert summary.limit_mismatches == int(diff)
+        details = part[part.kind == "limit_mismatch"]
+        assert len(details) == int(diff)
+        if diff:
+            row, = details.itertuples()
+            assert (row.stock_id, row.signal_date, row.attempt_date) == (
+                "9105", str(d.date[120].date()), str(d.date[121].date()))
+            assert row.research_locked == blocked and row.site_locked != blocked
+            assert f"|9105|{row.signal_date}|{row.attempt_date}|" in md
+
+
+def test_unavailable_ng_is_not_zero_limit_mismatches(tmp_path):
+    from research.wall_backtests.bt_wall import prepare_panel, run
+
+    p = prepare_panel(breakout([110]).assign(stock_id="0010"), None)
+    run(p, tmp_path, "無加權", False)
+    md = (tmp_path / "wall_nifeng.md").read_text()
+    assert "NG-X12 無法重建" in md and "N0-X12 1 筆" in md
+    rows = pd.read_csv(tmp_path / "wall_nifeng.csv")
+    assert rows.loc[rows.group == "NG-X12", "limit_mismatches"].isna().all()
+    assert "與網站四價簡判不一致" not in (tmp_path / "wall_kell.md").read_text()

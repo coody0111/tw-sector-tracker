@@ -23,11 +23,6 @@ def _reached(price, target):
     return price >= target or isclose(price, target, rel_tol=PRICE_RTOL)
 
 
-def _at_or_below(price, threshold):
-    # 收盤含等號。10 × 0.94 可能略小於 9.40，沿用 3R 的相對尾差容許值。
-    return price <= threshold or isclose(price, threshold, rel_tol=PRICE_RTOL)
-
-
 def eligible(df):
     # 成交值用原始價，不能隨未來除權息的還原因子變化。
     turn = df.get("raw_close", df.close) * df.volume * 1000
@@ -76,6 +71,7 @@ class Result:
     trades: list[Trade] = field(default_factory=list)
     locked_buys: int = 0
     expired: int = 0
+    limit_mismatches: list[tuple[int, int]] = field(default_factory=list)
 
 
 def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry=False):
@@ -88,6 +84,7 @@ def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry
     up = df.locked_up.to_numpy() if "locked_up" in df else np.zeros(len(df), bool)
     down = df.locked_down.to_numpy() if "locked_down" in df else np.zeros(len(df), bool)
     is_kell = pivot_days is not None
+    site_up = df.site_locked_up.to_numpy() if not is_kell and "site_locked_up" in df else None
     expiry = pivot_days if is_kell else 1
     horizon = nigong_track.MAX_HOLD if x12 else MAX_DAYS
     pending = []
@@ -98,6 +95,9 @@ def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry
             waiting = []
             for s in pending:
                 triggered = not is_kell or h[i] >= h[s]
+                # 只記實際輪到試買的訊號，包含研究端取消的鎖漲停單。
+                if site_up is not None and up[i] != site_up[i]:
+                    result.limit_mismatches.append((s, i))
                 # 鎖住可能零成交。先認定鎖住的報價，再處理缺行情和逾期。
                 if triggered and up[i]:
                     result.locked_buys += 1
@@ -145,8 +145,8 @@ def simulate(df, signals, stops, sell, pivot_days=None, *, x12=False, site_entry
                 peak = max(peak, c[i])
                 if _reached(h[i], target):
                     trade.hit3r = True
-                reason = ("stop" if _at_or_below(c[i], stop) else
-                          "trail" if _at_or_below(c[i], peak * (1 - nigong_track.TRAIL)) else
+                reason = ("stop" if nigong_track.at_or_below(c[i], stop) else
+                          "trail" if nigong_track.at_or_below(c[i], peak * (1 - nigong_track.TRAIL)) else
                           "time" if age >= horizon else None)
                 if reason and down[i]:
                     due = reason

@@ -7,6 +7,8 @@
 收盤那輪把當天「進場候選」記進 recommendations（strategy＝逆轟），之後推薦收盤流程的 scorecard.refresh
 會用還原價把它算到出場（成績單）。頁面這裡用原始價即時判斷今天有沒有碰到出場，除權息日可能差一點。"""
 from datetime import datetime
+from math import isclose
+from sys import float_info
 
 import pandas as pd
 
@@ -14,6 +16,11 @@ STRATEGY = "逆轟"
 STOP = 0.06
 TRAIL = 0.20
 MAX_HOLD = 60
+
+
+def at_or_below(price: float, threshold: float) -> bool:
+    """收盤含等號，僅吸收乘法尾差（10 × 0.94 會略低於 9.40）。"""
+    return price <= threshold or isclose(price, threshold, rel_tol=8 * float_info.epsilon)
 
 
 def record_candidates(con, decision_table: list, day: str, held=frozenset()) -> int:
@@ -49,7 +56,8 @@ def _status(path: pd.DataFrame, signal_date) -> dict | None:
     for k, c in enumerate(after["close"].astype(float)):
         peak = max(peak, c)
         hold = k + 1
-        reason = ("停損" if c <= entry * (1 - STOP) else "回落" if c <= peak * (1 - TRAIL)
+        reason = ("停損" if at_or_below(c, entry * (1 - STOP)) else
+                  "回落" if at_or_below(c, peak * (1 - TRAIL))
                   else "到期" if hold >= MAX_HOLD else None)
         if reason:
             return {"state": "出場", "reason": reason, "entry_date": after["date"].iloc[0], "entry": entry,

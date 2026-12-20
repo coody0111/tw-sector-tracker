@@ -24,7 +24,7 @@ KEYS = ["stock_id", "date"]
 
 
 def _limits(px, ev):
-    """用當天原始價判斷，事件 base 優先於 ref。沒有事件時以前收近似。"""
+    """漲停採官方價，缺值才按原始前收估算。跌停維持 base、ref、前收的順序。"""
     previous = px.groupby("stock_id", sort=False).close.shift()
     reference = previous.copy()
     up = pd.Series(np.nan, index=px.index)
@@ -33,13 +33,16 @@ def _limits(px, ev):
         info = px[KEYS].join(known, on=KEYS)
         reference = info.get("base", info.ref).fillna(info.ref).fillna(previous)
         if "limit_up" in info:
-            up = info.limit_up.where(info.limit_up > 0)
+            up = info.limit_up.where(np.isfinite(info.limit_up) & info.limit_up.gt(0))
     refs = pd.unique(reference[reference.gt(0)])
-    upper = up.fillna(reference.map({x: limit_up_price(x) for x in refs}))
+    closes = pd.unique(previous[previous.gt(0) & np.isfinite(previous)])
+    upper = up.fillna(previous.map({x: limit_up_price(x) for x in closes}))
     lower = reference.map({x: limit_down_price(x) for x in refs})
     flat = px.high.eq(px.low) & px.open.eq(px.high) & px.close.eq(px.high)
     px["limit_up"] = (px.close - upper).abs() < 1e-6
     px["locked_up"] = flat & px.limit_up
+    # 只供對照。先用未還原的四價與前收判斷，不能用還原價模擬網站。
+    px["site_locked_up"] = flat & px.close.gt(previous)
     px["locked_down"] = flat & ((px.close - lower).abs() < 1e-6)
 
 
@@ -84,7 +87,7 @@ def prepare_panel(prices, events, taiex=None):
     sectors = px.groupby("stock_id").meta_sector.first()
     grid = pd.MultiIndex.from_product([px.stock_id.unique(), sorted(px.date.unique())], names=KEYS)
     px = px.set_index(KEYS).reindex(grid).reset_index()
-    for field in ("limit_up", "locked_up", "locked_down"):
+    for field in ("limit_up", "locked_up", "locked_down", "site_locked_up"):
         px[field] = px[field].eq(True)
     px["meta_sector"] = px.stock_id.map(sectors)
     change = px.close / px.groupby("stock_id").close.shift(20) - 1

@@ -9699,3 +9699,33 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 三個族群都是 table=1312、visible=1312，不用橫捲。
   - 抽屜內 computed font-size <12px 的文字：0 個。
 - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\new_desk2.png（雲端/系統整合，14 欄全顯示）
+
+## [2026-12-21] 族群抽屜上半部排版（Cody：族群上面 K 棒跟一些數據排版調整）
+
+### 改了什麼
+- 異動檔案：export/index_generator.py、tests/test_index_generator.py
+- 原本：
+  - 長條圖、法人兩格一列，下面空一大塊。
+  - 近 5 週排名獨佔一整列，格子很寬內容很少。
+  - 長條圖沒有日期。
+- 改法：
+  - 長條圖、法人、近 5 週排名桌機並排一列、等高（1.25:1:1.1）。
+  - ≤1180px 改 2＋1，≤820px 一欄（沿用原手機規則）。
+  - 長條圖標題右邊加最新一天日期與漲跌，下面加頭尾日期（`spark-axis`），長條靠底對齊。
+  - 近 5 週排名標題去掉底色，五格靠底。
+- 盤點：只動抽屜（首頁 index.html）的 `.sector-drawer` 規則與抽屜 JS；其他頁不受影響。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 1440、1100、390 三種寬度排版正常、沒有溢出、仍無 <12px 文字
+- [ ] 最新一天日期／漲跌與長條最後一根一致；沒有 dates 的族群不出錯
+- [ ] 全套 pytest
+
+### 實際產出
+- 套到 master 剛重產的正式 docs/index.html 副本，「雲端/系統整合」：
+  - 1440：三格一列。長條標題右邊「12/21 +3.77%」，軸「12/7 … 12/21」。第一屏看得到 10 列個股。
+  - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\v3_desk.png
+  - 1100：v3_mid.png（2＋1）；390：v3_mob.png（一欄），同資料夾。
+- 交接前全套 pytest：1685 passed, 1 skipped

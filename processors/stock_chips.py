@@ -1,4 +1,4 @@
-"""個股籌碼（2026-11-27 Cody 定案，規格 docs/superpowers/specs/2026-11-27-stock-chips.md）。
+"""個股籌碼（2026-11-27 Cody 定案，規格 docs/design/specs/2026-11-27-stock-chips.md）。
 
 單一個股的籌碼資料與價量籌碼對照，全部是純函式：輸入已從 DB 讀好的 DataFrame，輸出可直接 json.dumps 的 dict。
 讀 DB、還原價、寫檔在 export/stock_chips_data.py。用語見 docs/CONTEXT.md「個股籌碼」。
@@ -29,10 +29,10 @@ HOLDER_HISTORY = 26
 INSIDER_MONTHS = 12
 
 SIGNAL_NAMES = {
-    "price_up_inst_sell": "價漲法人賣",
-    "price_up_holder_down": "價漲大戶減",
-    "margin_chase": "融資追高",
-    "holder_accumulate": "大戶吃貨",
+    "price_up_inst_sell": "10 日股價 vs 法人淨額",
+    "price_up_holder_down": "10 日股價 vs 大戶占比",
+    "margin_chase": "融資佔比百分位",
+    "holder_accumulate": "4 週大戶占比變化",
 }
 
 

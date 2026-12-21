@@ -1,5 +1,5 @@
 """結算日行事曆產出：data/settlement_calendar.json（Telegram 用）＋docs/settlement.json（頁首 JS 讀）。
-規格：docs/superpowers/specs/2026-12-16-settlement-calendar.md。收盤那輪呼叫一次。
+規格：docs/design/specs/2026-12-16-settlement-calendar.md。收盤那輪呼叫一次。
 任何一個來源抓不到 → 丟例外、兩個檔都不動（上一版的日期仍是未來的官方日期；不用預設值頂替，鐵律 7）。"""
 import json
 from datetime import date

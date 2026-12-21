@@ -1,4 +1,4 @@
-"""個股籌碼的頁面片段（規格 docs/superpowers/specs/2026-11-27-stock-chips.md，樣稿 docs/superpowers/mockups/2026-11-30-stock-chips/）。
+"""個股籌碼的頁面片段（規格 docs/design/specs/2026-11-27-stock-chips.md，樣稿 docs/design/mockups/2026-11-30-stock-chips/）。
 
 - `CHIPS_RENDER_JS`：長條、折線、正負號格式。chips.html 與 index.html 共用一份。
 - `STOCK_VIEW_*`：chips.html#stock=代號 的個股籌碼頁。
@@ -7,7 +7,12 @@
 這裡全是一般字串（不是 f-string），插進頁面時當值帶入，大括號不用跳脫。
 """
 
-CHIPS_RENDER_JS = r"""
+import json
+
+from export.formatting import PRICE_JS
+from processors.stock_chips import SIGNAL_NAMES
+
+CHIPS_RENDER_JS = PRICE_JS + r"""
 const SC_FILE_HISTORY_ERROR = '本機開檔讀不到 6～12 個月的長歷史，網站上正常。';
 
 function scEsc(s) {
@@ -211,7 +216,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 
 STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite"></section>'
 
-STOCK_VIEW_JS = r"""
+STOCK_VIEW_JS = "const SKV_NAMES = " + json.dumps(SIGNAL_NAMES, ensure_ascii=False) + ";\n" + r"""
 // chips.html#stock=代號：個股籌碼頁（2026-11-30）。資料點開才讀 stocks/<代號>.json＋stocks/_sectors.json。
 let _skvSectors = null, _skvSort = {key: 'inst_ratio', asc: false}, _skvPayload = null, _skvAllWeeks = false;
 let _skvRequest = 0;
@@ -291,8 +296,16 @@ function _skvAxis(labels, every) {
 }
 
 function _skvSignals(p) {
-  const cards = (p.signals || []).map(s => `<div class="skv-sig"><b>${scEsc(s.name)}</b><p>${scEsc(s.detail)}</p></div>`).join('');
-  return `<section aria-labelledby="skv-sig-h" style="display:grid;gap:10px"><div class="skv-h2"><h2 id="skv-sig-h">價量籌碼對照</h2><span class="skv-observe">觀察用 · 門檻未回測</span></div><div class="skv-sigs">${cards}</div></section>`;
+  const asof = p.asof || {};
+  const basis = p.adj_missing ? '原始價' : '還原價';
+  const r10 = p.summary?.r10;
+  const cards = (p.signals || []).map(s => {
+    // v3 已發布的 JSON 可能保留舊標題。明細中的四週股價仍按原期間顯示。
+    const title = SKV_NAMES[s.key] || s.name;
+    const ten = s.key === 'price_up_holder_down' && r10 != null ? `近 10 日股價 ${scSigned(r10, 1)}%。` : '';
+    return `<div class="skv-sig"><b>${scEsc(title)}</b><p>${ten}${scEsc(s.detail)}</p></div>`;
+  }).join('');
+  return `<section aria-labelledby="skv-sig-h" style="display:grid;gap:10px"><div class="skv-h2"><h2 id="skv-sig-h">價量籌碼對照</h2><span class="skv-observe">觀察用 · 門檻未回測</span></div><small>股價用${basis}，10 日截至 ${scEsc(asof.inst || asof.price || "—")}，4 週截至 ${scEsc(asof.holder || "—")}</small><div class="skv-sigs">${cards}</div></section>`;
 }
 
 function _skvHolder(p) {
@@ -330,7 +343,7 @@ function _skvHolder(p) {
       <thead><tr><th>週</th><th>大戶比例</th><th>週增減</th><th>千張比例</th><th>千張週增減</th><th>大戶人數</th><th>人數增減</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     ${weeks.length > 8 ? `<button type="button" class="skv-more" onclick="skvToggleWeeks()">${_skvAllWeeks ? '只看前 8 週' : `展開全部 ${weeks.length} 週`}</button>` : ''}
-    <p class="skv-note">單週增減只當原始資料：2026-11-09 回測（45 週）單週沒有預測力。價量籌碼對照列出 4 週累計。股東總人數尚未收錄。</p>
+    <p class="skv-note">單週增減只當原始資料：2026-11-09 回測（45 週，未分級）。價量籌碼對照列出 4 週累計。股東總人數尚未收錄。</p>
   </section>`;
 }
 
@@ -360,7 +373,7 @@ const _SKV_COLS = [
   ['r10', '近 10 日', v => scSigned(v, 1) + (v === null ? '' : '%')],
   ['inst_ratio', '法人買超量比', v => scSigned(v, 1) + (v === null ? '' : '%')],
   ['wk', '大戶週增減', v => scSigned(v, 2)],
-  ['w4', '大戶 4 週', v => scSigned(v, 2)],
+  ['w4', '4 週大戶占比變化', v => scSigned(v, 2)],
   ['margin10', '融資 10 日', v => scSigned(v, 1) + (v === null ? '' : '%')],
 ];
 // 法人買超量比：20 日均量 < 300 張（low_volume）排在一般股票後面——量少時一點買超就把比例放大（2026-12-01 Cody）
@@ -395,9 +408,9 @@ function _skvPeers(p, rows) {
     + '</tr>').join('');
   return `<section class="skv-card" aria-labelledby="skv-peer-h">
     <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
-      <small style="font-size:.82rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 大戶 4 週累計 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
+      <small style="font-size:.82rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 4 週大戶占比變化 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
     <div class="skv-table-wrap"><table><thead><tr><th>#</th><th class="l">股票</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
-    <p class="skv-note">法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量；均量不到 300 張標「量少」、排在後面。只比主族群。點股票切換到那檔的籌碼頁。</p>
+    <p class="skv-note">本檔近 10 日股價用${p.adj_missing ? "原始價" : "還原價"}，截至 ${scEsc(p.asof?.inst || p.asof?.price || "—")}。法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量；均量不到 300 張標「量少」、排在後面。只比主族群。點股票切換到那檔的籌碼頁。</p>
   </section>`;
 }
 
@@ -558,7 +571,7 @@ function renderStockView(p, sectorRows) {
   const sector = p.sector ? `<span>主族群 <a href="index.html#meta=${encodeURIComponent(p.sector)}">${scEsc(p.sector)} →</a></span>` : '';
   return `<div class="skv-head"><div style="display:grid;gap:6px">
       <div class="skv-title"><h1>${scEsc(p.name)}</h1><span class="id">${scEsc(p.stock_id)}${market ? ' · ' + market : ''}</span>
-        <span class="px">${p.close === null ? '—' : Number(p.close).toLocaleString('en-US')}</span>
+        <span class="px">${fmtPrice(p.close)}</span>
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
       <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>

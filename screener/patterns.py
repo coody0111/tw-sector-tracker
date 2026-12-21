@@ -1372,7 +1372,7 @@ def calc_accumulation_score(
     """
     進貨分（法人進貨強度綜合分）0-100，只算進貨、不猜出貨（連賣不倒扣分）。
     價格閘門：法人在買但價格沒動 = 外強中乾，分數打對折（籌碼是配角，見設計 spec
-    docs/superpowers/specs/2026-07-14-accumulation-score-design.md）。
+    docs/design/specs/2026-07-14-accumulation-score-design.md）。
 
     純函式：不連 DB、不依賴 UI，呼叫端已從 DB 撈好純量餵進來。
 
@@ -1528,7 +1528,7 @@ def _recent_return_as_of(index: dict, stock_id: str, d_ts, days: int = 5):
 def scan_accumulation_score(db_path: str = _DB_PATH):
     """
     回傳 (scanner, cache) tuple（見設計 spec
-    docs/superpowers/specs/2026-07-15-accumulation-score-backtest-calibration-design.md）：
+    docs/design/specs/2026-07-15-accumulation-score-backtest-calibration-design.md）：
     - scanner: 符合 run_backtest() 介面的 Callable[[str, str], list[dict]]，每天對
       scan_institutional() 撈到的全市場股票算一次進貨分。
     - cache: dict，key=(date_str, stock_id) → calc_accumulation_score() 完整回傳值。

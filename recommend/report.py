@@ -1,4 +1,4 @@
-"""每日報告資料（規格 docs/superpowers/specs/2026-11-01-daily-report.md）。
+"""每日報告資料（規格 docs/design/specs/2026-11-01-daily-report.md）。
 輸入是推薦 payload，再加上籌碼彙總；今日重點與明日觀察都由固定規則產生，數字跟表格同源。
 籌碼金額是股票池合計（約 1,036 檔），不是全市場官方總額。"""
 import duckdb

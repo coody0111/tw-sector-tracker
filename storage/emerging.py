@@ -1,7 +1,7 @@
 """興櫃行情存檔（emerging_prices 表＋data/emerging_universe.csv）。
 
 跟上市櫃的 daily_prices／stock_universe.csv 分開：上市櫃的計算只讀那兩個，興櫃不會混進去
-（tests/test_data_source_boundary.py 擋）。spec docs/superpowers/specs/2026-12-18-emerging-stocks.md。
+（tests/test_data_source_boundary.py 擋）。spec docs/design/specs/2026-12-18-emerging-stocks.md。
 """
 import csv
 import logging

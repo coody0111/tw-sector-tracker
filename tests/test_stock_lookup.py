@@ -108,7 +108,7 @@ def test_bot_only_replies_to_configured_chat(monkeypatch, tmp_path):
             return {"result": updates}
     sent = []
     offset = bot.poll_once("T", "123", 0, send=lambda text, chat_id, parse_mode=None: sent.append((text, chat_id, parse_mode)), get=lambda *a, **k: Resp())
-    assert sent == [("答:3147", "123", "HTML")] and offset == 13 and (tmp_path / "o.txt").read_text() == "13"
+    assert sent == [("答:3147", "123", "HTML")] and offset == 13 and (tmp_path / "o.txt").read_text(encoding="utf-8") == "13"
 
 
 def test_bot_reply_error_is_caught(monkeypatch):

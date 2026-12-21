@@ -1,12 +1,14 @@
 """每日報告頁 docs/report.html（永遠最新）＋ docs/reports/YYYY-MM-DD.html（歷史，全部保留）。
-規格 docs/superpowers/specs/2026-11-01-daily-report.md，設計稿 docs/superpowers/mockups/daily-report.html。
+規格 docs/design/specs/2026-11-01-daily-report.md，設計稿 docs/design/mockups/daily-report.html。
 歷史頁用 <base href="../"> 共用同一份 HTML，頁首導覽和日期選單的相對路徑都以 docs/ 為準。
 2026-12-06 Cody：每週籌碼併進來——集保資料日那份多「本週籌碼」段落、其他天最下面連到最新週報；大盤段落加櫃買與本週、距季線。"""
 import json
 from datetime import date
 from pathlib import Path
 
-from export.recommend_generator import CAPITAL_KEY, DEFAULT_CAPITAL, STOP, _alerts, _e, _shares
+from export.formatting import format_price
+from export.recommend_generator import DEFAULT_CAPITAL, RISK, SIZE_LOSS, STOP, _alerts, _e, _shares
+from export.report_dates import dated_copy
 from export.report_styles import PAGE_CSS
 from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.market import MARGIN_CALL_WAVE, MARGIN_LOW
@@ -65,7 +67,7 @@ def _market(m: dict, indices: list | None = None) -> str:
     limits = f'<i class="up">{m.get("limit_up", 0)}</i> / <i class="down">{m.get("limit_down", 0)}</i>'
     # 有加權／櫃買表就不再放「加權收盤」格子（同一個數字不放兩次，2026-12-03 Cody）
     table = _weekly_gen().index_table(indices) if indices else ""
-    close = "" if table else _stat("加權收盤", _num(m.get("taiex_close"), ",.2f"), move, _dir(chg))
+    close = "" if table else _stat("加權收盤", format_price(m.get("taiex_close")), move, _dir(chg))
     return ('<section aria-labelledby="rp-m"><h2 id="rp-m">大盤</h2>' + table + '<div class="stats">'
             + close
             + _stat("對 20 日線", _num(gap_pct, "+.1f", "%"), side, _dir(gap))
@@ -123,12 +125,12 @@ def _new_table(cards: list) -> str:
         return '<div class="empty">今天沒有新訊號。</div>'
     body = "".join(
         f'<tr data-close="{float(c["close"])}"><th scope="row">{_e(c["stock_id"])} {_e(c["stock_name"])}</th>'
-        f'<td>{_e(c["meta_sector"])}</td><td>{_e(c["type"])}</td><td class="r">{float(c["close"]):.2f}</td>'
+        f'<td>{_e(c["meta_sector"])}</td><td>{_e(c["type"])}</td><td class="r">{format_price(c["close"])}</td>'
         f'<td class="r shares">{_shares(float(c["close"])):,}</td><td class="r">{float(c["close"]) * (1 - STOP):.2f}</td>'
         f'<td>{_alerts(c)}</td></tr>' for c in cards)
     return ('<div class="tw"><table><thead><tr><th>股票</th><th>族群</th><th>型態</th><th class="r">收盤</th>'
             f'<th class="r">買幾股</th><th class="r">停損價</th><th>提醒</th></tr></thead><tbody>{body}</tbody></table></div>'
-            f'<p class="note">股數用你在個股推薦頁輸入的總資金計算（未輸入時用 {DEFAULT_CAPITAL:,} 元），以收盤價估算。'
+            f'<p class="note">當日試算（本金 {DEFAULT_CAPITAL:,} 元、停損 {STOP:.0%}）。每筆風險 {RISK:.0%}，以收盤價及估計虧損 {SIZE_LOSS:.0%} 計算股數。'
             f'停損請用實際買進價 × {1 - STOP:.2f}。</p>')
 
 
@@ -138,7 +140,7 @@ def _active_table(cards: list) -> str:
     body = "".join(
         f'<tr><th scope="row">{_e(c["stock_id"])} {_e(c["stock_name"])}</th><td>{_e(c["meta_sector"])}</td>'
         f'<td>{_e(c["type"])}</td><td class="r">{_e(c["signal_date"][5:].replace("-", "/"))}</td>'
-        f'<td class="r">{float(c["close"]):.2f}</td>'
+        f'<td class="r">{format_price(c["close"])}</td>'
         f'<td class="r {_dir(c.get("since_signal_pct"))}">{_num(c.get("since_signal_pct"), "+.1f", "%")}</td>'
         f'<td>{_alerts(c)}</td></tr>' for c in cards)
     return (f'<h3 class="sub">有效中 {len(cards)} 檔</h3><div class="tw"><table><thead><tr><th>股票</th><th>族群</th><th>型態</th>'
@@ -164,7 +166,7 @@ def _watch(lines: list) -> str:
 
 
 def _script(day: str, dates: list) -> str:
-    """日期選單：優先讀 reports/index.json（舊報告也看得到新日期），讀不到（本機開檔）用內嵌清單。股數讀推薦頁存的總資金。"""
+    """日期選單：優先讀 reports/index.json（舊報告也看得到新日期），讀不到（本機開檔）用內嵌清單。"""
     return f"""<script>
 (function(){{
 var sel=document.getElementById('rp-day'),cur={json.dumps(day)},wd='日一二三四五六';
@@ -173,8 +175,6 @@ function fill(list){{sel.textContent='';list.forEach(function(d){{var o=document
 fill({json.dumps(dates)});
 fetch('reports/index.json').then(function(r){{return r.ok?r.json():null}}).then(function(l){{if(l&&l.length)fill(l)}}).catch(function(){{}});
 sel.addEventListener('change',function(){{location.href='reports/'+sel.value+'.html'}});
-var cap=null;try{{cap=parseFloat(String(localStorage.getItem({json.dumps(CAPITAL_KEY)})).replace(/,/g,''))}}catch(e){{}}
-if(cap>0)document.querySelectorAll('tr[data-close]').forEach(function(tr){{var s=Math.floor(cap*0.01/(parseFloat(tr.dataset.close)*{STOP}));tr.querySelector('.shares').textContent=s.toLocaleString()}});
 }})();
 </script>"""
 
@@ -199,7 +199,7 @@ def render(report: dict, dates: list, base: str = "", legacy_weekly: bool = Fals
     d = report["date"]
     base_tag = f'<base href="{base}">' if base else ""
     options = "".join(f'<option value="{x}"{" selected" if x == d else ""}>{_label(x)}</option>' for x in dates)
-    return (
+    html = (
         '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width, initial-scale=1">{base_tag}<title>每日報告 {d}</title>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">'
@@ -212,6 +212,7 @@ def render(report: dict, dates: list, base: str = "", legacy_weekly: bool = Fals
         f'{_sectors(report["sectors"])}{_recommend(report)}{_weekly(report, legacy_weekly)}{_watch(report["watch"])}'
         f'{_latest_weekly(report, legacy_weekly)}</div></main>'
         f'{_script(d, dates)}</body></html>')
+    return dated_copy(html, d)
 
 
 def generate(report: dict, output_path: str = "docs/report.html", archive_dir: str = "docs/reports") -> None:

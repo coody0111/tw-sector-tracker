@@ -1,4 +1,4 @@
-"""興櫃行情（櫃買中心官方）。spec docs/superpowers/specs/2026-12-18-emerging-stocks.md §2。
+"""興櫃行情（櫃買中心官方）。spec docs/design/specs/2026-12-18-emerging-stocks.md §2。
 
 興櫃沒有開盤、收盤價：只存最高、最低、成交均價、量（股）、金額（元）。
 每日全體一次（約 16:30 更新）；歷史每檔每月一次（只給回補用）。

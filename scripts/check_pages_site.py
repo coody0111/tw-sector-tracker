@@ -1,8 +1,8 @@
 """Pages 上線前檢查 _site（2026-11-25）。
 
 pages.yml 打包完、上傳前跑。兩條規則，任一條不過就讓部署失敗：
-1. 白名單：_site 裡只能有 .html／.json 和 .nojekyll。內部文件（superpowers/、adr/、*.md）
-   不能上線——8/28 定了這條，但 Pages 設定一直是 legacy、整個 docs/ 都被公開到 11/25 才發現。
+1. 白名單：_site 裡只能有 .html／.json 和 .nojekyll，design/ 內的原型即使是 HTML 也不可發布。
+   8/28 決定不公開內部文件，11/25 發現 Pages 仍用 legacy 設定公開整個 docs/。
 2. 相對連結：頁面裡 href／src／fetch('…')／location.href='…' 指到的檔案或資料夾都要在 _site 裡。
    11/25 改走 Actions 時漏了 reports/、weekly/，歷史切換 404。
 
@@ -30,8 +30,11 @@ _BASE = re.compile(r"""<base\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>""", re.IG
 def disallowed_files(site: Path) -> list[str]:
     bad = []
     for p in sorted(site.rglob("*")):
-        if p.is_file() and p.suffix not in ALLOWED_SUFFIXES and p.name not in ALLOWED_NAMES:
-            bad.append(p.relative_to(site).as_posix())
+        if not p.is_file():
+            continue
+        relative = p.relative_to(site)
+        if relative.parts[0] == "design" or (p.suffix not in ALLOWED_SUFFIXES and p.name not in ALLOWED_NAMES):
+            bad.append(relative.as_posix())
     return bad
 
 
@@ -74,7 +77,7 @@ def main(argv: list[str]) -> int:
     files = disallowed_files(site)
     refs = broken_refs(site)
     if files:
-        print("❌ _site 有不該公開的檔案（只允許 .html／.json／.nojekyll）：")
+        print("❌ _site 有不該公開的檔案（design/ 禁止發布，其餘只允許 .html／.json／.nojekyll）：")
         print("\n".join(f"   {f}" for f in files))
         print("   → 內部文件留在 docs/ 就好；檢查 pages.yml 的 Prepare 步驟是不是複製了整個資料夾。")
         print("   → 真的要上線新檔案類型（例如 .css），把副檔名加進 ALLOWED_SUFFIXES。")

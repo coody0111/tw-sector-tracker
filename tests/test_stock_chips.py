@@ -1,4 +1,4 @@
-"""個股籌碼算法（docs/superpowers/specs/2026-11-27-stock-chips.md）。"""
+"""個股籌碼算法（docs/design/specs/2026-11-27-stock-chips.md）。"""
 import json
 
 import pandas as pd
@@ -50,10 +50,10 @@ def test_comparisons_keep_numbers_without_signal_state():
     rows = sc.signals(p10=17.4, i10=-548, p4w=3, w4=-0.5, m10=4.8, margin_rank=0.47)
     assert all(set(row) == {"key", "name", "detail"} for row in rows)
     assert {row["name"]: row["detail"] for row in rows} == {
-        "價漲法人賣": "近 10 日股價 +17.4%，外資＋投信合計 -548 張",
-        "價漲大戶減": "近 4 週股價 +3.0%，大戶 4 週累計 -0.50 百分點",
-        "融資追高": "融資 10 日 +4.8%（股價 +17.4%），融資佔比在近 60 日第 47 百分位",
-        "大戶吃貨": "大戶 4 週累計 -0.50 百分點（門檻 ±0.5）",
+        "10 日股價 vs 法人淨額": "近 10 日股價 +17.4%，外資＋投信合計 -548 張",
+        "10 日股價 vs 大戶占比": "近 4 週股價 +3.0%，大戶 4 週累計 -0.50 百分點",
+        "融資佔比百分位": "融資 10 日 +4.8%（股價 +17.4%），融資佔比在近 60 日第 47 百分位",
+        "4 週大戶占比變化": "大戶 4 週累計 -0.50 百分點（門檻 ±0.5）",
     }
 
 

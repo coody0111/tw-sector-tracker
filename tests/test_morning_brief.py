@@ -164,7 +164,7 @@ def test_run_morning_sends_once_per_day(morning_env):
     assert sr.run_morning(datetime(2026, 12, 7, 8, 0), flag) == 0
     assert sr.run_morning(datetime(2026, 12, 7, 8, 5), flag) == 0
     assert len(sent) == 1 and "台股開盤前" in sent[0]
-    assert flag.read_text() == "2026-12-07"
+    assert flag.read_text(encoding="utf-8") == "2026-12-07"
 
 
 def test_run_morning_skips_holiday_and_after_open(morning_env):
@@ -234,10 +234,12 @@ def test_due_morning_integration(morning_env, monkeypatch):
     text = "\n".join(lines)
     for item in ["P1","P2","P3","P5","6108","6141","籌碼","基本面"]:
         assert item in text
-    # 1/1 只驗內容，不變更交易日判斷，實際用 1/4 的模擬晨報。
-    monkeypatch.setattr(sr, "is_trading_day", lambda d: d == date(2027,1,4))
-    sr.run_morning(datetime(2027, 1, 4, 8, 0), flag)
-    assert len(sent) == 1 and sent[0].endswith(text)
+    # 1/1 驗三天前提醒。已過期項目的天數會逐日變動，晨報全文須用發送當日比對。
+    morning = datetime(2027, 1, 4, 8, 0)
+    monkeypatch.setattr(sr, "is_trading_day", lambda d: d == morning.date())
+    expected = "\n\n".join(reminders(morning.date()))  # 每筆提醒各一段
+    sr.run_morning(morning, flag)
+    assert expected and len(sent) == 1 and sent[0].endswith(expected)
     late = "\n".join(reminders(date(2027,1,22)))
     assert "202702W1" in late and "202702F1" in late and "收盤後" in late
     assert "大戶" in "\n".join(reminders(date(2027,12,1)))

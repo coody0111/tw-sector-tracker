@@ -1,4 +1,4 @@
-"""技術指標（純函式）。MACD 規格：docs/superpowers/specs/2026-12-16-macd.md。
+"""技術指標（純函式）。MACD 規格：docs/design/specs/2026-12-16-macd.md。
 
 瀏覽器那份在 export/macd_js.py（MACD_JS），兩份算法一樣，tests/test_macd.py 逐根對答案。
 """

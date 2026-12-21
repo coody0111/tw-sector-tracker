@@ -137,7 +137,7 @@ class ExecutionLock:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
         if self.lock_path.exists():
             try:
-                held_pid = int(self.lock_path.read_text().strip())
+                held_pid = int(self.lock_path.read_text(encoding="utf-8").strip())
             except (ValueError, OSError):
                 held_pid = None
             if held_pid and self._pid_alive(held_pid):
@@ -257,7 +257,7 @@ def compose_intraday_message(summary: dict) -> str:
 
 
 def settlement_line(kind: str, day: date, path: Path | None = None) -> str | None:
-    """結算提醒（2026-12-16 Cody，規格 docs/superpowers/specs/2026-12-16-settlement-calendar.md）。
+    """結算提醒（2026-12-16 Cody，規格 docs/design/specs/2026-12-16-settlement-calendar.md）。
     kind="today"：晨報（今天結算）；kind="tomorrow"：收盤摘要（下個交易日結算）。讀不到行事曆就不加、記 log。"""
     from export.settlement_data import load
     from processors.settlement_calendar import today_line, tomorrow_line
@@ -442,7 +442,7 @@ def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
         logger.info("開盤前訊息：非交易日或已過 09:00，跳過")
         return 0
     try:
-        if sent_path.read_text().strip() == today.isoformat():
+        if sent_path.read_text(encoding="utf-8").strip() == today.isoformat():
             logger.info("開盤前訊息：今天已發過")
             return 0
     except OSError:
@@ -526,7 +526,7 @@ def _notify_if_lock_stuck(mode: str, lock: ExecutionLock,
     if lock.held_pid is None or age is None or age < _STUCK_LOCK_SEC:
         return False
     try:
-        if notified_path.read_text().strip() == str(lock.held_pid):
+        if notified_path.read_text(encoding="utf-8").strip() == str(lock.held_pid):
             return False
     except OSError:
         pass

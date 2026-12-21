@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from export import report_styles
+from export.report_dates import dated_copy
 from export.ui_theme import CSS_END, CSS_START, SHARED_CSS, UI_VERSION, topbar_html
 
 logger = logging.getLogger(__name__)
@@ -61,13 +62,60 @@ def refresh_shell(html: str, legacy_css: tuple = (), root: str | None = None) ->
     return _HEADER.sub(lambda _: new, html, count=1)
 
 
+_REPORT = re.compile(r"<title>每日報告 (\d{4}-\d{2}-\d{2})</title>")
+_CAPITAL = re.compile(
+    r"\bvar\s+cap\s*=\s*null\s*;\s*try\s*\{[^{}<]*localStorage\s*\.\s*getItem\s*\([^{}<]*\}"
+    r"\s*catch\s*\(\w+\)\s*\{\s*\}\s*")
+# 舊稿的 JS 方法鏈可以在句點或呼叫括號前換行，移除本金讀取時也要移除使用 cap 的迴圈。
+_RECALCULATE = re.compile(
+    r"\bif\s*\(\s*cap\s*>\s*0\s*\)\s*document\s*\.\s*querySelectorAll\s*"
+    r"""\(\s*['"]tr\[data-close\]['"]\s*\)\s*\.\s*forEach\s*"""
+    r"\(\s*function\s*\(\s*tr\s*\)\s*\{[^{}<]*\.shares[^{}<]*\}\s*\)\s*;?\s*")
+_OLD_NOTE = re.compile(r'<p class="note">股數用你在個股推薦頁輸入的總資金計算[^<]*</p>')
+_FIXED_NOTE = re.compile(r'<p class="note">當日試算（本金 [\d,]+ 元、停損 [\d.]+%）')
+_UNKNOWN_NOTE = "舊存檔缺當日本金或試算參數，無法還原股數。"
+_SHARES = re.compile(r'(<td class="r shares">)[^<]*(</td>)')
+
+
+def _freeze_report(html: str) -> str:
+    """移除舊日報的即時重算。只保留產頁時已寫下的股數，不以現行參數回算。"""
+    day = _REPORT.search(html)
+    if not day:
+        return html
+    html = dated_copy(html, day[1])
+    # 移除即時重算與確認當日試算是兩件事。腳本缺失時也要核對股數來源。
+    script = _RECALCULATE.search(html)
+    html = _RECALCULATE.sub("", _CAPITAL.sub("", html))
+    if not _SHARES.search(html) or _FIXED_NOTE.search(html):
+        return html
+    note = _OLD_NOTE.search(html)
+    # 舊報告的預設本金、停損價乘數及 JS 比例要能互相核對。
+    if (note and "未輸入時用 1,000,000 元" in note[0] and "× 0.94" in note[0]
+            and script and "cap*0.01/(parseFloat(tr.dataset.close)*0.06)" in re.sub(r"\s+", "", script[0])):
+        text = "當日試算（本金 1,000,000 元、停損 6%）。保留產生當天的股數，每筆風險 1%。"
+    else:
+        html = _SHARES.sub(r"\g<1>—\g<2>", html)
+        if _UNKNOWN_NOTE in html:
+            return html
+        text = _UNKNOWN_NOTE
+    replacement = f'<p class="note">{text}</p>'
+    if note:
+        return _OLD_NOTE.sub(replacement, html, count=1)
+    # 連說明段落都缺的舊檔，提示放在買幾股表格捲動區正下方。
+    cell = _SHARES.search(html)
+    end = re.compile(r"</table>(?:\s*</div>)?").search(html, cell.end())
+    at = end.end() if end else len(html)
+    return html[:at] + replacement + html[at:]
+
+
 def stale_pages(docs: Path) -> list[Path]:
     """有共用頁首、但版本不是目前 UI_VERSION 的頁面。"""
     out = []
     for pattern in PAGE_GLOBS:
         for p in sorted(Path(docs).glob(pattern)):
-            v = page_version(p.read_text(encoding="utf-8"))
-            if v is not None and v != UI_VERSION:
+            html = p.read_text(encoding="utf-8")
+            v = page_version(html)
+            if v is not None and (v != UI_VERSION or _freeze_report(html) != html):
                 out.append(p)
     return out
 
@@ -82,7 +130,7 @@ def refresh_pages(docs: Path | None = None, legacy_css: tuple = ()) -> tuple[lis
         if new is None:
             failed.append(p)
             continue
-        p.write_text(new, encoding="utf-8")
+        p.write_text(_freeze_report(new), encoding="utf-8")
         done.append(p)
     if failed:
         logger.warning("頁首換不了新版（認不出舊樣式）：%s；跑 python scripts/refresh_page_shell.py",

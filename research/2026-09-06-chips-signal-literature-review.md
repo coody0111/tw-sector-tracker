@@ -1,6 +1,6 @@
 # 籌碼訊號文獻回顧（2026-09-06）
 
-> 背景：`docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md` 用專案自己的
+> 背景：`docs/design/specs/2026-08-25-chips-page-signal-audit-design.md` 用專案自己的
 > 回測框架驗證了 11 條籌碼規則，結論是沒有一條有穩定正向 edge。那份 spec 的背景段落提到
 > Cody 一度想找外部 paper 佐證、後來改用自家真實資料回測。這份筆記是事後補做的外部文獻
 > 檢索，用來交叉檢查回測結論是否跟已知學術/實務研究方向一致，並找下一步可能的分析方法。
@@ -61,6 +61,6 @@
 
 ## 相關文件
 
-- `docs/superpowers/specs/2026-08-25-chips-page-signal-audit-design.md` — 原始回測稽核 spec
-- `docs/superpowers/plans/2026-08-25-chips-page-evidence-tiers.md` — 已實作的視覺/資訊架構分級
+- `docs/design/specs/2026-08-25-chips-page-signal-audit-design.md` — 原始回測稽核 spec
+- `docs/design/plans/2026-08-25-chips-page-evidence-tiers.md` — 已實作的視覺/資訊架構分級
 - `screener/backtest.py` — 回測框架本體

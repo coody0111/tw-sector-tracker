@@ -1,4 +1,4 @@
-"""結算日行事曆（spec：docs/superpowers/specs/2026-12-16-settlement-calendar.md）。"""
+"""結算日行事曆（spec：docs/design/specs/2026-12-16-settlement-calendar.md）。"""
 from datetime import date
 
 from processors import settlement_calendar as sc

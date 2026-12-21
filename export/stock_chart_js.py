@@ -3,7 +3,7 @@
 - 首頁彈窗、籌碼頁同時只掛一張圖（`_stockChart`，關卡片 `destroyStockChart()`）。
 - 自選股一頁多張：`stockKChartHTML(名稱, {ids:false})` 不給 id、靠 data-chart 找；
   `renderStockKChart(卡片, {payload, keep})` 用 keep 收每張圖，重畫前自己收掉。
-- MACD 規格 docs/superpowers/specs/2026-12-16-macd.md；日週月 K docs/superpowers/specs/2026-12-16-batch2-day-week-month-k.md。
+- MACD 規格 docs/design/specs/2026-12-16-macd.md；日週月 K docs/design/specs/2026-12-16-batch2-day-week-month-k.md。
   MACD 跟著目前週期算（2026-12-18 Cody 選建議）：日 K 原始價、週／月 K 還原價；根數不夠寫「資料不足」。
 """
 from export.macd_js import MACD_JS

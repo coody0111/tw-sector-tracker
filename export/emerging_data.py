@@ -1,6 +1,6 @@
 """興櫃個股 json（docs/stocks/<代號>.json, market: emerging）與搜尋清單 docs/stocks/_emerging.json。
 
-spec docs/superpowers/specs/2026-12-18-emerging-stocks.md §3。興櫃沒有開盤、收盤價：一律用成交均價；
+spec docs/design/specs/2026-12-18-emerging-stocks.md §3。興櫃沒有開盤、收盤價：一律用成交均價；
 沒有法人、融資、董監、分點；沒有還原資料（原始均價）。跟上市櫃同一個資料夾，但只動興櫃的檔。
 """
 import json

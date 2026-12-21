@@ -1,4 +1,4 @@
-"""興櫃股（spec docs/superpowers/specs/2026-12-18-emerging-stocks.md）：抓取、儲存、週月彙總。不連網路。"""
+"""興櫃股（spec docs/design/specs/2026-12-18-emerging-stocks.md）：抓取、儲存、週月彙總。不連網路。"""
 from datetime import date
 
 import duckdb

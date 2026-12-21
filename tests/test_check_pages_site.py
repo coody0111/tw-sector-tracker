@@ -15,8 +15,17 @@ def test_allowlist_passes_pages_json_and_nojekyll(tmp_path):
 
 
 def test_allowlist_flags_internal_docs(tmp_path):
-    site = _site(tmp_path, {"index.html": "", "CONTEXT.md": "", "superpowers/specs/a.md": ""})
-    assert disallowed_files(site) == ["CONTEXT.md", "superpowers/specs/a.md"]
+    site = _site(tmp_path, {"index.html": "", "CONTEXT.md": "", "design/specs/a.md": ""})
+    assert disallowed_files(site) == ["CONTEXT.md", "design/specs/a.md"]
+
+
+def test_allowlist_blocks_design_even_with_public_file_types(tmp_path):
+    site = _site(tmp_path, {
+        "index.html": "", "stocks/2330.json": "{}",
+        "design/mockups/preview.html": "", "design/mockups/data.json": "{}",
+    })
+    assert disallowed_files(site) == ["design/mockups/data.json", "design/mockups/preview.html"]
+    assert main(["check_pages_site.py", str(site)]) == 1
 
 
 def test_relative_refs_skips_external_anchor_and_template():

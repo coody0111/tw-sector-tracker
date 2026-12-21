@@ -26,5 +26,8 @@ PAGE_CSS = CSS_START + """
 .tw{overflow-x:auto}.rp table{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}.rp th,.rp td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--ui-border);white-space:nowrap}.rp thead th{color:var(--ui-ink-3);font-size:.74rem;font-weight:600}.rp tbody th{font-weight:700}.rp .r{text-align:right}.hot{color:var(--ui-muted);font-weight:800}.lead{color:var(--ui-ink-2)}
 .empty{padding:13px 14px;background:var(--ui-panel);border:1px dashed var(--ui-border-strong);border-radius:var(--ui-radius)}
 .rp .alert{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid var(--ui-border-strong);border-radius:4px;color:var(--ui-ink-2);font-size:.72rem}
+@media(max-width:760px){
+  .rp table:has(th[scope="row"]) tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--ui-panel);box-shadow:1px 0 var(--ui-border);max-width:8rem;white-space:normal;min-width:5rem}
+}
 @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}.rp-picker{justify-content:flex-start}}
 """ + CSS_END

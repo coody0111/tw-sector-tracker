@@ -8,6 +8,7 @@
 import re
 from pathlib import Path
 
+from export.formatting import format_price
 from export.recommend_generator import _e
 from export.report_generator import _dir
 from recommend.weekly_chips import DANGER, WATCH
@@ -29,7 +30,7 @@ def _table(head: list, rows: list, left: int = 1, nosort: bool = False) -> str:
 
 def index_table(indices: list) -> str:
     """加權、櫃買：收盤、當日、本週（對上週最後收盤）、距季線（60 日線）。每日報告的大盤段落用。"""
-    rows = [f'<th>{_e(r["name"])}</th><td class="r">{r["close"]:,.2f}</td>{_signed(r["day_pct"], suffix="%")}'
+    rows = [f'<th>{_e(r["name"])}</th><td class="r">{format_price(r["close"])}</td>{_signed(r["day_pct"], suffix="%")}'
             f'{_signed(r["week_pct"], suffix="%")}{_signed(r["ma60_pct"], suffix="%")}' for r in indices]
     return _table(["指數", "收盤", "當日", "本週", "距季線"], rows) if rows else '<div class="empty">指數資料未到。</div>'
 
@@ -42,13 +43,13 @@ def _futures(w: dict) -> str:
     change = "" if w["futures_oi_change"] is None else f'，比上週 {w["futures_oi_change"]:+,} 口'.replace("-", "−")
     rows = [f'<th>{name}</th>{_signed(int(f[key]), "+,d")}' for name, key in
             (("外資及陸資", "foreign_net"), ("投信", "trust_net"), ("自營商", "dealer_net"))]
-    return (f'{head}<p class="lead">{_e(f["contract"])} 一般盤收 {int(f["close"]):,}，漲跌 {int(f["change"]):+,}，'
+    return (f'{head}<p class="lead">{_e(f["contract"])} 一般盤收 {format_price(f["close"])}，漲跌 {int(f["change"]):+,}，'
             f'成交 {int(f["volume"]):,} 口，未平倉 {int(f["open_interest"]):,} 口。</p>'
             f'{_table(["三大法人", "未平倉淨額（口）"], rows)}<p class="note">外資淨額{_e(change)}。</p>')
 
 
 def _ratio_rows(rows: list) -> list:
-    return [f'<th>{_e(r["stock_id"])} {_e(r["stock_name"])}</th><td class="r">{r["balance"]:,.0f}</td><td class="r">{r["close"]:,.1f}</td>'
+    return [f'<th>{_e(r["stock_id"])} {_e(r["stock_name"])}</th><td class="r">{r["balance"]:,.0f}</td><td class="r">{format_price(r["close"])}</td>'
             f'<td class="r">{r["avg"]:,.1f}</td><td class="r">{r["ratio"]:.1f}%</td>' for r in rows]
 
 
@@ -121,9 +122,10 @@ def _crash_list(data):
 
 def weekly_section(w: dict) -> str:
     """集保資料日那份每日報告的「本週籌碼」段落（指數放在大盤段落，這裡不重複）。"""
+    end = f'（截至 {_e(w["date"])}）' if w.get("date") else ""
     scope = "上述" if w.get("crash_week") else ""
     points = "".join(f"<li>{_e(p)}</li>" for p in w["points"])
-    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼</h2>'
+    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼{end}</h2>'
             f'<ul class="points">{points}</ul>{_futures(w)}{_maintenance(w["maintenance"])}{_big(w)}{_margin(w)}'
             '<p class="note">指數與融資從本週一起算，大戶是集保資料日對上一個資料日。'
             f'融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。{scope}排行沒有過濾流動性，'
@@ -133,7 +135,7 @@ def weekly_section(w: dict) -> str:
 
 def legacy_section(day: str) -> str:
     """舊版週報（單獨一頁）那幾週：報告裡只放連結。"""
-    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼</h2>'
+    return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼（截至 {_e(day)}）</h2>'
             f'<p><a href="weekly/{day}.html">當週籌碼（舊版）→</a></p></section>')
 
 

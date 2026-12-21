@@ -8,6 +8,7 @@
 算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
 展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
 import json
+import re
 from datetime import date
 from html import escape
 from math import isfinite
@@ -180,7 +181,7 @@ def _movers(heat: dict) -> str:
 HOW = ('<details class="hx-how"><summary>怎麼算</summary><ul>'
        '<li>三項各取百分位再加權成 0～100；只算前 20 日平均成交值 3,000 萬以上的成分股（族群至少 5 檔），用還原價。</li>'
        '<li>用中位數：一兩檔大漲股拉不動整個族群。每晚籌碼到齊後算一次。</li>'
-       '<li>今日～21 日是等權漲幅（成分股每天漲跌平均再連乘），盤中會算進今天。</li>'
+       '<li>今日～21 日是等權漲幅（原始價日漲跌幅，成分股每天漲跌平均再連乘），盤中包含即時行情。</li>'
        '<li>外資變化、大戶週增只顯示，不計入熱度。</li>'
        '<li>點欄位排序，點族群名稱看成員。</li>')
 
@@ -215,7 +216,7 @@ def _brief(heat: dict, sectors: list) -> str:
     return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}{_backtest_item()}</ul></details></div>'
 
 
-def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False) -> str:
+def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False, quote_date: str | None = None) -> str:
     """族群熱度與漲幅（全部族群一張表）＋進榜／掉出。預設依熱度名次排，沒有熱度的族群排最後（依 5 日）。"""
     heat = heat or {}
     sectors = heat.get("sectors") or heat.get("top") or []
@@ -227,6 +228,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
                    key=lambda n: (by_heat[n]["rank"] if n in by_heat else 10_000,
                                   -(by_ret.get(n, {}).get("cum5") or -999)))
     d = heat.get("date") or ""
+    stamp = f"（{quote_date[5:7]}/{quote_date[8:10]}）" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", quote_date or "") else ""
     member_counts = heat.get("member_counts") or {}
     when = (f"熱度 {d[5:7]}/{d[8:10]} 收盤資料" if d else "熱度還沒算") + (" · 漲幅盤中，未收盤確認" if is_intraday else "")
     head = ('<div class="section-head compact"><div>'
@@ -234,9 +236,9 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     if not names:
         body = '<div class="hx-empty">還沒有熱度資料（每晚籌碼到齊後產生）。</div>'
     else:
-        ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS)
+        ret_head = "".join(f'<th class="r">{label}{stamp if key == "pct" else ""}</th>' for key, label in RETURN_COLUMNS)
         body = (
-            _brief(heat, sectors)
+            _brief(heat, sectors).replace("今日～21 日", f"今日{stamp}～21 日")
             + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th><th class="r">熱度</th>'
             f'<th class="r">名次變化</th>{ret_head}'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th><th class="r">買超家數</th>'
@@ -258,11 +260,13 @@ def patch_index(heat: dict | None, path: str = "docs/index.html", returns: list 
     if not p.exists():
         return False
     html = p.read_text(encoding="utf-8")
+    title = re.search(r"<title>族群總覽 (\d{4}-\d{2}-\d{2})</title>", html)
+    quote_date = title[1] if title else None
     i, j = html.find(START), html.find(END)
     if 0 <= i < j:
-        html = html[:i] + render_section(heat, returns) + html[j + len(END):]
+        html = html[:i] + render_section(heat, returns, quote_date=quote_date) + html[j + len(END):]
     elif SHELL in html:
-        html = html.replace(SHELL, f"{SHELL}<style>{HEAT_SECTION_CSS}</style>{render_section(heat, returns)}", 1)
+        html = html.replace(SHELL, f"{SHELL}<style>{HEAT_SECTION_CSS}</style>{render_section(heat, returns, quote_date=quote_date)}", 1)
     else:
         return False
     p.write_text(html, encoding="utf-8")

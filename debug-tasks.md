@@ -9729,3 +9729,31 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\v3_desk.png
   - 1100：v3_mid.png（2＋1）；390：v3_mob.png（一欄），同資料夾。
 - 交接前全套 pytest：1685 passed, 1 skipped
+
+## [2026-12-21] 熱度表拿掉買超家數、站上 MA20、漲停（Cody：沒有用的資訊）
+
+### 改了什麼
+- 異動檔案：export/heat_section.py、tests/test_heat_page.py
+- 首頁「族群熱度與漲幅」表拿掉三欄：買超家數（inst_breadth）、站上 MA20（above_ma20）、漲停（limit_up）。
+  - 三個都只顯示、不計入熱度，熱度分數和排名不變。
+  - 沒熱度的列，佔位格從 6 格改成 3 格。
+  - 資料計算（heat 計算程式、payload）沒動。
+- 盤點：
+  - 同一張表在收盤重產（index_generator 呼叫 render_section）和推薦發布（patch_index）都走 `render_section`，一處改兩條路都生效。
+  - heat.html 只剩轉址。
+  - 推薦頁「股票池站上 MA20」是大盤寬度，不是這張表，沒動。
+- Harness：`test_heat_table_drops_useless_columns`。三欄不准出現，且表頭欄數＝每列欄數（有熱度、沒熱度、只有漲幅三種列）。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 三欄不見，其他欄對齊（有熱度、沒熱度的族群列）
+- [ ] 表格排序還正常
+- [ ] 全套 pytest
+
+### 實際產出
+- 用 master 真的 data/recommend_payload.json 的 heat，加 dev 的 `_sector_returns_for_patch()`（只讀），patch 到正式 index.html 副本：
+  - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\heat_new.png
+  - 欄位為：# 族群 熱度 名次變化 今日～21日 法人買超占比 外資變化 大戶週增 狀態。
+  - 機器人/自動化 95 新進、資安 94 ▲12…，和線上一致。

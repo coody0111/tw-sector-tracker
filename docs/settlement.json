@@ -1,19 +1,7 @@
 {
- "generated": "2026-12-18",
+ "generated": "2026-12-21",
  "horizon_end": "2027-12-31",
  "events": [
-  {
-   "date": "2026-12-18",
-   "kind": "txo_fri",
-   "label": "週五選",
-   "prev_business_day": "2026-12-17"
-  },
-  {
-   "date": "2026-12-18",
-   "kind": "us_opex",
-   "label": "美股月選",
-   "prev_business_day": "2026-12-17"
-  },
   {
    "date": "2026-12-23",
    "kind": "txo_wed",

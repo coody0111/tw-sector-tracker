@@ -509,7 +509,7 @@ table.mini{font-size:.76rem}table.mini th,table.mini td{padding:5px 8px}table.mi
 .withdrawn{margin-bottom:12px;padding:10px 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:var(--ui-surface-2);color:var(--ui-ink-2);font-size:.8rem}
 .withdrawn strong{color:var(--ui-ink)}.withdrawn ul{margin:6px 0 0;padding-left:18px}.withdrawn li{margin:2px 0}
 .page-foot{margin-top:40px;color:var(--ui-ink-3);font-size:.7rem}
-@media(max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.capital{position:static}}
+@media(max-width:760px){.market{grid-template-columns:repeat(2,minmax(0,1fr))}.market .mcell:last-child{grid-column:1/-1}.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.capital{position:static}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 """
 

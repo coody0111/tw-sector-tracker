@@ -9782,3 +9782,22 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 3 格內容：近 10 日突破失敗率 29%｜加權指數 在 MA20 之上 距 +1.1%｜今日（12/21）漲停／跌停 53／2。
   - 「站上 MA20」出現 0 次。
 - 交接前全套 pytest：1687 passed, 1 skipped
+
+## [2026-12-21] 推薦頁大盤資訊手機版 2＋1（修 Debugger 🟡）
+
+### 改了什麼
+- 異動檔案：export/recommend_generator.py
+- ≤760px 時 `.market` 2 欄，最後一格（漲停／跌停）佔滿一列。
+  - 原本 3 欄太窄，「在 MA20 之下」在 390 會折行，320 折三行。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 320／390 不折行、不溢出；1440 仍 3 格一列
+- [ ] 全套 pytest
+
+### 實際產出
+- 真 payload（把 taiex_above_ma20 設 False，模擬最長的「在 MA20 之下」）用 dev generate 產到 scratchpad。
+- 320、390 兩個 iframe 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\rec_mob.png
+- 兩種寬度「在 MA20 之下」都一行，漲停／跌停獨佔第二列。

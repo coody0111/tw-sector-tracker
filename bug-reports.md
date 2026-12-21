@@ -11630,3 +11630,29 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務
+
+## [2026-12-21] 報告 - 推薦頁拿掉「股票池站上 MA20」（f36bc955）
+
+驗法：用 scratchpad 真資料副本的 recommend_payload.json（12-18 推薦發布），分別以 afa5a28a 與 f36bc955 的 `export/recommend_generator.py` 產推薦頁，文字逐行比對，再用 headless Chrome 量 1440／760／390／320。master data／docs 沒動。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+- 手機 3 欄格子窄，大字值會折行（沒有溢出，只是不好看）：
+  - 390 寬每格 121px：「在 MA20 之下」折成「在 MA20 之」＋「下」單字一行，標籤「近 10 日突破失敗率」「今日（12/18）漲停／跌停」也折兩行，格高 86→112px。
+  - 320 寬每格 97px：「在／MA20／之下」折三行，格高 160px。
+  - 改前手機 2 欄（2＋2）每格 182px 不會這樣。可考慮手機值字級縮小，或加權那格的值改短（例如「MA20 下」）；要不要動由 Developer／Cody 決定。
+
+### ✅ 驗證通過
+- 新舊頁文字差異只有三行：「股票池站上 MA20」「43%」「20 日均成交值 ≥ 1 億的股票」，其他內容完全相同；新頁「站上 MA20」0 次。
+- 版面：1440／760／390／320 都是 3 格一列等寬，`.mcell` 沒有內容溢出，頁面無橫向捲動，無 console error。
+- 報告、Telegram 不受影響：此 commit 只改 `export/recommend_generator.py` 與測試；`recommend/report.py`、`recommend/telegram_format.py`、`recommend/market.py` 未動。真 payload 驗：`above_ma20_pct`＝0.4294 照算，`market_tone`＝「偏空」，`_market_point` 仍輸出「42.9% 的股票站上 20 日線」，Telegram 的「MA20上」那行程式照舊。
+- 全套 pytest：1687 passed, 1 skipped。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🟡 手機折行看要不要再調）

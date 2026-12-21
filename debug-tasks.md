@@ -9673,3 +9673,29 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 改後手機：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\new_mob.png
 - 改後：標題 24px，同一列右邊是關閉。5 張卡標籤 12px、數值 18px。長條圖 72px 高並有標題。背後首頁變暗。手機卡片 3＋2，「增溫 +12.8pt」在卡內換行。
 - 交接前全套 pytest：1685 passed, 1 skipped
+
+## [2026-12-21] 族群抽屜比例調整（第二輪：修 Debugger 兩個 🟡）
+
+### 改了什麼
+- 異動檔案：export/index_generator.py、tests/test_index_generator.py
+- 🟡1 桌機 1440 表格要橫捲：
+  - 抽屜寬改回接近原本：`min(1400px, 100vw-48px)`，1440 時是 1392。
+  - 抽屜內表格儲存格左右間距 12→8px。
+  - 不再改由 Cody 決定，直接修到塞得下。
+- 🟡2 表格裡 <12px 的字：
+  - 抽屜內覆寫：排序鈕（含箭頭）、「＋自選」、爆量／追繳標籤 12px，代號 13px。
+  - 測試改成逐一檢查這些元素都有 `.sector-drawer` 前綴且 ≥12px 的規則。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 1440 寬三個族群（機器人/自動化、雲端/系統整合、網通設備）表格不用橫捲
+- [ ] 抽屜內沒有 computed font-size <12px 的文字
+- [ ] 全套 pytest
+
+### 實際產出
+- 同樣套到 master 正式 docs/index.html 的副本，headless Chrome 1440 量測：
+  - 三個族群都是 table=1312、visible=1312，不用橫捲。
+  - 抽屜內 computed font-size <12px 的文字：0 個。
+- 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\new_desk2.png（雲端/系統整合，14 欄全顯示）

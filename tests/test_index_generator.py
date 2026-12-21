@@ -2124,7 +2124,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
     assert "event.defaultPrevented || event.key !== 'Escape'" in html
     assert "_drawerReturnFocus.focus()" in html
-    assert "width:min(1240px,calc(100vw - 72px))" in html
+    assert "width:min(1400px,calc(100vw - 48px))" in html
     assert "body.drawer-open::after" in html   # 開抽屜時後面的首頁調暗
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
     assert "max-width:920px" in html
@@ -2144,6 +2144,16 @@ def test_drawer_text_is_never_smaller_than_12px(tmp_path):
         for size in re.findall(r"font-size:([0-9.]+)(px|rem)", body):
             px = float(size[0]) * (16 if size[1] == "rem" else 1)
             assert px >= 12, (selector, size)
+    # 個股表格的共用規則沒有 .sector-drawer 前綴，抽屜裡要各自有 >= 12px 的覆寫（12/21 Debugger 🟡）
+    drawer_sizes = {}
+    for selector, body in drawer_rules:
+        m = re.search(r"font-size:([0-9.]+)px", body)
+        if m:
+            for one in selector.split(","):
+                drawer_sizes[one.strip()] = float(m.group(1))
+    for inner in (".stock-list-table .sort-button", ".watchlist-button", ".vol-burst-badge", ".maint-badge",
+                  ".stock-item .si-id", ".stock-list-table caption"):
+        assert drawer_sizes.get(f".sector-drawer {inner}", 0) >= 12, inner
     assert ".sector-drawer .meta-sparkline svg{height:72px}" in html
     assert "preserveAspectRatio" in html
 

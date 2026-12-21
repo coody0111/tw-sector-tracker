@@ -43,7 +43,7 @@ def _payload(**kw):
 def test_page_has_all_sections_and_precomputed_order():
     html = render(_payload())
     for text in ("今日（09/24）新訊號", "前幾天的推薦，仍有效", "已失效 1 檔", "近 21 天最強", "推薦成績單",
-                 "近 21 天前 20 名", "在 MA20 之上", "61%", "28%"):
+                 "近 21 天前 20 名", "在 MA20 之上", "28%"):   # 61%（股票池站上 MA20）12/21 拿掉
         assert text in html, text
     assert 'data-price="337.5"' in html
     assert ">329<" in html                         # 100 萬 × 1% ÷ (337.5 × 9%) = 329 股（股數照停損平均虧 9%，2026-12-08）
@@ -134,3 +134,11 @@ def test_page_says_paused_not_no_match_and_no_longer_claims_never_blocks():
     assert "沒有股票符合條件" not in html and "3 檔符合條件" in html
     assert "不會擋掉訊號" not in html
     assert "收盤後沒有股票符合條件" in render(_payload(new=[]))
+
+
+def test_market_strip_drops_pool_above_ma20():
+    """2026-12-21 Cody：推薦頁大盤資訊拿掉「股票池站上 MA20」，剩 3 格一列。"""
+    from export.recommend_generator import _market
+    html = _market({"above_ma20_pct": 0.61, "limit_up": 18, "limit_down": 1, "fail_rate": 0.28, "fail_n": 39}, True, 0.02)
+    assert "站上 MA20" not in html and "61%" not in html
+    assert html.count('class="mcell"') == 3

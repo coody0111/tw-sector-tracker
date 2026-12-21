@@ -9757,3 +9757,47 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\heat_new.png
   - 欄位為：# 族群 熱度 名次變化 今日～21日 法人買超占比 外資變化 大戶週增 狀態。
   - 機器人/自動化 95 新進、資安 94 ▲12…，和線上一致。
+
+## [2026-12-21] 推薦頁拿掉「股票池站上 MA20」（Cody）
+
+### 改了什麼
+- 異動檔案：export/recommend_generator.py、tests/test_recommend_page.py
+- 推薦頁最上面大盤資訊拿掉「股票池站上 MA20」格，剩 3 格：突破失敗率、加權指數、漲跌停。
+  - `.market` 改 3 欄，手機也維持 3 欄（原本 2 欄，3 格會落單一格）。
+- 只動頁面。`above_ma20_pct` 仍照算，每日報告／Telegram 的大盤語氣（`recommend/report.market_tone`）、Telegram「MA20上」照舊。Cody 只說推薦頁。
+- 盤點：推薦頁每次推薦發布都整頁重產，沒有存檔頁。
+- Harness：`test_market_strip_drops_pool_above_ma20`（不准出現、恰 3 格）；舊測試拿掉 "61%" 期望。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 推薦頁 3 格一列（1440／390），沒有溢出
+- [ ] 報告、Telegram 的 MA20 相關文字沒被影響
+- [ ] 全套 pytest
+
+### 實際產出
+- 用 master 真的 data/recommend_payload.json，以 dev 的 generate 產到 scratchpad：
+  - 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\rec_new.png
+  - 3 格內容：近 10 日突破失敗率 29%｜加權指數 在 MA20 之上 距 +1.1%｜今日（12/21）漲停／跌停 53／2。
+  - 「站上 MA20」出現 0 次。
+- 交接前全套 pytest：1687 passed, 1 skipped
+
+## [2026-12-21] 推薦頁大盤資訊手機版 2＋1（修 Debugger 🟡）
+
+### 改了什麼
+- 異動檔案：export/recommend_generator.py
+- ≤760px 時 `.market` 2 欄，最後一格（漲停／跌停）佔滿一列。
+  - 原本 3 欄太窄，「在 MA20 之下」在 390 會折行，320 折三行。
+
+### 資料來源相關
+- 無
+
+### 請 Debugger 驗證
+- [ ] 320／390 不折行、不溢出；1440 仍 3 格一列
+- [ ] 全套 pytest
+
+### 實際產出
+- 真 payload（把 taiex_above_ma20 設 False，模擬最長的「在 MA20 之下」）用 dev generate 產到 scratchpad。
+- 320、390 兩個 iframe 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\rec_mob.png
+- 兩種寬度「在 MA20 之下」都一行，漲停／跌停獨佔第二列。

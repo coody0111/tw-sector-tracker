@@ -71,8 +71,7 @@ def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margi
                       + gap)
     return (
         '<div class="market" aria-label="大盤資訊">'
-        f'<div class="mcell"><label>股票池站上 MA20</label><strong class="num">{_ratio(h.get("above_ma20_pct"))}</strong>'
-        '<small>20 日均成交值 ≥ 1 億的股票</small></div>'
+        # 12/21 Cody：「股票池站上 MA20」拿掉（只顯示；報告、Telegram 的大盤語氣仍用這個數）
         f'<div class="mcell"><label>近 10 日突破失敗率</label>{fail_html}</div>'
         f'<div class="mcell"><label>加權指數</label>{taiex_html}</div>'
         f'<div class="mcell"><label>今日漲停／跌停</label><strong class="num"><span class="up">{h.get("limit_up", "—")}</span>'
@@ -432,7 +431,7 @@ PAGE_CSS = r"""
 *{box-sizing:border-box}
 .num{font-family:var(--ui-mono);font-variant-numeric:tabular-nums}
 .up{color:var(--ui-up)}.down{color:var(--ui-down)}.muted{color:var(--ui-ink-2)}.small{font-size:.72rem}
-.market{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--ui-border);border:1px solid var(--ui-border);border-radius:var(--ui-radius);overflow:hidden}
+.market{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ui-border);border:1px solid var(--ui-border);border-radius:var(--ui-radius);overflow:hidden}
 .mcell{padding:10px 14px;background:var(--ui-panel);min-width:0}
 .mcell label{display:block;color:var(--ui-ink-3);font-size:.66rem;letter-spacing:.06em}
 .mcell strong{display:block;margin-top:2px;font-size:1.05rem}
@@ -510,7 +509,7 @@ table.mini{font-size:.76rem}table.mini th,table.mini td{padding:5px 8px}table.mi
 .withdrawn{margin-bottom:12px;padding:10px 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:var(--ui-surface-2);color:var(--ui-ink-2);font-size:.8rem}
 .withdrawn strong{color:var(--ui-ink)}.withdrawn ul{margin:6px 0 0;padding-left:18px}.withdrawn li{margin:2px 0}
 .page-foot{margin-top:40px;color:var(--ui-ink-3);font-size:.7rem}
-@media(max-width:760px){.market{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.capital{position:static}}
+@media(max-width:760px){.market{grid-template-columns:repeat(2,minmax(0,1fr))}.market .mcell:last-child{grid-column:1/-1}.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.capital{position:static}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 """
 

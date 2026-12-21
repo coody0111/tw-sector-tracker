@@ -153,11 +153,11 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
                         for k, _ in RETURN_COLUMNS)
     chip_cells = (
-        f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td><td class="r tabular">{_ratio(h.get("inst_breadth"))}</td>'
-        f'<td class="r tabular">{_ratio(h.get("above_ma20"))}</td><td class="r tabular">{_e(h.get("limit_up", "—"))}</td>'
+        # 12/21 Cody：買超家數、站上 MA20、漲停「沒有用」，拿掉（不計入熱度，只是顯示）
+        f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td>'
         f'<td class="r tabular">{_signed(h.get("foreign_chg"), " pp", 2)}</td>'
         f'<td class="r tabular">{_signed(h.get("big_chg"), " pp", 2)}</td><td>{_status(h.get("status") or "—")}</td>'
-        if h else na * 6 + '<td class="muted">—</td>')
+        if h else na * 3 + '<td class="muted">—</td>')
     rank = h["rank"] if h else "—"
     clickable = r.get("clickable", True)
     return (f'<tr><td class="tabular">{rank}</td><td>{_name_cell(name, liquid, clickable, n_all=total)}</td>'
@@ -241,8 +241,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
             _brief(heat, sectors).replace("今日～21 日", f"今日{stamp}～21 日")
             + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th><th class="r">熱度</th>'
             f'<th class="r">名次變化</th>{ret_head}'
-            '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th><th class="r">買超家數</th>'
-            '<th class="r">站上 MA20</th><th class="r">漲停</th>'
+            '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
             f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div>'

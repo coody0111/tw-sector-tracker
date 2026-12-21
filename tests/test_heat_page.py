@@ -175,3 +175,19 @@ def test_section_has_no_side_padding():
     from export.heat_section import HEAT_SECTION_CSS
     assert ".hx{margin:0 0 8px;padding:0 0 8px}" in HEAT_SECTION_CSS
     assert "padding:0 4px" not in HEAT_SECTION_CSS and "padding:0 16px" not in HEAT_SECTION_CSS
+
+
+def test_heat_table_drops_useless_columns():
+    """2026-12-21 Cody：買超家數、站上 MA20、漲停沒有用，熱度表不再顯示；表頭與每列欄數一致。"""
+    import re
+    from export.heat_section import render_section
+    heat = {"date": "2026-12-21", "sectors": [{"sector": "A", "score": 80, "inst_ratio": 0.3, "inst_breadth": 70,
+                                               "above_ma20": 80, "limit_up": 2, "foreign_chg": 0.1, "big_chg": 0.2,
+                                               "status": "持續"}, {"sector": "B"}]}
+    html = render_section(heat, [{"meta_name": "C", "cum5": 1.0}])
+    for gone in ("買超家數", "站上 MA20", "<th class=\"r\">漲停</th>"):
+        assert gone not in html
+    head = re.search(r"<thead>(.*?)</thead>", html).group(1)
+    n_head = head.count("<th")
+    for row in re.findall(r"<tr>(.*?)</tr>", re.search(r"<tbody>(.*?)</tbody>", html).group(1)):
+        assert row.count("<td") == n_head

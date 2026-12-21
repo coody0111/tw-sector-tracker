@@ -1156,22 +1156,28 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 .research-name{font-size:.76rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.research-pct,.research-metric{font-size:.68rem}.research-metric{color:var(--ink-3)}
 .research-tags{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}.research-tag{padding:2px 6px;border-radius:999px;background:color-mix(in srgb,var(--ink-2) 12%,var(--panel));color:var(--ink-2);font-size:.58rem}.research-tag.conflict{background:var(--panel);color:var(--ink-3);border:1px solid var(--border)}
 .research-empty{padding:18px 12px;color:var(--ink-3);font-size:.7rem}
-.sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,92vw);padding:14px 20px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
+.sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1240px,calc(100vw - 72px));padding:16px 24px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
 .sector-drawer.open{transform:translateX(0);visibility:visible;transition:transform .22s ease-out}
-.drawer-top{position:sticky;top:-14px;z-index:3;display:flex;align-items:center;justify-content:flex-end;padding:12px 0;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+/* 12/21 Cody「族群頁比例怪」：關閉鈕浮在標題列右邊，不再獨佔一整列；字級一律 12／13／16／18／24px */
+body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.55)}
+.drawer-top{position:sticky;top:0;z-index:3;height:0}.drawer-top .drawer-close{position:absolute;right:0;top:0}
 .drawer-close{min-height:38px;padding:0 12px;border:1px solid var(--border);border-radius:4px;background:var(--panel-2);color:var(--ink-2);cursor:pointer}
-.sector-drawer .detail-panel{display:block;margin:0;padding:18px 0 0;border:0;border-radius:0;background:transparent}
-.drawer-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
-.drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:9px 10px;background:var(--panel-2);border:1px solid var(--border);border-radius:4px}.drawer-summary b{font-size:.58rem;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:.72rem;color:var(--ink);font-weight:700}
+.sector-drawer .detail-panel{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.sector-drawer .detail-head{min-height:44px;align-items:center;padding-right:88px;flex-wrap:wrap;row-gap:2px}.sector-drawer .detail-head h3{font-size:24px;line-height:1.25}.sector-drawer .detail-head .dpct{font-size:18px}
+.sector-drawer .detail-sub{font-size:13px;margin-bottom:12px}
+.drawer-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
+.drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:4px}.drawer-summary b{font-size:12px;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:18px;line-height:1.3;color:var(--ink);font-weight:700}
 .sector-drawer .detail-three-col{grid-template-columns:1fr 1fr;}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}
-.sector-drawer .stock-list-table{min-width:1120px}
+.sector-drawer .stock-list-table{min-width:1120px}.sector-drawer .stock-list-table tbody td{white-space:nowrap}.sector-drawer .stock-list-table caption{text-align:left;font-size:13px;color:var(--ink-3);padding:4px 0 10px}
+.sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{font-size:12px;color:var(--ink-3);margin-bottom:8px}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
+.sector-drawer .history-wrap{margin-top:0}.sector-drawer .history-summary{font-size:15px;padding:8px 12px}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 6px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
 .stock-card-backdrop::backdrop{background:rgba(0,0,0,.55)}
 .indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
 .indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
 @media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.research-grid{grid-template-columns:1fr 1fr}.research-column.research{grid-column:1/-1}.page-shell{padding-inline:18px}}
-@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
+@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
 @media (max-width:520px){
   .heatgrid{grid-template-columns:minmax(0,1fr)}
   .ht-name{white-space:normal;overflow-wrap:anywhere}
@@ -1767,7 +1773,8 @@ function buildSparkline(pcts, dates, cls, volumes) {{
       volBars += `<rect x="${{x}}" y="${{vY}}" width="${{barW}}" height="${{vBarH}}" fill="${{color}}" opacity="0.5" rx="1"><title>${{d}} 量 ${{vol.toLocaleString()}}張</title></rect>`;
     }}
   }}
-  return `<div class="${{cls}}"><svg viewBox="0 0 ${{totalW}} ${{totalH}}" xmlns="http://www.w3.org/2000/svg">`
+  const stretch = cls === 'meta-sparkline' ? ' preserveAspectRatio="none"' : '';
+  return `<div class="${{cls}}"><svg viewBox="0 0 ${{totalW}} ${{totalH}}"${{stretch}} xmlns="http://www.w3.org/2000/svg">`
     + `<line x1="0" y1="${{mid}}" x2="${{totalW}}" y2="${{mid}}" stroke="var(--border)" stroke-width="1"/>${{priceBars}}${{volBars}}</svg></div>`;
 }}
 
@@ -2232,6 +2239,8 @@ function selectGroup(name, toggle) {{
   const pctColor = meta.pct >= 0 ? 'var(--up)' : 'var(--down)';
   const pctStr = (meta.pct >= 0 ? '+' : '') + meta.pct.toFixed(2) + '%';
   const metaSpark = buildSparkline(meta.daily_pct, meta.dates, 'meta-sparkline');
+  const sparkDays = (meta.daily_pct || []).length;
+  const sparkTitle = sparkDays ? `<div class="tc-title">近 ${{sparkDays}} 個交易日每日漲跌</div>` : '';
   const chipsSum = buildChipsSummary(meta);
   const historyRecord = buildHistoryRecord(meta);
   const asofStock = stocks.find(s => s.total_shares_asof);
@@ -2253,7 +2262,7 @@ function selectGroup(name, toggle) {{
       <div class="detail-sub">▲${{meta.up_count}}檔 ▼${{meta.down_count}}檔</div>
       ${{summary}}
       <div class="detail-three-col">
-        <div class="tc-box">${{metaSpark}}</div>
+        <div class="tc-box">${{sparkTitle}}${{metaSpark}}</div>
         <div class="tc-box">${{chipsSum}}</div>
         <div class="tc-box">${{historyRecord}}</div>
       </div>
@@ -2264,7 +2273,7 @@ function selectGroup(name, toggle) {{
       <div class="detail-sub">▲${{meta.up_count}}檔 ▼${{meta.down_count}}檔　・　共 ${{stocks.length}} 檔</div>
       ${{summary}}
       <div class="detail-three-col">
-        <div class="tc-box">${{metaSpark}}</div>
+        <div class="tc-box">${{sparkTitle}}${{metaSpark}}</div>
         <div class="tc-box">${{chipsSum}}</div>
         <div class="tc-box">${{historyRecord}}</div>
       </div>

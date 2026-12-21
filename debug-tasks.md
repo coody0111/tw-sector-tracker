@@ -9635,3 +9635,41 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
   - 籌碼頁 `#stock=4573`：「高明鐵 4573 · 興櫃 353.06 ▲ +0.98%」＋「★ 已在自選」，均價 2026-12-18、集保 2026-12-18
   - 自選頁 4573 卡：353.06 +0.98%、「成交均價 · 截至 12/18」、近5／7／10／14 日 +4.96／+3.76／−10.40／−4.64%、均價圖 MACD `-30.81 / -36.11 / 5.29`、籌碼摘要「興櫃沒有法人、融資資料」大戶 44.86%
   - 自選頁 2330 卡：K 線＋MACD `-55.06 / -53.07 / -2.00`、大戶／外資／投信／融資摘要正常（價格「—」是我測試只餵一列行情，不是程式問題）
+
+## [2026-12-21] 族群抽屜比例調整（Cody：族群頁點進來比例大小怪怪的）
+
+### 改了什麼
+- 異動檔案：export/index_generator.py（只有 CSS 與抽屜 JS 的版面）、tests/test_index_generator.py
+- 問題（用 master 正式 docs/index.html 截圖，1440 與 390 寬）：
+  - 卡片標籤 .58rem≈9px、數值 .72rem≈11.5px，卡片很大字很小。
+  - 「近 N 日漲跌」長條圖 SVG 照寬度等比放大，桌機約 115px 高。
+  - 「關閉」獨佔一整條置頂列，標題上方空一大塊。
+  - 抽屜佔 92vw，左邊露出一條沒調暗、被切掉的首頁。
+  - 近 5 週排名格字 .6～.64rem。
+- 改法：
+  - 抽屜內字級一律 12／13／15／16／18／24px（標籤 12、數值 18、標題 24）。
+  - 關閉鈕浮在標題列右邊（`.drawer-top` 高度 0）。
+  - 長條圖固定 72px 高、`preserveAspectRatio="none"`（只有 meta-sparkline），上方加「近 N 個交易日每日漲跌」。
+  - 抽屜寬 `min(1240px, 100vw-72px)`，開啟時 `body.drawer-open::after` 調暗背後頁面（z-index 79，抽屜 80；個股卡是 dialog，在最上層）。
+  - 卡片改 auto-fit（桌機 5 欄、手機 3＋2），表格儲存格不折行（表格本來就可橫向捲動），表格標題靠左。
+- 盤點同一個問題還會出現在哪：
+  - 抽屜只在首頁 index.html，`buildSparkline` 的拉伸只套 `meta-sparkline` class，其他頁的小走勢圖不受影響。
+  - 首頁每輪都重產，沒有不會重產的存檔頁。
+- Harness：新增 `test_drawer_text_is_never_smaller_than_12px`。`.sector-drawer`／`.drawer-summary` 規則裡的 font-size 小於 12px 就失敗，並檢查長條圖固定高度。
+
+### 資料來源相關
+- 無（只動版面，不動資料）
+
+### 請 Debugger 驗證
+- [ ] 抽屜在桌機（1440）與手機（390，headless 最小 500px，請用 iframe 包）比例正常，沒有東西超出
+- [ ] 關閉鈕、Esc、回到原焦點正常；遮罩不擋住個股卡（抽屜裡點個股開的 dialog）
+- [ ] 其他頁的走勢小圖沒變形
+- [ ] 全套 pytest
+
+### 實際產出
+- 把同樣的 diff 套到 master 正式 docs/index.html 的副本（scratchpad/site/m.html），開「機器人/自動化」截圖：
+  - 改前：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\sec_desk.png
+  - 改後桌機：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\new_desk.png
+  - 改後手機：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\new_mob.png
+- 改後：標題 24px，同一列右邊是關閉。5 張卡標籤 12px、數值 18px。長條圖 72px 高並有標題。背後首頁變暗。手機卡片 3＋2，「增溫 +12.8pt」在卡內換行。
+- 交接前全套 pytest：1685 passed, 1 skipped

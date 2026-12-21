@@ -2155,6 +2155,9 @@ def test_drawer_text_is_never_smaller_than_12px(tmp_path):
                   ".stock-item .si-id", ".stock-list-table caption"):
         assert drawer_sizes.get(f".sector-drawer {inner}", 0) >= 12, inner
     assert ".sector-drawer .meta-sparkline svg{height:72px}" in html
+    # 12/21 第二次：長條、法人、近 5 週排名桌機並排一列；長條圖有頭尾日期與最新一天
+    assert ".sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr)" in html
+    assert 'class="spark-axis"' in html
     assert "preserveAspectRatio" in html
 
 

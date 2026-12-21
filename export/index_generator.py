@@ -1167,10 +1167,13 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 .sector-drawer .detail-sub{font-size:13px;margin-bottom:12px}
 .drawer-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
 .drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:4px}.drawer-summary b{font-size:12px;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:18px;line-height:1.3;color:var(--ink);font-weight:700}
-.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr;}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}
+/* 12/21 Cody「族群上面 K 棒跟數據排版調整」：長條、法人、近 5 週排名並排成一列等高（窄螢幕 2＋1、手機 1 欄） */
+.sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;margin:0 0 14px}.sector-drawer .detail-three-col .tc-box{display:flex;flex-direction:column;min-width:0}
+@media (max-width:1180px){.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}}
 .sector-drawer .stock-list-table{min-width:1120px}.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px 10px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{letter-spacing:0}.sector-drawer .watchlist-button{margin-right:6px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .stock-list-table caption{text-align:left;font-size:13px;color:var(--ink-3);padding:4px 0 10px}
-.sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{font-size:12px;color:var(--ink-3);margin-bottom:8px}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
-.sector-drawer .history-wrap{margin-top:0}.sector-drawer .history-summary{font-size:15px;padding:8px 12px}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 6px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
+.sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-bottom:10px}.sector-drawer .tc-title b{font-family:var(--mono);font-size:14px}
+.sector-drawer .meta-sparkline{margin-top:auto}.sector-drawer .spark-axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
+.sector-drawer .history-wrap{margin-top:0;display:flex;flex-direction:column;height:100%}.sector-drawer .history-summary{font-size:14px;padding:0 0 0 10px;margin-bottom:12px;background:none}.sector-drawer .history-weekline{gap:4px;margin-top:auto}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 2px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
 .stock-card-backdrop::backdrop{background:rgba(0,0,0,.55)}
 .indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
@@ -2240,7 +2243,11 @@ function selectGroup(name, toggle) {{
   const pctStr = (meta.pct >= 0 ? '+' : '') + meta.pct.toFixed(2) + '%';
   const metaSpark = buildSparkline(meta.daily_pct, meta.dates, 'meta-sparkline');
   const sparkDays = (meta.daily_pct || []).length;
-  const sparkTitle = sparkDays ? `<div class="tc-title">近 ${{sparkDays}} 個交易日每日漲跌</div>` : '';
+  const sparkDates = meta.dates || [];
+  const lastPct = sparkDays ? meta.daily_pct[sparkDays - 1] : null;
+  const lastHtml = (lastPct === null || lastPct === undefined) ? '' : `<span>${{escHtml(sparkDates[sparkDays - 1] || '')}} <b style="color:${{lastPct > 0 ? 'var(--up)' : (lastPct < 0 ? 'var(--down)' : 'var(--ink-3)')}}">${{lastPct >= 0 ? '+' : ''}}${{lastPct.toFixed(2)}}%</b></span>`;
+  const sparkTitle = sparkDays ? `<div class="tc-title"><span>近 ${{sparkDays}} 個交易日每日漲跌</span>${{lastHtml}}</div>` : '';
+  const sparkAxis = sparkDates.length >= 2 ? `<div class="spark-axis"><span>${{escHtml(sparkDates[0])}}</span><span>${{escHtml(sparkDates[sparkDates.length - 1])}}</span></div>` : '';
   const chipsSum = buildChipsSummary(meta);
   const historyRecord = buildHistoryRecord(meta);
   const asofStock = stocks.find(s => s.total_shares_asof);
@@ -2262,7 +2269,7 @@ function selectGroup(name, toggle) {{
       <div class="detail-sub">▲${{meta.up_count}}檔 ▼${{meta.down_count}}檔</div>
       ${{summary}}
       <div class="detail-three-col">
-        <div class="tc-box">${{sparkTitle}}${{metaSpark}}</div>
+        <div class="tc-box">${{sparkTitle}}${{metaSpark}}${{sparkAxis}}</div>
         <div class="tc-box">${{chipsSum}}</div>
         <div class="tc-box">${{historyRecord}}</div>
       </div>
@@ -2273,7 +2280,7 @@ function selectGroup(name, toggle) {{
       <div class="detail-sub">▲${{meta.up_count}}檔 ▼${{meta.down_count}}檔　・　共 ${{stocks.length}} 檔</div>
       ${{summary}}
       <div class="detail-three-col">
-        <div class="tc-box">${{sparkTitle}}${{metaSpark}}</div>
+        <div class="tc-box">${{sparkTitle}}${{metaSpark}}${{sparkAxis}}</div>
         <div class="tc-box">${{chipsSum}}</div>
         <div class="tc-box">${{historyRecord}}</div>
       </div>

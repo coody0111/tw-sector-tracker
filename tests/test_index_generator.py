@@ -2124,9 +2124,38 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
     assert "event.defaultPrevented || event.key !== 'Escape'" in html
     assert "_drawerReturnFocus.focus()" in html
-    assert "width:min(1400px,92vw)" in html
+    assert "width:min(1400px,calc(100vw - 48px))" in html
+    assert "body.drawer-open::after" in html   # 開抽屜時後面的首頁調暗
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
     assert "max-width:920px" in html
+
+
+def test_drawer_text_is_never_smaller_than_12px(tmp_path):
+    """2026-12-21 Cody「族群頁點進來比例大小怪怪的」：抽屜卡片標籤 .58rem（約 9px）、長條圖照寬度等比放大成 115px 高。
+    抽屜裡的字一律 >= 12px；長條圖固定高度、不等比放大。"""
+    import re
+    output_path = tmp_path / "index.html"
+    generate(date(2026, 9, 1), _sample_meta_perf(), _sample_universe_df(), {}, {}, _sample_prices_df(), {},
+             output_path=str(output_path))
+    html = output_path.read_text(encoding="utf-8")
+    drawer_rules = re.findall(r"(\.(?:sector-drawer|drawer-summary)[^{}]*)\{([^{}]*)\}", html)
+    assert drawer_rules
+    for selector, body in drawer_rules:
+        for size in re.findall(r"font-size:([0-9.]+)(px|rem)", body):
+            px = float(size[0]) * (16 if size[1] == "rem" else 1)
+            assert px >= 12, (selector, size)
+    # 個股表格的共用規則沒有 .sector-drawer 前綴，抽屜裡要各自有 >= 12px 的覆寫（12/21 Debugger 🟡）
+    drawer_sizes = {}
+    for selector, body in drawer_rules:
+        m = re.search(r"font-size:([0-9.]+)px", body)
+        if m:
+            for one in selector.split(","):
+                drawer_sizes[one.strip()] = float(m.group(1))
+    for inner in (".stock-list-table .sort-button", ".watchlist-button", ".vol-burst-badge", ".maint-badge",
+                  ".stock-item .si-id", ".stock-list-table caption"):
+        assert drawer_sizes.get(f".sector-drawer {inner}", 0) >= 12, inner
+    assert ".sector-drawer .meta-sparkline svg{height:72px}" in html
+    assert "preserveAspectRatio" in html
 
 
 def test_generate_wraps_spark_chips_history_in_three_column_grid(tmp_path):

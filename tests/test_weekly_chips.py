@@ -373,7 +373,7 @@ def test_crash_boundary_liquidity_share_change_and_sortable_sections():
     assert result["rows"][1]["turn20"] == 30000000
     assert round(result["rows"][0]["cum4"],2) == 2.17
     html = wg.weekly_section(_weekly(crash_week=result))
-    assert "方向一致、沒證實（崩跌週 8 週樣本）" in html and "大戶&lt;甲&gt;" in html
+    assert "方向一致、沒證實（崩跌週 9 週樣本）" in html and "大戶&lt;甲&gt;" in html
     a, b = html.split('<details class="crash-rest">')
     assert "1217" in a and "1198" in a and "1197" not in a and "1197" in b and "1196" in b
     assert '<table>' in b and 'data-nosort' not in b

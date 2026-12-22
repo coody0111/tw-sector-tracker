@@ -9949,3 +9949,25 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 股票池 1041 檔 → 27 批，第 1 批 40 個 ex_ch（原本 160）
 - 用 12/22 run.log 盤中 30 輪的抓到檔數重播 record_intraday_run → 收盤警告：「盤中即時行情今天有 28 輪抓不到股票池 9 成（mis 逾時）：盤中族群漲跌只算到抓到的股票，查 logs/run.log「即時行情」。」
 - 全套 pytest：1685 passed, 1 skipped
+
+## [2026-12-22] 桌電研究待辦 1～4（筆電執行單）＋dev_flow 只讀 stdout
+
+### 改了什麼
+- 異動檔案：research/2026-12-22-desktop-research-runs.md（新）、research/results/heat_v2_grade.json、research/results/turn_strong_grade.json（新）、research/due.csv、recommend/weekly_chips.py、tests/test_weekly_chips.py、scripts/dev_flow.py、tests/test_dev_flow.py
+- 依筆電 `docs/design/plans/2026-12-22-desktop-research-runs.md`（已 merge origin/laptop b996233c，純文件）。全部唯讀，結果與自查寫在 research/2026-12-22-desktop-research-runs.md。
+  1. 熱度等級檔：重跑重現，多 3 日，仍「沒有證據」。
+  2. 剛轉強：主設定 10 日超額「可信」（n=235、+0.71%、t=2.68、前後半 +0.36／+1.07）；排除對照同樣可信。自查與手算一筆在報告；注意訊號日收盤進場、現行股票池（倖存者偏差）。不上線。
+  3. 崩跌週大戶：母體本來就有 3,000 萬門檻；9 週，(c) 崩跌週 +2.02% t=1.39 方向一致、沒證實；±0.3% 邊界無影響。CRASH_GRADE 改 9 週／12-22。
+  4. 9105 05-25：前收 6.75、四價 7.42＝估算漲停（事件表無當日官方價）→ 一字鎖漲停。
+  5. 形態掃描正式回測：執行中，另交。
+- dev_flow：run() 回傳只用 stdout（你 12/22 🟡1：CRLF warning 被當成衝突檔／staged 檔），stderr 只進錯誤訊息。
+
+### 請 Debugger 驗證
+- [ ] 抽查 1～4 的程式與數字（特別是剛轉強主設定的可信：未來資料、去重、手算）
+- [ ] CRASH_GRADE 與週報字樣
+- [ ] dev_flow 在 autocrlf=true 的 master 不再誤判
+
+### 實際產出
+- 剛轉強主設定：「10 日超額分級　可信　n=235，平均 0.71%，按月群集 t=2.68，前半 0.36%，後半 1.07%」
+- 週報崩跌週標題：「方向一致、沒證實（崩跌週 9 週樣本）」
+- 全套 pytest：1686 passed, 1 skipped

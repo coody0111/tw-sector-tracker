@@ -155,8 +155,9 @@ def highlights(w: dict) -> list:
     return [first, "｜".join(second)]
 
 
-# 待開發.md 12-15，bt_bigholder.py (c) 崩跌週。桌電重跑後依實際結果更新。
-CRASH_GRADE = {"date": "2026-12-15", "grade": "方向一致、沒證實", "weeks": 8}
+# bt_bigholder.py (c) 崩跌週。2026-12-22 桌電重跑（母體含 20 日均成交值 ≥ 3,000 萬、股本變動 ≤ 0.3%）：
+# 崩跌週 9 週 n=514，20 日超額 +2.02% t=1.39，前半 +1.35／後半 +2.98 → 方向一致、沒證實（12-15 是 8 週）。
+CRASH_GRADE = {"date": "2026-12-22", "grade": "方向一致、沒證實", "weeks": 9}
 CRASH_TURNOVER = 30_000_000
 
 

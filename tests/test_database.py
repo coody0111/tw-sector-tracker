@@ -551,3 +551,31 @@ def test_import_csv_prices_incremental_falls_back_to_full_when_no_csv(tmp_path, 
     """沒有任何 CSV 時不該爆炸，回 0 筆即可（reimport 炸掉後的空狀態）。"""
     db_mod, _db_path, _csv_dir = _setup_incremental_db(tmp_path, monkeypatch)
     assert db_mod.import_csv_prices(incremental=True) == 0
+
+def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypatch):
+    """2026-12-22 Cody「用動能看籌碼」：族群抽屜個股表的外資／投信連買賣天數、外資 5 日買超（張）、融資 5 日增減（張）。
+    每檔只看 <= trade_date 的自己最新幾筆；買賣超 0 會中斷連續；資料不足 6 筆的融資 5 日增減回 None。"""
+    import screener.database as db_mod
+    db_path = str(tmp_path / "t.db")
+    monkeypatch.setattr(db_mod, "DB_PATH", db_path)
+    con = duckdb.connect(db_path)
+    con.execute("CREATE TABLE institutional (stock_id VARCHAR, date DATE, foreign_net DOUBLE, trust_net DOUBLE)")
+    con.execute("CREATE TABLE margin (stock_id VARCHAR, date DATE, margin_balance DOUBLE)")
+    days = ['2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22']
+    fn = [-5000, 1000, 2000, 3000, 4000, 5000, 6000, 999999]    # 最後一天在 trade_date 之後，不算
+    tn = [100, 100, 0, -100, -200, -300, -400, 0]
+    for d, f, t in zip(days, fn, tn):
+        con.execute("INSERT INTO institutional VALUES ('AAAA', ?, ?, ?)", [d, f, t])
+    for d, m in zip(days, [100, 110, 120, 130, 140, 150, 160, 999]):
+        con.execute("INSERT INTO margin VALUES ('AAAA', ?, ?)", [d, m])
+    for d, m in zip(days[-4:-1], [10, 20, 30]):
+        con.execute("INSERT INTO margin VALUES ('BBBB', ?, ?)", [d, m])
+    con.close()
+    df = db_mod.get_chips_trend("2026-12-21").set_index("stock_id")
+    a = df.loc["AAAA"]
+    assert a["foreign_streak"] == 6            # 12/14～12/21 連 6 天買超
+    assert a["trust_streak"] == -4             # 12/16～12/21 連 4 天賣超（12/15 是 0，中斷）
+    assert a["foreign_5d"] == 20               # (2000+3000+4000+5000+6000) 股 ÷ 1000 = 20 張
+    assert a["margin_5d"] == 50                # 160 − 110
+    assert pd.isna(df.loc["BBBB"]["margin_5d"])  # 只有 3 筆融資
+

@@ -1476,14 +1476,12 @@ def test_generate_renders_rolling_return_columns_directly_on_stock_list(tmp_path
              rolling_returns=rolling_returns, output_path=str(output_path))
 
     html = output_path.read_text(encoding="utf-8")
-    assert ">5日</button>" in html
-    assert ">7日</button>" in html
-    assert ">10日</button>" in html
-    assert ">14日</button>" in html
+    # 2026-12-22 Cody 換成「動能＋籌碼」：只留 5日、20日（7/10/14 跟 5 日重疊，拿掉）
+    assert ">5日</button>" in html and ">20日</button>" in html
+    for gone in (">7日</button>", ">10日</button>", ">14日</button>"):
+        assert gone not in html
     assert "onclick=\"sortStockList(this.parentElement,'5')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'7')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'10')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'14')\"" in html
+    assert "onclick=\"sortStockList(this.parentElement,'20')\"" in html
     assert "function _rollTd" in html
 
 
@@ -1976,17 +1974,11 @@ def test_generate_renders_financing_and_short_columns_with_warning_badges(tmp_pa
     )
 
     html = output_path.read_text(encoding="utf-8")
-    assert ">融資佔比</button>" in html
-    assert ">融資維持</button>" in html
-    assert ">融券佔比</button>" in html
-    assert ">融券維持</button>" in html
-    assert "onclick=\"sortStockList(this.parentElement,'financed')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'maint')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'shorted')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'shortmaint')\"" in html
-    assert "function _plainPctTd" in html
-    assert "function _maintTd" in html
-    assert "maint-badge" in html
+    # 2026-12-22 Cody 換成「動能＋籌碼」：融資／融券佔比與維持率（水位，不是變化）從抽屜表拿掉，改看融資 5 日增減
+    for gone in (">融資佔比</button>", ">融資維持</button>", ">融券佔比</button>", ">融券維持</button>",
+                 "function _plainPctTd", "function _maintTd"):
+        assert gone not in html, gone
+    assert ">融資5日</button>" in html
     assert "集保資料：" in html
 
 
@@ -2027,14 +2019,12 @@ def test_generate_renders_holder_pct_and_week_chg_columns(tmp_path):
     )
 
     html = output_path.read_text(encoding="utf-8")
-    assert ">大戶佔比</button>" in html
+    # 2026-12-22：大戶佔比（水位）拿掉，留大戶週變；表變 12 欄，無行情列 colspan 11
+    assert ">大戶佔比</button>" not in html and "function _holderPctTd" not in html
     assert ">大戶週變</button>" in html
-    assert "onclick=\"sortStockList(this.parentElement,'holder')\"" in html
     assert "onclick=\"sortStockList(this.parentElement,'holderchg')\"" in html
-    assert "function _holderPctTd" in html
     assert "function _holderChgTd" in html
-    assert "colspan=\"13\"" in html  # 無行情佔位列的colspan要跟著新欄位數更新(原本11)
-    assert "colspan=\"11\"" not in html
+    assert "colspan=\"11\"" in html and "colspan=\"13\"" not in html
 
 
 def test_generate_includes_dealer_and_weekly_rows_in_chips_summary_function(tmp_path):
@@ -2384,3 +2374,41 @@ def test_sector_drawer_has_no_redundant_title_label():
     src = inspect.getsource(index_generator)
     assert "<span>族群詳情</span>" not in src
     assert '<div class="drawer-top"><button type="button" class="drawer-close"' in src
+
+
+def test_drawer_table_is_momentum_plus_chips():
+    """2026-12-22 Cody：族群抽屜個股表換成動能（漲跌%、5日、20日、量比、量增）＋籌碼（外資／投信連買、外資5日、
+    大戶週變、融資5日）；拿掉大戶佔比、融資／融券佔比與維持率。表頭欄數＝無行情列的欄數（1＋colspan）。"""
+    import re
+    src = open("export/index_generator.py", encoding="utf-8").read()
+    head = src[src.index("sortStockList(this.parentElement,'id')"):src.index("</tr></thead>", src.index("sortStockList(this.parentElement,'id')"))]
+    labels = re.findall(r"\)\">([^<]+)</button>", head)
+    assert labels == ["股票", "收盤", "漲跌%", "5日", "20日", "量比", "量增", "外資連買", "投信連買", "外資5日", "大戶週變", "融資5日"]
+    assert '<td colspan="11">無行情</td>' in src
+    for gone in ("大戶佔比", "融資佔比", "融資維持", "融券佔比", "融券維持"):
+        assert f">{gone}</button>" not in head
+
+
+def test_vol_up_days_counts_consecutive_increases_from_latest():
+    from export.index_generator import vol_up_days
+    assert vol_up_days([5, 4, 6, 7, 8]) == 3          # 4<6<7<8
+    assert vol_up_days([5, 6, 7, 6]) == 0             # 今天比昨天小
+    assert vol_up_days([5, 5, 6]) == 1                # 持平不算增
+    assert vol_up_days([None, 3, 4]) == 1             # 缺值中斷
+    assert vol_up_days([3]) is None and vol_up_days([]) is None
+
+
+def test_stock_detail_carries_chips_trend_and_20d():
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"},
+                                {"stock_id": "2000", "stock_name": "沒籌碼", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0},
+                              {"stock_id": "2000", "close": 50.0, "change_pct": 1.0}])
+    trend = pd.DataFrame([{"stock_id": "1000", "foreign_streak": 4, "trust_streak": -2, "foreign_5d": 1234,
+                           "margin_5d": float("nan")}])
+    r = build_stock_detail_data(universe_df, prices_df, {"1000": {"volumes": [1, 2, 3]}},
+                                {"1000": {5: 1.0, 20: 12.5}}, chips_trend_df=trend)
+    a, b = {s["stock_id"]: s for s in r["族群A"]}["1000"], {s["stock_id"]: s for s in r["族群A"]}["2000"]
+    assert (a["roll20"], a["vol_up_days"], a["foreign_streak"], a["trust_streak"], a["foreign_5d"]) == (12.5, 2, 4, -2, 1234)
+    assert a["margin_5d"] is None
+    assert b["foreign_streak"] is None and b["vol_up_days"] is None
+

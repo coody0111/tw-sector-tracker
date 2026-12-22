@@ -728,6 +728,38 @@ def get_chips_today(trade_date: str) -> pd.DataFrame:
     return df
 
 
+def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5) -> pd.DataFrame:
+    """族群抽屜個股表的籌碼趨勢（2026-12-22 Cody「用動能看籌碼」）：每檔只看 <= trade_date 的自己最新 lookback 筆。
+    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數，買賣超 0 中斷（streak_utils.calc_streak）；
+    foreign_5d：最近 window 筆外資買賣超合計（張，原始單位是股）；margin_5d：融資餘額最新 − window 筆前（張），不足回 NaN。
+    跟 get_chips_today 一樣各表各自 per-stock 取最新，不要求兩交易所同一天。"""
+    from streak_utils import calc_streak
+    con = get_conn()
+    try:
+        inst = con.execute("""
+            SELECT stock_id, date, foreign_net, trust_net FROM institutional WHERE date <= ?
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) <= ?
+        """, [trade_date, lookback]).df()
+        mar = con.execute("""
+            SELECT stock_id, date, margin_balance FROM margin WHERE date <= ?
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) <= ?
+        """, [trade_date, window + 1]).df()
+    finally:
+        con.close()
+    rows = {}
+    for sid, g in inst.sort_values("date").groupby("stock_id"):
+        f = g["foreign_net"].fillna(0).tolist()
+        t = g["trust_net"].fillna(0).tolist()
+        rows[sid] = {"foreign_streak": calc_streak(f), "trust_streak": calc_streak(t),
+                     "foreign_5d": round(sum(f[-window:]) / 1000)}
+    for sid, g in mar.sort_values("date").groupby("stock_id"):
+        b = g["margin_balance"].tolist()
+        ok = len(b) > window and pd.notna(b[-1]) and pd.notna(b[0])
+        rows.setdefault(sid, {})["margin_5d"] = float(b[-1] - b[0]) if ok else float("nan")
+    cols = ["stock_id", "foreign_streak", "trust_streak", "foreign_5d", "margin_5d"]
+    return pd.DataFrame([{"stock_id": str(k), **v} for k, v in rows.items()], columns=cols)
+
+
 def get_latest_total_shares(trade_date: str) -> pd.DataFrame:
     """
     取每支股票最新一筆(<= trade_date)集保已發行股數(total_shares)，供融資/融券佔比計算。

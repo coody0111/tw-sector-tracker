@@ -26,16 +26,15 @@ def _payload(**kw):
 
 
 def test_market_tone_rule():
-    assert market_tone(True, 0.5) == "偏多"
-    assert market_tone(False, 0.49) == "偏空"
-    assert market_tone(True, 0.3) == "中性" and market_tone(False, 0.6) == "中性"
-    assert market_tone(None, 0.6) is None and market_tone(True, None) is None
+    """2026-12-22：只看加權對 20 日線，不再參考股票池站上 20 日線比例。"""
+    assert market_tone(True) == "偏多" and market_tone(False) == "偏空" and market_tone(None) is None
 
 
 def test_points_use_same_numbers_as_tables():
     r = build_report(_payload(), CHIPS)
     assert r["title"] == "大盤偏空，今天沒有新訊號"
-    assert r["points"][0] == "加權 45,211.83，跌 2.49%，低於 20 日線 5.3%。13.8% 的股票站上 20 日線。"
+    assert r["points"][0] == "加權 45,211.83，跌 2.49%，低於 20 日線 5.3%。"
+    assert "站上 20 日線" not in " ".join(r["points"])
     assert r["points"][1] == "外資賣超 1,080 億，投信買超 232 億。賣壓集中在晶圓代工、AI晶片。"
     assert r["points"][2] == "新訊號 0 檔，有效中 0 檔。近期突破失敗率 82%（22 筆）。"
 

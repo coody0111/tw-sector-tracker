@@ -18,7 +18,7 @@ def _payload(n_new):
 def test_message_has_table_groups_and_escaping():
     msg = compose_recommend_message(_payload(3), taiex_above_ma20=True, site_url="https://x/recommend.html")
     assert msg.startswith("10/22 推薦\n")
-    assert "MA20上 61%｜失敗率 33%｜加權&gt;MA20｜漲停 18 跌停 3" in msg
+    assert "失敗率 33%｜加權&gt;MA20｜漲停 18 跌停 3" in msg and "MA20上" not in msg   # 12/22 拿掉站上 MA20 比例
     assert "<pre>" in msg and "[銅箔基板 2檔]" in msg and "[散熱 1檔]" in msg
     assert "乖離大" in msg and "名&lt;稱&gt;" in msg
     assert "新 3 檔｜有效中 4 檔｜失效 2 檔" in msg and msg.rstrip().endswith("https://x/recommend.html")

@@ -85,12 +85,6 @@ def classify_temp(accel: Optional[float]) -> Optional[Dict[str, str]]:
     return None
 
 
-_TIER_RANK = {"superweak": 0, "weak": 1, "mid": 2, "strong": 3, "super": 4}
-_ANOMALY_VOL_RATIO_MIN = 1.5
-_ANOMALY_RANK_JUMP_MIN = 10
-_ANOMALY_TREND_STREAK_MIN = 5
-
-
 def _accel_from_windows(window_data: Dict[str, Any]) -> Optional[float]:
     """this_week_pct_today - last_week_pct_today，任一為None時回None。"""
     this_week = window_data.get("this_week_pct_today")
@@ -100,159 +94,6 @@ def _accel_from_windows(window_data: Dict[str, Any]) -> Optional[float]:
     return round(this_week - last_week, 2)
 
 
-def _tiers_from_windows(window_data: Dict[str, Any]) -> Dict[str, Optional[Dict[str, str]]]:
-    """從calc_meta_heatgrid_windows()的原始數值算出tier_today/tier_last_week。
-    tier_last_week重用last_week_pct_today當this_week(見窗口重疊關係)。"""
-    tier_today = classify_tier(
-        window_data.get("streak_today"),
-        window_data.get("last_week_pct_today"),
-        window_data.get("this_week_pct_today"),
-    )
-    tier_last_week = classify_tier(
-        window_data.get("streak_5d_ago"),
-        window_data.get("last_week_pct_5d_ago"),
-        window_data.get("last_week_pct_today"),
-    )
-    return {"tier_today": tier_today, "tier_last_week": tier_last_week}
-
-
-def find_turning_points(heatgrid_windows: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    轉折點列表（視覺spec用語：族群近況②）。比對 tier_today vs tier_last_week，真的換了一級
-    才列入（不是幅度排序）。任一為 None（資料不足）或兩者相同時跳過。
-    """
-    results = []
-    for meta_name, window_data in heatgrid_windows.items():
-        tiers = _tiers_from_windows(window_data)
-        cur = tiers["tier_today"]
-        prev = tiers["tier_last_week"]
-        if cur is None or prev is None or cur["key"] == prev["key"]:
-            continue
-        direction = "轉強訊號" if _TIER_RANK[cur["key"]] > _TIER_RANK[prev["key"]] else "轉弱訊號，留意"
-        results.append({
-            "meta_name": meta_name,
-            "prev_key": prev["key"], "prev_label": prev["label"],
-            "cur_key": cur["key"], "cur_label": cur["label"],
-            "direction": direction,
-        })
-    return results
-
-
-def find_rank_crossings(rank_history: Dict[str, Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """
-    排名進出榜（視覺spec用語：族群近況新子類別）。比較每個meta的「本週排名」vs「上週排名」，
-    找出剛跨過前10名門檻進榜/掉出榜的族群。跟轉折點列表(tier換級，見find_turning_points())
-    是刻意並存的不同訊號——tier只看自身動能，這裡純粹比較相對排名，見
-    docs/adr/0003-rank-crossing-signal-kept-separate-from-tier-signal.md。
-
-    絕對報酬閘門：光跨過排名門檻還不夠，還要本週自身5日複利報酬方向跟排名方向一致，才算
-    真的「進榜/掉出榜」——否則全市場普遍走弱時，「跌最少」的族群會被誤判成剛進榜(看起來
-    像在噴，其實只是相對沒那麼差)，見
-    docs/design/specs/2026-08-03-rank-crossing-absolute-return-gate-design.md。
-    剛進榜需本週weekly_returns > 0；剛掉出榜需本週weekly_returns < 0。沒有weekly_returns
-    資料(例如舊格式rank_history)時視為不通過閘門，不列入任一份清單。
-
-    rank_history: calc_meta_rank_history()的輸出。weekly_ranks長度<2(沒有『上週』可比較)
-    的族群不參與判定。weekly_ranks裡的單一週次也可能是None(該meta那週5日窗口內有交易日
-    資料不完整，calc_meta_rank_history()當週排名算不出來)——prev_rank/cur_rank任一為None
-    時視為不通過(資料不足，不列入任一份清單)，跟上面「沒有weekly_returns資料」的處理原則
-    一致(2026-09-17 production crash: 'AI'相關族群本週排名為None，這裡少了防呆直接
-    None<=10 炸掉，見bug-reports.md)。
-
-    Returns
-    -------
-    {"just_in": [{"meta_name":.., "prev_rank":.., "cur_rank":..}, ...],
-     "just_out": [{"meta_name":.., "prev_rank":.., "cur_rank":..}, ...]}
-    各自依變動幅度(排名進步/退步的名次差)由大到小排序。
-    """
-    just_in = []
-    just_out = []
-    for meta_name, data in rank_history.items():
-        ranks = data.get("weekly_ranks") or []
-        returns = data.get("weekly_returns") or []
-        if len(ranks) < 2:
-            continue
-        prev_rank, cur_rank = ranks[-2], ranks[-1]
-        if prev_rank is None or cur_rank is None:
-            continue
-        cur_return = returns[-1] if returns else None
-        prev_in = prev_rank <= 10
-        cur_in = cur_rank <= 10
-        if not prev_in and cur_in and cur_return is not None and cur_return > 0:
-            just_in.append({"meta_name": meta_name, "prev_rank": prev_rank, "cur_rank": cur_rank})
-        elif prev_in and not cur_in and cur_return is not None and cur_return < 0:
-            just_out.append({"meta_name": meta_name, "prev_rank": prev_rank, "cur_rank": cur_rank})
-
-    just_in.sort(key=lambda r: r["prev_rank"] - r["cur_rank"], reverse=True)
-    just_out.sort(key=lambda r: r["cur_rank"] - r["prev_rank"], reverse=True)
-    return {"just_in": just_in, "just_out": just_out}
-
-
-def find_anomaly_cards(
-    meta_perf: List[Dict[str, Any]],
-    meta_signals: Dict[str, Dict[str, Any]],
-    heatgrid_windows: Dict[str, Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    """
-    異動族群動態清單（視覺spec用語：頁面最上方快報，今日vs昨日的瞬間訊號）。不是固定5張卡，
-    符合條件有幾檔就回傳幾檔。門檻是視覺 spec 定的經驗法則草案，待回測（見 Global Constraints）。
-
-    爆量異常跳升(burst)：vol_ratio >= 1.5 且今日排名比昨日跳動 >= 10（今日排名依 avg_change_pct
-    降冪計算，第1名跳動幅度最大）。
-    動能加速(trend)：classify_temp(accel)=="hot" 且 streak_today >= 5（草案，要求持續而非
-    曇花一現）。
-    同一族群兩者都成立時，burst 優先（量能異常是更即時的訊號）。
-    回傳結果依嚴重程度排序：burst 排在 trend 前面，同 kind 內依 abs(pct) 降冪。
-    """
-    ranked = sorted(meta_perf, key=lambda r: r["avg_change_pct"], reverse=True)
-    today_rank = {row["meta_name"]: i + 1 for i, row in enumerate(ranked)}
-    pct_map = {row["meta_name"]: row["avg_change_pct"] for row in meta_perf}
-
-    results = []
-    for meta_name in pct_map:
-        sig = meta_signals.get(meta_name, {})
-        window_data = heatgrid_windows.get(meta_name, {})
-        vol_ratio = sig.get("vol_ratio")
-        yesterday_rank = sig.get("yesterday_rank")
-        accel = _accel_from_windows(window_data)
-        streak_today = window_data.get("streak_today")
-
-        is_burst = (
-            vol_ratio is not None and vol_ratio >= _ANOMALY_VOL_RATIO_MIN
-            and yesterday_rank is not None
-            and (yesterday_rank - today_rank[meta_name]) >= _ANOMALY_RANK_JUMP_MIN
-        )
-        if is_burst:
-            results.append({
-                "kind": "burst", "meta_name": meta_name, "pct": pct_map[meta_name],
-                "reason": f"今日量能 {vol_ratio}x 於5日均量，昨日#{yesterday_rank}→今日#{today_rank[meta_name]}",
-            })
-            continue
-
-        temp = classify_temp(accel) if accel is not None else None
-        is_trend = (
-            temp is not None and temp["key"] == "hot"
-            and streak_today is not None and streak_today >= _ANOMALY_TREND_STREAK_MIN
-        )
-        if is_trend:
-            last_week_pct = window_data.get("last_week_pct_today")
-            this_week_pct = window_data.get("this_week_pct_today")
-            results.append({
-                "kind": "trend", "meta_name": meta_name, "pct": pct_map[meta_name],
-                "reason": f"上週 {last_week_pct:+.1f}% → 本週 {this_week_pct:+.1f}%　加速 {accel:+.1f}pt",
-            })
-
-    # 排序：burst(爆量異常跳升)優先於trend(動能加速)——量能異常是更即時的訊號；同kind內依
-    # abs(pct)降冪(幅度大的優先)。用pct(卡片上本來就顯示給人看的數字)當排序依據，而不是
-    # vol_ratio/accel，使用者比較看得懂「為什麼這張排前面」。卡片視覺大小不變，只調整順序。
-    results.sort(key=lambda r: (r["kind"] != "burst", -abs(r["pct"])))
-    return results
-
-
-# 五級大盤方向 → 顯示樣式 + 對應筆記操作提示，從 export/html_generator.py::_REGIME_TIERS 原樣
-# 搬過來（提示文字是既有、已核准的產品文案，不是這次改版新寫的，設計依據見
-# docs/design/specs/2026-07-09-market-regime-dashboard-design.md）。顏色改用新配色的
-# var(--up)/var(--down)/var(--ink-2)，不再用舊版寫死的hex。
 _REGIME_TIERS = {
     "大漲": {"color": "var(--up)",
              "tip": "漲時加碼，找主流族群最強一檔追（可追漲停）。"},
@@ -505,179 +346,6 @@ def build_heatgrid_cards(
             "rank_delta": rank_delta,
         })
     return cards
-
-
-_SECTOR_RECAP_TOP_N = 5
-
-
-# Cody回報「功率半導體排名#40→#1、今日+5.66%，卻被歸類成退燒」——accel(週對週5日
-# 滾動窗比較)跟「今天是不是正在發生大事」是兩個不同問題，週對週看的是趨勢，不是單日
-# 事件，兩者合法地可以背離(上週已經噴完、這幾天在打底、今天才又爆量;週對週平均因此
-# 仍是負的，即使今天單日很強)。異動族群(find_anomaly_cards)的burst判定又同時要求
-# vol_ratio>=1.5，功率半導體今天沒有這麼高的量比，兩邊都漏接。修法：
-# 1. 新增「今日爆發」類別，只看排名跳動+今日漲跌，不要求量比同時成立。
-# 2. cold_top5排除掉「今日爆發」的族群——同一族群不該同時被講成「退燒」又「爆發」，
-#    這兩個標籤對使用者來說是矛盾的。
-_BREAKOUT_RANK_JUMP_MIN = 10
-_STEALTH_STREAK_MIN = 3
-_STEALTH_PRICE_FLAT_MAX = 1.0
-_VOL_ANOMALY_RATIO_MIN = 1.5
-_VOL_ANOMALY_PRICE_FLAT_MAX = 2.0
-
-_RESEARCH_BUCKET_LIMITS = {"research": 10, "watch": 5, "avoid": 5}
-
-
-def build_sector_recap(
-    cards: List[Dict[str, Any]],
-    heatgrid_windows: Dict[str, Dict[str, Any]],
-    rank_history: Optional[Dict[str, Dict[str, Any]]] = None,
-) -> Dict[str, Any]:
-    """
-    族群近況（視覺 spec §4 擴充版）：升溫/退燒/今日爆發/外資悄悄佈局/投信悄悄佈局/量能異常，
-    共6類 Top5 + 轉折點列表。cards 是 build_heatgrid_cards() 的輸出（已經算好 pct/accel/
-    vol_ratio/foreign_streak/trust_streak/rank_delta，這裡不重算，直接篩選分類）。
-
-    每一類別互相獨立（同一族群理論上可以同時符合多個類別，例如今日爆發+量能異常），
-    唯一的例外是cold_top5刻意排除today_breakout的族群（見上方模組註解）。任何一個
-    分類條件所需的欄位是None（資料不足）都不參與該分類排序，不硬排。
-    """
-    with_accel = [c for c in cards if c["accel"] is not None]
-    hot_top5 = sorted(with_accel, key=lambda r: r["accel"], reverse=True)[:_SECTOR_RECAP_TOP_N]
-
-    breakout_names = {
-        c["meta_name"] for c in cards
-        if c["rank_delta"] is not None and c["rank_delta"] >= _BREAKOUT_RANK_JUMP_MIN and c["pct"] > 0
-    }
-    cold_candidates = [c for c in with_accel if c["meta_name"] not in breakout_names]
-    cold_top5 = sorted(cold_candidates, key=lambda r: r["accel"])[:_SECTOR_RECAP_TOP_N]
-
-    today_breakout = sorted(
-        (c for c in cards if c["meta_name"] in breakout_names),
-        key=lambda r: r["rank_delta"], reverse=True,
-    )[:_SECTOR_RECAP_TOP_N]
-
-    foreign_stealth = sorted(
-        (c for c in cards if c["foreign_streak"] is not None and c["foreign_streak"] >= _STEALTH_STREAK_MIN
-         and abs(c["pct"]) <= _STEALTH_PRICE_FLAT_MAX),
-        key=lambda r: r["foreign_streak"], reverse=True,
-    )[:_SECTOR_RECAP_TOP_N]
-
-    trust_stealth = sorted(
-        (c for c in cards if c["trust_streak"] is not None and c["trust_streak"] >= _STEALTH_STREAK_MIN
-         and abs(c["pct"]) <= _STEALTH_PRICE_FLAT_MAX),
-        key=lambda r: r["trust_streak"], reverse=True,
-    )[:_SECTOR_RECAP_TOP_N]
-
-    volume_anomaly = sorted(
-        (c for c in cards if c["vol_ratio"] is not None and c["vol_ratio"] >= _VOL_ANOMALY_RATIO_MIN
-         and abs(c["pct"]) <= _VOL_ANOMALY_PRICE_FLAT_MAX),
-        key=lambda r: r["vol_ratio"], reverse=True,
-    )[:_SECTOR_RECAP_TOP_N]
-
-    # turning_points 傳入前先用 cards 的族群集合過濾 heatgrid_windows——
-    # calc_meta_performance()/calc_meta_heatgrid_windows() 是main.py裡兩個獨立呼叫，
-    # 理論上族群集合可能不完全一致，不過濾會讓同一個回傳值裡其他分類排除了某族群、
-    # 但turning_points卻還顯示它，是自相矛盾的輸出。
-    active_names = {c["meta_name"] for c in cards}
-    active_windows = {name: data for name, data in heatgrid_windows.items() if name in active_names}
-    active_rank_history = {
-        name: data for name, data in (rank_history or {}).items() if name in active_names
-    }
-
-    return {
-        "hot_top5": hot_top5,
-        "cold_top5": cold_top5,
-        "today_breakout": today_breakout,
-        "foreign_stealth": foreign_stealth,
-        "trust_stealth": trust_stealth,
-        "volume_anomaly": volume_anomaly,
-        "turning_points": find_turning_points(active_windows),
-        "rank_crossings": find_rank_crossings(active_rank_history),
-    }
-
-
-def build_research_buckets(
-    cards: List[Dict[str, Any]],
-    anomaly_cards: List[Dict[str, Any]],
-    rank_history: Optional[Dict[str, Dict[str, Any]]] = None,
-) -> Dict[str, List[Dict[str, Any]]]:
-    """建立首頁互斥的研究分類，不改動底層既有 recap 計算。
-
-    優先序固定為「值得研究 → 先觀察 → 避開」，避免同一族群重複出現。短線與週度
-    訊號相反時仍保留主要分類，並以客觀衝突標記呈現。
-    """
-    anomaly_kind = {row["meta_name"]: row["kind"] for row in anomaly_cards}
-    just_out_names = {
-        row["meta_name"] for row in find_rank_crossings(rank_history or {})["just_out"]
-    }
-    buckets: Dict[str, List[Dict[str, Any]]] = {"research": [], "watch": [], "avoid": []}
-
-    for card in cards:
-        name = card["meta_name"]
-        rank_delta = card.get("rank_delta")
-        temp_key = (card.get("temp") or {}).get("key")
-        vol_ratio = card.get("vol_ratio")
-        is_rank_jump = rank_delta is not None and rank_delta >= _BREAKOUT_RANK_JUMP_MIN and card["pct"] > 0
-        is_live_anomaly = name in anomaly_kind
-        is_warming = temp_key == "hot"
-        is_volume_anomaly = (
-            vol_ratio is not None
-            and vol_ratio >= _VOL_ANOMALY_RATIO_MIN
-            and abs(card["pct"]) <= _VOL_ANOMALY_PRICE_FLAT_MAX
-        )
-        is_cooling = temp_key == "cold"
-        just_out = name in just_out_names
-
-        bucket = None
-        primary_tag = ""
-        conflicts: List[str] = []
-        if is_live_anomaly or is_rank_jump:
-            bucket = "research"
-            if anomaly_kind.get(name) == "burst" or (is_rank_jump and vol_ratio is not None and vol_ratio >= _ANOMALY_VOL_RATIO_MIN):
-                primary_tag = "爆量異常跳升"
-            elif anomaly_kind.get(name) == "trend":
-                primary_tag = "動能加速"
-            else:
-                primary_tag = "短線異常跳升"
-            if is_cooling:
-                conflicts.append("週度仍退燒")
-            if just_out:
-                conflicts.append("週排行剛掉出前10")
-        elif is_warming or is_volume_anomaly:
-            bucket = "watch"
-            primary_tag = "週度增溫" if is_warming else "量能異常"
-            if just_out:
-                conflicts.append("週排行剛掉出前10")
-        elif is_cooling or just_out:
-            bucket = "avoid"
-            primary_tag = "週度退燒" if is_cooling else "剛掉出前10"
-            if card["pct"] > 0 and rank_delta is not None and rank_delta > 0:
-                conflicts.append("今日仍走強")
-
-        if bucket is None:
-            continue
-        buckets[bucket].append({
-            **card,
-            "bucket": bucket,
-            "primary_tag": primary_tag,
-            "conflict_tags": conflicts,
-        })
-
-    buckets["research"].sort(
-        key=lambda row: row.get("rank_delta") if row.get("rank_delta") is not None else -10_000,
-        reverse=True,
-    )
-    buckets["watch"].sort(
-        key=lambda row: row.get("accel") if row.get("accel") is not None else -10_000,
-        reverse=True,
-    )
-    buckets["avoid"].sort(
-        key=lambda row: row.get("accel") if row.get("accel") is not None else 10_000,
-    )
-    return {
-        key: rows[:_RESEARCH_BUCKET_LIMITS[key]]
-        for key, rows in buckets.items()
-    }
 
 
 def vol_up_days(volumes) -> Optional[int]:
@@ -1153,7 +821,7 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 .event-count{font-size:.7rem;color:var(--ink-3)}
 .vol-turnover .overflow-wrap{padding:0 16px 14px}
 .vt-empty{text-align:center!important;padding:18px!important;color:var(--ink-3)!important}
-.ranking-section,.research-section{background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+.ranking-section{background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
 .ranking-section{padding:0 16px 18px}
 .section-head.ranking-head,.section-head.compact{padding:18px 0 12px;align-items:flex-end}
 .section-head.ranking-head h2,.section-head.compact h2{font-size:1.125rem}
@@ -1184,16 +852,6 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 .signal-chip{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border:1px solid var(--border);border-radius:999px;font-size:.62rem;font-weight:700;background:color-mix(in srgb,var(--panel) 72%,transparent)}
 .signal-chip.temp.hot{color:var(--ink-2)}.signal-chip.temp.cold{color:var(--ink-2)}.signal-chip.muted{color:var(--ink-3)}
 .filter-empty{padding:28px;text-align:center;color:var(--ink-3);font-family:var(--serif)}
-.research-section{margin-top:18px;padding:0 16px 16px}
-.research-grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
-.research-column{min-width:0;border:1px solid var(--border);border-radius:5px;background:var(--panel-2);overflow:hidden}
-.research-column-head{display:flex;align-items:baseline;justify-content:space-between;padding:12px;border-bottom:1px solid var(--border)}
-.research-column-head h3{margin:0;font-size:.84rem;color:var(--ink)}.research-column-head span{font-size:.6rem;color:var(--ink-3)}
-.research-row{display:grid;grid-template-columns:minmax(96px,1fr) auto auto;gap:7px;width:100%;padding:10px 11px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--ink);text-align:left;cursor:pointer}
-.research-row:last-child{border-bottom:0}.research-row:hover{background:var(--panel)}
-.research-name{font-size:.76rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.research-pct,.research-metric{font-size:.68rem}.research-metric{color:var(--ink-3)}
-.research-tags{grid-column:1/-1;display:flex;gap:5px;flex-wrap:wrap}.research-tag{padding:2px 6px;border-radius:999px;background:color-mix(in srgb,var(--ink-2) 12%,var(--panel));color:var(--ink-2);font-size:.58rem}.research-tag.conflict{background:var(--panel);color:var(--ink-3);border:1px solid var(--border)}
-.research-empty{padding:18px 12px;color:var(--ink-3);font-size:.7rem}
 .sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,calc(100vw - 48px));padding:16px 24px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
 .sector-drawer.open{transform:translateX(0);visibility:visible;transition:transform .22s ease-out}
 /* 12/21 Cody「族群頁比例怪」：關閉鈕浮在標題列右邊，不再獨佔一整列；字級一律 12／13／16／18／24px */
@@ -1217,12 +875,12 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
 .indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
-@media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.research-grid{grid-template-columns:1fr 1fr}.research-column.research{grid-column:1/-1}.page-shell{padding-inline:18px}}
-@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.research-grid{grid-template-columns:1fr}.research-column.research{grid-column:auto}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
+@media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.page-shell{padding-inline:18px}}
+@media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
 @media (max-width:520px){
   .heatgrid{grid-template-columns:minmax(0,1fr)}
   .ht-name{white-space:normal;overflow-wrap:anywhere}
-  .research-row{grid-template-columns:minmax(90px,1fr) auto}.research-metric{grid-column:1}
+  
   .market-regime{padding:14px}.regime-head{gap:6px}.advanced-filters>*{flex:1 1 100%}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
@@ -1242,7 +900,7 @@ _TIER_HELP = {
 }
 
 
-def _filter_attrs(card: Dict[str, Any], bucket: str = "") -> str:
+def _filter_attrs(card: Dict[str, Any]) -> str:
     """供瀏覽器端排序／篩選使用；所有值只來自已正規化數字或固定 enum。"""
     tier_key = (card.get("tier") or {}).get("key", "")
     previous_rank = ""
@@ -1262,7 +920,7 @@ def _filter_attrs(card: Dict[str, Any], bucket: str = "") -> str:
         for key, value in values.items()
     )
     return (
-        f'{numeric} data-tier="{tier_key}" data-bucket="{bucket}" '
+        f'{numeric} data-tier="{tier_key}" '
         f'data-current-rank="{card.get("rank", "")}" data-prev-rank="{previous_rank}"'
     )
 
@@ -1317,7 +975,7 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
             when = card.get("stale_time") or "前一輪"
             temp_html += (f'<span class="signal-chip stale" title="這輪即時行情沒抓到 {card["stale_n"]} 檔，'
                           f'沿用今天 {_esc(when)} 的報價">{_esc(when)} 報價</span>')
-        attrs = _filter_attrs(card, card.get("research_bucket", ""))
+        attrs = _filter_attrs(card)
         tiles.append(
             f'<article class="heat-tile"{tile_style} data-meta-name="{safe_name}" {attrs} '
             f'role="button" tabindex="0" aria-label="開啟 {safe_name} 個股詳情" '
@@ -1330,52 +988,6 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
             f'</article>'
         )
     return "".join(tiles)
-
-
-def _research_buckets_html(buckets: Dict[str, List[Dict[str, Any]]], day: str = "") -> str:
-    def _row(card: Dict[str, Any]) -> str:
-        safe_name = _esc(card["meta_name"])
-        pct_color = "var(--up)" if card["pct"] >= 0 else "var(--down)"
-        if card["bucket"] == "research" and card.get("rank_delta") is not None:
-            metric = f'排名 ↑{card["rank_delta"]}'
-        elif card.get("accel") is not None:
-            metric = f'{card["accel"]:+.1f}pt'
-        elif card.get("vol_ratio") is not None:
-            metric = f'{card["vol_ratio"]:.2f}x'
-        else:
-            metric = "—"
-        tags = [card["primary_tag"], *card.get("conflict_tags", [])]
-        tags_html = "".join(
-            f'<span class="research-tag{" conflict" if i else ""}">{_esc(tag)}</span>'
-            for i, tag in enumerate(tags) if tag
-        )
-        return (
-            f'<button type="button" class="research-row" data-meta-name="{safe_name}" '
-            f'{_filter_attrs(card, card["bucket"])} onclick="selectGroup(this.dataset.metaName)">'
-            f'<span class="research-name">{safe_name}</span>'
-            f'<span class="research-pct tabular" style="color:{pct_color}">{_pct_str(card["pct"])}</span>'
-            f'<span class="research-metric tabular">{metric}</span>'
-            f'<span class="research-tags">{tags_html}</span></button>'
-        )
-
-    def _column(key: str, title: str, hint: str) -> str:
-        rows = "".join(_row(card) for card in buckets[key])
-        if not rows:
-            rows = '<div class="research-empty">目前沒有符合條件的族群</div>'
-        return (
-            f'<section class="research-column {key}" data-bucket-group="{key}">'
-            f'<div class="research-column-head"><h3>{title}</h3><span>{hint}</span></div>{rows}</section>'
-        )
-
-    return f"""
-<section class="research-section" aria-labelledby="sector-recap-title">
-  <div class="section-head compact"><h2 id="sector-recap-title">今日研究順序{day}</h2><span class="count">互斥分類</span></div>
-  <div class="research-grid">
-    {_column("research", "值得研究", "最多 10 個")}
-    {_column("watch", "先觀察", "最多 5 個")}
-    {_column("avoid", "避開", "最多 5 個")}
-  </div>
-</section>"""
 
 
 def generate(
@@ -1446,15 +1058,6 @@ def generate(
         prices_df is not None and "stock_id" in prices_df and {"stock_id", "meta_sector"} <= set(universe_df.columns)
     ) else None
     member_counts = quote_members.groupby("meta_sector")["stock_id"].nunique().to_dict() if quote_members is not None else {}
-    anomaly_cards = find_anomaly_cards(meta_perf, meta_signals, heatgrid_windows)
-    research_buckets = build_research_buckets(cards, anomaly_cards, rank_history)
-    bucket_by_name = {
-        card["meta_name"]: bucket
-        for bucket, rows in research_buckets.items()
-        for card in rows
-    }
-    for card in cards:
-        card["research_bucket"] = bucket_by_name.get(card["meta_name"], "")
     stock_detail = build_stock_detail_data(
         universe_df, prices_df, stock_sparklines, rolling_returns, chips_df,
         total_shares_df, avg20_map, shareholder_df, fundamentals_df, chips_trend_df,
@@ -1478,7 +1081,6 @@ def generate(
             "vol_ratio": c["vol_ratio"], "cum3": c["cum3"], "cum5": c["cum5"],
             "cum7": c["cum7"], "cum14": c["cum14"], "cum21": c["cum21"], "accel": c["accel"],
             "last_week_pct": c["last_week_pct"], "this_week_pct": c["this_week_pct"],
-            "research_bucket": c["research_bucket"],
             "daily_pct": sig.get("daily_pct", []), "dates": sig.get("dates", []),
             "foreign_net_today": chips.get("foreign_net_today", 0),
             "trust_net_today": chips.get("trust_net_today", 0),
@@ -1542,12 +1144,6 @@ def generate(
     </div>
     <div class="ranking-toolbar" aria-label="族群排行控制">
       {ranking_mode_html}
-      <label class="control-field compact"><span>研究分類</span>
-        <select id="bucketFilter" onchange="applySectorView()">
-          <option value="">全部分類</option><option value="research">值得研究</option>
-          <option value="watch">先觀察</option><option value="avoid">避開</option>
-        </select>
-      </label>
       <label class="control-field compact"><span>排序</span>
         <select id="sectorSort" onchange="applySectorView()">
           <option value="heat">熱度{f"（{heat_date[5:7]}/{heat_date[8:10]}）" if heat_date else ""}</option><option value="pct">今日（{trade_date:%m/%d}）漲跌</option><option value="cum5">近 5 日報酬</option>
@@ -1579,7 +1175,6 @@ def generate(
     <div class="filter-empty" id="filterEmpty" hidden>目前沒有符合篩選條件的族群</div>
   </section>
 
-  {_research_buckets_html(research_buckets, trade_date.strftime("（%m/%d）"))}
 </div>
 </main>
 
@@ -1593,8 +1188,6 @@ def generate(
   <dl>
     <dt>動能等級</dt><dd>由連漲／連跌天數，以及近 5 日相對前 5 日的加速度分類；目前門檻尚未回測。</dd>
     <dt>增溫／退燒</dt><dd>近 5 日報酬相對前 5 日增加或減少至少 5 個百分點。</dd>
-    <dt>即時異動</dt><dd>預設量比至少 1.5x、排名跳升至少 10 名；「動能加速」則表示連續走強。</dd>
-    <dt>研究分類</dt><dd>值得研究、先觀察、避開是研究優先順序，不是買賣建議；同一族群只進入一個主要分類。</dd>
   </dl>
 </dialog>
 <script>
@@ -1603,7 +1196,7 @@ const CARD_META = {card_meta_js};
 const DATA_MODE = '{"intraday" if is_intraday else "close"}';
 const SECTOR_VIEW_KEY = 'tw-sector-index-view-v2';   // v2：預設排序改熱度，舊的「今日漲跌」記憶不沿用
 const DEFAULT_SECTOR_VIEW = {{
-  showAll:false, bucket:'', name:'', sort:'heat', rankMode:'live', advancedActive:false,
+  showAll:false, name:'', sort:'heat', rankMode:'live', advancedActive:false,
   tier:'', minVol:1.5, minRank:10, foreign:false, trust:false
 }};
 let sectorView = {{...DEFAULT_SECTOR_VIEW}};
@@ -1646,7 +1239,6 @@ function applySectorTilePeriod() {{
 function _matchesSectorFilters(el) {{
   const name = (el.dataset.metaName || '').toLocaleLowerCase('zh-Hant');
   if (sectorView.name && !name.includes(sectorView.name.toLocaleLowerCase('zh-Hant'))) return false;
-  if (sectorView.bucket && el.dataset.bucket !== sectorView.bucket) return false;
   if (!sectorView.advancedActive) return true;
   if (sectorView.tier && el.dataset.tier !== sectorView.tier) return false;
   const vol = _numAttr(el, 'volRatio');
@@ -1673,7 +1265,6 @@ function _sortSectorTiles(a, b) {{
 }}
 
 function applySectorView() {{
-  sectorView.bucket = document.getElementById('bucketFilter').value;
   sectorView.name = '';   // 族群名稱框 12/06 拿掉（全站只留頁首搜尋）；舊 localStorage 存的名稱不再篩選
   sectorView.sort = document.getElementById('sectorSort').value;
   const grid = document.getElementById('heatgrid');
@@ -1696,12 +1287,6 @@ function applySectorView() {{
   const visibleLimit = sectorView.showAll ? matching.length : 10;
   tiles.forEach(tile => {{ tile.hidden = !matching.includes(tile) || matching.indexOf(tile) >= visibleLimit; }});
 
-  document.querySelectorAll('.research-row').forEach(row => {{ row.hidden = !_matchesSectorFilters(row); }});
-  document.querySelectorAll('[data-bucket-group]').forEach(column => {{
-    const wrongBucket = sectorView.bucket && column.dataset.bucketGroup !== sectorView.bucket;
-    column.hidden = Boolean(wrongBucket);
-  }});
-
   const shown = Math.min(matching.length, visibleLimit);
   document.getElementById('showingCount').textContent = String(shown);
   document.getElementById('filterEmpty').hidden = shown !== 0;
@@ -1714,7 +1299,6 @@ function applySectorView() {{
 }}
 
 function syncSectorControls() {{
-  document.getElementById('bucketFilter').value = sectorView.bucket;
   document.getElementById('sectorSort').value = sectorView.sort;
   document.getElementById('tierFilter').value = sectorView.tier;
   document.getElementById('minVolFilter').value = sectorView.minVol;
@@ -2258,7 +1842,6 @@ function selectGroup(name, toggle) {{
   if (!tile) return;
   if (tile.hidden) {{
     sectorView.showAll = true;
-    sectorView.bucket = '';
     sectorView.name = '';
     sectorView.advancedActive = false;
     syncSectorControls();

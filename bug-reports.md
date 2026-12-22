@@ -11939,3 +11939,58 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（🟡1 建議發佈前一起改，避免 handoff 掃到別的 staged 檔）
+
+## [2026-12-22] 報告 - 盤中即時行情逾時：只帶該市場前綴、每批 40 檔＋抓不全輪數警告＋dev_flow 🟡1-4（88391052＋dbb69ebe）
+
+驗法：
+- 即時行情：用 master stock_universe.csv 副本，以新程式實抓一次 mis（盤後 22 點，請求量跟一輪排程相同）。
+- 盤中警告：record_intraday_run／intraday_shortfall_message 用暫存檔重播。
+- dev_flow：沿用上一則的假 repo（bare origin＋三個 worktree，設定同正式環境 core.autocrlf=true），換成新版腳本重跑，主控台設 cp950。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. **dev_flow 🟡4 在這台實際沒修到**（結果仍安全，只是訊息錯）。
+   - 假 repo 實測：master 對 dev 也改的檔有未 commit 改動 → publish 仍印「master merge dev 衝突，已 abort」，不是新的「不是衝突」訊息。
+   - 原因：`run()` 把 stderr 併進輸出；`git diff --name-only --diff-filter=U` 在這個檔有本地改動時，stderr 會印「warning: LF will be replaced by CRLF in b.txt…」，被當成「有衝突檔」。
+   - 正式 master 的 core.autocrlf 是 true（global 也是），所以正式環境一樣會這樣。
+   - 同一個根因也可能影響：
+     - receive 衝突訊息的檔名清單會混進 warning 行；
+     - handoff 的「其他 staged 檔」判斷（`diff --cached`）若印 CRLF warning，可能把 warning 行當成多出來的檔而誤擋。這次實測沒觸發。
+   - 建議 `git()` 拿來當資料用時只讀 stdout（stderr 只用在錯誤訊息），或加 `-c core.safecrlf=false`。
+2. 抓取例外那輪照設計不算「抓不全」。若整天都是例外（不是逾時），這個新警告不會響，要靠原本的「即時行情抓取失敗」警告。這是交接寫明的取捨，只是提醒。
+3. 效果要明天盤中才看得到（交接已寫），盤後實測只能證明「沒有變差」。
+
+### ✅ 驗證通過
+- 前綴／批次：
+  - 股票池 1041 檔 → 27 批；第 1 批 40 個 ex_ch（沒給市場時是 80）。
+  - stock_universe 的 exchange 只有 TWSE／TPEx，沒有對不到前綴的值。
+- 盤後實抓：
+  - 1026／1041 支、27 批、10 秒，quote_date 全是 20261222，跟交接說的收盤後 1026 一致。
+  - API 沒回的 5 檔（2314、6870、8084、5371、8183）兩個前綴重問也是 0 檔，代表不是市場欄過期而是本來就沒報價（2314 之前就是停牌那檔）。
+  - 另外 10 檔有回但整天沒成交，照既有規則不寫列。
+- 重問與期限：
+  - 只對成功批次裡沒回的股號重問，失敗批次走原本補抓。
+  - 第一輪每批送出前檢查 FETCH_DEADLINE_SEC，重問也在期限內才做。
+  - `_parse_batch` 回傳 seen 含沒成交的股號，不會把「有回但沒成交」誤當成前綴錯。
+- 收盤那輪 main 也帶 exchanges；realtime_coverage 取抓到當下的列數，不含沿用前一輪的報價。
+- 盤中抓不全警告（重播）：
+  - 6 輪例外（got/total 為 None）不算。
+  - 937/1041（剛好 90.0%）不算。
+  - 936 算；5 輪抓不全不警告，第 6 輪才警告，訊息正確。
+  - 換日歸零；舊格式 `{"date","count"}` 檔會沿用 count、low 從 0 起算，不會壞。
+  - latest_summary.json 在每輪跑前會先刪（run_scheduled.py:604），不會讀到上一輪的 got/total。
+- dev_flow（假 repo、cp950 主控台，dbb69ebe 後輸出不再當掉）：
+  - 🟡1：dev 已有別的 staged 檔 → exit 1、列出 b.txt、沒 commit；指定檔用反斜線路徑（`sub\c.txt`）也能正常 commit。
+  - 🟡3：receive 衝突 → exit 1、列出 r.txt、說明留在合併中沒 abort。
+  - 真衝突（origin 與 dev 改同一行）照樣 abort、沒 push、master 乾淨。
+  - 🟡2：`--rebuild` 鎖沒出現會報錯（看程式；會觸發真排程，沒實跑）。
+- 全套 pytest：1685 passed, 1 skipped（與交接一致）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🟡1 是 dev_flow 自己的訊息／誤擋風險，不影響資料；建議下次一起修）

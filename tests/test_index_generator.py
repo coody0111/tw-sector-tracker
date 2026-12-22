@@ -2412,3 +2412,20 @@ def test_stock_detail_carries_chips_trend_and_20d():
     assert a["margin_5d"] is None
     assert b["foreign_streak"] is None and b["vol_up_days"] is None
 
+
+def test_intraday_blanks_vol_up_days_and_note_shows_margin_date(tmp_path):
+    """盤中今天量沒收完 → 量增不顯示；抽屜註明融資 5 日算到哪天（Debugger 12/22 🟡1、🟡3）。"""
+    import json, re
+    meta_perf = [{"meta_name": "族群A", "avg_change_pct": 2.0, "up_count": 1, "down_count": 0, "flat_count": 0}]
+    universe_df = pd.DataFrame([{"stock_id": "1000", "stock_name": "測試股", "meta_sector": "族群A"}])
+    prices_df = pd.DataFrame([{"stock_id": "1000", "close": 100.0, "change_pct": 2.0}])
+    trend = pd.DataFrame([{"stock_id": "1000", "foreign_streak": 1, "trust_streak": 0, "foreign_5d": 1, "margin_5d": 2,
+                           "margin_date": "2026-12-21"}])
+    for mode, want in (("close", 2), ("intraday", None)):
+        out = tmp_path / f"{mode}.html"
+        generate(date(2026, 12, 22), meta_perf, universe_df, {}, {}, prices_df, {},
+                 stock_sparklines={"1000": {"volumes": [1, 2, 3]}}, chips_trend_df=trend, data_mode=mode,
+                 output_path=str(out))
+        html = out.read_text(encoding="utf-8")
+        assert f'"vol_up_days": {json.dumps(want)}' in html
+        assert '"margin_date": "2026-12-21"' in html and "融資5日算到" in html

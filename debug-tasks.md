@@ -9868,3 +9868,21 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - build_payload(12/22，不傳季線)：paused、9 月 53 筆 −0.86R／10 月 56 筆 −0.80R／11 月 25 筆 −1.65R，今天擋 5 檔，active 6（暫停前的推薦照樣顯示）
 - build_payload(10/15)：在 PAUSE_START 前 → active 5、invalid 1 照舊（之前報告暫停時 0／0）
 - 全套 pytest（含抽屜表）：1701 passed, 1 skipped
+
+## [2026-12-22] 修：族群抽屜籌碼趨勢改用交易日曆（回 Debugger 🔴＋🟡1～3）
+
+### 改了什麼
+- 異動檔案：screener/database.py、export/index_generator.py、main.py、tests/test_database.py、tests/test_index_generator.py
+- 🔴 get_chips_trend 改成交易日曆對齊：日曆＝daily_prices 有的日期；各交易所（main 從 stock_universe 傳 exchange_map）以自己法人表最新一天為錨，往回 30 個交易日；法人表沒列＝0；錨日沒行情（停牌）→ NaN（前端「─」）。上櫃法人晚一天時以上櫃自己的最新日為錨，不會被當成 0。
+- 融資 5 日：錨＝該交易所融資表最新一天；錨日與 5 個交易日前任一沒有列 → NaN；回傳 margin_date。
+- 🟡1 抽屜註明「融資5日算到：YYYY-MM-DD」（跟集保資料日同一行）。
+- 🟡2 vol_up_days 說明改成實際長度（走勢圖那串，約 60 日）；🟡4 停牌復牌寫進說明。
+- 🟡3 盤中模式量增清成 None（顯示「─」）。
+
+### 實際產出（master 真 DB 唯讀，12/22）
+- 2237：外資連買 0（12/22 沒法人列＝0）、5 日 +22
+- 2734：外資賣 1 天、5 日 −2、融資 5 日 −2
+- 2314：全部 NaN（停牌）→ ─
+- 6166：外資買 5、投信 1、外資 5 日 +5,059、融資 5 日 +2,626（到 12/21）— 跟 Debugger 手算一致
+- 融資錨日：2431 檔都是 2026-12-21
+- 全套 pytest：1702 passed, 1 skipped

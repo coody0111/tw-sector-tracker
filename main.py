@@ -2001,7 +2001,9 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
 
         try:
             from screener.database import get_chips_trend
-            index_chips_trend_df = get_chips_trend(trade_date.isoformat())
+            _ex = (dict(zip(universe_df["stock_id"].astype(str), universe_df["exchange"]))
+                   if universe_df is not None and "exchange" in universe_df.columns else None)
+            index_chips_trend_df = get_chips_trend(trade_date.isoformat(), exchange_map=_ex)
         except Exception as exc:
             logger.warning("個股籌碼趨勢計算失敗，族群抽屜本次不顯示外資／投信連買、5 日買超、融資 5 日: %s", exc)
             index_chips_trend_df = pd.DataFrame()

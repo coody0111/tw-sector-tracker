@@ -728,36 +728,69 @@ def get_chips_today(trade_date: str) -> pd.DataFrame:
     return df
 
 
-def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5) -> pd.DataFrame:
-    """族群抽屜個股表的籌碼趨勢（2026-12-22 Cody「用動能看籌碼」）：每檔只看 <= trade_date 的自己最新 lookback 筆。
-    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數，買賣超 0 中斷（streak_utils.calc_streak）；
-    foreign_5d：最近 window 筆外資買賣超合計（張，原始單位是股）；margin_5d：融資餘額最新 − window 筆前（張），不足回 NaN。
-    跟 get_chips_today 一樣各表各自 per-stock 取最新，不要求兩交易所同一天。"""
+def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchange_map: dict | None = None) -> pd.DataFrame:
+    """族群抽屜個股表的籌碼趨勢（2026-12-22 Cody「用動能看籌碼」）。
+    交易日曆＝daily_prices 有的日期；各交易所（exchange_map：stock_id → TWSE／TPEx，沒給就全部一組）各自以
+    「該交易所法人表最新一天」為錨，往回 lookback 個交易日對齊。法人表沒那一列＝那天買賣超 0（只有有法人交易才有列，
+    Debugger 12/22 🔴：直接跳過會沿用舊資料）。錨那天沒有行情（停牌）→ 全部 NaN，前端顯示「─」。
+    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（0 中斷）；foreign_5d：最近 window 個交易日外資合計（張）；
+    margin_5d：融資餘額錨日 − window 個交易日前（張），任一天沒有融資列 → NaN；margin_date：融資錨日（ISO）。"""
     from streak_utils import calc_streak
     con = get_conn()
     try:
-        inst = con.execute("""
-            SELECT stock_id, date, foreign_net, trust_net FROM institutional WHERE date <= ?
-            QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) <= ?
-        """, [trade_date, lookback]).df()
-        mar = con.execute("""
-            SELECT stock_id, date, margin_balance FROM margin WHERE date <= ?
-            QUALIFY ROW_NUMBER() OVER (PARTITION BY stock_id ORDER BY date DESC) <= ?
-        """, [trade_date, window + 1]).df()
+        cal = [pd.Timestamp(d) for d in con.execute(
+            "SELECT DISTINCT date FROM daily_prices WHERE date <= ? ORDER BY date", [trade_date]).df()["date"]]
+        start = cal[-(lookback + window + 10)] if len(cal) > lookback + window + 10 else (cal[0] if cal else None)
+        if start is None:
+            return pd.DataFrame(columns=["stock_id", "foreign_streak", "trust_streak", "foreign_5d", "margin_5d", "margin_date"])
+        inst = con.execute("SELECT stock_id, date, foreign_net, trust_net FROM institutional WHERE date BETWEEN ? AND ?",
+                           [start, trade_date]).df()
+        mar = con.execute("SELECT stock_id, date, margin_balance FROM margin WHERE date BETWEEN ? AND ?",
+                          [start, trade_date]).df()
+        px = con.execute("SELECT stock_id, date FROM daily_prices WHERE date BETWEEN ? AND ?", [start, trade_date]).df()
     finally:
         con.close()
-    rows = {}
-    for sid, g in inst.sort_values("date").groupby("stock_id"):
-        f = g["foreign_net"].fillna(0).tolist()
-        t = g["trust_net"].fillna(0).tolist()
-        rows[sid] = {"foreign_streak": calc_streak(f), "trust_streak": calc_streak(t),
-                     "foreign_5d": round(sum(f[-window:]) / 1000)}
-    for sid, g in mar.sort_values("date").groupby("stock_id"):
-        b = g["margin_balance"].tolist()
-        ok = len(b) > window and pd.notna(b[-1]) and pd.notna(b[0])
-        rows.setdefault(sid, {})["margin_5d"] = float(b[-1] - b[0]) if ok else float("nan")
-    cols = ["stock_id", "foreign_streak", "trust_streak", "foreign_5d", "margin_5d"]
-    return pd.DataFrame([{"stock_id": str(k), **v} for k, v in rows.items()], columns=cols)
+    for df in (inst, mar, px):
+        df["stock_id"] = df["stock_id"].astype(str)
+        df["date"] = pd.to_datetime(df["date"])
+    ex = {str(k): v for k, v in (exchange_map or {}).items()}
+    group = lambda sid: ex.get(sid, "_")
+    traded = set(zip(px["stock_id"], px["date"]))
+    cal_set = set(cal)
+
+    def anchors(df):
+        g = df.assign(_g=df["stock_id"].map(group))
+        return g.groupby("_g")["date"].max().to_dict()
+
+    def days_to(anchor, n):
+        days = [d for d in cal if d <= anchor]
+        return days[-n:]
+
+    inst_anchor, mar_anchor = anchors(inst), anchors(mar)
+    f_map = {(s, d): (f, t) for s, d, f, t in zip(inst["stock_id"], inst["date"], inst["foreign_net"], inst["trust_net"])}
+    m_map = {(s, d): b for s, d, b in zip(mar["stock_id"], mar["date"], mar["margin_balance"])}
+    sids = sorted(set(inst["stock_id"]) | set(mar["stock_id"]) | set(px["stock_id"]))
+    rows = []
+    for sid in sids:
+        r = {"stock_id": sid, "foreign_streak": float("nan"), "trust_streak": float("nan"),
+             "foreign_5d": float("nan"), "margin_5d": float("nan"), "margin_date": None}
+        ia = inst_anchor.get(group(sid))
+        if ia is not None and ia in cal_set and (sid, ia) in traded:
+            days = days_to(ia, lookback)
+            pairs = [f_map.get((sid, d), (0, 0)) for d in days]
+            f = [0 if pd.isna(x) else x for x, _ in pairs]
+            t = [0 if pd.isna(y) else y for _, y in pairs]
+            r.update(foreign_streak=calc_streak(f), trust_streak=calc_streak(t), foreign_5d=round(sum(f[-window:]) / 1000))
+        ma = mar_anchor.get(group(sid))
+        if ma is not None:
+            r["margin_date"] = ma.date().isoformat()
+            days = days_to(ma, window + 1)
+            if len(days) == window + 1:
+                b0, b1 = m_map.get((sid, days[0])), m_map.get((sid, days[-1]))
+                if b0 is not None and b1 is not None and pd.notna(b0) and pd.notna(b1):
+                    r["margin_5d"] = float(b1 - b0)
+        rows.append(r)
+    return pd.DataFrame(rows, columns=["stock_id", "foreign_streak", "trust_streak", "foreign_5d", "margin_5d", "margin_date"])
 
 
 def get_latest_total_shares(trade_date: str) -> pd.DataFrame:

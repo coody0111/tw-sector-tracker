@@ -682,7 +682,8 @@ def build_research_buckets(
 
 def vol_up_days(volumes) -> Optional[int]:
     """連續量增天數（2026-12-22 Cody）：從最新一天往回數，成交量比前一天大的連續天數；今天沒比昨天大 → 0。
-    volumes 是近 11 日（最多數到 10）；缺值中斷；不到 2 筆回 None。"""
+    volumes 是個股走勢圖那串成交量（目前約 60 個有行情的日子）；缺值中斷；不到 2 筆回 None。
+    停牌復牌會拿不相鄰的兩天比（影響小）；盤中模式今天量沒收完，generate() 會把它清成 None。"""
     v = [x for x in (volumes or [])]
     if len(v) < 2:
         return None
@@ -923,6 +924,8 @@ def build_stock_detail_data(
             "trust_streak": _trend_num(trend_map, sid, "trust_streak"),
             "foreign_5d": _trend_num(trend_map, sid, "foreign_5d"),
             "margin_5d": _trend_num(trend_map, sid, "margin_5d"),
+            "margin_date": (trend_map.loc[sid, "margin_date"] if "margin_date" in trend_map.columns
+                            and sid in trend_map.index and isinstance(trend_map.loc[sid, "margin_date"], str) else None),
             "foreign_net": _chips_num(c["foreign_net"]) if c is not None else None,
             "trust_net": _chips_num(c["trust_net"]) if c is not None else None,
             "margin_balance": _chips_num(c["margin_balance"]) if c is not None else None,
@@ -1456,6 +1459,10 @@ def generate(
         universe_df, prices_df, stock_sparklines, rolling_returns, chips_df,
         total_shares_df, avg20_map, shareholder_df, fundamentals_df, chips_trend_df,
     )
+    if data_mode == "intraday":       # 盤中今天的量還沒收完，量增幾乎一定是 0，不顯示（Debugger 12/22 🟡3）
+        for rows_ in stock_detail.values():
+            for e_ in rows_:
+                e_["vol_up_days"] = None
 
     stock_detail_js = json.dumps(stock_detail, ensure_ascii=False).replace("</", "<\\/")
     card_meta = {}
@@ -2284,7 +2291,10 @@ function selectGroup(name, toggle) {{
   const chipsSum = buildChipsSummary(meta);
   const historyRecord = buildHistoryRecord(meta);
   const asofStock = stocks.find(s => s.total_shares_asof);
-  const asofNote = asofStock ? `<div class="asof-note">集保資料：${{escHtml(asofStock.total_shares_asof)}}</div>` : '';
+  const marginDates = [...new Set(stocks.map(s => s.margin_date).filter(Boolean))].sort();
+  const asofParts = [asofStock ? `集保資料：${{escHtml(asofStock.total_shares_asof)}}` : '',
+                     marginDates.length ? `融資5日算到：${{escHtml(marginDates.join('／'))}}` : ''].filter(Boolean);
+  const asofNote = asofParts.length ? `<div class="asof-note">${{asofParts.join('　・　')}}</div>` : '';
   const rankDelta = meta.rank_delta === null || meta.rank_delta === undefined ? '' : ` (${{meta.rank_delta>=0?'↑':'↓'}}${{Math.abs(meta.rank_delta)}})`;
   const tierLabel = meta.tier ? escHtml(meta.tier.label) : '資料不足';
   const tempLabel = meta.temp ? escHtml(meta.temp.label) : '溫度持平';

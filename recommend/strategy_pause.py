@@ -10,6 +10,7 @@ import pandas as pd
 from recommend.backtest import _core
 
 RECOVER_MONTHS = 3
+PAUSE_START = "2026-12-22"   # 規則上線日：之前的訊號照當時規則已推薦／記錄，不回頭擋（Debugger 12/22 🔴2）
 _OPEN = ("持有中",)
 
 
@@ -21,8 +22,11 @@ def _closed(trades: pd.DataFrame) -> pd.DataFrame:
 
 
 def month_stats(trades: pd.DataFrame, day: pd.Timestamp, months: int = RECOVER_MONTHS) -> list:
-    """day 所在月份之前、最近 months 個月：[{month, n, mean_r}]，由舊到新。"""
+    """day 所在月份之前、最近 months 個月：[{month, n, mean_r}]，由舊到新。
+    只算 day 當天以前已出場的交易（有 exit_date 欄時），重產過去日子才不會偷看未來（Debugger 12/22 🟡1）。"""
     t = _closed(trades)
+    if "exit_date" in t.columns and len(t):
+        t = t[pd.to_datetime(t["exit_date"]) <= pd.Timestamp(day)]
     cur = pd.Timestamp(day).to_period("M")
     out = []
     for k in range(months, 0, -1):
@@ -39,14 +43,27 @@ def status(months: list) -> dict:
     return {"paused": not ok, "months": months}
 
 
-def same_period(trades: pd.DataFrame, start) -> dict | None:
-    """回測同期：訊號日 ≥ 實盤第一筆推薦日的已出場回測交易，跟成績單比較用。"""
-    if start is None:
+def paused_signal_dates(trades: pd.DataFrame, dates) -> set:
+    """PAUSE_START 起、當天判斷為暫停的訊號日（Timestamp）。暫停只擋那幾天的新訊號，之前已推薦的照樣出卡片。"""
+    out = set()
+    for d in pd.to_datetime(pd.Series(list(dates))).drop_duplicates():
+        if d >= pd.Timestamp(PAUSE_START) and status(month_stats(trades, d))["paused"]:
+            out.add(d)
+    return out
+
+
+def same_period(trades: pd.DataFrame, keys) -> dict | None:
+    """回測同期：只取實盤有記錄的 (stock_id, 訊號日 ISO) 那幾筆的回測交易（已出場），跟成績單比的是同一批訊號
+    （Debugger 12/22 🔴1：用今天的季線濾網回頭濾會只剩 13 筆；暫停期間也不會一直累積實盤沒有的訊號）。"""
+    keys = {(str(s), str(d)[:10]) for s, d in (keys or [])}
+    if not keys:
         return None
     t = _closed(trades)
-    t = t[t["date"] >= pd.Timestamp(start)]
+    if len(t):
+        mine = [(str(s), d.date().isoformat()) in keys for s, d in zip(t["stock_id"], t["date"])]
+        t = t[mine]
     return {**{k: (None if pd.isna(v) else float(v)) for k, v in _core(t).items()},
-            "start": pd.Timestamp(start).date().isoformat()}
+            "start": min(d for _, d in keys)}
 
 
 def _month_label(m: dict) -> str:
@@ -54,6 +71,8 @@ def _month_label(m: dict) -> str:
     if not m["n"] or m["mean_r"] is None:
         return f"{mon} 沒有交易"
     r = m["mean_r"]
+    if abs(r) < 0.005:
+        return f"{mon} 0.00R"
     return f"{mon} {'−' if r < 0 else '+'}{abs(r):.2f}R"
 
 

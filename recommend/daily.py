@@ -10,7 +10,7 @@ from recommend.market import market_header
 from recommend.one_word import ALERT as ONE_WORD_ALERT, locked_keys, one_word_list
 from recommend.scorecard import detail, ensure_table, record_signals, refresh, summary
 from recommend.backtest import run_trades
-from recommend.strategy_pause import month_stats, same_period, status as pause_status
+from recommend.strategy_pause import month_stats, paused_signal_dates, same_period, status as pause_status
 from recommend.streak_watch import streak_watch
 from recommend.sector_heat import sector_heat
 from recommend.strategies import ALL_STRATEGIES
@@ -43,10 +43,12 @@ def build_payload(features: pd.DataFrame, day: pd.Timestamp, keep_days: int = KE
     all_signals = pd.concat([s.scan(features) for s in ALL_STRATEGIES], ignore_index=True)
     paused = all_signals["date"].map(lambda x: pd.Timestamp(x).date().isoformat() in paused_dates).astype(bool)
     # 突破策略暫停（recommend.strategy_pause）：回測用全部訊號（不套季線濾網），最近 3 個已過完的月份都轉正才推薦
+    # 只擋暫停那幾天的新訊號；之前已推薦的照樣出卡片（Debugger 12/22 🔴2）
     bt = run_trades(features, all_signals[all_signals["date"] <= day])
     pause = pause_status(month_stats(bt, day))
-    strategy_paused_n = int(((all_signals["date"] == day) & ~paused).sum()) if pause["paused"] else 0
-    signals = all_signals[~paused] if not pause["paused"] else all_signals.iloc[0:0]
+    stopped = all_signals["date"].isin(paused_signal_dates(bt, all_signals["date"].unique()))
+    strategy_paused_n = int(((all_signals["date"] == day) & ~paused & stopped).sum())
+    signals = all_signals[~paused & ~stopped]
     recent = signals[signals["date"].isin(window)]
     cards = build_cards(features, recent, day)
     lead = leaders(features, day)
@@ -75,8 +77,7 @@ def build_payload(features: pd.DataFrame, day: pd.Timestamp, keep_days: int = KE
         "streak_watch": streak_watch(features, day),   # 族群連漲觀察名單（不記成績單）
         "heat": sector_heat(features, day),          # 族群熱度（族群績效頁最上方、Telegram 前 5、族群績效排序）
         "signals": signals,
-        "bt_trades": bt[~bt["date"].map(lambda x: pd.Timestamp(x).date().isoformat() in paused_dates).astype(bool)]
-        if not bt.empty else bt,                    # 回測同期（成績單比較用，跟上線一樣濾掉季線下）
+        "bt_trades": bt,                            # 回測同期（成績單比較用，只取實盤有記錄的那幾筆）
     }
 
 
@@ -106,9 +107,10 @@ def run_daily(day=None, db_path: str = DB_PATH, keep_days: int = KEEP_DAYS, prev
         refresh(con, feats)
         payload["scorecard"] = {s.name: summary(con, s.name) for s in ALL_STRATEGIES}
         for s in ALL_STRATEGIES:
-            first = con.execute("SELECT min(signal_date) FROM recommendations WHERE strategy = ?", [s.name]).fetchone()[0]
+            keys = con.execute("SELECT stock_id, CAST(signal_date AS VARCHAR) FROM recommendations WHERE strategy = ?",
+                               [s.name]).fetchall()
             mine = bt_trades[bt_trades["strategy"] == s.name] if "strategy" in bt_trades.columns else bt_trades
-            payload["scorecard"][s.name]["backtest_same_period"] = same_period(mine, first)
+            payload["scorecard"][s.name]["backtest_same_period"] = same_period(mine, keys)
         big = feats.loc[feats["date"] <= day, "big_date"].max()
         payload["shareholder_date"] = None if pd.isna(big) else pd.Timestamp(big).date().isoformat()   # 集保更新比對用
         names = feats.drop_duplicates("stock_id", keep="last").set_index("stock_id")["stock_name"]

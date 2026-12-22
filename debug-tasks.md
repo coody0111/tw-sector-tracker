@@ -9801,3 +9801,28 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 真 payload（把 taiex_above_ma20 設 False，模擬最長的「在 MA20 之下」）用 dev generate 產到 scratchpad。
 - 320、390 兩個 iframe 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\rec_mob.png
 - 兩種寬度「在 MA20 之下」都一行，漲停／跌停獨佔第二列。
+
+## [2026-12-22] 突破策略暫停推薦＋成績單改比回測同期
+
+### 改了什麼
+- 異動檔案：recommend/strategy_pause.py（新）、recommend/daily.py、export/recommend_generator.py、recommend/report.py、recommend/telegram_format.py、tests/test_strategy_pause.py（新）、tests/test_recommend_daily.py、tests/test_recommend_one_word.py、tests/test_recommend_regime.py、tests/test_recommend_page.py
+- 背景：實盤 58 筆勝率 2%、每筆 −1.63R。查證：實盤訊號跟現在程式重跑回測 54/58 相同（多的 4 筆是 10/20～21 上線頭兩天），回測同幾天 −1.60R → 不是算錯；回測自 2026-06 起 7 個月 6 個月負。Cody 選 A：暫停。
+- 規則：最近 3 個「已過完」的月份，突破策略回測（全部訊號、不套季線濾網、持有中不算）每月每筆平均 R 都 > 0 才推薦；否則暫停（不推薦、不記成績單）。沒有交易的月份＝沒證明恢復＝暫停。
+- 暫停時：推薦頁大盤區、今日新訊號空狀態、每日報告重點、Telegram 開頭都寫「突破策略暫停推薦：回測最近 3 個月每筆 9 月 −0.86R、…；3 個月都轉正才恢復」。
+- 成績單比較基準：有「回測同期」（訊號日 ≥ 實盤第一筆推薦日、跟上線一樣濾掉季線下）就用它，全期數字放括號。
+- 盤點：逆轟策略不在 ALL_STRATEGIES，不受影響；推薦頁要等下次推薦發布才會重產（今天已發布，發佈後我手動用 payload 重產）。
+
+### 請 Debugger 驗證
+- [ ] 暫停判斷：月份取法（當月不算）、0 不算轉正、沒交易算暫停
+- [ ] 暫停時不記成績單；持有中的舊推薦照樣 refresh
+- [ ] 推薦頁／報告／Telegram 文字
+- [ ] 沒有影響逆轟策略與其他模組
+
+### 實際產出（master 真 DB 唯讀，12/21，寫到 scratchpad）
+- strategy_pause：paused=True；9 月 53 筆 −0.86R、10 月 56 筆 −0.80R、11 月 25 筆 −1.65R；今天符合 4 檔
+- 推薦頁大盤區：「突破策略暫停推薦：回測最近 3 個月每筆 9 月 −0.86R、10 月 −0.80R、11 月 −1.65R；3 個月都轉正才恢復。今天 4 檔符合條件，不推薦。」
+- 成績單：勝率 2%｜回測同期 2%（全期 27%）；每筆 −1.63R｜回測同期 −1.59R（全期 +1.17R）；PF 0.00｜回測同期 0.00（全期 2.13）
+- 全套 pytest：1694 passed, 1 skipped
+
+### 特別注意
+- 暫停規則沒有回測證明（「最近 20 筆虧就停」試算分不出好壞），是 Cody 決定的保守做法，頁面不寫它有效。

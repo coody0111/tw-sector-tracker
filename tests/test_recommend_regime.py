@@ -9,6 +9,14 @@ from recommend.market import ma60_note
 from recommend.regime import REGIME_MA, below_ma_dates
 from tests.test_recommend_daily import _FakeStrategy, _feat
 
+import pytest
+
+@pytest.fixture(autouse=True)
+def _strategy_not_paused(monkeypatch):
+    """這支測試的假資料沒有 3 個月歷史；突破策略暫停另外在 test_strategy_pause／test_recommend_daily 測。"""
+    monkeypatch.setattr("recommend.daily.pause_status", lambda months: {"paused": False, "months": months})
+
+
 
 def _rows(closes):
     d0 = date(2026, 1, 1)

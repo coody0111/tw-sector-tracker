@@ -11,19 +11,14 @@ from recommend.strategy_pause import pause_note
 
 TOP_SECTORS = 5
 TOP_BIG = 3
-BREADTH_LINE = 0.5        # 站上 20 日線比例的多空分界（Cody 2026-11-01 第 7 題 A）
 
 
-def market_tone(taiex_above_ma20: bool | None, above_ma20_pct: float | None) -> str | None:
-    """兩項都偏多→偏多、都偏空→偏空、其他→中性；缺資料回 None（頁面不下判斷）。只描述現況，不是買賣訊號。"""
-    if taiex_above_ma20 is None or above_ma20_pct is None:
+def market_tone(taiex_above_ma20: bool | None) -> str | None:
+    """加權在 20 日線上→偏多、線下→偏空；缺資料回 None（頁面不下判斷）。只描述現況，不是買賣訊號。
+    2026-12-22 Cody：「站上 20 日線」比例沒用，從報告、Telegram 拿掉，多空也不再參考它（之前兩項不同向會寫「中性」）。"""
+    if taiex_above_ma20 is None:
         return None
-    wide = above_ma20_pct >= BREADTH_LINE
-    if taiex_above_ma20 and wide:
-        return "偏多"
-    if not taiex_above_ma20 and not wide:
-        return "偏空"
-    return "中性"
+    return "偏多" if taiex_above_ma20 else "偏空"
 
 
 def chips_summary(day: str, missing: list | None = None, db_path: str = DB_PATH,
@@ -79,11 +74,9 @@ def _market_point(p: dict) -> str | None:
         return None
     gap = p.get("taiex_ma20_gap")
     side = "" if gap is None else f"，{'高於' if gap >= 0 else '低於'} 20 日線 {abs(gap) * 100:.1f}%"
-    pct = p["header"].get("above_ma20_pct")
-    breadth = "" if pct is None else f"。{pct * 100:.1f}% 的股票站上 20 日線"
     chg = p.get("taiex_change_pct")
     move = "" if chg is None else f"，{'漲' if chg >= 0 else '跌'} {abs(chg):.2f}%"
-    return f"加權 {p['taiex_close']:,.2f}{move}{side}{breadth}。"
+    return f"加權 {p['taiex_close']:,.2f}{move}{side}。"
 
 
 def _chips_point(c: dict | None) -> str | None:
@@ -114,7 +107,7 @@ def _watch(p: dict, tone: str | None, missing: list) -> list:
 
 def build_report(payload: dict, chips: dict | None) -> dict:
     missing = payload.get("missing") or []
-    tone = market_tone(payload.get("taiex_above_ma20"), payload["header"].get("above_ma20_pct"))
+    tone = market_tone(payload.get("taiex_above_ma20"))
     new = [c for g in payload["new"] for c in g["cards"]]
     signal = f"新訊號 {len(new)} 檔" if new else "今天沒有新訊號"
     return {

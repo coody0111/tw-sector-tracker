@@ -9886,3 +9886,25 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 6166：外資買 5、投信 1、外資 5 日 +5,059、融資 5 日 +2,626（到 12/21）— 跟 Debugger 手算一致
 - 融資錨日：2431 檔都是 2026-12-21
 - 全套 pytest：1702 passed, 1 skipped
+
+## [2026-12-22] 拿掉首頁「今日研究順序」＋報告／Telegram 的「站上 20 日線」
+
+### 改了什麼
+- 異動檔案：export/index_generator.py、recommend/report.py、recommend/telegram_format.py、export/report_generator.py、tests/test_index_generator.py、tests/test_daily_report.py、tests/test_recommend_telegram.py
+- Cody「拿掉」（兩項一起）。
+- 首頁：拿掉「今日研究順序」三欄（值得研究／先觀察／避開）、族群排行的「研究分類」篩選、指標說明的「即時異動」「研究分類」兩條、對應 JS（sectorView.bucket、data-bucket）與 CSS。只為它存在的函式一起刪：build_research_buckets、_research_buckets_html、find_anomaly_cards、find_turning_points、find_rank_crossings、build_sector_recap（這個本來就沒被呼叫）、_tiers_from_windows 與相關常數；對應的 28 個單元測試刪掉，頁面測試改成斷言不再出現。
+- 報告：重點第一點拿掉「X% 的股票站上 20 日線」；大盤格子拿掉「站上 20 日線」。
+- 多空標題 market_tone 改成只看加權對 20 日線（線上偏多、線下偏空）：原本混合股票池站上比例，兩項不同向寫「中性」；比例拿掉後不該還藏在標題裡。
+- Telegram：拿掉「MA20上 X%」。
+- 盤點：推薦頁 12/21 已拿掉（payload 的 above_ma20_pct 照算，沒顯示）；docs/reports/ 歷史每日報告是當天快照，不重產。之前就沒用到的 _today_breakout_html／_limit_up_html／_margin_divergence_html 沒動。
+
+### 請 Debugger 驗證
+- [ ] 首頁沒有研究順序、沒有研究分類篩選，排序／顯示全部／進階篩選／族群抽屜正常，舊 localStorage 存了 bucket 不會壞
+- [ ] 報告與 Telegram 文字
+- [ ] 多空標題改口徑
+
+### 實際產出（master 真資料 12/21 payload，唯讀）
+- 報告標題：「大盤偏多，今天沒有新訊號」
+- 重點：「加權 39,520.69，漲 2.82%，高於 20 日線 1.1%。」（沒有站上比例）
+- Telegram 第二行：「失敗率 29%｜加權&gt;MA20｜漲停 53 跌停 2」
+- 全套 pytest：1672 passed, 1 skipped（少的 30 個是刪掉函式的測試）

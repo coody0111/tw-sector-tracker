@@ -61,7 +61,7 @@ def _weekly_gen():
 def _market(m: dict, indices: list | None = None) -> str:
     chg, pct, gap = m.get("taiex_change"), m.get("taiex_change_pct"), m.get("taiex_ma20_gap")
     move = "—" if chg is None or pct is None else f"{chg:+,.2f}（{pct:+.2f}%）"
-    above, fail = m.get("above_ma20_pct"), m.get("fail_rate")
+    fail = m.get("fail_rate")
     gap_pct = None if gap is None else gap * 100
     side = "—" if gap is None else ("在 20 日線上" if gap >= 0 else "在 20 日線下")
     limits = f'<i class="up">{m.get("limit_up", 0)}</i> / <i class="down">{m.get("limit_down", 0)}</i>'
@@ -71,7 +71,6 @@ def _market(m: dict, indices: list | None = None) -> str:
     return ('<section aria-labelledby="rp-m"><h2 id="rp-m">大盤</h2>' + table + '<div class="stats">'
             + close
             + _stat("對 20 日線", _num(gap_pct, "+.1f", "%"), side, _dir(gap))
-            + _stat("站上 20 日線", _num(None if above is None else above * 100, ".1f", "%"), "股票池")
             + _stat("突破失敗率", _num(None if fail is None else fail * 100, ".0f", "%"), f"近 {m.get('fail_n', 0)} 筆")
             + _stat("漲停／跌停", limits, "股票池") + _margin_stat(m.get("margin_ratio")) + "</div></section>")
 

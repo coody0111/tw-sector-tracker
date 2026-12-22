@@ -11848,3 +11848,43 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務
+
+## [2026-12-22] 報告 - 拿掉首頁「今日研究順序」＋報告／Telegram 的「站上 20 日線」（b02ceb9b）
+
+驗法：
+- scratchpad 樹 git archive HEAD，data 為 master 12/22 DB 副本（master 沒動），跑 `main.py --no-push` 產首頁，headless Chrome 測篩選／排序／抽屜與舊 localStorage。
+- 報告、Telegram 用 master 的 recommend_payload.json 副本（12/21），以 ab4617dc 與 b02ceb9b 兩版程式各產一次比較。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. 註解殘留：`processors/performance.py:1085`、`tests/test_processors.py:903` 還寫「供 find_rank_crossings() 使用」，那支函式已刪，註解可順手改。
+2. （僅提醒，非這次造成）多空標題只看 20 日線後，像 12/21 這種「加權在 20 日線上、但在季線下暫停新倉」的日子，標題寫「大盤偏多」，下一行卻是「加權在季線下…暫停新倉」。舊規則在股票池比例 ≥50% 時也一樣會寫偏多，所以不是新問題；要不要讓標題也考慮季線由 Cody 決定。
+
+### ✅ 驗證通過
+- 首頁（1440）：
+  - 「今日研究順序」「研究分類」字樣、#bucketFilter、data-bucket／data-bucket-group 都是 0 個。
+  - 預設熱度排序 Top 10 正常；改「今日漲跌」後 10 張依漲幅遞減（3.69、3.40、2.77、2.34…）。
+  - 顯示全部 47、只看 Top 10 回 10。
+  - 進階篩選「超強」＋量比／名次 0：只剩 tier=super 的 10 張；清除後恢復。
+  - 點族群開抽屜正常（45 列）；無 console error。
+- 舊 localStorage：
+  - 存 `{bucket:'research', showAll:true, sort:'pct', advancedActive:true, minVol:0, minRank:0}`：載入顯示全部 47 張、依漲跌排序，bucket 被忽略，沒有任何東西被藏。
+  - 存 `{bucket:'avoid'}`：正常 Top 10。
+  - 都沒有 console error。
+- 刪掉的函式（build_research_buckets、find_anomaly_cards、find_turning_points、find_rank_crossings、build_sector_recap、_tiers_from_windows）在程式碼中已無任何呼叫；收盤流程跑完 EXIT 0、無 Traceback。
+- 報告（同一份 12/21 payload，新舊對照）：
+  - 重點第二點由「…高於 20 日線 1.1%。57.8% 的股票站上 20 日線。」變為「…高於 20 日線 1.1%。」
+  - 報告頁面「站上 20 日線」格子拿掉；「對 20 日線／在 20 日線上」（加權本身）保留。
+  - 標題同為「大盤偏多，今天沒有新訊號」。
+- Telegram 第二行由「MA20上 58%｜失敗率 29%｜加權&gt;MA20｜漲停 53 跌停 2」變為「失敗率 29%｜加權&gt;MA20｜漲停 53 跌停 2」，其餘行不變。
+- 多空標題：market_tone(True)＝偏多、(False)＝偏空、(None)＝None，不再出現「中性」；呼叫端只剩 recommend/report.py 一處，已改成單參數。
+- 全套 pytest：1672 passed, 1 skipped（與交接一致，少的是刪掉函式的測試）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務

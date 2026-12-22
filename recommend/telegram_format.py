@@ -88,7 +88,7 @@ def compose_recommend_message(payload: dict, taiex_above_ma20: bool | None, site
     沒有新訊號時不放表格、寫「今天沒有新訊號」；include_sectors 附近 21 天最強族群前 5（資料更新訊息不附）。"""
     d = payload["trade_date"]
     h = payload["header"]
-    market = [f"MA20上 {_pct(h.get('above_ma20_pct'))}", f"失敗率 {_pct(h.get('fail_rate'))}"]
+    market = [f"失敗率 {_pct(h.get('fail_rate'))}"]   # 「MA20上（股票池站上 20 日線比例）」12/22 Cody 拿掉
     if taiex_above_ma20 is not None:
         market.append("加權>MA20" if taiex_above_ma20 else "加權<MA20")
     market.append(f"漲停 {h.get('limit_up', 0)} 跌停 {h.get('limit_down', 0)}")

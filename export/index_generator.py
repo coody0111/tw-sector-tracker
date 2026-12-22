@@ -680,6 +680,29 @@ def build_research_buckets(
     }
 
 
+def vol_up_days(volumes) -> Optional[int]:
+    """連續量增天數（2026-12-22 Cody）：從最新一天往回數，成交量比前一天大的連續天數；今天沒比昨天大 → 0。
+    volumes 是個股走勢圖那串成交量（目前約 60 個有行情的日子）；缺值中斷；不到 2 筆回 None。
+    停牌復牌會拿不相鄰的兩天比（影響小）；盤中模式今天量沒收完，generate() 會把它清成 None。"""
+    v = [x for x in (volumes or [])]
+    if len(v) < 2:
+        return None
+    n = 0
+    for i in range(len(v) - 1, 0, -1):
+        a, b = v[i], v[i - 1]
+        if a is None or b is None or pd.isna(a) or pd.isna(b) or not a > b:
+            break
+        n += 1
+    return n
+
+
+def _trend_num(trend_map, sid, key) -> Optional[int]:
+    if trend_map is None or trend_map.empty or sid not in trend_map.index:
+        return None
+    v = trend_map.loc[sid, key]
+    return None if pd.isna(v) else int(v)
+
+
 def _chips_num(value) -> Optional[int]:
     if value is None or pd.isna(value):
         return None
@@ -745,6 +768,7 @@ def build_stock_detail_data(
     avg20_map: Optional[Dict[str, float]] = None,
     shareholder_df: Optional[pd.DataFrame] = None,
     fundamentals_df: Optional[pd.DataFrame] = None,
+    chips_trend_df: Optional[pd.DataFrame] = None,
 ) -> Dict[str, List[Dict[str, Any]]]:
     """
     個股點開面板資料（視覺 spec §「點開個股清單」）。全部 meta_sector 都要有 key（即使該族群
@@ -811,6 +835,12 @@ def build_stock_detail_data(
     if not fundamentals.empty:
         fundamentals["stock_id"] = fundamentals["stock_id"].astype(str)
     fund_map = fundamentals.set_index("stock_id") if not fundamentals.empty else pd.DataFrame()
+    # chips_trend_df：screener/database.py::get_chips_trend() 的輸出（外資／投信連買賣天數、外資 5 日、融資 5 日），
+    # 族群抽屜「動能＋籌碼」表用（2026-12-22 Cody）；沒傳或沒這檔 → None，前端顯示「─」。
+    trend = chips_trend_df.copy() if chips_trend_df is not None and not chips_trend_df.empty else pd.DataFrame()
+    if not trend.empty:
+        trend["stock_id"] = trend["stock_id"].astype(str)
+    trend_map = trend.set_index("stock_id") if not trend.empty else pd.DataFrame()
 
     result: Dict[str, List[Dict[str, Any]]] = {
         meta_name: [] for meta_name in universe["meta_sector"].dropna().unique()
@@ -888,6 +918,14 @@ def build_stock_detail_data(
             "closes": spark.get("closes", []),
             "roll_date": roll.get("last_price_date"),
             "roll5": roll.get(5), "roll7": roll.get(7), "roll10": roll.get(10), "roll14": roll.get(14),
+            "roll20": roll.get(20),
+            "vol_up_days": vol_up_days(spark.get("volumes", [])),
+            "foreign_streak": _trend_num(trend_map, sid, "foreign_streak"),
+            "trust_streak": _trend_num(trend_map, sid, "trust_streak"),
+            "foreign_5d": _trend_num(trend_map, sid, "foreign_5d"),
+            "margin_5d": _trend_num(trend_map, sid, "margin_5d"),
+            "margin_date": (trend_map.loc[sid, "margin_date"] if "margin_date" in trend_map.columns
+                            and sid in trend_map.index and isinstance(trend_map.loc[sid, "margin_date"], str) else None),
             "foreign_net": _chips_num(c["foreign_net"]) if c is not None else None,
             "trust_net": _chips_num(c["trust_net"]) if c is not None else None,
             "margin_balance": _chips_num(c["margin_balance"]) if c is not None else None,
@@ -1358,6 +1396,7 @@ def generate(
     avg20_map: Optional[Dict[str, float]] = None,
     shareholder_df: Optional[pd.DataFrame] = None,
     fundamentals_df: Optional[pd.DataFrame] = None,
+    chips_trend_df: Optional[pd.DataFrame] = None,
     data_mode: str = "close",
     generated_at: Optional[datetime] = None,
     stale_quotes: Optional[Dict[str, str]] = None,
@@ -1418,8 +1457,12 @@ def generate(
         card["research_bucket"] = bucket_by_name.get(card["meta_name"], "")
     stock_detail = build_stock_detail_data(
         universe_df, prices_df, stock_sparklines, rolling_returns, chips_df,
-        total_shares_df, avg20_map, shareholder_df, fundamentals_df,
+        total_shares_df, avg20_map, shareholder_df, fundamentals_df, chips_trend_df,
     )
+    if data_mode == "intraday":       # 盤中今天的量還沒收完，量增幾乎一定是 0，不顯示（Debugger 12/22 🟡3）
+        for rows_ in stock_detail.values():
+            for e_ in rows_:
+                e_["vol_up_days"] = None
 
     stock_detail_js = json.dumps(stock_detail, ensure_ascii=False).replace("</", "<\\/")
     card_meta = {}
@@ -1895,18 +1938,6 @@ function _volTd(v) {{
   return `<td class="num tabular" style="${{style}}">${{v.toFixed(2)}}x${{badge}}</td>`;
 }}
 
-// 融資佔比/融券餘額佔比：純數字顯示，不設警示門檻(沒有客觀依據硬設門檻)。
-function _plainPctTd(v) {{
-  if (v === null || v === undefined) return '<td class="num tabular">─</td>';
-  return `<td class="num tabular">${{v.toFixed(2)}}%</td>`;
-}}
-
-// 大戶佔比：純數字顯示，跟融資/融券佔比一樣不設門檻。
-function _holderPctTd(v) {{
-  if (v === null || v === undefined) return '<td class="num tabular">─</td>';
-  return `<td class="num tabular">${{v.toFixed(2)}}%</td>`;
-}}
-
 // 大戶週變化：有正負號，紅漲綠跌配色(比照_rollTd的漲跌色慣例)。
 function _holderChgTd(v) {{
   if (v === null || v === undefined) return '<td class="num tabular">─</td>';
@@ -1914,22 +1945,27 @@ function _holderChgTd(v) {{
   return `<td class="num tabular" style="color:${{c}}">${{v>=0?'+':''}}${{v.toFixed(2)}}%</td>`;
 }}
 
-// 融資/融券維持率(估)：低於130%(法規追繳門檻)視為警示，用警示色+粗體+文字徽章明確標示。
-// 融資/融券兩欄共用同一套門檻邏輯(見docs/adr/0002-margin-maintenance-ratio-is-an-estimate.md)。
-function _maintTd(v, isFinancing = false) {{
+// 2026-12-22 動能＋籌碼欄：數字照實給，不上燈號
+function _countTd(v, unit) {{
   if (v === null || v === undefined) return '<td class="num tabular">─</td>';
-  const isDanger = v < 130;
-  const alertClass = isFinancing ? scMaintenanceClass(v) : '';
-  const style = alertClass ? 'font-weight:700' : isDanger ? 'color:var(--down);font-weight:700' : 'color:var(--ink-2)';
-  const badge = isDanger ? ` <span class="maint-badge${{alertClass ? ' ' + alertClass : ''}}">追繳risk</span>` : '';
-  return `<td class="num tabular${{alertClass ? ' ' + alertClass : ''}}" style="${{style}}">${{v.toFixed(1)}}%${{badge}}</td>`;
+  return `<td class="num tabular"${{v >= 3 ? ' style="font-weight:700"' : ''}}>${{v}} ${{unit}}</td>`;
+}}
+function _streakTd(v) {{
+  if (v === null || v === undefined || v === 0) return `<td class="num tabular" style="color:var(--ink-3)">${{v === 0 ? '0' : '─'}}</td>`;
+  const color = v > 0 ? 'var(--up)' : 'var(--down)';
+  return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '買' : '賣'}} ${{Math.abs(v)}} 天</td>`;
+}}
+function _lotsTd(v) {{
+  if (v === null || v === undefined) return '<td class="num tabular">─</td>';
+  const color = v > 0 ? 'var(--up)' : (v < 0 ? 'var(--down)' : 'var(--ink-3)');
+  return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : ''}}${{v.toLocaleString()}}</td>`;
 }}
 
 function renderStockListItem(s) {{
   const sid = escHtml(s.stock_id);
   const watchButton = `<button type="button" class="watchlist-button" data-watchlist-id="${{escAttr(s.stock_id)}}" onclick="toggleWatchlist(this,event)">＋自選</button>`;
   if (s.no_data) {{
-    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="13">無行情</td></tr>`;
+    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="11">無行情</td></tr>`;
   }}
   const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
   const sign = s.change_pct >= 0 ? '+' : '';
@@ -1939,14 +1975,13 @@ function renderStockListItem(s) {{
     + `<td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td>`
     + `<td class="num tabular">${{fmtPrice(s.close)}}</td>`
     + `<td class="num tabular" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</td>`
+    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll20)}}`
     + `${{_volTd(s.vol_ratio)}}`
-    + `${{_holderPctTd(s.holder_pct)}}`
+    + `${{_countTd(s.vol_up_days, '天')}}`
+    + `${{_streakTd(s.foreign_streak)}}${{_streakTd(s.trust_streak)}}`
+    + `${{_lotsTd(s.foreign_5d)}}`
     + `${{_holderChgTd(s.holder_week_chg)}}`
-    + `${{_plainPctTd(s.financed_pct)}}`
-    + `${{_maintTd(s.maintenance_est, true)}}`
-    + `${{_plainPctTd(s.shorted_pct)}}`
-    + `${{_maintTd(s.short_maintenance_est)}}`
-    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll7)}}${{_rollTd(s.roll10)}}${{_rollTd(s.roll14)}}</tr>`;
+    + `${{_lotsTd(s.margin_5d)}}</tr>`;
 }}
 
 const WATCHLIST_KEY = 'tw-sector-watchlist-v1';
@@ -2174,7 +2209,12 @@ function _sortValue(s, key) {{
   if (key === 'maint') return s.maintenance_est;
   if (key === 'shorted') return s.shorted_pct;
   if (key === 'shortmaint') return s.short_maintenance_est;
-  if (key === '5' || key === '7' || key === '10' || key === '14') return s['roll' + key];
+  if (key === '5' || key === '7' || key === '10' || key === '14' || key === '20') return s['roll' + key];
+  if (key === 'volup') return s.vol_up_days;
+  if (key === 'fstreak') return s.foreign_streak;
+  if (key === 'tstreak') return s.trust_streak;
+  if (key === 'f5') return s.foreign_5d;
+  if (key === 'm5') return s.margin_5d;
   return null;
 }}
 
@@ -2251,7 +2291,10 @@ function selectGroup(name, toggle) {{
   const chipsSum = buildChipsSummary(meta);
   const historyRecord = buildHistoryRecord(meta);
   const asofStock = stocks.find(s => s.total_shares_asof);
-  const asofNote = asofStock ? `<div class="asof-note">集保資料：${{escHtml(asofStock.total_shares_asof)}}</div>` : '';
+  const marginDates = [...new Set(stocks.map(s => s.margin_date).filter(Boolean))].sort();
+  const asofParts = [asofStock ? `集保資料：${{escHtml(asofStock.total_shares_asof)}}` : '',
+                     marginDates.length ? `融資5日算到：${{escHtml(marginDates.join('／'))}}` : ''].filter(Boolean);
+  const asofNote = asofParts.length ? `<div class="asof-note">${{asofParts.join('　・　')}}</div>` : '';
   const rankDelta = meta.rank_delta === null || meta.rank_delta === undefined ? '' : ` (${{meta.rank_delta>=0?'↑':'↓'}}${{Math.abs(meta.rank_delta)}})`;
   const tierLabel = meta.tier ? escHtml(meta.tier.label) : '資料不足';
   const tempLabel = meta.temp ? escHtml(meta.temp.label) : '溫度持平';
@@ -2290,17 +2333,15 @@ function selectGroup(name, toggle) {{
           <th aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'id')">股票</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'close')">收盤</button></th>
           <th class="num" aria-sort="descending"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'pct')">漲跌%</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'vol')">量比</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'holder')">大戶佔比</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'holderchg')">大戶週變</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'financed')">融資佔比</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'maint')">融資維持</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'shorted')">融券佔比</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'shortmaint')">融券維持</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'5')">5日</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'7')">7日</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'10')">10日</button></th>
-          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'14')">14日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'20')">20日</button></th>
+          <th class="num" aria-sort="none" title="今日量 ÷ 前 10 日均量"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'vol')">量比</button></th>
+          <th class="num" aria-sort="none" title="連續幾天成交量比前一天大"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'volup')">量增</button></th>
+          <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'fstreak')">外資連買</button></th>
+          <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'tstreak')">投信連買</button></th>
+          <th class="num" aria-sort="none" title="近 5 個交易日外資買賣超合計（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'f5')">外資5日</button></th>
+          <th class="num" aria-sort="none" title="400 張以上大戶持股比例週變化"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'holderchg')">大戶週變</button></th>
+          <th class="num" aria-sort="none" title="融資餘額近 5 個交易日增減（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'m5')">融資5日</button></th>
         </tr></thead>
         <tbody id="panelStocksWrap"></tbody>
       </table></div>`;

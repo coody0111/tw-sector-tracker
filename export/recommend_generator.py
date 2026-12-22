@@ -12,6 +12,7 @@ from export.ui_theme import SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
 from recommend.market import ma60_note, margin_note
 from recommend.scorecard import drift_note
+from recommend.strategy_pause import pause_note
 
 RISK = 0.01                      # 每筆風險＝總資金 1%（規格 §11）
 DEFAULT_CAPITAL = 1_000_000
@@ -140,13 +141,18 @@ def _withdrawn_block(withdrawn: list, shareholder_date) -> str:
     return f'<div class="withdrawn"><strong>資料更新後撤回 {len(withdrawn)} 檔</strong>{when}<ul>{rows}</ul></div>'
 
 
-def _new_section(groups: list, withdrawn: list | None = None, shareholder_date=None, paused_n: int = 0) -> str:
+def _new_section(groups: list, withdrawn: list | None = None, shareholder_date=None, paused_n: int = 0,
+                 strategy_paused: bool = False, strategy_paused_n: int = 0) -> str:
     n = sum(g["count"] for g in groups)
     head = ('<div class="sec-head"><h2 id="new-h">今日新訊號</h2>'
             f'<span class="count">{n} 檔</span><span class="hint">突破策略：漲停＋創 90 日高＋籌碼任一路線，明天開盤買</span></div>'
             + _withdrawn_block(withdrawn or [], shareholder_date))
     if not groups:
         why = (f'加權在季線下，暫停新倉：{paused_n} 檔符合條件，不推薦。' if paused_n else '收盤後沒有股票符合條件。')
+        if strategy_paused:
+            why = (f'突破策略暫停推薦中（回測最近 3 個月沒有都轉正）：{strategy_paused_n} 檔符合條件，不推薦。'
+                   if strategy_paused_n else '突破策略暫停推薦中（回測最近 3 個月沒有都轉正）。') + (
+                   f'另外加權在季線下，{paused_n} 檔被擋。' if paused_n else '')
         return f'<section aria-labelledby="new-h">{head}<div class="ui-empty"><strong>今天沒有新訊號</strong>{why}</div></section>'
     body = "".join(
         f'<div class="sector"><div class="sector-head">{_e(g["sector"])} <span class="n">{g["count"]} 檔</span></div>'
@@ -329,14 +335,21 @@ def _r(v) -> str:
 def _score_tiles(s: dict) -> str:
     n = s.get("n") or 0
     enough = n >= 20      # 已出場 20 筆以上才跟回測比高低
-    ref = BACKTEST_REF
+    same = s.get("backtest_same_period") or {}
+    # 2026-12-22：比較基準改成「回測同期」（實盤開始日起的同一批訊號），全期平均會把近月衰退蓋掉；沒有同期才用全期
+    use_same = bool(same.get("n"))
+    ref = same if use_same else BACKTEST_REF
+    tag = "回測同期" if use_same else "回測"
 
     def cmp(key, fmt):
-        v = s.get(key)
+        v, rv = s.get(key), ref.get(key)
+        full = f"（全期 {fmt(BACKTEST_REF[key])}）" if use_same else ""
+        if rv is None:
+            return ("—" if v is None else fmt(v)), f"{tag} —{full}", False
         if v is None:
-            return "—", f"回測 {fmt(ref[key])}", False
-        lag = enough and v < ref[key]
-        return fmt(v), f"回測 {fmt(ref[key])}{'（低於回測）' if lag else ''}", lag
+            return "—", f"{tag} {fmt(rv)}{full}", False
+        lag = enough and v < rv
+        return fmt(v), f"{tag} {fmt(rv)}{full}{'（低於回測）' if lag else ''}", lag
 
     tiles = [_tile("推薦筆數", f'{n + (s.get("open_n") or 0) + (s.get("unfilled_n") or 0)}',
                    f'已出場 {n}・持有中 {s.get("open_n") or 0}')]
@@ -567,10 +580,12 @@ def render(payload: dict) -> str:
     p = payload
     js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%LOSS%", str(SIZE_LOSS)))
     body = (
-        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"), ma60_note(p), margin_note(p),
+        _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"),
+                " ".join(x for x in (pause_note(p), ma60_note(p)) if x) or None, margin_note(p),
                 drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]))
         + _capital()
-        + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0)
+        + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0,
+                       bool((p.get("strategy_pause") or {}).get("paused")), p.get("strategy_paused_n") or 0)
         + _streak_section(p.get("streak_watch") or [])
         + _one_word_section(p.get("one_word") or [])
         + _active_section(p.get("active") or [], p.get("invalid") or [])

@@ -142,3 +142,21 @@ def test_market_strip_drops_pool_above_ma20():
     html = _market({"above_ma20_pct": 0.61, "limit_up": 18, "limit_down": 1, "fail_rate": 0.28, "fail_n": 39}, True, 0.02)
     assert "站上 MA20" not in html and "61%" not in html
     assert html.count('class="mcell"') == 3
+
+def test_strategy_pause_shown_in_market_strip_and_new_section():
+    """2026-12-22 Cody 選 A：突破策略暫停時，頁面寫清楚暫停、各月回測、恢復條件，不能寫「沒有股票符合條件」。"""
+    months = [{"month": "2026-09", "n": 53, "mean_r": -0.86}, {"month": "2026-10", "n": 56, "mean_r": -0.8},
+              {"month": "2026-11", "n": 25, "mean_r": -1.65}]
+    html = render(_payload(new=[], strategy_pause={"paused": True, "months": months}, strategy_paused_n=4))
+    assert "突破策略暫停推薦" in html and "9 月 −0.86R" in html and "3 個月都轉正才恢復" in html
+    assert "4 檔符合條件，不推薦" in html and "收盤後沒有股票符合條件" not in html
+    assert "突破策略暫停" not in render(_payload(strategy_pause={"paused": False, "months": months}))
+
+
+def test_scorecard_compares_with_same_period_backtest():
+    """2026-12-22：成績單比較基準改「回測同期」，全期平均只放括號。"""
+    sc = _payload()["scorecard"]["突破策略"]
+    same = {"n": 50, "mean_r": -1.6, "win_rate": 0.02, "payoff": 0.01, "pf": 0.0, "start": "2026-10-20"}
+    html = render(_payload(scorecard={"突破策略": {**sc, "backtest_same_period": same}}))
+    assert "回測同期 −1.60R" in html or "回測同期 -1.60R" in html
+    assert f"（全期 {BACKTEST_REF['pf']:.2f}）" in html

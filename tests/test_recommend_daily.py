@@ -2,6 +2,14 @@ import pandas as pd
 
 from recommend.daily import build_payload
 
+import pytest
+
+@pytest.fixture(autouse=True)
+def _strategy_not_paused(monkeypatch):
+    """這支測試的假資料沒有 3 個月歷史；突破策略暫停另外在 test_strategy_pause／test_recommend_daily 測。"""
+    monkeypatch.setattr("recommend.daily.pause_status", lambda months: {"paused": False, "months": months})
+
+
 
 class _FakeStrategy:
     name = "測試策略"
@@ -59,3 +67,18 @@ def test_json_safe_turns_nan_and_numpy_into_json_values():
     out = json_safe({"a": float("nan"), "b": [np.float64(1.5), np.int64(2), np.bool_(True)], "c": "x"})
     assert out == {"a": None, "b": [1.5, 2, True], "c": "x"}
     json.dumps(out, allow_nan=False)
+
+
+def test_strategy_pause_blocks_only_new_signals(monkeypatch):
+    """暫停只擋暫停起那幾天的新訊號，之前已推薦的照樣出卡片（Debugger 12/22 🔴2）。"""
+    f, d = _feat()
+    strat = _FakeStrategy([("C", d[-1]), ("A", d[-3])])
+    monkeypatch.setattr("recommend.daily.ALL_STRATEGIES", [strat])
+    monkeypatch.setattr("recommend.daily.pause_status", lambda months: {"paused": True, "months": months})
+    monkeypatch.setattr("recommend.strategy_pause.status", lambda months: {"paused": True, "months": months})
+    monkeypatch.setattr("recommend.strategy_pause.PAUSE_START", d[-1].date().isoformat())
+    p = build_payload(f, d[-1])
+    assert p["new"] == [] and [c["stock_id"] for c in p["active"]] == ["A"]   # A 是暫停前推薦的，照樣顯示
+    assert list(p["signals"]["stock_id"]) == ["A"]
+    assert p["strategy_pause"]["paused"] is True and p["strategy_paused_n"] == 1   # 今天 C 被擋
+    assert [m["month"] for m in p["strategy_pause"]["months"]] == ["2026-01", "2026-02", "2026-03"]

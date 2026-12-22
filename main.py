@@ -1994,10 +1994,19 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
 
         try:
             from screener.database import get_rolling_returns
-            rolling_returns = get_rolling_returns((5, 7, 10, 14))
+            rolling_returns = get_rolling_returns((5, 7, 10, 14, 20))
         except Exception as exc:
-            logger.warning("近5/7/10/14日累積漲跌計算失敗，index.html個股卡片本次不顯示: %s", exc)
+            logger.warning("近5/7/10/14/20日累積漲跌計算失敗，index.html個股卡片本次不顯示: %s", exc)
             rolling_returns = {}
+
+        try:
+            from screener.database import get_chips_trend
+            _ex = (dict(zip(universe_df["stock_id"].astype(str), universe_df["exchange"]))
+                   if universe_df is not None and "exchange" in universe_df.columns else None)
+            index_chips_trend_df = get_chips_trend(trade_date.isoformat(), exchange_map=_ex)
+        except Exception as exc:
+            logger.warning("個股籌碼趨勢計算失敗，族群抽屜本次不顯示外資／投信連買、5 日買超、融資 5 日: %s", exc)
+            index_chips_trend_df = pd.DataFrame()
 
         try:
             index_chips_df = get_chips_today(trade_date.isoformat())
@@ -2052,6 +2061,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                                  avg20_map=avg20_map,
                                  shareholder_df=index_shareholder_df,
                                  fundamentals_df=index_fundamentals_df,
+                                 chips_trend_df=index_chips_trend_df,
                                  data_mode="intraday" if realtime else "close",
                                  heat=_latest_heat())
             logger.info("HTML generated → docs/index.html")

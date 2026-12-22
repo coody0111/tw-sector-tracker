@@ -9,6 +9,14 @@ from tests.test_recommend_daily import _FakeStrategy, _feat
 from tests.test_recommend_page import _payload as _page_payload
 from tests.test_recommend_telegram import _payload as _tg_payload
 
+import pytest
+
+@pytest.fixture(autouse=True)
+def _strategy_not_paused(monkeypatch):
+    """這支測試的假資料沒有 3 個月歷史；突破策略暫停另外在 test_strategy_pause／test_recommend_daily 測。"""
+    monkeypatch.setattr("recommend.daily.pause_status", lambda months: {"paused": False, "months": months})
+
+
 
 def _locked(f, d, sid, idx):
     """把 sid 在 d[idx] 那些天標成一字鎖。"""

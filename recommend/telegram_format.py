@@ -111,7 +111,8 @@ def compose_recommend_message(payload: dict, taiex_above_ma20: bool | None, site
     if total > shown:
         lines.append(f"另 {total - shown} 檔見頁面")
     body = f"<pre>{escape(chr(10).join(lines))}</pre>" if total else escape("今天沒有新訊號")
-    note = "\n".join(x for x in (_drift(payload), ma60_note(payload)) if x)
+    from recommend.strategy_pause import pause_note
+    note = "\n".join(x for x in (_drift(payload), pause_note(payload), ma60_note(payload)) if x)
     head = escape(f"{_title(d, label)}\n{'｜'.join(market)}" + (f"\n{note}" if note else ""))
     lock = one_word_line(payload)
     if lock:

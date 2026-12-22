@@ -9801,3 +9801,88 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 真 payload（把 taiex_above_ma20 設 False，模擬最長的「在 MA20 之下」）用 dev generate 產到 scratchpad。
 - 320、390 兩個 iframe 截圖：C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\rec_mob.png
 - 兩種寬度「在 MA20 之下」都一行，漲停／跌停獨佔第二列。
+
+## [2026-12-22] 突破策略暫停推薦＋成績單改比回測同期
+
+### 改了什麼
+- 異動檔案：recommend/strategy_pause.py（新）、recommend/daily.py、export/recommend_generator.py、recommend/report.py、recommend/telegram_format.py、tests/test_strategy_pause.py（新）、tests/test_recommend_daily.py、tests/test_recommend_one_word.py、tests/test_recommend_regime.py、tests/test_recommend_page.py
+- 背景：實盤 58 筆勝率 2%、每筆 −1.63R。查證：實盤訊號跟現在程式重跑回測 54/58 相同（多的 4 筆是 10/20～21 上線頭兩天），回測同幾天 −1.60R → 不是算錯；回測自 2026-06 起 7 個月 6 個月負。Cody 選 A：暫停。
+- 規則：最近 3 個「已過完」的月份，突破策略回測（全部訊號、不套季線濾網、持有中不算）每月每筆平均 R 都 > 0 才推薦；否則暫停（不推薦、不記成績單）。沒有交易的月份＝沒證明恢復＝暫停。
+- 暫停時：推薦頁大盤區、今日新訊號空狀態、每日報告重點、Telegram 開頭都寫「突破策略暫停推薦：回測最近 3 個月每筆 9 月 −0.86R、…；3 個月都轉正才恢復」。
+- 成績單比較基準：有「回測同期」（訊號日 ≥ 實盤第一筆推薦日、跟上線一樣濾掉季線下）就用它，全期數字放括號。
+- 盤點：逆轟策略不在 ALL_STRATEGIES，不受影響；推薦頁要等下次推薦發布才會重產（今天已發布，發佈後我手動用 payload 重產）。
+
+### 請 Debugger 驗證
+- [ ] 暫停判斷：月份取法（當月不算）、0 不算轉正、沒交易算暫停
+- [ ] 暫停時不記成績單；持有中的舊推薦照樣 refresh
+- [ ] 推薦頁／報告／Telegram 文字
+- [ ] 沒有影響逆轟策略與其他模組
+
+### 實際產出（master 真 DB 唯讀，12/21，寫到 scratchpad）
+- strategy_pause：paused=True；9 月 53 筆 −0.86R、10 月 56 筆 −0.80R、11 月 25 筆 −1.65R；今天符合 4 檔
+- 推薦頁大盤區：「突破策略暫停推薦：回測最近 3 個月每筆 9 月 −0.86R、10 月 −0.80R、11 月 −1.65R；3 個月都轉正才恢復。今天 4 檔符合條件，不推薦。」
+- 成績單：勝率 2%｜回測同期 2%（全期 27%）；每筆 −1.63R｜回測同期 −1.59R（全期 +1.17R）；PF 0.00｜回測同期 0.00（全期 2.13）
+- 全套 pytest：1694 passed, 1 skipped
+
+### 特別注意
+- 暫停規則沒有回測證明（「最近 20 筆虧就停」試算分不出好壞），是 Cody 決定的保守做法，頁面不寫它有效。
+
+## [2026-12-22] 族群抽屜個股表換成「動能＋籌碼」＋連續量增天數
+
+### 改了什麼
+- 異動檔案：screener/database.py（新 get_chips_trend）、export/index_generator.py、main.py、tests/test_database.py、tests/test_index_generator.py
+- Cody 選：表格換成動能＋籌碼；量增＝連續量增天數（成交量比前一天大的連續天數）。
+- 新欄位順序：股票｜收盤｜漲跌%｜5日｜20日｜量比｜量增｜外資連買｜投信連買｜外資5日｜大戶週變｜融資5日（12 欄，無行情列 colspan 11）
+- 拿掉：7／10／14日（跟 5 日重疊）、大戶佔比、融資佔比、融資維持、融券佔比、融券維持（水位不是變化）。資料欄位保留（個股卡片還用 roll7/10/14），只是表不顯示；用不到的 JS `_plainPctTd`／`_holderPctTd`／`_maintTd` 刪掉。
+- get_chips_trend：每檔 <= 交易日自己最新 30 筆法人、6 筆融資；連買賣用 streak_utils.calc_streak（0 中斷）；外資 5 日＝最近 5 筆合計 ÷1000（張）；融資 5 日＝最新 − 5 筆前，不足回 NaN。
+- 量增：近 11 日 volumes 從最新往回數 a>b 的連續次數（最多 10）；持平／缺值中斷。
+- get_rolling_returns 多算 20 日（同一支函式、同一套資料缺洞防護）。
+- 盤點：自選股頁、chips.html 不動；watchlist 用同一份 rolling_returns，只多一個 20 的 key。
+
+### 資料來源相關
+- 只讀既有 institutional／margin／daily_prices，不新增抓取；上市上櫃各自 per-stock 取最新（同 get_chips_today）。
+
+### 請 Debugger 驗證
+- [ ] 抽屜表 12 欄、排序每欄可用、手機寬度
+- [ ] 6166 等手算對答案
+- [ ] 連買／量增邊界（0、持平、缺值）
+- [ ] 沒有影響個股卡片、自選股頁
+
+### 實際產出（master 真 DB 唯讀，交易日 12/21）
+- get_chips_trend 2526 檔。6166：外資連買 4（12/16～12/21 都買，12/15 賣）、投信 0（12/21 為 0）、外資 5 日 +2,370 張（−830,891+300,201+594,187+502,786+1,803,485 股）、融資 5 日 +2,626 張（5,890−3,264）；量增 3 天（3,271<4,017<5,139<14,051，12/15 的 5,105 > 12/16）
+- 2330：外資連買 2、投信 1、外資 5 日 −700、融資 5 日 +110
+- 全套 pytest：1698 passed, 1 skipped（抽屜表單獨）
+
+## [2026-12-22] 修：突破策略暫停（回 Debugger 🔴1 🔴2 🟡1 🟡3 🟡4）
+
+### 改了什麼
+- 異動檔案：recommend/strategy_pause.py、recommend/daily.py、tests/test_strategy_pause.py、tests/test_recommend_daily.py
+- 🔴1 回測同期：改成只取實盤有記錄的 (stock_id, signal_date) 那幾筆的回測交易，不再用季線濾網回頭濾；也順便解 🟡3（暫停期間實盤不記，同期就不會繼續累積）。
+- 🔴2 暫停只擋新訊號：PAUSE_START＝2026-12-22 起、當天判斷為暫停的訊號日才擋；之前已推薦的照樣出「持續追蹤／失效」卡片。
+- 🟡1 月份統計只算 day 當天以前已出場的交易（exit_date ≤ day），重產過去日子不偷看未來。
+- 🟡4 |平均| < 0.005 顯示「0.00R」，不再出現「+0.00R」。
+- 🟡2（持有中不算、上月數字會變）沒改：頁面文字已寫「回測最近 3 個月每筆」，恢復條件本來就保守。
+
+### 實際產出（master 真 DB 唯讀）
+- 回測同期（58 個實盤 key）：50 筆、勝率 2%、每筆 −1.60R、起 2026-10-20（實盤已出場 53 筆；差的是 10/20～21 那 4 筆現在回測沒有的訊號）
+- build_payload(12/22，不傳季線)：paused、9 月 53 筆 −0.86R／10 月 56 筆 −0.80R／11 月 25 筆 −1.65R，今天擋 5 檔，active 6（暫停前的推薦照樣顯示）
+- build_payload(10/15)：在 PAUSE_START 前 → active 5、invalid 1 照舊（之前報告暫停時 0／0）
+- 全套 pytest（含抽屜表）：1701 passed, 1 skipped
+
+## [2026-12-22] 修：族群抽屜籌碼趨勢改用交易日曆（回 Debugger 🔴＋🟡1～3）
+
+### 改了什麼
+- 異動檔案：screener/database.py、export/index_generator.py、main.py、tests/test_database.py、tests/test_index_generator.py
+- 🔴 get_chips_trend 改成交易日曆對齊：日曆＝daily_prices 有的日期；各交易所（main 從 stock_universe 傳 exchange_map）以自己法人表最新一天為錨，往回 30 個交易日；法人表沒列＝0；錨日沒行情（停牌）→ NaN（前端「─」）。上櫃法人晚一天時以上櫃自己的最新日為錨，不會被當成 0。
+- 融資 5 日：錨＝該交易所融資表最新一天；錨日與 5 個交易日前任一沒有列 → NaN；回傳 margin_date。
+- 🟡1 抽屜註明「融資5日算到：YYYY-MM-DD」（跟集保資料日同一行）。
+- 🟡2 vol_up_days 說明改成實際長度（走勢圖那串，約 60 日）；🟡4 停牌復牌寫進說明。
+- 🟡3 盤中模式量增清成 None（顯示「─」）。
+
+### 實際產出（master 真 DB 唯讀，12/22）
+- 2237：外資連買 0（12/22 沒法人列＝0）、5 日 +22
+- 2734：外資賣 1 天、5 日 −2、融資 5 日 −2
+- 2314：全部 NaN（停牌）→ ─
+- 6166：外資買 5、投信 1、外資 5 日 +5,059、融資 5 日 +2,626（到 12/21）— 跟 Debugger 手算一致
+- 融資錨日：2431 檔都是 2026-12-21
+- 全套 pytest：1702 passed, 1 skipped

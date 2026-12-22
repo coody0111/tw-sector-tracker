@@ -28,6 +28,19 @@ def _payload(**kw):
 def test_market_tone_rule():
     """2026-12-22：只看加權對 20 日線，不再參考股票池站上 20 日線比例。"""
     assert market_tone(True) == "偏多" and market_tone(False) == "偏空" and market_tone(None) is None
+    # 季線下一律「偏空（季線下）」，跟暫停新倉一致（12/21 實際：20 日線上、季線下曾寫偏多）
+    assert market_tone(True, False) == "偏空（季線下）" and market_tone(None, False) == "偏空（季線下）"
+    assert market_tone(True, True) == "偏多"
+
+
+def test_title_says_bearish_below_ma60_and_page_badge_is_bear():
+    from export.report_generator import _head
+    r = build_report(_payload(taiex_above_ma20=True, taiex_above_ma60=False, taiex_ma60_gap=-0.084), CHIPS)
+    assert r["title"].startswith("大盤偏空（季線下）") and r["points"][0].startswith("加權在季線下")
+    assert "新倉位要保守" not in " ".join(r["watch"])
+    assert 'class="tone bear">大盤偏空（季線下）' in _head(r)
+    from recommend.telegram_format import compose_report_message
+    assert "（大盤偏空・季線下）" in compose_report_message(r, "https://x/report.html").splitlines()[0]
 
 
 def test_points_use_same_numbers_as_tables():

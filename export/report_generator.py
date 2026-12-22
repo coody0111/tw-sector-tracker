@@ -30,7 +30,7 @@ def _label(d: str) -> str:
 
 def _head(r: dict) -> str:
     tone = r.get("tone")
-    cls = {"偏多": " bull", "偏空": " bear"}.get(tone, "")
+    cls = " bull" if tone == "偏多" else (" bear" if (tone or "").startswith("偏空") else "")
     badges = f'<span class="tone{cls}">大盤{tone}</span>' if tone else ""
     if r["missing"]:
         badges += f'<span class="tone provisional">暫定：缺{_e("、".join(r["missing"]))}</span>'

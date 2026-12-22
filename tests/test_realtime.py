@@ -1,3 +1,4 @@
+import scrapers.realtime as rt_mod
 # tests/test_realtime.py
 """即時行情（mis.twse.com.tw）解析測試。
 
@@ -156,7 +157,7 @@ def test_failed_batch_recovered_in_second_pass():
     session.get.side_effect = ([MagicMock()] + [ValueError("Expecting value")] * 3   # 初始化、第 1 批 3 次都不是 JSON
                                + [second]                                             # 第 2 批成功
                                + [MagicMock(), ok])                                   # 重新暖身、補抓第 1 批成功
-    ids = [f"{i:04d}" for i in range(80)] + ["2317"]
+    ids = [f"{i:04d}" for i in range(rt_mod._BATCH)] + ["2317"]
     with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
         df = fetch_realtime_prices(ids, slot=0)
     assert sorted(df["stock_id"]) == ["2317", "2330"]
@@ -190,11 +191,12 @@ def test_fetch_follows_rotated_order_and_stamps_fetched_at(caplog):
         return resp
     session = MagicMock()
     session.get.side_effect = fake_get
-    ids = [f"{i:04d}" for i in range(80 * 3)]                           # 3 批：0000、0080、0160 開頭
+    B = rt_mod._BATCH
+    ids = [f"{i:04d}" for i in range(B * 3)]                            # 3 批
     with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"), \
          caplog.at_level("INFO", logger="scrapers.realtime"):
         df = fetch_realtime_prices(ids, slot=1)
-    assert sent == ["0160", "0000", "0080"]                             # 3 批步長 2：起點第 3 批
+    assert sent == [f"{2 * B:04d}", "0000", f"{B:04d}"]                 # 3 批步長 2：起點第 3 批
     assert "slot 1，送出順序 3、1、2" in caplog.text
     row = df.iloc[0]
     assert row["time"] == "09:08:47" and len(row["fetched_at"]) == 8 and row["fetched_at"] != row["time"]
@@ -215,9 +217,9 @@ def test_no_more_retries_after_budget_used_up():
     import requests
     session = MagicMock()
     session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 10
-    clock = iter([0.0, 1000.0, 1000.0, 1000.0])                   # 開始 → 第一批時已超過預算
+    clock = _clock([0.0, 150.0])          # 開始 → 第一批時已超過重試預算 90 秒（還沒到整體期限 220 秒）
     with patch("scrapers.realtime.requests.Session", return_value=session), \
-         patch("scrapers.realtime.time.sleep"), patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+         patch("scrapers.realtime.time.sleep"), patch("scrapers.realtime.time.monotonic", side_effect=clock):
         fetch_realtime_prices(["2330"])
     assert session.get.call_count == 1 + 1                          # 初始化＋只試 1 次
 
@@ -241,16 +243,64 @@ def test_second_pass_skipped_when_first_round_slow_and_stops_at_deadline():
     import scrapers.realtime as rt
     session = MagicMock()
     session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
-    clock = iter([0.0, 1000.0, 1000.0, 1000.0, 1000.0])          # 開始 → 第一批已超過重試預算 → 第二批 → 補抓判斷
-    ids = [f"{i:04d}" for i in range(160)]
-    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+    clock = _clock([0.0, 150.0])          # 第一輪就超過 120 秒 → 不補抓
+    ids = [f"{i:04d}" for i in range(2 * rt_mod._BATCH)]
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=clock):
         rt.fetch_realtime_prices(ids)
     assert session.get.call_count == 1 + 2                          # 初始化＋兩批各 1 次，不補抓
 
     session = MagicMock()
     session.get.side_effect = ([MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 2
                                + [MagicMock(), requests.exceptions.ReadTimeout("slow")])
-    clock = iter([0.0, 100.0, 100.0, 100.0, 100.0, 300.0, 300.0])  # 第一輪 100 秒 → 補第 1 批 → 第 2 批前已 300 秒
-    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=lambda: next(clock)):
+    clock = _clock([0.0] + [100.0] * 6 + [300.0])   # 第一輪 100 秒（每批：期限判斷＋重試判斷）→ 補第 1 批 → 第 2 批前已 300 秒
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=clock):
         rt.fetch_realtime_prices(ids)
     assert session.get.call_count == 1 + 2 + 2                      # 重新暖身＋只補 1 批
+
+
+def test_known_exchange_sends_single_prefix_and_reasks_unanswered_with_both():
+    """12/22：mis 盤中擋大請求。知道市場只帶一個前綴；成功批次裡 API 沒回的股票（市場欄過期）最後兩個前綴都帶重問。"""
+    sent = []
+
+    def fake_get(url, params=None, **kw):
+        resp = MagicMock()
+        if params:
+            sent.append(params["ex_ch"])
+            codes = [x.split("_")[1][:-3] for x in params["ex_ch"].split("|")]
+            items = [_item(c) for c in dict.fromkeys(codes) if c != "6488" or "tse_6488.tw" in params["ex_ch"]]
+            resp.json.return_value = {"msgArray": items}
+        return resp
+    session = MagicMock()
+    session.get.side_effect = fake_get
+    exch = {"2330": "TWSE", "8069": "TPEx", "6488": "TPEx"}            # 6488 假裝已轉上市，otc_ 問不到
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"):
+        df = fetch_realtime_prices(["2330", "8069", "6488", "9999"], exchanges=exch)
+    assert sent[0] == "tse_2330.tw|otc_8069.tw|otc_6488.tw|tse_9999.tw|otc_9999.tw"
+    assert sent[1] == "tse_6488.tw|otc_6488.tw"
+    assert sorted(df["stock_id"]) == ["2330", "6488", "8069", "9999"]
+
+
+def test_first_pass_stops_sending_after_deadline():
+    """小批次變多：全逾時時第一輪也不能超過 FETCH_DEADLINE_SEC。"""
+    import requests
+    session = MagicMock()
+    session.get.side_effect = [MagicMock()] + [requests.exceptions.ReadTimeout("slow")] * 50
+    clock = _clock([0.0, 1000.0])
+    ids = [f"{i:04d}" for i in range(5 * rt_mod._BATCH)]
+    with patch("scrapers.realtime.requests.Session", return_value=session), patch("scrapers.realtime.time.sleep"),          patch("scrapers.realtime.time.monotonic", side_effect=clock):
+        df = fetch_realtime_prices(ids)
+    assert df.empty and session.get.call_count == 1                   # 只有暖身，一批都沒送
+
+
+def _clock(values):
+    """time.monotonic 假時鐘：照順序回，用完一直回最後一個。"""
+    it = iter(values)
+    last = [values[-1]]
+
+    def tick():
+        try:
+            last[0] = next(it)
+        except StopIteration:
+            pass
+        return last[0]
+    return tick

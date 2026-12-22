@@ -9908,3 +9908,44 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 重點：「加權 39,520.69，漲 2.82%，高於 20 日線 1.1%。」（沒有站上比例）
 - Telegram 第二行：「失敗率 29%｜加權&gt;MA20｜漲停 53 跌停 2」
 - 全套 pytest：1672 passed, 1 skipped（少的 30 個是刪掉函式的測試）
+
+## [2026-12-22] 大盤多空：季線下一律「偏空（季線下）」＋交接／發佈腳本 scripts/dev_flow.py
+
+### 改了什麼
+- 異動檔案：recommend/report.py、export/report_generator.py、recommend/telegram_format.py、tests/test_daily_report.py、scripts/dev_flow.py（新）、tests/test_dev_flow.py（新）、CLAUDE-developer.md
+- Cody「改」：加權在季線下時多空寫「偏空（季線下）」，跟「季線下暫停新倉」一致（12/21 實際：20 日線上、季線下標題寫偏多、下一行寫暫停新倉）。季線上照舊看 20 日線。報告頁徽章用 bear 樣式；Telegram 寫「（大盤偏空・季線下）」避免雙層括號；「新倉位要保守」只在 20 日線下、季線上時出現（季線下已有暫停新倉那點）。
+- Cody 新規則「同一套操作重複三次就寫成腳本」：scripts/dev_flow.py
+  - handoff -m MSG --trailer ... FILES：git add 指定檔 → commit → 確認 debug 乾淨 → debug ff dev
+  - receive：dev merge debug → debug ff dev
+  - publish [--rebuild]：等排程鎖 → 檢查 master staged → fetch／merge origin/master／merge dev（衝突就 abort 停）→ push → 確認 origin/master..master 空；--rebuild 觸發 TW-Sector-DailyClose、等跑完、印 healthcheck 頁首
+  - CLAUDE-developer.md 鐵律 9＋「發佈到 master」指向腳本。
+- 這次交接本身就是用 `dev_flow.py handoff` 做的。
+
+### 請 Debugger 驗證
+- [ ] 季線下標題／徽章／Telegram／觀察提醒
+- [ ] dev_flow.py 步驟跟 CLAUDE.md 一致、失敗會停（可用假 repo 試 publish 衝突、debug 不乾淨）
+
+### 實際產出（12/21 真 payload，唯讀）
+- 報告標題：「大盤偏空（季線下），今天沒有新訊號」；第一點「加權在季線下（低 8.4%），暫停新倉：今天 4 檔符合條件，不推薦。」；觀察：「資料已到齊。」
+- Telegram 第一行：「12/21 每日報告（大盤偏空・季線下）」
+- 全套 pytest：1678 passed, 1 skipped
+
+## [2026-12-22] 盤中即時行情逾時：只帶該市場前綴、每批 40 檔＋抓不全輪數警告＋dev_flow 🟡1-4
+
+### 改了什麼
+- 異動檔案：scrapers/realtime.py、main.py、scripts/run_scheduled.py、scripts/dev_flow.py、tests/test_realtime.py、tests/test_harness_alerts.py、tests/test_dev_flow.py
+- Cody「查即時行情逾時」。run.log 查到的：12/15 起盤中大半輪只抓到 0～160／1041 檔（12/22 盤中 30 輪有 28 輪不到 9 成，中位數 1 檔）；失敗是 80 檔一批（每檔 tse_／otc_ 都帶＝160 個 ex_ch）的請求 Read timed out 或回 HTML（Expecting value line 22），只有 1 檔的最後一批輪輪成功，13:40 收盤後全部 1026 檔都抓得到 → mis 盤中擋大請求。
+- 修：知道市場（stock_universe.csv exchange）的只帶一個前綴，每批 40 檔（40 個 ex_ch，原本 1/4，27 批）；成功批次裡 API 沒回的股票（市場欄過期）最後兩個前綴都帶重問；第一輪也套 FETCH_DEADLINE_SEC（批數變多，全逾時不能拖過 220 秒）；「取得 N 支」log 加批數、秒數。收盤那輪 main 也一樣帶 exchanges。
+- 為什麼沒擋到：intraday_shortfall_message 只數輪數，沒看每輪抓到幾檔。現在 summary 帶 realtime_got/total，record_intraday_run 記「抓不到 9 成」的輪數，收盤那輪超過 5 輪發 Telegram。
+- **效果要明天 09:00 盤中才看得到**（收盤後 mis 不擋，現在測不出來）；不保證 40 檔就夠，log 有每輪秒數可以再調。
+- dev_flow 🟡1-4：handoff 遇到 dev 已有別的 staged 檔就停；--rebuild 排程鎖沒出現就報錯；receive 衝突講清楚檔名（不 abort）；master merge 失敗分「衝突（abort）」和「不是衝突（不 abort，原錯誤訊息）」。
+
+### 請 Debugger 驗證
+- [ ] 前綴／批次／重問／期限邏輯
+- [ ] 抓不全警告（含抓取例外那輪不算）
+- [ ] dev_flow 🟡1-4
+
+### 實際產出（master 真資料，唯讀）
+- 股票池 1041 檔 → 27 批，第 1 批 40 個 ex_ch（原本 160）
+- 用 12/22 run.log 盤中 30 輪的抓到檔數重播 record_intraday_run → 收盤警告：「盤中即時行情今天有 28 輪抓不到股票池 9 成（mis 逾時）：盤中族群漲跌只算到抓到的股票，查 logs/run.log「即時行情」。」
+- 全套 pytest：1685 passed, 1 skipped

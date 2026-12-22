@@ -165,7 +165,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
      筆電的需求／設計取捨依「筆電工具分工」：交由 Claude Code 補定義或更新 spec／plan，再由 Cody 確認；一般執行授權仍直接詢問 Cody。桌電維持原流程。
 3. 同一個問題來回 3 輪還沒過 → 停下來找 Cody。
 
-**發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
+**發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；一般直接 `python scripts/dev_flow.py publish`（要重產頁面加 `--rebuild`），下面是它做的事；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
 1. `Test-Path $M/logs/scheduler.lock` 是 False（排程沒在跑）才繼續；是 True 就等它跑完（盤中一輪約 2.5 分鐘）。
 2. `git -C $M status -sb` 沒有非預期的 staged 變更。
 3. **一次做完、每步失敗就停**，別讓排程插進來（PowerShell 沒有 `&&`，用 `if ($?)` 串）：
@@ -222,6 +222,9 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    - 每個結論附 `research.verdict.grade()`／`grade_table()` 的等級（按月群集 t＋前後半同號）。
    - 只有「可信」能說「有用／比較好」。其他等級只能照字面說「方向一致、沒證實」「沒有證據」「樣本太少」。
    - 不替沒證實的結果編原因。
+9. **同一套操作重複到第 3 次就寫成腳本**（2026-12-22 Cody：「如果重複的執行操作三次請寫成腳本來減少 token 使用量」）。
+   之後一行呼叫，不再手打一長串。已有：`scripts/dev_flow.py`（`handoff`＝commit＋同步 debug、`receive`＝收 Debugger 報告、
+   `publish [--rebuild]`＝發佈到 master〔＋重跑收盤排程、看頁首版本〕），步驟跟下面「完成任務後」「發佈到 master」一樣，失敗就停。
 
 **失敗 → 強制對照表**（新的一律 append）
 

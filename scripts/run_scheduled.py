@@ -400,18 +400,25 @@ _MORNING_SENT_PATH = _PROJECT_ROOT / "logs" / "morning_sent"
 # 盤中排程今天跑了幾輪（2026-12-09 harness：12/08 電腦睡著、盤中整天沒跑，沒人發現）。正常一天約 34 輪（12/04 實測）。
 _INTRADAY_RUNS_PATH = _PROJECT_ROOT / "logs" / "intraday_runs.json"
 MIN_INTRADAY_RUNS = 25
+LOW_COVERAGE = 0.9       # 一輪即時行情抓到不到股票池 9 成＝抓不全
+MAX_LOW_RUNS = 5         # 一天抓不全超過這麼多輪就警告（2026-12-22：12/15 起每天大半輪只抓到 0～160 檔，只數輪數沒人發現）
 
 
-def record_intraday_run(today: date, path: Path | None = None) -> None:
-    """盤中跑完 main.py 記一輪（換日重算）。path 沒給用 _INTRADAY_RUNS_PATH（呼叫時才讀，測試才導得到 tmp）。"""
+def record_intraday_run(today: date, path: Path | None = None, got: int | None = None,
+                        total: int | None = None) -> None:
+    """盤中跑完 main.py 記一輪（換日重算）；got/total＝這輪即時行情抓到幾檔／股票池幾檔，抓不全另外計數。
+    path 沒給用 _INTRADAY_RUNS_PATH（呼叫時才讀，測試才導得到 tmp）。"""
     path = path or _INTRADAY_RUNS_PATH
     try:
         state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError):
         state = {}
-    count = state.get("count", 0) if state.get("date") == today.isoformat() else 0
+    if state.get("date") != today.isoformat():
+        state = {}
+    low = state.get("low", 0) + (1 if total and (got or 0) < total * LOW_COVERAGE else 0)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"date": today.isoformat(), "count": count + 1}), encoding="utf-8")
+    path.write_text(json.dumps({"date": today.isoformat(), "count": state.get("count", 0) + 1, "low": low}),
+                    encoding="utf-8")
 
 
 def intraday_shortfall_message(today: date, path: Path | None = None) -> str | None:
@@ -421,11 +428,18 @@ def intraday_shortfall_message(today: date, path: Path | None = None) -> str | N
         state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError):
         state = {}
-    n = state.get("count", 0) if state.get("date") == today.isoformat() else 0
-    if n >= MIN_INTRADAY_RUNS:
-        return None
-    return (f"盤中排程今天只跑了 {n} 輪（正常約 34 輪，至少 {MIN_INTRADAY_RUNS} 輪）。"
-            "電腦可能睡著了或排程有問題，盤中網頁沒更新。")
+    today_state = state if state.get("date") == today.isoformat() else {}
+    n, low = today_state.get("count", 0), today_state.get("low", 0)
+    msgs = []
+    if n < MIN_INTRADAY_RUNS:
+        msgs.append(f"盤中排程今天只跑了 {n} 輪（正常約 34 輪，至少 {MIN_INTRADAY_RUNS} 輪）。"
+                    "電腦可能睡著了或排程有問題，盤中網頁沒更新。")
+    if low > MAX_LOW_RUNS:
+        msgs.append(f"盤中即時行情今天有 {low} 輪抓不到股票池 9 成（mis 逾時）：盤中族群漲跌只算到抓到的股票，"
+                    "查 logs/run.log「即時行情」。")
+    return " ".join(msgs) or None
+
+
 _MORNING_LATEST = dt_time(9, 0)  # 電腦睡過頭、排程補跑時已經開盤，開盤前訊息就沒用了
 
 
@@ -607,7 +621,8 @@ def main() -> int:
             return 1
 
         if mode == "intraday":
-            record_intraday_run(datetime.now().date())
+            _s = load_summary(str(_SUMMARY_PATH)) or {}
+            record_intraday_run(datetime.now().date(), got=_s.get("realtime_got"), total=_s.get("realtime_total"))
         summary = load_summary(str(_SUMMARY_PATH))
         if summary is None:
             duration = (datetime.now() - started).total_seconds()

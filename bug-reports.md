@@ -11888,3 +11888,109 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務
+
+## [2026-12-22] 報告 - 大盤多空季線下「偏空（季線下）」＋scripts/dev_flow.py（e0fee604）
+
+驗法：
+- 多空：master recommend_payload.json 副本（12/21，taiex_above_ma20=True、taiex_above_ma60=False），用新程式產報告與 Telegram，並把 20 日線／季線改成 6 種組合各跑一次。
+- dev_flow.py：在 scratchpad 建假 repo（bare origin＋同名三個 worktree：tw-sector-tracker／-dev／-debug，另一個 clone 模擬排程 push），實跑 handoff／receive／publish 的正常與失敗情境。`--rebuild` 會觸發本機真的 TW-Sector-DailyClose 排程，沒實跑，只看程式。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. `handoff` 會把 dev 裡原本就 staged 的其他檔一起 commit。
+   - 假 repo：先 `git add b.txt`，再 `handoff -m … a.txt`，commit 同時含 a.txt 與 b.txt，exit 0、沒有提示。
+   - 違反「只加這次改的檔」；兩個 session 共用 .git 時可能掃到別人的東西。
+   - 建議 commit 前檢查 staged 清單 ⊆ 指定檔，不符就停；或改用 `git commit -- <files>`。
+2. `publish --rebuild`：觸發排程後等 120 秒鎖檔沒出現（排程沒啟動或啟動失敗）時，程式照樣往下印「重跑完」，看起來像成功。建議鎖一直沒出現就 FlowError。
+3. `receive` 撞衝突時停下來（exit 1），但 dev 留在合併中（UU），跟 publish 會 abort 的做法不同。bug-reports.md／debug-tasks.md 是 append 檔，照規則兩段都留即可解，可在錯誤訊息寫明「dev 在合併中，解完 commit 再跑」。
+4. master 有未 commit 的本地改動、剛好是 dev 也改的檔時，merge 被 git 拒絕，訊息卻寫「衝突，已 abort」。結果安全（沒 push、本地改動保留），只是訊息不精準。
+
+### ✅ 驗證通過
+- 多空（12/21 真 payload）：
+  - 標題「大盤偏空（季線下），今天沒有新訊號」。
+  - 第一點「加權在季線下（低 8.4%），暫停新倉：今天 4 檔符合條件，不推薦。」
+  - 觀察只有「資料已到齊。」
+  - Telegram 第一行「12/21 每日報告（大盤偏空・季線下）」。
+  - 報告頁徽章用 bear（`startswith("偏空")`）。
+- 6 種組合：
+  - (20↑,季↓)、(20↓,季↓)、(缺,季↓) → 偏空（季線下），不出「新倉位要保守」。
+  - (20↑,季↑) → 偏多。
+  - (20↓,季↑) → 偏空＋「大盤在 20 日線下，新倉位要保守。」
+  - (缺,缺) → 不下判斷、標題只有「今天沒有新訊號」。
+- taiex_above_ma60 來源跟推薦頁「季線下暫停新倉」（recommend/market.py ma60_note）同一個欄位，口徑一致；其他地方沒有用 `tone == "偏空"` 精確比對而漏掉新字串的（只剩 report.py 觀察提醒那處，是刻意的）。
+- dev_flow.py（假 repo 實跑）：
+  - handoff：只給 a.txt → commit＋trailer 格式正確、debug 快轉到同一個 commit。
+  - handoff：debug 有未 commit 檔 → exit 1、debug 不動，訊息叫先問 Cody；dev 的 commit 已做（訊息有交代）。
+  - receive：正常時 dev merge debug、debug 快轉，兩邊同 hash。
+  - publish 正常：
+    - 排程鎖存在時會等，實測約 15 秒後鎖消失才繼續，總共 21 秒。
+    - 依序 fetch → merge origin/master（含模擬排程 commit）→ merge dev → push，`origin/master..master` 為空。
+    - 用 merge 不是 rebase，dev 的 hash 保留在 master 歷史裡。
+  - publish 衝突（origin 與 dev 改同一行）→ merge --abort、exit 1、origin 沒被推、master 工作區乾淨。
+  - publish 時 master 有 staged 變更 → exit 1、什麼都不做。
+  - 步驟跟 CLAUDE-developer.md「完成任務後」「收到回報後」「發佈到 master」一致（第 0 步 pytest、SendMessage 仍由 agent 做，腳本說明有寫）。
+- 全套 pytest：1678 passed, 1 skipped。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🟡1 建議發佈前一起改，避免 handoff 掃到別的 staged 檔）
+
+## [2026-12-22] 報告 - 盤中即時行情逾時：只帶該市場前綴、每批 40 檔＋抓不全輪數警告＋dev_flow 🟡1-4（88391052＋dbb69ebe）
+
+驗法：
+- 即時行情：用 master stock_universe.csv 副本，以新程式實抓一次 mis（盤後 22 點，請求量跟一輪排程相同）。
+- 盤中警告：record_intraday_run／intraday_shortfall_message 用暫存檔重播。
+- dev_flow：沿用上一則的假 repo（bare origin＋三個 worktree，設定同正式環境 core.autocrlf=true），換成新版腳本重跑，主控台設 cp950。
+
+### 🔴 數據問題（需立刻修）
+- 無
+
+### 🔴 程式問題（需立刻修）
+- 無
+
+### 🟡 建議改善
+1. **dev_flow 🟡4 在這台實際沒修到**（結果仍安全，只是訊息錯）。
+   - 假 repo 實測：master 對 dev 也改的檔有未 commit 改動 → publish 仍印「master merge dev 衝突，已 abort」，不是新的「不是衝突」訊息。
+   - 原因：`run()` 把 stderr 併進輸出；`git diff --name-only --diff-filter=U` 在這個檔有本地改動時，stderr 會印「warning: LF will be replaced by CRLF in b.txt…」，被當成「有衝突檔」。
+   - 正式 master 的 core.autocrlf 是 true（global 也是），所以正式環境一樣會這樣。
+   - 同一個根因也可能影響：
+     - receive 衝突訊息的檔名清單會混進 warning 行；
+     - handoff 的「其他 staged 檔」判斷（`diff --cached`）若印 CRLF warning，可能把 warning 行當成多出來的檔而誤擋。這次實測沒觸發。
+   - 建議 `git()` 拿來當資料用時只讀 stdout（stderr 只用在錯誤訊息），或加 `-c core.safecrlf=false`。
+2. 抓取例外那輪照設計不算「抓不全」。若整天都是例外（不是逾時），這個新警告不會響，要靠原本的「即時行情抓取失敗」警告。這是交接寫明的取捨，只是提醒。
+3. 效果要明天盤中才看得到（交接已寫），盤後實測只能證明「沒有變差」。
+
+### ✅ 驗證通過
+- 前綴／批次：
+  - 股票池 1041 檔 → 27 批；第 1 批 40 個 ex_ch（沒給市場時是 80）。
+  - stock_universe 的 exchange 只有 TWSE／TPEx，沒有對不到前綴的值。
+- 盤後實抓：
+  - 1026／1041 支、27 批、10 秒，quote_date 全是 20261222，跟交接說的收盤後 1026 一致。
+  - API 沒回的 5 檔（2314、6870、8084、5371、8183）兩個前綴重問也是 0 檔，代表不是市場欄過期而是本來就沒報價（2314 之前就是停牌那檔）。
+  - 另外 10 檔有回但整天沒成交，照既有規則不寫列。
+- 重問與期限：
+  - 只對成功批次裡沒回的股號重問，失敗批次走原本補抓。
+  - 第一輪每批送出前檢查 FETCH_DEADLINE_SEC，重問也在期限內才做。
+  - `_parse_batch` 回傳 seen 含沒成交的股號，不會把「有回但沒成交」誤當成前綴錯。
+- 收盤那輪 main 也帶 exchanges；realtime_coverage 取抓到當下的列數，不含沿用前一輪的報價。
+- 盤中抓不全警告（重播）：
+  - 6 輪例外（got/total 為 None）不算。
+  - 937/1041（剛好 90.0%）不算。
+  - 936 算；5 輪抓不全不警告，第 6 輪才警告，訊息正確。
+  - 換日歸零；舊格式 `{"date","count"}` 檔會沿用 count、low 從 0 起算，不會壞。
+  - latest_summary.json 在每輪跑前會先刪（run_scheduled.py:604），不會讀到上一輪的 got/total。
+- dev_flow（假 repo、cp950 主控台，dbb69ebe 後輸出不再當掉）：
+  - 🟡1：dev 已有別的 staged 檔 → exit 1、列出 b.txt、沒 commit；指定檔用反斜線路徑（`sub\c.txt`）也能正常 commit。
+  - 🟡3：receive 衝突 → exit 1、列出 r.txt、說明留在合併中沒 abort。
+  - 真衝突（origin 與 dev 改同一行）照樣 abort、沒 push、master 乾淨。
+  - 🟡2：`--rebuild` 鎖沒出現會報錯（看程式；會觸發真排程，沒實跑）。
+- 全套 pytest：1685 passed, 1 skipped（與交接一致）。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務（🟡1 是 dev_flow 自己的訊息／誤擋風險，不影響資料；建議下次一起修）

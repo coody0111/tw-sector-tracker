@@ -13,9 +13,15 @@ TOP_SECTORS = 5
 TOP_BIG = 3
 
 
-def market_tone(taiex_above_ma20: bool | None) -> str | None:
-    """加權在 20 日線上→偏多、線下→偏空；缺資料回 None（頁面不下判斷）。只描述現況，不是買賣訊號。
-    2026-12-22 Cody：「站上 20 日線」比例沒用，從報告、Telegram 拿掉，多空也不再參考它（之前兩項不同向會寫「中性」）。"""
+TONE_BELOW_MA60 = "偏空（季線下）"
+
+
+def market_tone(taiex_above_ma20: bool | None, taiex_above_ma60: bool | None = None) -> str | None:
+    """加權在季線下→偏空（季線下），跟「季線下暫停新倉」一致（2026-12-22 Cody「改」：之前 20 日線上、季線下的日子
+    標題寫偏多、下一行寫暫停新倉）；否則 20 日線上→偏多、線下→偏空；缺 20 日線資料回 None。只描述現況，不是買賣訊號。
+    2026-12-22 Cody：「站上 20 日線」比例沒用，多空不再參考它（之前兩項不同向會寫「中性」）。"""
+    if taiex_above_ma60 is False:
+        return TONE_BELOW_MA60
     if taiex_above_ma20 is None:
         return None
     return "偏多" if taiex_above_ma20 else "偏空"
@@ -99,15 +105,15 @@ def _watch(p: dict, tone: str | None, missing: list) -> list:
     renewed = {c["stock_id"] for g in p["new"] for c in g["cards"]}      # 同股又出新訊號，舊訊號到期不用提醒
     lines = [f"{c['stock_name']} 已是第 {c['day_n']} 天，下個交易日起不再列入有效名單。"
              for c in p["active"] if c["day_n"] >= KEEP_DAYS and c["stock_id"] not in renewed]
-    if tone == "偏空":
-        lines.append("大盤在 20 日線下、站上比例偏低，新倉位要保守。")
+    if tone == "偏空":                       # 季線下已有「暫停新倉」那點，不重複提醒
+        lines.append("大盤在 20 日線下，新倉位要保守。")
     lines.append(f"暫定：缺{'、'.join(missing)}。資料到齊後會更新這份報告。" if missing else "資料已到齊。")
     return lines
 
 
 def build_report(payload: dict, chips: dict | None) -> dict:
     missing = payload.get("missing") or []
-    tone = market_tone(payload.get("taiex_above_ma20"))
+    tone = market_tone(payload.get("taiex_above_ma20"), payload.get("taiex_above_ma60"))
     new = [c for g in payload["new"] for c in g["cards"]]
     signal = f"新訊號 {len(new)} 檔" if new else "今天沒有新訊號"
     return {

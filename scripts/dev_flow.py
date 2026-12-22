@@ -154,6 +154,9 @@ def main(argv=None) -> int:
     sub.add_parser("receive")
     p = sub.add_parser("publish")
     p.add_argument("--rebuild", action="store_true")
+    for stream in (sys.stdout, sys.stderr):          # Windows 主控台 cp950 印不出 🟡 之類的字，別讓 commit 完才當掉
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "handoff":

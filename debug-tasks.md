@@ -9908,3 +9908,24 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 重點：「加權 39,520.69，漲 2.82%，高於 20 日線 1.1%。」（沒有站上比例）
 - Telegram 第二行：「失敗率 29%｜加權&gt;MA20｜漲停 53 跌停 2」
 - 全套 pytest：1672 passed, 1 skipped（少的 30 個是刪掉函式的測試）
+
+## [2026-12-22] 大盤多空：季線下一律「偏空（季線下）」＋交接／發佈腳本 scripts/dev_flow.py
+
+### 改了什麼
+- 異動檔案：recommend/report.py、export/report_generator.py、recommend/telegram_format.py、tests/test_daily_report.py、scripts/dev_flow.py（新）、tests/test_dev_flow.py（新）、CLAUDE-developer.md
+- Cody「改」：加權在季線下時多空寫「偏空（季線下）」，跟「季線下暫停新倉」一致（12/21 實際：20 日線上、季線下標題寫偏多、下一行寫暫停新倉）。季線上照舊看 20 日線。報告頁徽章用 bear 樣式；Telegram 寫「（大盤偏空・季線下）」避免雙層括號；「新倉位要保守」只在 20 日線下、季線上時出現（季線下已有暫停新倉那點）。
+- Cody 新規則「同一套操作重複三次就寫成腳本」：scripts/dev_flow.py
+  - handoff -m MSG --trailer ... FILES：git add 指定檔 → commit → 確認 debug 乾淨 → debug ff dev
+  - receive：dev merge debug → debug ff dev
+  - publish [--rebuild]：等排程鎖 → 檢查 master staged → fetch／merge origin/master／merge dev（衝突就 abort 停）→ push → 確認 origin/master..master 空；--rebuild 觸發 TW-Sector-DailyClose、等跑完、印 healthcheck 頁首
+  - CLAUDE-developer.md 鐵律 9＋「發佈到 master」指向腳本。
+- 這次交接本身就是用 `dev_flow.py handoff` 做的。
+
+### 請 Debugger 驗證
+- [ ] 季線下標題／徽章／Telegram／觀察提醒
+- [ ] dev_flow.py 步驟跟 CLAUDE.md 一致、失敗會停（可用假 repo 試 publish 衝突、debug 不乾淨）
+
+### 實際產出（12/21 真 payload，唯讀）
+- 報告標題：「大盤偏空（季線下），今天沒有新訊號」；第一點「加權在季線下（低 8.4%），暫停新倉：今天 4 檔符合條件，不推薦。」；觀察：「資料已到齊。」
+- Telegram 第一行：「12/21 每日報告（大盤偏空・季線下）」
+- 全套 pytest：1678 passed, 1 skipped

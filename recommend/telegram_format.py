@@ -132,7 +132,8 @@ def compose_report_message(report: dict, site_url: str, payload: dict | None = N
     d = report["date"]
     title = f"{d[5:7]}/{d[8:10]} 每日報告"
     if report.get("tone"):
-        title += f"（大盤{report['tone']}）"
+        tone = report["tone"].replace("（", "・").replace("）", "")   # 偏空（季線下）→ 不要雙層括號
+        title += f"（大盤{tone}）"
     lines = [title]
     if report.get("missing"):
         lines.append(f"暫定：缺{'、'.join(report['missing'])}，資料到齊後更新")

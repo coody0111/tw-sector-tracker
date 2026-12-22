@@ -126,3 +126,16 @@ def test_rebuild_fails_when_scheduler_never_starts(monkeypatch, tmp_path):
     monkeypatch.setattr(df, "run", lambda *a, **k: "")
     with pytest.raises(df.FlowError, match="沒出現"):
         df.publish(rebuild=True)
+
+
+def test_run_returns_stdout_only_so_git_warnings_are_not_data(monkeypatch):
+    """Debugger 12/22 🟡：stderr 的 CRLF warning 被當成衝突檔／staged 檔。"""
+    import subprocess
+
+    class P:
+        returncode, stdout, stderr = 0, "", "warning: LF will be replaced by CRLF in a.txt"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: P())
+    assert df.run(["git", "diff"]) == ""
+    P.returncode = 1
+    with pytest.raises(df.FlowError, match="CRLF"):
+        df.run(["git", "merge"])

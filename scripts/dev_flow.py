@@ -34,10 +34,11 @@ class FlowError(RuntimeError):
 
 def run(args: list, cwd: Path | None = None, check: bool = True) -> str:
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    out = (p.stdout or "") + (p.stderr or "")
+    # 回傳只用 stdout：stderr 的 CRLF warning 之類會被當成資料（Debugger 12/22：master 有本地改動時
+    # `diff --diff-filter=U` 的 warning 被當成衝突檔）。stderr 只放進錯誤訊息。
     if check and p.returncode != 0:
-        raise FlowError(f"失敗：{' '.join(map(str, args))}\n{out.strip()}")
-    return out.strip()
+        raise FlowError(f"失敗：{' '.join(map(str, args))}\n{((p.stdout or '') + (p.stderr or '')).strip()}")
+    return (p.stdout or "").strip()
 
 
 def git(repo: Path, *args, check: bool = True) -> str:

@@ -1687,12 +1687,16 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     all_records = sectors_df.drop(columns=["date"], errors="ignore").to_dict("records") if sectors_df is not None and not sectors_df.empty else []
 
     # 2. 抓 TWSE + TPEx 行情（盤中即時 or 盤後收盤）
+    exch = (dict(zip(universe_df["stock_id"], universe_df["exchange"]))
+            if universe_df is not None and "exchange" in universe_df else None)   # 即時行情只帶該市場前綴
+    realtime_coverage = None
     if realtime:
         logger.info("Fetching real-time prices (mis.twse.com.tw)...")
         try:
-            prices_df = fetch_realtime_prices(unique_ids)
+            prices_df = fetch_realtime_prices(unique_ids, exchanges=exch)
             prices_df["stock_id"] = prices_df["stock_id"].astype(str)
             logger.info("  即時行情：%d 支", len(prices_df))
+            realtime_coverage = (len(prices_df), len(unique_ids))
         except Exception as exc:
             logger.error("Real-time fetch failed: %s", exc)
             _run_warnings.append("即時行情抓取失敗")
@@ -1705,7 +1709,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         logger.info("Fetching prices (realtime 同源 mis.twse.com.tw)...")
         prices_df = None
         try:
-            prices_df = fetch_realtime_prices(unique_ids)
+            prices_df = fetch_realtime_prices(unique_ids, exchanges=exch)
             prices_df["stock_id"] = prices_df["stock_id"].astype(str)
             logger.info("  即時同源：%d 支", len(prices_df))
         except Exception as exc:
@@ -2192,6 +2196,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             started_at=_started_at, finished_at=_finished_at, warnings=_run_warnings,
         )
         summary["push_failed"] = "、".join(push_failures) or None
+        if realtime_coverage:                         # (抓到檔數, 股票池檔數)：收盤那輪數盤中「抓不到幾檔」的輪數
+            summary["realtime_got"], summary["realtime_total"] = realtime_coverage
         if exit_alerts:
             summary["exit_alerts"] = exit_alerts
         try:

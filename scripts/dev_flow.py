@@ -69,6 +69,10 @@ def handoff(msg: str, files: list[str], trailers: list[str]) -> str:
     _require_dev()
     if not files:
         raise FlowError("要指定這次改的檔（不准 git add .）")
+    pre = set(git(DEV, "diff", "--cached", "--name-only").splitlines())
+    extra = pre - {f.replace("\\", "/") for f in files}
+    if extra:
+        raise FlowError("dev 已經有其他 staged 的檔，不會一起 commit，先處理：\n" + "\n".join(sorted(extra)))
     git(DEV, "add", "--", *files)
     if not git(DEV, "diff", "--cached", "--name-only"):
         raise FlowError("沒有東西可以 commit")
@@ -82,7 +86,13 @@ def handoff(msg: str, files: list[str], trailers: list[str]) -> str:
 
 def receive() -> str:
     _require_dev()
-    out = git(DEV, "merge", "--no-edit", "debug")
+    try:
+        out = git(DEV, "merge", "--no-edit", "debug")
+    except FlowError as e:
+        conflicted = git(DEV, "diff", "--name-only", "--diff-filter=U", check=False)
+        if conflicted:
+            raise FlowError(f"dev merge debug 有衝突（留在 dev 沒 abort；append 檔兩段都留再 commit）：\n{conflicted}")
+        raise e
     _sync_debug()
     return out.splitlines()[-1] if out else ""
 
@@ -107,9 +117,11 @@ def publish(rebuild: bool = False) -> list[str]:
     for ref in ("origin/master", "dev"):
         try:
             git(MASTER, "merge", "--no-edit", ref)
-        except FlowError:
-            git(MASTER, "merge", "--abort", check=False)
-            raise FlowError(f"master merge {ref} 衝突，已 abort，找 Cody")
+        except FlowError as e:
+            if git(MASTER, "diff", "--name-only", "--diff-filter=U", check=False):
+                git(MASTER, "merge", "--abort", check=False)
+                raise FlowError(f"master merge {ref} 衝突，已 abort，找 Cody")
+            raise FlowError(f"master merge {ref} 失敗（不是衝突，多半是 master 有未 commit 的改動），找 Cody：\n{e}")
     git(MASTER, "push", "-q")
     git(MASTER, "fetch", "origin")
     ahead = git(MASTER, "log", "--oneline", "origin/master..master")
@@ -122,6 +134,8 @@ def publish(rebuild: bool = False) -> list[str]:
         while not lock.exists() and waited < LOCK_START_WAIT:
             time.sleep(2)
             waited += 2
+        if not lock.exists():
+            raise FlowError(f"觸發 {TASK} 後 {LOCK_START_WAIT} 秒排程鎖都沒出現，排程可能沒起來，查工作排程器")
         wait_lock_free(lock)
         git(MASTER, "fetch", "origin")
         lines.append(f"重跑完：{git(MASTER, 'log', '--oneline', '-1')}")

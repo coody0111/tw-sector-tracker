@@ -48,6 +48,8 @@ def test_publish_aborts_merge_conflict_and_never_pushes(monkeypatch, tmp_path):
             return "dev"
         if a == ("merge", "--no-edit", "dev"):
             raise df.FlowError("conflict")
+        if a[:2] == ("diff", "--name-only") and "--diff-filter=U" in a:
+            return "main.py"
         return ""
     monkeypatch.setattr(df, "git", fake)
     with pytest.raises(df.FlowError, match="衝突"):
@@ -64,3 +66,63 @@ def test_wait_lock_free_times_out(tmp_path):
     assert slept == [df.LOCK_POLL, df.LOCK_POLL]
     lock.unlink()
     df.wait_lock_free(lock, sleep=slept.append)       # 沒鎖直接過
+
+
+def test_handoff_refuses_when_other_files_already_staged(monkeypatch):
+    """Debugger 🟡1：dev 原本 staged 的別的檔不能被一起 commit。"""
+    calls = []
+
+    def fake(repo, *a, check=True):
+        calls.append(a)
+        if a[:1] == ("branch",):
+            return "dev"
+        if a[:2] == ("diff", "--cached"):
+            return "b.txt"
+        return ""
+    monkeypatch.setattr(df, "git", fake)
+    with pytest.raises(df.FlowError, match="b.txt"):
+        df.handoff("feat: x", ["a.py"], [])
+    assert not any(c[:1] == ("add",) for c in calls)
+
+
+def test_publish_non_conflict_merge_failure_is_not_called_conflict(monkeypatch, tmp_path):
+    """Debugger 🟡4：master 有未 commit 改動擋住 merge，不是衝突，不 abort。"""
+    monkeypatch.setattr(df, "MASTER", tmp_path)
+    calls = []
+
+    def fake(repo, *a, check=True):
+        calls.append(a)
+        if a[:1] == ("branch",):
+            return "dev"
+        if a == ("merge", "--no-edit", "dev"):
+            raise df.FlowError("would be overwritten by merge")
+        return ""
+    monkeypatch.setattr(df, "git", fake)
+    with pytest.raises(df.FlowError, match="不是衝突"):
+        df.publish()
+    assert ("merge", "--abort") not in calls and ("push", "-q") not in calls
+
+
+def test_receive_conflict_left_in_place_with_message(monkeypatch):
+    """Debugger 🟡3：receive 衝突要講清楚，不默默留 UU。"""
+    def fake(repo, *a, check=True):
+        if a[:1] == ("branch",):
+            return "dev"
+        if a == ("merge", "--no-edit", "debug"):
+            raise df.FlowError("conflict")
+        if "--diff-filter=U" in a:
+            return "bug-reports.md"
+        return ""
+    monkeypatch.setattr(df, "git", fake)
+    with pytest.raises(df.FlowError, match="bug-reports.md"):
+        df.receive()
+
+
+def test_rebuild_fails_when_scheduler_never_starts(monkeypatch, tmp_path):
+    """Debugger 🟡2：排程沒起來不能印「重跑完」。"""
+    monkeypatch.setattr(df, "MASTER", tmp_path)
+    monkeypatch.setattr(df, "LOCK_START_WAIT", 0)
+    monkeypatch.setattr(df, "git", lambda repo, *a, check=True: "dev" if a[:1] == ("branch",) else "")
+    monkeypatch.setattr(df, "run", lambda *a, **k: "")
+    with pytest.raises(df.FlowError, match="沒出現"):
+        df.publish(rebuild=True)

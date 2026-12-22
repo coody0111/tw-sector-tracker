@@ -37,7 +37,11 @@ _HEADERS = {
     ),
     "Referer": "https://mis.twse.com.tw/stock/index.jsp",
 }
-_BATCH = 80  # 每次請求的股票數（×2 前綴 = 160 個 ex_ch）
+_BATCH = 40  # 每次請求的股票數
+# 2026-12-22：12/15 起盤中幾乎每輪 80 檔（＝160 個 ex_ch，每檔 tse_／otc_ 各帶一次）的批次全部逾時或回 HTML，
+# 只有 1 檔的最後一批輪輪成功，13:40 收盤後又全部抓得到 → mis 盤中擋大請求。改成知道市場的只帶一個前綴、每批 40 檔
+# （40 個 ex_ch，原本的 1/4）。不知道市場的照舊兩個前綴都帶。
+_PREFIX = {"TWSE": "tse", "TPEx": "otc"}
 
 
 def _best_price(item: dict) -> float | None:
@@ -134,10 +138,20 @@ def _get_batch(session, ex_ch: str, bi: int, total: int, retry: bool = True):
             time.sleep(wait)
 
 
-def _parse_batch(data: dict, rows: list, fetched_at: str = "") -> None:
+def _ex_ch(batch: List[str], exchanges: dict | None) -> str:
+    """知道市場的只帶該市場前綴；不知道的 tse_／otc_ 都帶，讓 API 自己對。"""
+    parts = []
+    for sid in batch:
+        prefix = _PREFIX.get((exchanges or {}).get(sid))
+        parts += [f"{prefix}_{sid}.tw"] if prefix else [f"tse_{sid}.tw", f"otc_{sid}.tw"]
+    return "|".join(parts)
+
+
+def _parse_batch(data: dict, rows: list, fetched_at: str = "") -> set:
     """一批回應裡的每檔股票解析成 rows 的一列（同一批同一檔只取第一筆）。
     fetched_at＝這批實際抓到的時間（HH:MM:SS）。time 欄是 mis 的 t＝最後成交時間，冷門股會比抓的時間早很多，
-    沿用前一輪報價時要標「哪一輪抓的」得用 fetched_at（2026-12-03 Debugger 🟡1）。"""
+    沿用前一輪報價時要標「哪一輪抓的」得用 fetched_at（2026-12-03 Debugger 🟡1）。
+    回傳這批回應裡出現過的股號（含沒成交、沒寫列的），用來找「前綴帶錯、API 根本沒回」的股票。"""
     seen = set()
     for item in data.get("msgArray", []):
         sid = item.get("c", "").strip()
@@ -184,6 +198,7 @@ def _parse_batch(data: dict, rows: list, fetched_at: str = "") -> None:
             "quote_date": item.get("d", ""),
             "fetched_at": fetched_at,
         })
+    return seen
 
 
 SECOND_PASS_WAIT_SEC = 3        # 第一輪失敗的批次，全部抓完後重新暖身、等一下再補抓一次
@@ -218,7 +233,8 @@ def _batch_order(total: int, slot: int) -> List[int]:
     return [(start + k) % total + 1 for k in range(total)]
 
 
-def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.DataFrame:
+def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None,
+                          exchanges: dict | None = None) -> pd.DataFrame:
     """
     批次查詢即時行情，回傳 DataFrame 欄位：
       stock_id, close, change, change_pct, volume, open, high, low, time, quote_date, fetched_at
@@ -226,6 +242,8 @@ def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.D
     第 1 批一失敗這幾個族群就整個從族群頁消失（2026-12-02）。
     slot：第幾輪（預設用現在時間 ÷ 10 分鐘），決定送批次的起點，見 _batch_order。批號（log 裡的「第 N 批」）
     一律指股票池裡的第 N 段，不是送出順序。
+    exchanges：{股號: "TWSE"/"TPEx"}，有就只帶該市場前綴（見 _BATCH）；成功的批次裡 API 沒回的股票
+    （股票池市場欄過期，例如轉上市）最後兩個前綴都帶再問一次。
     """
     session = requests.Session()
     _warm_up(session)
@@ -240,17 +258,21 @@ def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.D
     order = _batch_order(total_batches, slot)
     # 每輪記送出順序：看失敗是跟著「送出位置」還是跟著「那段股票」走（Debugger 2026-12-03 🟡1）
     logger.info("即時行情：slot %d，送出順序 %s", slot, "、".join(map(str, order)))
+    unanswered = []
     for n, bi in enumerate(order, 1):
         batch = stock_ids[(bi - 1) * _BATCH:bi * _BATCH]
-        # 每支股票帶兩個前綴，讓 API 自行對應正確市場
-        ex_ch = "|".join(f"tse_{sid}.tw|otc_{sid}.tw" for sid in batch)
+        ex_ch = _ex_ch(batch, exchanges)
+        if time.monotonic() - started > FETCH_DEADLINE_SEC:     # 小批次變多，全逾時時第一輪本身也要有上限
+            failed.append((bi, ex_ch))
+            continue
 
         data = _get_batch(session, ex_ch, bi, total_batches,
                           retry=time.monotonic() - started < RETRY_BUDGET_SEC)
         if data is None:
             failed.append((bi, ex_ch))
         else:
-            _parse_batch(data, rows, datetime.now().strftime("%H:%M:%S"))
+            seen = _parse_batch(data, rows, datetime.now().strftime("%H:%M:%S"))
+            unanswered += [sid for sid in batch if sid not in seen]
 
         if n < total_batches:
             time.sleep(0.3)
@@ -273,6 +295,15 @@ def fetch_realtime_prices(stock_ids: List[str], slot: int | None = None) -> pd.D
         logger.warning("即時行情：%d 批失敗，已超過 %d 秒不補抓（%s）", len(failed), SECOND_PASS_BUDGET_SEC,
                        "、".join(str(bi) for bi, _ in failed))
 
+    if unanswered and exchanges and time.monotonic() - started < FETCH_DEADLINE_SEC:
+        got = 0
+        for k in range(0, len(unanswered), _BATCH // 2):
+            data = _get_batch(session, _ex_ch(unanswered[k:k + _BATCH // 2], None), 0, total_batches, retry=False)
+            if data is not None:
+                got += len(_parse_batch(data, rows, datetime.now().strftime("%H:%M:%S")))
+        logger.info("即時行情：%d 檔 API 沒回（市場欄可能過期），兩個前綴重問回了 %d 檔（%s）",
+                    len(unanswered), got, "、".join(unanswered[:10]))
+
     df = pd.DataFrame(rows)
-    logger.info("即時行情：取得 %d 支", len(df))
+    logger.info("即時行情：取得 %d 支（%d 批、%.0f 秒）", len(df), total_batches, time.monotonic() - started)
     return df

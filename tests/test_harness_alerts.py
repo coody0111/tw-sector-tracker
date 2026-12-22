@@ -17,9 +17,9 @@ def test_record_intraday_run_counts_per_day(tmp_path):
     p = tmp_path / "runs.json"
     sr.record_intraday_run(date(2026, 12, 8), p)
     sr.record_intraday_run(date(2026, 12, 8), p)
-    assert json.loads(p.read_text(encoding="utf-8")) == {"date": "2026-12-08", "count": 2}
+    assert json.loads(p.read_text(encoding="utf-8")) == {"date": "2026-12-08", "count": 2, "low": 0}
     sr.record_intraday_run(date(2026, 12, 9), p)                       # 換日重算
-    assert json.loads(p.read_text(encoding="utf-8")) == {"date": "2026-12-09", "count": 1}
+    assert json.loads(p.read_text(encoding="utf-8")) == {"date": "2026-12-09", "count": 1, "low": 0}
 
 
 def test_intraday_alert_when_too_few_runs(tmp_path):
@@ -111,3 +111,17 @@ def test_docs_snapshot_detects_new_and_changed_files(tmp_path):
     (tmp_path / "a.html").unlink()                                         # 刪檔也要抓（Debugger 🟡1）
     assert docs_changes(mid, docs_snapshot(tmp_path)) == ["a.html"]
     assert docs_changes(before, before) == []
+
+
+def test_intraday_alert_when_realtime_rounds_mostly_short(tmp_path):
+    """12/15～12/22 每天大半輪只抓到 0～160／1041 檔，輪數夠就沒警告：抓不到 9 成的輪數超過 MAX_LOW_RUNS 要警告。"""
+    p = tmp_path / "runs.json"
+    for got in [1026] * 30 + [1] * sr.MAX_LOW_RUNS:
+        sr.record_intraday_run(date(2026, 12, 22), p, got=got, total=1041)
+    assert json.loads(p.read_text(encoding="utf-8"))["low"] == sr.MAX_LOW_RUNS
+    assert sr.intraday_shortfall_message(date(2026, 12, 22), p) is None
+    sr.record_intraday_run(date(2026, 12, 22), p, got=160, total=1041)
+    msg = sr.intraday_shortfall_message(date(2026, 12, 22), p)
+    assert "抓不到股票池 9 成" in msg and "跑了" not in msg
+    sr.record_intraday_run(date(2026, 12, 22), p)                    # 沒有覆蓋率（抓取例外）不算抓不全
+    assert json.loads(p.read_text(encoding="utf-8"))["low"] == sr.MAX_LOW_RUNS + 1

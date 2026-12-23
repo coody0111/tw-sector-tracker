@@ -10186,3 +10186,59 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] K-Y2 缺值分支，盤中與收盤的全群無列或全 NaN、無累積、舊熱度、整頁及 patch。確認現表成員數與不可點、舊樣本只在提示。
 - [ ] 主群正負無窮比照缺值。驗與正常、持平、全缺混合時的平均與家數、成員保留、累積備援、正常資料前後輸出一致。
 - [ ] 原 K-R1 副群缺值、K-R2 半數、K-Y1 未取整排序、K-Y2 原有報價樣本數四項回歸。毋須重驗其他工作。僅暫存合成或唯讀，不執行正式流程、main、排程、Telegram 或推送。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 兩台共用工作流與開工狀態
+
+### 改了什麼
+- 已收 K 合驗報告 4cbb855dd。基線 c5881294f，實作 a86df82ae，範圍為 docs/design/specs/2026-12-23-workflow-v2.md §6～§9 的 J1。scripts/dev_flow.py 依分支和 worktree 清單定位，支援 status、start、handoff、receive、ship，保留桌電 publish。新增 tests/test_workflow_j1.py，原 tests/test_dev_flow.py 不變。
+- .claude/settings.json 只在 SessionStart 跑 status，.gitignore 放行共用設定。兩角色範本補上開工第一步，Developer 本地 CLAUDE.md 已同步，未改 Debugger 本地角色。J2 的 wip 和 J3 的送達監看、預覽與角色文件改寫另做。此交接仍依現行流程單獨提交並由 Developer 通知。
+- 筆電 handoff 使用本地 tracker.debuggerThread、tracker.developerThread 或命令列指定的不同 UUID。交接先寫正文與實際產出，提交指定檔，快轉後才入列。重跑核對本地 Git 目錄的交接紀錄，入列結果不明時先人工確認。ship 核對待推各筆交接的最後一份明確結論，無法辨識舊格式時列出編號，待人工核對。既有未追蹤項如 .DS_Store、.venv/ 會觸發乾淨工作區檢查，本輪未清理或排除。
+
+### 實際產出
+- 證據 /private/tmp/j1-20261224.yY3po5EN/。以下為 transcript-final.log，使用暫存 Git worktree、本機 bare origin 和假 Codex，兩次交接只入列一次。所有推送測試只到暫存目錄。
+
+    $ dev_flow.py status
+    目前分支 laptop，工作區乾淨
+    Developer 分支，對應 laptop-debug
+    研究到期：到期甲
+    wip 尚未接入（J2）。Codex 卡訊監看尚未接入（J3）。
+    尚無交接紀錄
+    遠端：origin/master 有 0 筆本分支尚未合入
+    下一步：核對規格後執行 start
+    $ dev_flow.py start J1 研究 甲.py
+    laptop 已完成開工同步，任務 J1。J1 尚未接 wip。
+    $ dev_flow.py handoff -m 測試交接 研究 甲.py debug-tasks.md
+    a7cc3bcc80df2dce3f3d4835b319301ab0075fbf 已入列 00000000-0000-4000-8000-000000000033，喚醒有警告，不代表已送達或已驗證
+    $ dev_flow.py handoff -m 測試交接 研究 甲.py debug-tasks.md
+    a7cc3bcc80df2dce3f3d4835b319301ab0075fbf 已入列 00000000-0000-4000-8000-000000000033，不重送，送達尚待確認
+    $ dev_flow.py ship
+    ship 失敗：報告尚未全部通過，請補驗或追加明確結論：
+    a7cc3bcc8 ## [2026-12-24] 筆電：測試：缺報告
+    下一步：核對 status 與上列原因，排除後再重跑。
+    $ dev_flow.py receive
+    1 file changed, 5 insertions(+)
+    ## [2026-12-24] 驗證
+    最終結論：需要修改
+    🔴 測試待修
+    $ dev_flow.py ship
+    a7cc3bcc8 🔴 測試待修
+    ship 失敗：報告尚未全部通過，請補驗或追加明確結論：
+    a7cc3bcc8 ## [2026-12-24] 筆電：測試：需要修改
+    下一步：核對 status 與上列原因，排除後再重跑。
+    $ dev_flow.py receive
+    1 file changed, 5 insertions(+)
+    ## [2026-12-24] 驗證
+    最終結論：通過
+    🟡 測試留待確認
+    $ dev_flow.py ship
+    a7cc3bcc8 🟡 測試留待確認
+    已核對 origin/laptop 4f1e4c5faa133fbfed64c17be346b95d2bd3f03c
+    fake queue calls 1
+
+- 筆電系統 Python 3.9.6 跑 status --offline，前後 .git/index SHA-256 相同。real-status.log 將舊交接 9551bb762 顯示為「舊格式或結論不明」，人工已依 4cbb855dd 確認 K 通過。未改舊報告。
+- 全套 pytest，Developer 工作區 full-2.log 為 1768 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 與 logs/reviewer/verify.py:17。未改動兩支外部暫存腳本。另從基線建乾淨副本，僅放入上述六檔，與提交逐檔 cmp 相同。clean-2.log 全套 1769 passed、1 skipped、5 warnings。兩輪都只跳過 Windows 探活，未刪減。Windows 端與真實 Claude Code 開新對話仍待桌電重驗。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 暫存 repo 與假 Codex 隔離，測 status 唯讀與 10 秒上限、離線與 SessionStart 錯誤不阻塞。驗兩台分支與非預設目錄，開工順序、手動解衝突、桌電不自動合筆電。
+- [ ] 驗交接正文、收件人、僅指定檔、重試不重複、報告追加與同步。缺報告、待修、舊格式、未提交時要擋，前一筆待修不能因後一筆通過而消失，明列涵蓋兩筆的複驗通過才放行，黃項要列出。保留桌電原測試並核對假遠端 SHA。
+- [ ] 真實工作區只用 status --offline，切勿實跑 start／handoff／receive／ship／publish。不得真推送、跑正式流程或改設定。只追加並提交 bug-reports.md，報告分兩行寫「涵蓋交接 commit：本交接單提交的完整 SHA」與「最終結論：通過」或「最終結論：需要修改」。停止 Git 後回覆結果與報告 hash。

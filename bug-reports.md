@@ -12215,3 +12215,12 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### Standards（資料邊界與範圍）
 - 🟡 既有主群彙總限制，與副表無關。額外注入 3653 漲跌幅正負無窮，個股與相關清單已正確為 —，但 processors/performance.py:75–83 只 dropna，主表今日仍顯 +inf%／−inf%，正無窮還將上漲 2／5 變成 3／5。有無副群均相同。建議另在彙總前排除非有限值，此項未判為 K-R1 產頁失敗復發。
 - 定向 pytest 201 過、1 排除、2 警告。隔離會載入 main 與排程的 conftest，排除 test_main_and_index_wiring。Chrome 無 Runtime 例外及本機 HTTP 錯誤，封鎖外部 K 線下載造成 8 筆 console error。證據 /private/tmp/k-reverify.v71H1tKF/ 的 page.log、round.log、check.log、edge.log、multi.log、verify.log、tests.log、check-{390,1440}.json、errors.json 及同目錄 PNG。正式三表 SHA-256 前後一致。未跑全套、main、正式流程、排程、Telegram、部署或推送。正式資料及全站重產留桌電。
+
+## [2026-12-24] 筆電報告 - K-Y2 整群缺報價與短表提示補驗（4ded1fe46）
+
+**🟢 K-Y2 通過，K 在本輪範圍可結案。** 依 debug-tasks.md:10155 驗 99e698ee2 → 409152e29。保留 K-R1、K-R2、K-Y1 前輪結論。主群 ±inf 彙總仍可重現，依交接另案追蹤。
+
+- 從 /private/tmp/k-reverify.v71H1tKF/ 複製 check.py、multi.py，cmp 相同。新暫存以相同合成資料及單日 DB 對照兩版。基線無累積列時，載板全無列或漲跌全 NaN 均重現有舊熱度顯可點「載板 8／13 檔」、無熱度則整列消失。缺價 24 個檢查點全紅。
+- 新版 48／48 通過。盤中、收盤各驗全無列、全 NaN、有報價及單列，以舊熱度或空熱度產頁，再切換熱度並切回。缺價群均保留「載板 4 檔」，下行「今日無行情」完整且不可點，今日、上漲家數均為 —。快照前後相同，n_all=4、clickable=false，漲跌、上漲家數和各期累積為 null。歷史 8／13 檔只出現在 12/22 熱度提示。有報價時今日 +0.75%、上漲 3／4，另驗同分母顯 2／4 檔。
+- Chrome 390／1440 單列用 Tab 聚焦，基線提示上緣均超出容器 36.25 px。新版兩寬共 18 組通過，單列與雙列提示在格內展開，六群沿用浮動提示。量測提示框及抽查截圖均完整，無整頁橫溢。點缺價名稱不開抽屜，Enter 仍能開散熱，載板有報價亦可開。無 Runtime 例外、console error 或本機 HTTP 錯誤。
+- tests/test_sector_table_volume.py 隔離 conftest 後 34 項通過。正式三表 SHA-256 前後相同。證據在 /private/tmp/k-y2-independent.5CtKWCWL/ 的 red.log、green.log、red-matrix.log、green-matrix.log、tests.log、browser.json、errors.json 和兩寬 PNG。未跑全套、正式流程、main、排程、Telegram 或推送。舊快照缺少現表檔數，正式首頁重產與實站驗收留桌電。

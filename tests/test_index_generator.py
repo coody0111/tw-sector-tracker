@@ -931,12 +931,10 @@ def test_generate_renders_rolling_return_columns_directly_on_stock_list(tmp_path
              rolling_returns=rolling_returns, output_path=str(output_path))
 
     html = output_path.read_text(encoding="utf-8")
-    # 2026-12-22 Cody 換成「動能＋籌碼」：只留 5日、20日（7/10/14 跟 5 日重疊，拿掉）
-    assert ">5日</button>" in html and ">20日</button>" in html
-    for gone in (">7日</button>", ">10日</button>", ">14日</button>"):
-        assert gone not in html
-    assert "onclick=\"sortStockList(this.parentElement,'5')\"" in html
-    assert "onclick=\"sortStockList(this.parentElement,'20')\"" in html
+    for n in (5, 7, 10, 14, 20):
+        assert f">{n}日</button>" in html
+        assert f"sortStockList(this.parentElement,'{n}')" in html
+        assert f"_rollTd(s.roll{n})" in html
     assert "function _rollTd" in html
 
 
@@ -1439,12 +1437,12 @@ def test_generate_renders_holder_pct_and_week_chg_columns(tmp_path):
     )
 
     html = output_path.read_text(encoding="utf-8")
-    # 2026-12-22：大戶佔比（水位）拿掉，留大戶週變；表變 12 欄，無行情列 colspan 11
+    # 2026-12-22：大戶佔比（水位）拿掉，留大戶週變；表變 19 欄，無行情列 colspan 18
     assert ">大戶佔比</button>" not in html and "function _holderPctTd" not in html
     assert ">大戶週變</button>" in html
     assert "onclick=\"sortStockList(this.parentElement,'holderchg')\"" in html
     assert "function _holderChgTd" in html
-    assert "colspan=\"11\"" in html and "colspan=\"13\"" not in html
+    assert "colspan=\"18\"" in html and "colspan=\"13\"" not in html
 
 
 def test_generate_includes_dealer_and_weekly_rows_in_chips_summary_function(tmp_path):
@@ -1685,7 +1683,7 @@ def _merged_table(html: str) -> str:
 
 def test_heat_table_has_all_sectors_and_returns_sorted_by_5d_without_heat(tmp_path):
     """族群熱度與漲幅一張表（2026-12-03 Cody「重複的東西不要再造」）：全部族群、今日／3／5／7／14／21 日等權；
-    沒有熱度資料時依 5 日排；資料不足顯示「—」。"""
+    依 21 日排；資料不足顯示「—」。"""
     output_path = tmp_path / "index.html"
     meta_perf = [{"meta_name": n, "avg_change_pct": p, "up_count": 1, "down_count": 0, "flat_count": 0}
                  for n, p in (("族群A", 1.0), ("族群B", -0.5), ("族群C", 0.2))]
@@ -1702,8 +1700,8 @@ def test_heat_table_has_all_sectors_and_returns_sorted_by_5d_without_heat(tmp_pa
     table = _merged_table(html)
     for label in ("今日（12/02）", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
         assert f">{label}</th>" in table, label
-    names = [table.index(f'data-meta-name="{n}"') for n in ("族群B", "族群A", "族群C")]
-    assert names == sorted(names)                                      # 沒熱度：5 日 B 9 > A 3 > C -2
+    names = [table.index(f'data-meta-name="{n}"') for n in ("族群A", "族群C", "族群B")]
+    assert names == sorted(names)                                      # 21 日 A 6 > C -5 > B 缺值
     row_b = table.split('data-meta-name="族群B"')[1].split("</tr>")[0]
     assert row_b.count('<td class="r tabular"><span class="muted">—</span></td>') == 2   # 14、21 日資料不足
     assert "漲幅盤中，未收盤確認" in html
@@ -1782,15 +1780,19 @@ def test_sector_drawer_has_no_redundant_title_label():
     assert '<div class="drawer-top"><button type="button" class="drawer-close"' in src
 
 
-def test_drawer_table_is_momentum_plus_chips():
+def test_drawer_table_is_momentum_plus_chips(tmp_path):
     """2026-12-22 Cody：族群抽屜個股表換成動能（漲跌%、5日、20日、量比、量增）＋籌碼（外資／投信連買、外資5日、
     大戶週變、融資5日）；拿掉大戶佔比、融資／融券佔比與維持率。表頭欄數＝無行情列的欄數（1＋colspan）。"""
     import re
-    src = open("export/index_generator.py", encoding="utf-8").read()
+    output = tmp_path / "drawer.html"
+    generate(date(2026, 12, 23), [dict(meta_name="甲", avg_change_pct=1, up_count=1,
+             down_count=0, flat_count=0)], pd.DataFrame([dict(stock_id="1000", stock_name="A", meta_sector="甲")]),
+             {}, {}, pd.DataFrame([dict(stock_id="1000", close=10., change_pct=1.)]), {}, output_path=str(output))
+    src = output.read_text(encoding="utf-8")
     head = src[src.index("sortStockList(this.parentElement,'id')"):src.index("</tr></thead>", src.index("sortStockList(this.parentElement,'id')"))]
     labels = re.findall(r"\)\">([^<]+)</button>", head)
-    assert labels == ["股票", "收盤", "漲跌%", "5日", "20日", "量比", "量增", "外資連買", "投信連買", "外資5日", "大戶週變", "融資5日"]
-    assert '<td colspan="11">無行情</td>' in src
+    assert labels == ["股票", "收盤", "漲跌%", "5日", "7日", "10日", "14日", "20日", "量比", "量增", "量 3 日", "量 5 日", "量 7 日", "外資連買", "投信連買", "外資5日", "投信5日", "大戶週變", "融資5日"]
+    assert '<td colspan="18">無行情</td>' in src
     for gone in ("大戶佔比", "融資佔比", "融資維持", "融券佔比", "融券維持"):
         assert f">{gone}</button>" not in head
 

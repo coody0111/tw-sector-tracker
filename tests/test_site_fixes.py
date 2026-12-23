@@ -297,7 +297,7 @@ def test_heat_uses_quote_date_independent_of_heat_and_patch(tmp_path):
     for intraday in (False, True):
         html = hx.render_section(heat, is_intraday=intraday, quote_date=DAY.isoformat())
         assert "今日（12/17）" in html and "熱度 12/16" in html
-    path.write_text('<title>族群總覽 2026-12-17</title>'+html, encoding='utf-8')
+    path.write_text('<title>族群總覽 2026-12-17</title>'+ "const DATA_MODE = 'intraday';" + html, encoding='utf-8')
     assert hx.patch_index(heat, str(path))
     assert "今日（12/17）" in path.read_text(encoding='utf-8')
 

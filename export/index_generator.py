@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
-from export.heat_section import render_section as render_heat_section, returns_rows
+from export.heat_section import render_section as render_heat_section, returns_rows, volume_label
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -365,7 +365,7 @@ def vol_up_days(volumes) -> Optional[int]:
 
 
 def _trend_num(trend_map, sid, key) -> Optional[int]:
-    if trend_map is None or trend_map.empty or sid not in trend_map.index:
+    if trend_map is None or trend_map.empty or sid not in trend_map.index or key not in trend_map.columns:
         return None
     v = trend_map.loc[sid, key]
     return None if pd.isna(v) else int(v)
@@ -590,6 +590,7 @@ def build_stock_detail_data(
             "vol_up_days": vol_up_days(spark.get("volumes", [])),
             "foreign_streak": _trend_num(trend_map, sid, "foreign_streak"),
             "trust_streak": _trend_num(trend_map, sid, "trust_streak"),
+            "trust_5d": _trend_num(trend_map, sid, "trust_5d"),
             "foreign_5d": _trend_num(trend_map, sid, "foreign_5d"),
             "margin_5d": _trend_num(trend_map, sid, "margin_5d"),
             "margin_date": (trend_map.loc[sid, "margin_date"] if "margin_date" in trend_map.columns
@@ -866,7 +867,15 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 /* 12/21 Cody「族群上面 K 棒跟數據排版調整」：長條、法人、近 5 週排名並排成一列等高（窄螢幕 2＋1、手機 1 欄） */
 .sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;margin:0 0 14px}.sector-drawer .detail-three-col .tc-box{display:flex;flex-direction:column;min-width:0}
 @media (max-width:1180px){.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}}
-.sector-drawer .stock-list-table{min-width:1120px}.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px 10px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{letter-spacing:0}.sector-drawer .watchlist-button{margin-right:6px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .stock-list-table caption{text-align:left;font-size:13px;color:var(--ink-3);padding:4px 0 10px}
+.sector-drawer .overflow-wrap{scroll-padding-inline-start:10rem}
+.sector-drawer .stock-list-table{min-width:1120px;border-collapse:separate;border-spacing:0;--watch-space:4.5rem}
+.sector-drawer .stock-list-table tbody td:first-child{position:sticky;left:calc(-1 * var(--watch-space));background:var(--panel);box-shadow:1px 0 var(--border);z-index:1}
+.sector-drawer .stock-list-table thead th:first-child{position:sticky;left:calc(-1 * var(--watch-space));z-index:2;background:var(--panel)}
+.sector-drawer .stock-list-table th:first-child .sort-button{margin-left:var(--watch-space)}
+.sector-drawer .stock-list-table tr:hover td:first-child{background:var(--panel-2)}
+.sector-drawer .stock-item.no-data{opacity:1;color:var(--ink-3)}
+.sector-drawer .stock-item .si-name{display:inline-block;width:6em;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px 10px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{letter-spacing:0}.sector-drawer .watchlist-button{box-sizing:border-box;width:calc(var(--watch-space) - 8px);margin-right:8px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .stock-list-table caption{text-align:left;font-size:13px;color:var(--ink-3);padding:4px 0 10px}
 .sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-bottom:10px}.sector-drawer .tc-title b{font-family:var(--mono);font-size:14px}
 .sector-drawer .meta-sparkline{margin-top:auto}.sector-drawer .spark-axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
 .sector-drawer .history-wrap{margin-top:0;display:flex;flex-direction:column;height:100%}.sector-drawer .history-summary{font-size:14px;padding:0 0 0 10px;margin-bottom:12px;background:none}.sector-drawer .history-weekline{gap:4px;margin-top:auto}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 2px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
@@ -1015,6 +1024,7 @@ def generate(
     update_error: Optional[str] = None,
     output_path: str = "docs/index.html",
     heat: Optional[Dict[str, Any]] = None,
+    volume_changes=None,
 ) -> None:
     """
     產生 docs/index.html（族群總覽頁熱區格版面）。meta_perf 為空時不寫檔（比照舊
@@ -1054,18 +1064,21 @@ def generate(
     heat_date = (heat or {}).get("date") or ""
     for c in cards:
         c["heat_score"] = heat_scores.get(c["meta_name"])
-    quote_members = universe_df[universe_df["stock_id"].isin(prices_df["stock_id"])] if (
-        prices_df is not None and "stock_id" in prices_df and {"stock_id", "meta_sector"} <= set(universe_df.columns)
-    ) else None
-    member_counts = quote_members.groupby("meta_sector")["stock_id"].nunique().to_dict() if quote_members is not None else {}
+    member_counts = (universe_df.groupby("meta_sector").stock_id.nunique().to_dict()
+                     if {"stock_id", "meta_sector"} <= set(universe_df.columns) else {})
+    table_rows = returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts,
+                              volume_changes, {c["meta_name"]: c["up_count"] for c in cards})
+    volume_date = volume_changes.date if volume_changes else None
     stock_detail = build_stock_detail_data(
         universe_df, prices_df, stock_sparklines, rolling_returns, chips_df,
         total_shares_df, avg20_map, shareholder_df, fundamentals_df, chips_trend_df,
     )
-    if data_mode == "intraday":       # 盤中今天的量還沒收完，量增幾乎一定是 0，不顯示（Debugger 12/22 🟡3）
-        for rows_ in stock_detail.values():
-            for e_ in rows_:
-                e_["vol_up_days"] = None
+    for rows in stock_detail.values():
+        for stock in rows:
+            if is_intraday:
+                stock["vol_up_days"] = None
+            if volume_changes and not stock.get("no_data"):
+                stock["volume_changes"] = volume_changes.stocks.get(stock["stock_id"], {})
 
     stock_detail_js = json.dumps(stock_detail, ensure_ascii=False).replace("</", "<\\/")
     card_meta = {}
@@ -1132,7 +1145,7 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts), is_intraday, quote_date=date_str)}
+  {render_heat_section(heat, table_rows, is_intraday, quote_date=date_str)}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
   </section>
@@ -1545,11 +1558,17 @@ function _lotsTd(v) {{
   return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : ''}}${{v.toLocaleString()}}</td>`;
 }}
 
+function _volumeChangeTd(v) {{
+  if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
+  const color = v > 0 ? 'var(--up)' : v < 0 ? 'var(--down)' : 'var(--ink-3)';
+  return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : v < 0 ? '−' : ''}}${{Math.abs(v).toFixed(0)}}%</td>`;
+}}
+
 function renderStockListItem(s) {{
   const sid = escHtml(s.stock_id);
-  const watchButton = `<button type="button" class="watchlist-button" data-watchlist-id="${{escAttr(s.stock_id)}}" onclick="toggleWatchlist(this,event)">＋自選</button>`;
+  const watchButton = `<button type="button" class="watchlist-button" onfocus="this.closest('.overflow-wrap').scrollLeft=0" data-watchlist-id="${{escAttr(s.stock_id)}}" onclick="toggleWatchlist(this,event)">＋自選</button>`;
   if (s.no_data) {{
-    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="11">無行情</td></tr>`;
+    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="18">無行情</td></tr>`;
   }}
   const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
   const sign = s.change_pct >= 0 ? '+' : '';
@@ -1559,11 +1578,12 @@ function renderStockListItem(s) {{
     + `<td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td>`
     + `<td class="num tabular">${{fmtPrice(s.close)}}</td>`
     + `<td class="num tabular" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</td>`
-    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll20)}}`
+    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll7)}}${{_rollTd(s.roll10)}}${{_rollTd(s.roll14)}}${{_rollTd(s.roll20)}}`
     + `${{_volTd(s.vol_ratio)}}`
     + `${{_countTd(s.vol_up_days, '天')}}`
+    + [3, 5, 7].map(n => _volumeChangeTd(s.volume_changes?.[n])).join('')
     + `${{_streakTd(s.foreign_streak)}}${{_streakTd(s.trust_streak)}}`
-    + `${{_lotsTd(s.foreign_5d)}}`
+    + `${{_lotsTd(s.foreign_5d)}}${{_lotsTd(s.trust_5d)}}`
     + `${{_holderChgTd(s.holder_week_chg)}}`
     + `${{_lotsTd(s.margin_5d)}}</tr>`;
 }}
@@ -1798,6 +1818,8 @@ function _sortValue(s, key) {{
   if (key === 'fstreak') return s.foreign_streak;
   if (key === 'tstreak') return s.trust_streak;
   if (key === 'f5') return s.foreign_5d;
+  if (key === 't5') return s.trust_5d;
+  if (key === 'v3' || key === 'v5' || key === 'v7') return s.volume_changes?.[key.slice(1)];
   if (key === 'm5') return s.margin_5d;
   return null;
 }}
@@ -1808,6 +1830,7 @@ function renderPanelStocks() {{
   const key = _panelSortKey, asc = _panelSortAsc;
   const sorted = [..._panelStocks].sort((a, b) => {{
     const av = _sortValue(a, key), bv = _sortValue(b, key);
+    if (av == null && bv == null) return 0;
     if (av === null || av === undefined) return 1;
     if (bv === null || bv === undefined) return -1;
     const cmp = key === 'id' ? String(av).localeCompare(String(bv)) : av - bv;
@@ -1917,12 +1940,19 @@ function selectGroup(name, toggle) {{
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'close')">收盤</button></th>
           <th class="num" aria-sort="descending"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'pct')">漲跌%</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'5')">5日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'7')">7日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'10')">10日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'14')">14日</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'20')">20日</button></th>
           <th class="num" aria-sort="none" title="今日量 ÷ 前 10 日均量"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'vol')">量比</button></th>
           <th class="num" aria-sort="none" title="連續幾天成交量比前一天大"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'volup')">量增</button></th>
+          <th class="num" aria-sort="none" title="近 3 日成交量 ÷ 前 3 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v3')">{volume_label(3, volume_date, is_intraday)}</button></th>
+          <th class="num" aria-sort="none" title="近 5 日成交量 ÷ 前 5 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v5')">{volume_label(5, volume_date, is_intraday)}</button></th>
+          <th class="num" aria-sort="none" title="近 7 日成交量 ÷ 前 7 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v7')">{volume_label(7, volume_date, is_intraday)}</button></th>
           <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'fstreak')">外資連買</button></th>
           <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'tstreak')">投信連買</button></th>
           <th class="num" aria-sort="none" title="近 5 個交易日外資買賣超合計（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'f5')">外資5日</button></th>
+          <th class="num" aria-sort="none" title="近 5 個交易日投信買賣超合計（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'t5')">投信5日</button></th>
           <th class="num" aria-sort="none" title="400 張以上大戶持股比例週變化"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'holderchg')">大戶週變</button></th>
           <th class="num" aria-sort="none" title="融資餘額近 5 個交易日增減（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'m5')">融資5日</button></th>
         </tr></thead>

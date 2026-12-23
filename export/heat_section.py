@@ -8,11 +8,14 @@
 算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
 展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
 import json
+import logging
 import re
 from datetime import date
 from html import escape
 from math import isfinite
 from pathlib import Path
+
+from processors.performance import VOLUME_DAYS
 
 START, END = "<!--heat-section:start-->", "<!--heat-section:end-->"
 HEAT_GRADE_PATH = Path(__file__).resolve().parents[1] / "research" / "results" / "heat_v2_grade.json"
@@ -32,12 +35,16 @@ HEAT_SECTION_CSS = r"""
 .hx-how summary:hover,.hx-how summary:focus-visible{color:var(--ink)}
 .hx-how ul{margin:6px 0 0;padding-left:1.2em}
 .hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
-.hx-table{width:100%;border-collapse:collapse;font-size:.875rem;white-space:nowrap}
+.hx-wrap{scroll-padding-inline-start:11rem}
+.hx-table :is(th,td):nth-child(2){position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:1px 0 var(--border)}
+.hx-table thead th:nth-child(2){z-index:3;background:var(--panel-2)}
+.hx-table .hx-name{display:inline-block;width:7.5rem;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.hx-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.875rem;white-space:nowrap}
 .hx-table th{position:sticky;top:0;padding:8px 10px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
 .hx-table td{padding:7px 10px;border-bottom:1px solid var(--border)}
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
-.hx-score{color:var(--ui-accent);font-weight:700}
+.hx-score{color:var(--ink)}
 .hx-score[tabindex]{position:relative}
 .hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:1}
 .hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.78125rem;font-weight:400;box-shadow:var(--shadow-2)}
@@ -67,6 +74,8 @@ def _ratio(v) -> str:
 
 def _change(s: dict) -> str:
     """名次變化：▲3／▼2／新進／持平（顏色之外也有符號）。"""
+    if not s.get("rank") or not s.get("compare_date"):
+        return "—"
     prev = s.get("prev_rank")
     if prev is None:
         return '<span class="muted">新進</span>'
@@ -87,15 +96,37 @@ HEAT_TINT_CAPS = {"pct": 4, "cum3": 7, "cum5": 9, "cum7": 11, "cum14": 15, "cum2
 HEAT_TINT_RGB = {"up": "255,90,95", "down": "34,197,94", "flat": "138,150,163"}
 
 
-def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | None = None) -> list:
+def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | None = None,
+                 volume=None, up_counts=None) -> list:
     """族群漲幅列：{meta_name, pct, cum3…cum21, clickable}。today_pct＝族群卡片的今日漲跌（盤中即時），
     卡片沒有的族群（今天沒行情）用 cum1、而且點了打不開側欄（clickable False）。"""
     cum = {r["meta_name"]: r for r in (cum_data or [])}
     names = list(today_pct) + [n for n in cum if n not in today_pct]
     counts = member_counts or {}
+
+    def value(name, key):
+        row = cum.get(name, {})
+        return row.get(key) if row.get("confirmed_days", 26) >= int(key[3:]) else None
+
     return [{"meta_name": n, "pct": today_pct.get(n, cum.get(n, {}).get("cum1")), "clickable": n in today_pct,
-             "n_all": counts.get(n),
-             **{k: cum.get(n, {}).get(k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
+             "n_all": counts.get(n), "up_count": (up_counts or {}).get(n, cum.get(n, {}).get("up_count")),
+             "prev_cum21": cum.get(n, {}).get("prev_cum21"), "compare_date": cum.get(n, {}).get("compare_date"),
+             "volume": volume.sectors.get(n, {}) if volume else {}, "volume_date": volume.date if volume else None,
+             **{k: value(n, k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
+
+
+def volume_label(n, day, intraday):
+    return f"量 {n} 日" + (f"（{day[5:7]}/{day[8:10]}）" if day else "")
+
+
+def _rank_returns(rows):
+    """同分按族群名固定順序，兩期只排有完整 21 日資料的族群。"""
+    data = {r["meta_name"]: dict(r, sector=r["meta_name"]) for r in rows}
+    for key, rank in (("cum21", "rank"), ("prev_cum21", "prev_rank")):
+        valid = [r for r in data.values() if r.get(key) is not None and isfinite(r[key])]
+        for i, row in enumerate(sorted(valid, key=lambda r: (-r[key], r["sector"])), 1):
+            row[rank] = i
+    return data
 
 
 def heat_tint(v, cap: float) -> str:
@@ -141,27 +172,32 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     has_heat = bool(h and h.get("score") is not None)
     liquid = None
     total = member_counts.get(name) or r.get("n_all")
-    heat_cells = na * 2
+    heat_cells = na
     if has_heat:
         score = f'{h["score"]:.0f}'
         hint = _score_hint(h, heat_date)
         attrs = f' tabindex="0" title="{_e(hint)}"' if hint else ""
-        heat_cells = (f'<td class="r tabular hx-score" data-sort-value="{score}"{attrs}>{score}</td>'
-                      f'<td class="r">{_change(h)}</td>')
+        heat_cells = (f'<td class="r tabular hx-score" data-sort-value="{score}"{attrs}>{score}</td>')
         if h.get("n_all"):
             liquid, total = h.get("n"), h["n_all"]
-    ret_cells = "".join(f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
-                        for k, _ in RETURN_COLUMNS)
+    up, members = r.get("up_count"), r.get("n_all")
+    breadth = (f'<td class="r tabular" data-sort-value="{up / members}">{up}／{members}</td>'
+               if members and up is not None else na)
+    ret = [f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
+           for k, _ in RETURN_COLUMNS]
+    ret.insert(1, breadth)
+    volumes = "".join(f'<td class="r tabular">{_signed(r["volume"][n], nd=0)}</td>'
+                      if n in r.get("volume", {}) else na for n in VOLUME_DAYS)
     chip_cells = (
         # 12/21 Cody：買超家數、站上 MA20、漲停「沒有用」，拿掉（不計入熱度，只是顯示）
         f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td>'
         f'<td class="r tabular">{_signed(h.get("foreign_chg"), " pp", 2)}</td>'
         f'<td class="r tabular">{_signed(h.get("big_chg"), " pp", 2)}</td><td>{_status(h.get("status") or "—")}</td>'
         if h else na * 3 + '<td class="muted">—</td>')
-    rank = h["rank"] if h else "—"
+    rank = r.get("rank", "—")
     clickable = r.get("clickable", True)
     return (f'<tr><td class="tabular">{rank}</td><td>{_name_cell(name, liquid, clickable, n_all=total)}</td>'
-            f'{heat_cells}{ret_cells}{chip_cells}</tr>')
+            f'<td class="r">{_change(r)}</td>{"".join(ret)}{volumes}{heat_cells}{chip_cells}</tr>')
 
 
 def _chips(items: list, label) -> str:
@@ -169,10 +205,15 @@ def _chips(items: list, label) -> str:
     return chips or '<span class="hx-mv-k">沒有</span>'
 
 
-def _movers(heat: dict) -> str:
-    since = _e(heat.get("compare_date") or "")
-    entered = _chips(heat.get("heating") or [], lambda x: f'#{x["rank"]}')
-    left = _chips(heat.get("cooling") or [],
+def _movers(rows):
+    since = next((r.get("compare_date") for r in rows if r.get("compare_date")), None)
+    if not since or not any(r.get("rank") for r in rows):
+        return '<div class="hx-mv-k">前期資料不足，暫無進出榜比較</div>'
+    since = _e(since[5:10].replace("-", "/"))
+    current = sorted((r for r in rows if r.get("rank", 11) <= 10), key=lambda r: r["rank"])
+    previous = sorted((r for r in rows if r.get("prev_rank", 11) <= 10), key=lambda r: r["prev_rank"])
+    entered = _chips([r for r in current if r.get("prev_rank", 11) > 10], lambda x: f'#{x["rank"]}')
+    left = _chips([r for r in previous if r.get("rank", 11) > 10],
                   lambda x: f'#{x["prev_rank"]} → {"#" + str(x["rank"]) if x.get("rank") else "不在排行"}')
     return (f'<div class="hx-mv"><span class="hx-mv-k">進榜前 10</span>{entered}</div>'
             f'<div class="hx-mv"><span class="hx-mv-k">掉出前 10</span>{left}<span class="hx-mv-k">（跟 {since} 比）</span></div>')
@@ -210,23 +251,20 @@ def _backtest_item() -> str:
             f'分級「{_e(grade)}」。</li>')
 
 
-def _brief(heat: dict, sectors: list) -> str:
-    lead = ('<p class="hx-lead"><b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
+def _brief(rows) -> str:
+    lead = ('<p class="hx-lead">名次依 21 日等權漲幅，與 5 個交易日前比較。<b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
             '</p>')
-    return f'<div class="hx-brief">{lead}{_movers(heat) if sectors else ""}{HOW}{_backtest_item()}</ul></details></div>'
+    return f'<div class="hx-brief">{lead}{_movers(rows)}{HOW}{_backtest_item()}</ul></details></div>'
 
 
 def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False, quote_date: str | None = None) -> str:
-    """族群熱度與漲幅（全部族群一張表）＋進榜／掉出。預設依熱度名次排，沒有熱度的族群排最後（依 5 日）。"""
+    """兩期名次均依 21 日等權漲幅，缺值置後。"""
     heat = heat or {}
     sectors = heat.get("sectors") or heat.get("top") or []
-    # 舊資料／測試只有 sector、score：名次缺就依分數補，其他欄位缺就顯示「—」
-    ranked = sorted(sectors, key=lambda x: -(x.get("score") or 0))
-    by_heat = {x["sector"]: {"rank": i, **x} for i, x in enumerate(ranked, 1)}
-    by_ret = {r["meta_name"]: r for r in (returns or [])}
-    names = sorted(set(by_heat) | set(by_ret),
-                   key=lambda n: (by_heat[n]["rank"] if n in by_heat else 10_000,
-                                  -(by_ret.get(n, {}).get("cum5") or -999)))
+    by_heat = {x["sector"]: x for x in sectors}
+    by_ret = _rank_returns(returns or [])
+    names = sorted(set(by_heat) | set(by_ret), key=lambda n: (by_ret.get(n, {}).get("rank", float("inf")), n))
+    volume_date = next((r["volume_date"] for r in by_ret.values() if r.get("volume_date")), None)
     d = heat.get("date") or ""
     stamp = f"（{quote_date[5:7]}/{quote_date[8:10]}）" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", quote_date or "") else ""
     member_counts = heat.get("member_counts") or {}
@@ -236,37 +274,48 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     if not names:
         body = '<div class="hx-empty">還沒有熱度資料（每晚籌碼到齊後產生）。</div>'
     else:
-        ret_head = "".join(f'<th class="r">{label}{stamp if key == "pct" else ""}</th>' for key, label in RETURN_COLUMNS)
+        ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS[1:])
+        vol_head = "".join(f'<th class="r" title="近 {n} 日成交值 ÷ 前 {n} 日 − 1">'
+                           f'{volume_label(n, volume_date, is_intraday)}</th>' for n in VOLUME_DAYS)
         body = (
-            _brief(heat, sectors).replace("今日～21 日", f"今日{stamp}～21 日")
-            + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th><th class="r">熱度</th>'
-            f'<th class="r">名次變化</th>{ret_head}'
+            _brief(list(by_ret.values())).replace("今日～21 日", f"今日{stamp}～21 日")
+            + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th>'
+            f'<th class="r">名次變化</th><th class="r">今日{stamp}</th>'
+            '<th class="r" title="今天收漲的成分股／全部成分股">上漲家數</th>'
+            f'{ret_head}{vol_head}<th class="r">熱度</th>'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
             f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div>'
         )
-    return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section>{END}'
+    snapshot = json.dumps({"day": quote_date, "mode": "intraday" if is_intraday else "close",
+                           "rows": returns or []}, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section><script type="application/json" id="hx-input">{snapshot}</script>{END}'
 
 
-SHELL = '<div class="page-shell">'
-
-
-def patch_index(heat: dict | None, path: str = "docs/index.html", returns: list | None = None) -> bool:
-    """推薦發布時只換掉 index 裡標記之間的熱度區。整合前產的舊頁面沒有標記：在 page-shell 開頭插入（連同樣式），
-    等下次重產 index 就換成正式版。檔案不在、也找不到 page-shell 就不動，回傳 False。"""
+def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
+    """只重算熱度欄。保留產頁當下的今日彙總、完整交易日窗口與盤別。"""
     p = Path(path)
     if not p.exists():
         return False
     html = p.read_text(encoding="utf-8")
     title = re.search(r"<title>族群總覽 (\d{4}-\d{2}-\d{2})</title>", html)
-    quote_date = title[1] if title else None
+    mode = re.search(r"const DATA_MODE = '(close|intraday)';", html)
     i, j = html.find(START), html.find(END)
-    if 0 <= i < j:
-        html = html[:i] + render_section(heat, returns, quote_date=quote_date) + html[j + len(END):]
-    elif SHELL in html:
-        html = html.replace(SHELL, f"{SHELL}<style>{HEAT_SECTION_CSS}</style>{render_section(heat, returns, quote_date=quote_date)}", 1)
-    else:
+    saved = re.search(r'<script type="application/json" id="hx-input">(.*?)</script>', html[i:j], re.S)
+    try:
+        if not (0 <= i < j and title and mode and saved):
+            raise ValueError("缺報價日、盤別或主表快照")
+        day = date.fromisoformat(title[1]).isoformat()
+        data = json.loads(saved[1])
+        if data["day"] != day or data["mode"] != mode[1] or not isinstance(data["rows"], list):
+            raise ValueError("主表快照與頁面不符")
+        rows = data["rows"]
+        for row in rows:
+            row["volume"] = {int(n): v for n, v in row["volume"].items()}
+        section = render_section(heat, rows, mode[1] == "intraday", day)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        logging.getLogger(__name__).warning("保留原族群主表 %s：%s", p, exc)
         return False
-    p.write_text(html, encoding="utf-8")
+    p.write_text(html[:i] + section + html[j + len(END):], encoding="utf-8")
     return True

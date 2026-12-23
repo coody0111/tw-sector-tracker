@@ -1,3 +1,8 @@
+from datetime import timedelta
+from scrapers.trading_calendar import confirmed_tail
+from dataclasses import dataclass, field
+import logging
+import numpy as np
 import pandas as pd
 import duckdb
 from typing import List, Dict, Any, Optional
@@ -88,26 +93,80 @@ def calc_universe_performance(
 CUM_WINDOWS = (1, 3, 5, 7, 14, 21)   # 族群漲幅（等權）的天數：卡片用 3／5／7，族群漲幅表用 3／5／7／14／21（2026-12-02 Cody）
 
 
-def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screener.db") -> List[Dict[str, Any]]:
+VOLUME_DAYS = (3, 5, 7)
+
+
+@dataclass
+class VolumeChanges:
+    date: Optional[str] = None
+    stocks: dict = field(default_factory=dict)
+    sectors: dict = field(default_factory=dict)
+
+
+def calc_volume_changes(universe_df, trade_date=None, intraday=False, db_path="data/screener.db"):
+    """以市場日曆對齊兩段完整窗口。個股比量，族群比同一批完整成員的成交值。"""
+    if intraday and trade_date is None:
+        raise ValueError("盤中量能需要報價日")
+    where = "" if trade_date is None else ("WHERE date < ?" if intraday else "WHERE date <= ?")
+    try:
+        with duckdb.connect(str(db_path), read_only=True) as con:
+            px = con.execute(f"""
+                WITH days AS (SELECT DISTINCT date FROM daily_prices {where}
+                              ORDER BY date DESC LIMIT {2 * max(VOLUME_DAYS)})
+                SELECT stock_id, date, close, volume FROM daily_prices JOIN days USING (date)
+            """, [] if trade_date is None else [trade_date]).df()
+    except duckdb.Error:
+        logging.getLogger(__name__).warning("無法讀取量能窗口", exc_info=True)
+        return VolumeChanges()
+    if px.empty:
+        return VolumeChanges()
+    dates = sorted(px.date.unique())
+    last = pd.Timestamp(dates[-1]).date()
+    end = pd.Timestamp(trade_date).date() if trade_date is not None else last
+    verified = confirmed_tail([pd.Timestamp(d).date() for d in dates],
+                              end - timedelta(days=int(intraday)), 2 * max(VOLUME_DAYS))
+    if not verified:
+        return VolumeChanges()
+    out = VolumeChanges(last.isoformat())
+    groups = universe_df.set_index("stock_id").meta_sector
+    groups.index = groups.index.astype(str)
+    px["stock_id"] = px.stock_id.astype(str)
+    px["volume"] = px.volume.astype(float).where(px.volume.ge(0))
+    px["value"] = px.volume * px.close.where(px.close.gt(0))
+    for field_name, target in (("volume", out.stocks), ("value", out.sectors)):
+        matrix = px.pivot(index="stock_id", columns="date", values=field_name).reindex(columns=dates)
+        matrix = matrix.where(np.isfinite(matrix))
+        for n in VOLUME_DAYS:
+            if verified < 2 * n:
+                continue
+            complete = matrix.iloc[:, -2*n:].dropna()
+            if field_name == "value":
+                complete = complete.groupby(groups).sum()
+            prior = complete.iloc[:, :n].sum(axis=1)
+            recent = complete.iloc[:, n:].sum(axis=1)
+            change = (recent - prior) / prior.where(prior.gt(0)) * 100
+            for key, value in change[np.isfinite(change)].items():
+                target.setdefault(key, {})[n] = value
+    return out
+
+
+def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screener.db", *, as_of=None) -> List[Dict[str, Any]]:
     """
     從 DuckDB daily_prices 計算各 META 族群最近 N 個交易日的累積漲跌幅（等權：成分股每天 change_pct 平均，再逐日連乘）。
     盤中跑時今天寫進 DB 的即時行情也會算進去（跟族群卡片一致）。
     回傳 list of dict: meta_name, cum1, cum3, cum5, cum7, cum14, cum21。
     某族群在窗口內有資料的交易日不足 N 天（新族群、成分股都停牌）→ 那個 cumN 是 None，不把缺的日子當 0 硬算。
     """
-    n_dates = max(CUM_WINDOWS)
+    n_dates = max(CUM_WINDOWS) + 5
     try:
-        con = duckdb.connect(db_path, read_only=True)
-        dates_df = con.execute(
-            f"SELECT DISTINCT date FROM daily_prices ORDER BY date DESC LIMIT {n_dates}"
-        ).fetchdf()
-        if dates_df.empty:
-            con.close()
-            return []
-        prices_df = con.execute(
-            "SELECT stock_id, date, change_pct FROM daily_prices WHERE date >= ?", [dates_df["date"].min()]
-        ).fetchdf()
-        con.close()
+        where = "WHERE date <= ?" if as_of is not None else ""
+        with duckdb.connect(str(db_path), read_only=True) as con:
+            prices_df = con.execute(f"""
+                WITH days AS (SELECT DISTINCT date FROM daily_prices {where}
+                              ORDER BY date DESC LIMIT {n_dates})
+                SELECT stock_id, date, change_pct FROM daily_prices JOIN days USING (date)
+            """, [as_of] if as_of is not None else []).df()
+        dates_df = prices_df[["date"]].drop_duplicates()
     except Exception:
         return []
 
@@ -115,6 +174,9 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
         return []
 
     all_dates = sorted(dates_df["date"].tolist())
+    # 另外保留舊累積值給 Top 10 與籌碼頁。主表才按官方日曆逐窗把關。
+    verified = (confirmed_tail([d.date() for d in all_dates], pd.Timestamp(as_of).date(), n_dates)
+                if as_of is not None else len(all_dates))
     universe = universe_df[["stock_id", "meta_sector"]].copy()
     universe["stock_id"] = universe["stock_id"].astype(str)
     prices_df["stock_id"] = prices_df["stock_id"].astype(str)
@@ -125,14 +187,16 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
     daily_avg = merged.groupby(["meta_sector", "date"])["change_pct"].mean()
     pivot = daily_avg.unstack(level="date").reindex(columns=all_dates)
 
+    up = merged.loc[merged.date == all_dates[-1]].groupby("meta_sector").change_pct
+    counts = up.apply(lambda x: int((x > 0).sum())).to_dict()
     results = []
     for meta_name in pivot.index:
         row = pivot.loc[meta_name]
 
-        def _cum(n, r=row):
-            if len(all_dates) < n:
+        def _cum(n, offset=0, r=row):
+            if len(all_dates) < n + offset:
                 return None
-            window = r[all_dates[-n:]]
+            window = r.iloc[-n-offset:len(all_dates)-offset]
             if window.notna().sum() < n:
                 return None
             f = 1.0
@@ -140,7 +204,11 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
                 f *= (1 + v / 100)
             return round((f - 1) * 100, 2)
 
-        results.append({"meta_name": meta_name, **{f"cum{n}": _cum(n) for n in CUM_WINDOWS}})
+        results.append({"meta_name": meta_name, "prev_cum21": _cum(21, 5) if verified >= 26 else None,
+                        "confirmed_days": verified,
+                        "compare_date": all_dates[-6].date().isoformat() if verified >= 26 else None,
+                        "up_count": counts.get(meta_name, 0),
+                        **{f"cum{n}": _cum(n) for n in CUM_WINDOWS}})
 
     return results
 

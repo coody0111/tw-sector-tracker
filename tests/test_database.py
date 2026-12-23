@@ -582,10 +582,13 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
         con.execute("INSERT INTO margin VALUES ('AAAA', ?, ?)", [d, m])
     con.execute("INSERT INTO margin VALUES ('GAPP', '2026-12-21', 10)")
     con.close()
+    monkeypatch.setattr("scrapers.trading_calendar.calendar_status", lambda d: d.weekday() < 5)
     ex = {"AAAA": "TWSE", "GAPP": "TWSE", "HALT": "TWSE", "OTCC": "TPEx"}
     df = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
     a = df.loc["AAAA"]
     assert a["foreign_streak"] == 6            # 12/14～12/21 連 6 天買超
+    assert a["trust_5d"] == -1 and df.loc["GAPP", "trust_5d"] == 0
+    assert pd.isna(df.loc["HALT", "trust_5d"])
     assert a["trust_streak"] == -4             # 12/16～12/21 連 4 天賣超（12/15 是 0，中斷）
     assert a["foreign_5d"] == 20               # (2000+3000+4000+5000+6000) 股 ÷ 1000 = 20 張
     assert a["margin_5d"] == 50 and a["margin_date"] == "2026-12-21"   # 160 − 110
@@ -596,3 +599,8 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
     o = df.loc["OTCC"]
     assert o["foreign_streak"] == 6 and o["foreign_5d"] == 10   # 上櫃以自己的 12/18 為錨，不被當成 12/21 是 0
 
+    monkeypatch.setattr("scrapers.trading_calendar.calendar_status",
+                        lambda d: None if d.isoformat() == "2026-12-17" else d.weekday() < 5)
+    unknown = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
+    assert pd.isna(unknown.loc["AAAA", "trust_5d"])
+    assert unknown.loc["AAAA", "foreign_5d"] == 20 and unknown.loc["AAAA", "trust_streak"] == -4

@@ -22,10 +22,17 @@ def _heat():
             "heating": [top[1]], "cooling": [{"sector": "PCB", "prev_rank": 4, "rank": 12}]}
 
 
+def _returns():
+    names = ["雲端/系統整合", "電子製造服務", "通訊IC"] + [f"G{i}" for i in range(8)] + ["PCB"]
+    prev = [3, None, 1, 2, 5, 6, 7, 8, 9, 10, 11, 4]
+    return [dict(meta_name=name, cum21=20-i, prev_cum21=20-rank if rank else None,
+                 compare_date="2026-10-20") for i, (name, rank) in enumerate(zip(names, prev))]
+
+
 def test_section_has_table_movers_and_rank_change():
-    html = render_section(_heat())
-    for text in ("族群熱度與漲幅", "3 個族群", "熱度 10/27 收盤資料", "進榜", "掉出", "PCB", "#4 → #12",
-                 "跟 2026-10-20 比", 'id="heat"'):
+    html = render_section(_heat(), _returns())
+    for text in ("族群熱度與漲幅", "12 個族群", "熱度 10/27 收盤資料", "進榜", "掉出", "PCB", "#4 → #12",
+                 "跟 10/20 比", 'id="heat"'):
         assert text in html, text
     assert '<span class="up">▲2</span>' in html and '<span class="down">▼2</span>' in html and "新進" in html
     # 2026-12-03：展開成員拿掉（跟點族群名稱開的側欄重複），名稱改成開側欄
@@ -61,22 +68,26 @@ def test_heat_score_tooltip():
 
 
 def test_section_merges_equal_weight_returns():
-    """熱度表帶上等權漲幅（今日～21 日）；有熱度的依名次、沒有熱度的排後面（2026-12-03 合併族群漲幅表）。"""
+    """熱度表帶上等權漲幅（今日～21 日）；只依 21 日漲幅排，缺值置後（2026-12-03 合併族群漲幅表）。"""
     from export.heat_section import returns_rows
     rows = returns_rows({"雲端/系統整合": 1.5, "新族群": 0.3},
                         [{"meta_name": "雲端/系統整合", "cum1": 1.5, "cum3": 2, "cum5": 3, "cum7": 4, "cum14": 5, "cum21": 6},
                          {"meta_name": "新族群", "cum1": 0.3, "cum3": 1, "cum5": 1, "cum7": None, "cum14": None, "cum21": None}])
     html = render_section(_heat(), rows)
     assert "+1.50%" in html and "+6.00%" in html
-    assert html.index("雲端/系統整合") < html.index("通訊IC") < html.index("新族群")
+    assert html.index("雲端/系統整合") < min(html.index("通訊IC"), html.index("新族群"))
 
 
-def test_patch_inserts_into_old_index_then_replaces(tmp_path):
+def test_patch_requires_context_then_replaces(tmp_path):
     p = tmp_path / "index.html"
-    p.write_text('<html><body><div class="page-shell"><section>市場</section></div></body></html>', encoding="utf-8")
+    old = '<html><body><div class="page-shell"><section>市場</section></div></body></html>'
+    p.write_text(old, encoding="utf-8")
+    assert not patch_index(_heat(), str(p)) and p.read_text(encoding="utf-8") == old
+    p.write_text("<title>族群總覽 2026-10-27</title>const DATA_MODE = 'close';" +
+                 render_section(None, quote_date="2026-10-27") + "<section>市場</section>")
     assert patch_index(_heat(), str(p))
     first = p.read_text(encoding="utf-8")
-    assert first.count(START) == 1 and first.index("族群熱度與漲幅") < first.index("市場") and ".hx-table" in first
+    assert first.count(START) == 1 and first.index("族群熱度與漲幅") < first.index("市場")
     one = _heat()["top"][:1]
     assert patch_index({**_heat(), "top": one, "sectors": one}, str(p))
     again = p.read_text(encoding="utf-8")
@@ -101,11 +112,11 @@ def test_main_and_index_wiring():
     import main
     from export import index_generator
     src = inspect.getsource(main._run_and_publish)
-    assert 'patch_index_heat(payload["heat"], returns=_sector_returns_for_patch())' in src
+    assert 'patch_index_heat(payload["heat"])' in src
     assert 'generate_heat_html(payload["heat"])' in src
     assert "heat=_latest_heat()" in inspect.getsource(main.run)
     gen = inspect.getsource(index_generator.generate)
-    assert "render_heat_section(heat, returns_rows(" in gen and "HEAT_SECTION_CSS" in gen and 'href="heat.html"' not in gen
+    assert "table_rows = returns_rows(" in gen and "render_heat_section(heat, table_rows" in gen and "HEAT_SECTION_CSS" in gen and 'href="heat.html"' not in gen
 
 
 def test_section_css_colors_up_down_inside_hx():
@@ -117,7 +128,7 @@ def test_section_css_colors_up_down_inside_hx():
 def test_brief_module_is_compact():
     """2026-12-14 Cody：說明文字要重新想放什麼、版面精簡、用一個模塊包住。
     一行重點＋進榜／掉出＋「怎麼算」收合；長段說明不再整段攤開。"""
-    html = render_section(_heat())
+    html = render_section(_heat(), _returns())
     assert html.count('class="hx-brief"') == 1
     brief = html[html.index('class="hx-brief"'):html.index('class="hx-wrap"')]
     lead = brief[:brief.index('class="hx-mv"')]

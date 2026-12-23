@@ -84,6 +84,33 @@ def calendar_status(d: date, path: Path | None = None) -> bool | None:
     return _load(str(path or CALENDAR_PATH)).get(d.isoformat())
 
 
+def confirmed_tail(dates, end: date, limit: int) -> int:
+    """從指定日逐日驗證最新連續行情。遇到未知日或漏掉的開市日就停。"""
+    day = end
+    count = 0
+    for observed in reversed(dates):
+        if count == limit:
+            break
+        while day >= observed:
+            try:
+                status = calendar_status(day)
+            except (OSError, ValueError, KeyError):
+                logger.warning("無法讀取交易日曆 %s", day, exc_info=True)
+                return count
+            if status is None:
+                logger.warning("交易日曆未確認 %s，跨日窗口不採用", day)
+                return count
+            if status:
+                break
+            day -= timedelta(days=1)
+        if day != observed:
+            logger.warning("行情與交易日曆不符，預期 %s，行情 %s", day, observed)
+            break
+        count += 1
+        day -= timedelta(days=1)
+    return count
+
+
 def update_calendar(start_month: date, today: date = None, path: Path | None = None,
                     sleep_sec: float = 1.0) -> int:
     """從 start_month 逐月抓 FMTQIK 到今天，已整月確認過的月份跳過。回傳本次抓了幾個月。

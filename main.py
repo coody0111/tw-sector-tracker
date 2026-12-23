@@ -17,7 +17,7 @@ from scrapers.chips import fetch_institutional_tpex, fetch_margin_all_tpex, fetc
 from scrapers.taiex import fetch_taiex_history, fetch_taiex_index
 from scrapers.backfill import backfill_twse_monthly, backfill_chips, backfill_yfinance
 from processors.changes import detect_changes
-from processors.performance import calc_sector_performance, calc_meta_performance, calc_universe_performance, calc_cumulative_meta, calc_meta_signals, calc_meta_chips_signals, get_stock_chips_ranking, get_margin_divergence, calc_market_breadth, calc_capital_concentration, classify_market_regime, calc_meta_heatgrid_windows, calc_stock_sparklines, calc_meta_rank_history, calc_avg20_close
+from processors.performance import calc_sector_performance, calc_meta_performance, calc_universe_performance, calc_cumulative_meta, calc_volume_changes, calc_meta_signals, calc_meta_chips_signals, get_stock_chips_ranking, get_margin_divergence, calc_market_breadth, calc_capital_concentration, classify_market_regime, calc_meta_heatgrid_windows, calc_stock_sparklines, calc_meta_rank_history, calc_avg20_close
 from processors.oliver_structure import analyze_market_history, calc_oliver_market_structure
 from storage.csv_writer import CsvWriter
 from export.index_generator import generate as generate_index_html
@@ -808,20 +808,8 @@ def _price_health_warning(health: dict) -> str:
     return "行情資料" + "；".join(parts) + "，近N日指標會不準或顯示無資料，需回補"
 
 
-def _sector_returns_for_patch() -> list | None:
-    """推薦發布局部更新族群頁熱度區時，表上的等權漲幅（今日用收盤的 cum1）。算不出來回 None（漲幅欄顯示「—」）。"""
-    from export.heat_section import returns_rows
-    try:
-        universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
-        cum = calc_cumulative_meta(universe_df)
-        return returns_rows({r["meta_name"]: r["cum1"] for r in cum if r.get("cum1") is not None}, cum)
-    except Exception as exc:
-        logger.warning("族群漲幅計算失敗，熱度區漲幅欄這次空白: %s", exc)
-        return None
-
-
 def _latest_heat() -> dict | None:
-    """最近一次推薦發布時算的族群熱度（族群績效頁預設依它排序；收盤 15:00 時是前一個訊號日的）。"""
+    """最近一次推薦發布時算的族群熱度（族群 Top 10 卡片預設依它排序；收盤 15:00 時是前一個訊號日的）。"""
     try:
         return json.loads(RECOMMEND_PAYLOAD_PATH.read_text(encoding="utf-8")).get("heat")
     except Exception:
@@ -1245,7 +1233,7 @@ def _run_and_publish(day: date, prev: dict | None, push: bool, missing: list | N
     generate_recommend_html(payload)
     if payload.get("heat"):
         generate_heat_html(payload["heat"])                 # 舊網址 heat.html 只剩轉址
-        patch_index_heat(payload["heat"], returns=_sector_returns_for_patch())   # 族群績效頁最上方的熱度與漲幅表（同一份熱度資料）
+        patch_index_heat(payload["heat"])   # 族群績效頁最上方的熱度與漲幅表（同一份熱度資料）
     payload["report"] = _build_report(payload, weekly)
     logger.info("個股推薦 %s 發布（%s）：新訊號 %d 檔、有效中 %d、失效 %d；比前一版多 %s、撤回 %s",
                 day, "第一次" if first else "資料更新", sum(g["count"] for g in payload["new"]),
@@ -1940,7 +1928,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("大盤分級計算失敗，本次不顯示：%s", exc)
             _run_warnings.append("大盤分級計算失敗")
 
-        cum_data = calc_cumulative_meta(universe_df) if universe_df is not None else []
+        cum_data = calc_cumulative_meta(universe_df, as_of=trade_date) if universe_df is not None else []
         meta_signals = calc_meta_signals(universe_df) if universe_df is not None else {}
         meta_chips = calc_meta_chips_signals(universe_df) if universe_df is not None else {}
         stock_chips = get_stock_chips_ranking(universe_df) if universe_df is not None else {}
@@ -2067,6 +2055,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                                  fundamentals_df=index_fundamentals_df,
                                  chips_trend_df=index_chips_trend_df,
                                  data_mode="intraday" if realtime else "close",
+                                 volume_changes=calc_volume_changes(universe_df, trade_date, realtime),
                                  heat=_latest_heat())
             logger.info("HTML generated → docs/index.html")
             try:

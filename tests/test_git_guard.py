@@ -157,3 +157,10 @@ def test_pre_commit_skips_append_check_during_merge(repo):
     # 直接寫檔（git merge 自己也是這樣）；新版 git 不准 update-ref 寫 MERGE_HEAD（CI 上的 ubuntu git 會擋）
     (repo / ".git" / "MERGE_HEAD").write_text(head + "\n", encoding="utf-8")
     assert pre_commit() == 0
+
+
+def test_data_only_three_reviewed_sector_paths_are_allowed():
+    allowed = ["data/stock_universe.csv", "data/sector_overrides.csv", "data/sector_secondary.csv"]
+    blocked = ["data/stock_universe.csv.bak", "data/cache/sector_secondary.csv",
+               "data/sector_overrides.CSV", "data/watchlist.csv", "data/.env", "data/screener.db"]
+    assert forbidden_paths(allowed + blocked) == blocked

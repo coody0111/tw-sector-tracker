@@ -51,9 +51,12 @@ HEAT_SECTION_CSS = r"""
 .hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:4}
 .hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.78125rem;font-weight:400;box-shadow:var(--shadow-2)}
 .hx-table tr:nth-last-child(-n+2) .hx-score:focus-visible::after{inset-block:auto 100%}
+/* 短表上下都放不下完整提示時，讓提示在儲存格內撐開該列。 */
+.hx-table tr:nth-child(-n+2):nth-last-child(-n+2) .hx-score:focus-visible::after{position:static;display:block;margin-inline-start:auto}
 .hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
 button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decoration:underline}
-.hx-name.off{cursor:default;color:var(--ink-2)}.hx-name.off small{margin-left:6px;color:var(--ink-3);font-size:.68rem;font-weight:400}
+.hx-name.off{cursor:default;color:var(--ink-2)}
+.hx-name.off small{display:block;white-space:nowrap;color:var(--ink-3);font-size:.68rem;font-weight:400}
 .hx-pull{color:var(--ink-2)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
 """
@@ -109,8 +112,9 @@ def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | N
     """族群漲幅列：{meta_name, pct, cum3…cum21, clickable}。today_pct＝族群卡片的今日漲跌（盤中即時），
     卡片沒有的族群（今天沒行情）用 cum1、而且點了打不開側欄（clickable False）。"""
     cum = {r["meta_name"]: r for r in (cum_data or [])}
-    names = list(today_pct) + [n for n in cum if n not in today_pct]
     counts = member_counts or {}
+    # 即使整群沒有今日行情和累積列，也要在快照中保留現有檔數與不可點狀態。
+    names = dict.fromkeys([*today_pct, *cum, *counts])
 
     def value(name, key):
         row = cum.get(name, {})
@@ -119,7 +123,7 @@ def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | N
     def today(name):
         if name in today_pct:
             return today_pct[name]
-        row = cum[name]
+        row = cum.get(name, {})
         return row.get("cum1") if row.get("current_quote", True) else None
 
     return [{"meta_name": n, "pct": today(n), "clickable": n in today_pct,

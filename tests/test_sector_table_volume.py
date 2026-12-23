@@ -272,3 +272,49 @@ def test_old_heat_sample_does_not_replace_current_member_count(tmp_path):
         assert soup.select_one(".hx-name").text == "載板 4 檔"
         assert "3／4" in soup.select_one("tbody").text
         assert "8／13" in soup.select_one(".hx-score")["title"]
+
+
+@pytest.mark.parametrize("mode", ["close", "intraday"])
+@pytest.mark.parametrize("missing", ["absent", "all_nan"])
+def test_no_prices_or_history_preserves_current_members_through_heat_patch(tmp_path, mode, missing):
+    import json
+    from export.index_generator import generate
+
+    ids = ["1001", "1002", "1003", "1004", "1005"]
+    uni = pd.DataFrame(dict(stock_id=ids, stock_name=ids, sub_sector=ids,
+                            meta_sector=["載板"] * 4 + ["散熱"]))
+    px = pd.DataFrame(dict(stock_id=ids, change_pct=[float("nan")] * 4 + [1.0], close=10.0))
+    if missing == "absent":
+        px = px.iloc[4:].copy()
+    old = dict(date="2026-12-22", member_counts={"載板": 13},
+               sectors=[dict(sector="載板", score=88, n=8, n_all=13, ret21=3)])
+    path = tmp_path / "index.html"
+    generate(pd.Timestamp("2026-12-23").date(), perf.calc_universe_performance(uni, px),
+             uni, {}, {}, px, {}, cum_data=[], heat=old, data_mode=mode, output_path=str(path))
+    for update in (None, {}, old):
+        if update is not None:
+            assert heat.patch_index(update, str(path))
+        soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        target = soup.select_one('.hx-name[data-meta-name="載板"]')
+        assert target.get_text(strip=True) == "載板4 檔今日無行情"
+        assert target.name == "span" and not target.has_attr("onclick") and not target.has_attr("tabindex")
+        row = target.find_parent("tr")
+        assert [td.text for td in row.select("td")[3:5]] == ["—", "—"]
+        assert soup.select_one('button.hx-name[data-meta-name="散熱"]')
+        if update == {}:
+            assert not row.select_one(".hx-score")
+        else:
+            assert "8／13 檔" in row.select_one(".hx-score")["title"]
+        snapshot = json.loads(soup.select_one("#hx-input").string)
+        saved, = [r for r in snapshot["rows"] if r["meta_name"] == "載板"]
+        assert saved["n_all"] == 4 and saved["clickable"] is False
+        assert saved["pct"] is None and saved["up_count"] is None and saved["cum21"] is None
+
+
+def test_short_table_heat_hint_and_missing_quote_label_fit_their_cells():
+    css = heat.HEAT_SECTION_CSS
+    short_table = ".hx-table tr:nth-child(-n+2):nth-last-child(-n+2) .hx-score:focus-visible::after"
+    rule = css.split(short_table + "{", 1)[1].split("}", 1)[0]
+    assert "position:static" in rule and "display:block" in rule
+    status = css.split(".hx-name.off small{", 1)[1].split("}", 1)[0]
+    assert "display:block" in status and "white-space:nowrap" in status

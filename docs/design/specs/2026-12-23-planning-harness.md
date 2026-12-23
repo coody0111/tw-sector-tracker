@@ -75,3 +75,9 @@ Cody 12-23 問「你的討論有跟 codex 討論嗎？方法可行性」「有�
 - `tests/test_git_guard.py`：dev 分支新規格寫「不適用（桌電）」→ 過；laptop 分支寫同樣字 → 擋；dev commit 清單內檔案 → 擋；同 commit 刪掉該列 → 過；laptop commit 清單內檔案 → 不擋；清單檔不存在 → 不擋。
 - 全套 pytest 過；Mac 的 hook 權限、Python 3.9 可解析（`tests/test_git_guard.py` 既有檢查）照過。
 - 交接「實際產出」：實際 `git commit` 一份缺段的假規格被擋下的終端輸出。
+
+## 5. Q61 定案（Cody 2026-12-23：c，兩台都可以改程式）
+
+- §3.5 進行中檔案清單**照做**，它是兩台同時改程式時唯一會擋的東西。
+- Codex 可行性：任務 H 復工做完、交給筆電 Debugger 後再做 I；先回 `2026-12-23-planning-harness-codex-review.md`，沒有阻礙就直接實作。
+- Q62（兩台固定開 Remote Control）、Q63（交接後腳本盯送達與進度）Cody 已同意；做法另寫工作流規格，不併入本任務。

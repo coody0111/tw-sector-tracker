@@ -6,6 +6,7 @@ export/heat_section.py｜docs/design/specs/2026-12-23-sector-table-volume.md｜2
 export/index_generator.py｜docs/design/specs/2026-12-23-sector-table-volume.md｜2026-12-23
 screener/database.py｜docs/design/specs/2026-12-23-sector-table-volume.md｜2026-12-23
 processors/performance.py｜docs/design/specs/2026-12-23-sector-table-volume.md｜2026-12-23
+main.py｜docs/design/specs/2026-12-23-sector-table-volume.md｜2026-12-23
 scripts/git_guard.py｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23
 tests/test_git_guard.py｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23
 CLAUDE-developer.md｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23

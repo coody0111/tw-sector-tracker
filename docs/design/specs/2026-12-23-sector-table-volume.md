@@ -3,6 +3,18 @@
 狀態：**Cody 2026-12-23 逐題確認**（筆電 Claude Code grilling Q47、Q49、Q52～Q57）。交筆電 Codex 實作。
 相關：`2026-12-05-site-redesign.md`（整站改版）、桌電 12-22「族群抽屜個股表換成動能＋籌碼＋連續量增天數」（已上線，本規格在它上面改）。
 
+## 現有實作盤點
+
+搜過：`法人買超占比`、`名次變化`、`進榜`、`vol_up`、`roll20`、`get_chips_trend`、`trust_net`、`up_count`、`量比`。
+- 主表：`export/heat_section.py`（`render_section`、`_row`、`_movers`、`patch_index`）；名次與進出榜現在來自 `recommend/sector_heat.py` 的熱度 `prev_rank`／`heating`／`cooling`。
+- 抽屜：`export/index_generator.py`（`vol_up_days`、抽屜表 `<th>`、`sortStockList`）；資料 `screener/database.py::get_chips_trend`（有 `foreign_5d`，沒有 `trust_5d`）、`get_rolling_returns`（有 roll7/10/14/20）。
+- 今日上漲家數：`meta_perf` 已有 `up_count`。
+- 族群等權漲幅：`processors.performance.calc_cumulative_meta`。
+
+## Codex 可行性
+
+待審（12-23 已請 Codex 回 `docs/design/specs/2026-12-23-sector-table-volume-codex-review.md`，審完才開工）。
+
 ## 0. 為什麼改
 
 - 熱度回測「沒有證據」（`research/results/heat_v2_grade.json`：前 20% 超額 +2.45%，前半 +5.35／後半 −0.46），首頁卻用熱度排序、熱度分數是全頁最顯眼的琥珀色（Q47）。

@@ -12181,3 +12181,22 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - H-Y4 收盤單股定價、量 120→123，同為 +2.5%，主表 +2%、抽屜 +3%，半數取整方向待定。
 - 個股漲幅沿用原 get_rolling_returns，12/21 未知仍得 7／10／14 日 +5.69／+8.33／+12.07%。上述三項依交接分列，不算此次已修。
 - 證據 /private/tmp/h-combined.H9nZGvCa/ 的 tests.log、check.log、rank.log、extra.log、verify.log、close／intraday／full-*／mixed-* 對應 HTML、JSON、PNG。定向 pytest 141 過、1 排除、1 警告。隔離會載入 main 與排程的 conftest，排除 test_main_and_index_wiring，接線僅靜態核對。未跑全套、main、正式流程、排程、Telegram、部署或 push。正式 DB 與日曆時序待桌電，未測 Safari 或實機。未驗 J。
+
+## [2026-12-23] 筆電報告 - K 族群劃分修正（含 H-Y4，e9b9925e3）
+
+**🔴 需修後複驗。主名單 155 檔逐筆符合核准 CSV，正式副表仍只有欄名。** 依 debug-tasks.md:10059、2026-12-23-sector-reclassify.md 及同名審查、H 規格第 121 行，驗 7afb59724 → 9ef3b600d → 87f1ff274。行情與副群均為合成案例。
+
+### Standards（資料與產頁穩定性）
+- 🔴 K-R1 副群成員有報價列但漲跌幅缺值時整頁產生失敗。暫存 3653 主散熱、副導線架與機器人/自動化，保留有效 close，把 change_pct 設為 NaN，其他成員行情正常。未掛副群時可產頁，掛入後 export/index_generator.py:577、1090–1091 經 export/sector_secondary.py:34 把 NaN 放進 RELATED，json.dumps(..., allow_nan=False) 拋 ValueError（Out of range float values are not JSON compliant）。完全沒有該報價列反而正常顯示 —。目前空副表不觸發。建議非有限漲跌轉 null、前端顯示 —，保留嚴格 JSON 與主群統計，加「無列／有列缺值／真零」對照。見 page.py、page.log 的 absent、nan-empty、nan-active。
+- ✅ 守門先行，9ef3b600d 未改 data。forbidden_paths 只放行三個精確路徑，17 個巢狀、大小寫、尾綴、其他資料及機敏路徑拒絕，master 限制仍在，git check-ignore --no-index 核對例外。三張正式 CSV 前後 SHA-256 一致。
+
+### Spec（K、H-Y4）
+- 🔴 K-R2 半數離零仍有錯。單股族群固定收盤 10，前 3 日每天量 200、近 3 日每天 229 或 171，合計 600→687／513，精確為 +14.5%／−14.5%，應顯 +15%／−15%。processors/performance.py:147 先除再乘得到 ±14.499999999999998，export/heat_section.py:69 與 export/index_generator.py:1575 收到時已低於半數，整頁和 patch 主表、兩寬 Chrome 抽屜都顯 +14%／−14%。直接餵 ±2.5 無法抓到此例。建議由兩期原始合計驗算顯示值，補正負半數及略低於半數的端到端控制。±2.5、±0.5、±0.49、真零、零分母分別正確顯示 ±3%、±1%、0%、0%、—。見 round.py、round.log、ui-*.json 的 G0～G9。
+- 🟡 K-Y1 主表量能排序未用原值。export/heat_section.py:216 沒有 data-sort-value，export/ui_theme.py:99 讀取整後文字。兩寬點量 3 日升降冪，G4 −0.49%、G5 +0.49%、G6 0% 都顯 0%，兩方向皆維持 G4、G5、G6。原本主表已用文字，與審查第 28 行保留原值排序有落差。建議給三欄原始百分比排序鍵。
+- 🟡 K-Y2 過渡期同名舊熱度檔數易誤讀。12/23 載板 4 檔、3 漲，給 12/22 合成熱度 n=8、n_all=13，整頁與 patch 名稱旁仍有「8／13 檔」，同列上漲「3／4」。export/heat_section.py:201–209 取的是舊熱度樣本，提示有日期，並非主群重複計算。建議明示那是歷史熱度樣本或只在提示內保留，名稱旁用現表檔數。見 web/old.html、round.log。
+- ✅ 1,041 檔（TWSE 520、TPEx 521）代號集合、股名、交易所皆不變，155 檔新舊主群逐筆符合，人工表均有理由與子群，另 886 列逐欄未變，含暫緩 19 檔。4971 理由已改光通訊用磊晶。47→53 群，各群前後檔數符合交接。兩份規則與新七群一致，生物辨識已移除，生物辨識IC 為細項。2027-03-23 季檢含新股、標籤及暫緩 19 檔。首頁與研究 README 具分類時間及舊回測說明。
+- ✅ 用基線清單、目前校正表及交接暫存的 06/19 標籤副本重建兩次，均與提交版逐位元相同。2049、2237、6741、7689、7835 保留，僅標籤有的 3426、4987、6236、674191、8291 未加入。名單外 13 個規則差異有列出且未套用。
+- ✅ 暫存副表 0／1／2 群與同主、重複、第三群、未知群／股號、空理由、多欄控制符合。15 檔合成行情盤中、收盤對照空表，主表整段、STOCKS、CARD_META、今日彙總及熱度相同，漲幅、名次、家數、量能未重算副股。舊熱度的取消群未進整頁或 patch。推薦計算未改，副表只接展示路徑。同日換主群、加副群、清空、重加均更新，無變更則略過。移除 secondary 註記後 _sectors.json 與空表結果相等。
+- ✅ Chrome 390／1440 以 Enter 開導線架及相關股票，再由副群連結回抽屜。搜尋「導線架」以方向鍵、Enter 進 3653，主散熱、兩個副群及連結正確，2351 同群比較只含五檔主股，沒有 3653。無副群不列相關股，無報價列顯 —。兩寬無整頁橫溢。補合成 settlement.json 後無本機 HTTP 錯誤及 Runtime 例外，封鎖外部圖表下載造成 6 筆 console error，未驗外部 K 線。
+
+定向 pytest 193 過、1 排除、2 警告。隔離會載入 main、排程的 conftest，排除 test_main_and_index_wiring。證據 /private/tmp/k-independent.O575d2ua/ 的 audit.log、build0.log、build1.log、tests.log、page.log、round.log、ui-390.json、ui-1440.json、errors.json、related／search／chips 截圖。未跑全套、main、正式流程、排程、Telegram、部署或 push。僅寫暫存合成資料與此報告。正式排名、真實熱度、搜尋與個股 JSON 重產、全站頁首驗證留桌電。

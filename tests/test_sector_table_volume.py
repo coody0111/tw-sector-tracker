@@ -214,3 +214,61 @@ def test_absent_today_cannot_supply_yesterday_as_today(tmp_path, mode):
 def test_unreadable_cumulative_market_is_logged(tmp_path, caplog):
     assert perf.calc_cumulative_meta(pd.DataFrame(), tmp_path / "absent.db") == []
     assert "累積漲幅" in caplog.text
+
+@pytest.mark.parametrize("n", [3, 5, 7])
+def test_raw_volume_to_table_drawer_and_patch(tmp_path, n):
+    import json
+    import subprocess
+    from export.index_generator import generate
+
+    days = pd.bdate_range(end="2026-12-23", periods=2*n)
+    cases = [(200, 229, "+15%"), (200, 171, "−15%"),
+             (1000000, 1144999, "+14%"), (1000000, 855001, "−14%"),
+             (10000, 9951, "0%"), (10000, 10049, "0%"), (10000, 10000, "0%"),
+             (1000000000, 1000000001, "0%")]
+    ids = [str(5000+i) for i in range(len(cases))]
+    uni = pd.DataFrame(dict(stock_id=ids, stock_name=ids, meta_sector=ids, sub_sector=ids))
+    px = pd.DataFrame([(sid, day.date(), 10.11, a if j < n else b, 1.25)
+                       for sid, (a, b, _) in zip(ids, cases) for j, day in enumerate(days)],
+                      columns=["stock_id", "date", "close", "volume", "change_pct"])
+    db = str(tmp_path / "vol.db")
+    with duckdb.connect(db) as con:
+        con.execute("CREATE TABLE daily_prices AS SELECT * FROM px")
+    day = days[-1].date()
+    volume = perf.calc_volume_changes(uni, day, db_path=db)
+    today = px[px.date == day]
+    page = tmp_path / "index.html"
+    generate(day, perf.calc_universe_performance(uni, today), uni, {}, {}, today, {},
+             volume_changes=volume, output_path=str(page))
+    for patch in (False, True):
+        if patch:
+            assert heat.patch_index({}, str(page))
+        text = page.read_text(encoding="utf-8")
+        soup = BeautifulSoup(text, "html.parser")
+        cells = {r.select_one(".hx-name")["data-meta-name"]: r.select("td")[10 + (n-3)//2]
+                 for r in soup.select(".hx-table tbody tr")}
+        assert [cells[sid].text for sid in ids] == [c[2] for c in cases]
+        assert all("e" not in td["data-sort-value"].lower() for td in cells.values())
+        assert [float(cells[sid]["data-sort-value"]) for sid in ids] == pytest.approx(
+            [(b-a)*100/a for a, b, _ in cases])
+    stocks = json.JSONDecoder().raw_decode(text.split("const STOCKS = ", 1)[1])[0]
+    values = [stocks[sid][0]["volume_changes"][str(n)] for sid in ids]
+    js = "function _volumeChangeTd" + text.split("function _volumeChangeTd", 1)[1].split("function renderStockListItem", 1)[0]
+    js += "console.log(" + json.dumps(values) + ".map(_volumeChangeTd).join(''));"
+    result = subprocess.check_output(["node", "-e", js], text=True, encoding="utf-8")
+    assert [td.text for td in BeautifulSoup(result, "html.parser").select("td")] == [c[2] for c in cases]
+
+
+def test_old_heat_sample_does_not_replace_current_member_count(tmp_path):
+    path = tmp_path / "index.html"
+    old = dict(date="2026-12-22", sectors=[dict(sector="載板", score=88, n=8, n_all=13, ret21=3)])
+    rows = heat.returns_rows({"載板": 1.0}, [], {"載板": 4}, up_counts={"載板": 3})
+    section = heat.render_section(old, rows, quote_date="2026-12-23")
+    path.write_text("<title>族群總覽 2026-12-23</title>const DATA_MODE = 'close';" + section, encoding="utf-8")
+    for patch in (False, True):
+        if patch:
+            assert heat.patch_index(old, str(path))
+        soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        assert soup.select_one(".hx-name").text == "載板 4 檔"
+        assert "3／4" in soup.select_one("tbody").text
+        assert "8／13" in soup.select_one(".hx-score")["title"]

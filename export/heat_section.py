@@ -198,14 +198,15 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     na = '<td class="r muted">—</td>'
     has_heat = bool(h and h.get("score") is not None)
     liquid = None
-    total = member_counts.get(name) or r.get("n_all")
+    total = r.get("n_all") or member_counts.get(name)
     heat_cells = na
     if has_heat:
         score = f'{h["score"]:.0f}'
         hint = _score_hint(h, heat_date)
         attrs = f' tabindex="0" title="{_e(hint)}"' if hint else ""
         heat_cells = (f'<td class="r tabular hx-score" data-sort-value="{score}"{attrs}>{score}</td>')
-        if h.get("n_all"):
+        # 跨分類版本時，舊分母只保留在有日期的熱度提示。
+        if h.get("n_all") and (not total or h["n_all"] == total):
             liquid, total = h.get("n"), h["n_all"]
     up, members = r.get("up_count"), r.get("n_all")
     breadth = (f'<td class="r tabular" data-sort-value="{up / members}">{up}／{members}</td>'
@@ -213,8 +214,11 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     ret = [f'<td class="r tabular"{_cell_style(r.get(k), HEAT_TINT_CAPS[k])}>{_signed(r.get(k), nd=2)}</td>'
            for k, _ in RETURN_COLUMNS]
     ret.insert(1, breadth)
-    volumes = "".join(f'<td class="r tabular">{_signed(r["volume"][n], nd=0)}</td>'
-                      if n in r.get("volume", {}) else na for n in VOLUME_DAYS)
+    # 共用排序器只讀十進位數字，微幅變化也不能輸出科學記號。
+    volumes = "".join(
+        f'<td class="r tabular" data-sort-value="{Decimal(str(v)):f}">{_signed(v, nd=0)}</td>'
+        if v is not None else na for v in (r.get("volume", {}).get(n) for n in VOLUME_DAYS)
+    )
     chip_cells = (
         # 12/21 Cody：買超家數、站上 MA20、漲停「沒有用」，拿掉（不計入熱度，只是顯示）
         f'<td class="r tabular">{_signed(h.get("inst_ratio"), "%", 2)}</td>'

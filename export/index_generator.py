@@ -17,6 +17,7 @@ export/momentum_generator.py::classify_sector_state() 都不共用計算依據�
 streak + 5日窗口加速度，不查法人資料，換取 41 個族群卡片能快速全部算完。
 """
 import json
+from math import isfinite
 from datetime import date, datetime
 from html import escape as _html_escape
 from pathlib import Path
@@ -521,6 +522,8 @@ def build_stock_detail_data(
         if pd.isna(meta_name):
             continue
         has_price = sid in prices_map.index
+        raw_change = prices_map.loc[sid, "change_pct"] if has_price else None
+        change = float(raw_change) if pd.notna(raw_change) else None
         spark = sparklines.get(sid, {})
         roll = rolling.get(sid, {})
         c = chips_map.loc[sid] if sid in chips_map.index else None
@@ -574,7 +577,7 @@ def build_stock_detail_data(
             "stock_name": row["stock_name"],
             "no_data": not has_price,
             "close": close_price,
-            "change_pct": float(prices_map.loc[sid]["change_pct"]) if has_price else None,
+            "change_pct": change if change is not None and isfinite(change) else None,
             "pcts": spark.get("pcts", []),
             "dates": spark.get("dates", []),
             "iso_dates": spark.get("iso_dates", []),
@@ -1570,6 +1573,13 @@ function _lotsTd(v) {{
   return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : ''}}${{v.toLocaleString()}}</td>`;
 }}
 
+function _dailyChange(v) {{
+  if (!Number.isFinite(v)) return {{color: 'var(--ink-3)', text: '—'}};
+  const arrow = v > 0 ? '▲' : v < 0 ? '▼' : '─';
+  return {{color: v >= 0 ? 'var(--up)' : 'var(--down)',
+          text: arrow + ' ' + (v >= 0 ? '+' : '') + v.toFixed(2) + '%'}};
+}}
+
 function _volumeChangeTd(v) {{
   if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
   const rounded = Math.sign(v) * Math.round(Math.abs(v));
@@ -1583,14 +1593,12 @@ function renderStockListItem(s) {{
   if (s.no_data) {{
     return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="18">無行情</td></tr>`;
   }}
-  const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
-  const sign = s.change_pct >= 0 ? '+' : '';
-  const arrow = s.change_pct > 0 ? '▲' : (s.change_pct < 0 ? '▼' : '─');
+  const {{color, text: changeText}} = _dailyChange(s.change_pct);
   return `<tr class="stock-item" tabindex="0" onclick="openStockCard('${{sid}}',this)" `
     + `onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){{event.preventDefault();openStockCard('${{sid}}',this)}}">`
     + `<td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td>`
     + `<td class="num tabular">${{fmtPrice(s.close)}}</td>`
-    + `<td class="num tabular" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</td>`
+    + `<td class="num tabular" style="color:${{color}}">${{changeText}}</td>`
     + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll7)}}${{_rollTd(s.roll10)}}${{_rollTd(s.roll14)}}${{_rollTd(s.roll20)}}`
     + `${{_volTd(s.vol_ratio)}}`
     + `${{_countTd(s.vol_up_days, '天')}}`
@@ -1740,9 +1748,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
   if (!s || s.no_data) return;
   closeStockCard();
 
-  const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
-  const sign = s.change_pct >= 0 ? '+' : '';
-  const arrow = s.change_pct > 0 ? '▲' : (s.change_pct < 0 ? '▼' : '─');
+  const {{color, text: changeText}} = _dailyChange(s.change_pct);
   const rollItems = [['5日', s.roll5], ['7日', s.roll7], ['10日', s.roll10], ['14日', s.roll14]]
     .filter(([, v]) => v !== null && v !== undefined)
     .map(([lbl, v]) => {{
@@ -1776,7 +1782,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
   backdrop.innerHTML = `<div class="stock-card-modal">
       <div class="sc-header"><span class="sc-id">${{escHtml(sid)}}</span><span class="sc-name">${{escHtml(s.stock_name)}}</span>
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
-      <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
+      <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{changeText}}</span></div>
       <div class="sc-volume-row">${{volHtml}}${{volRatioHtml}}</div>
       ${{stockKChartHTML(s.stock_name)}}
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}

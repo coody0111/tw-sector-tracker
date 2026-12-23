@@ -86,3 +86,34 @@ def test_retired_sector_does_not_return_with_older_heat(tmp_path):
     assert "已取消族群" not in page.read_text(encoding="utf-8")
     assert heat_section.patch_index(old, str(page))
     assert "已取消族群" not in page.read_text(encoding="utf-8")
+
+@pytest.mark.parametrize("case,expected", [
+    ("absent", None), (float("nan"), None), (0, 0), (None, None),
+])
+def test_secondary_missing_change_still_generates_page(tmp_path, case, expected):
+    path = tmp_path / "secondary.csv"
+    write_secondary(path, "3653,導線架,產品線")
+    uni = pd.DataFrame(dict(stock_id=["3653", "3017", "2351"],
+                            stock_name=["健策", "奇鋐", "順德"], sub_sector=["a", "b", "c"],
+                            meta_sector=["散熱", "散熱", "導線架"]))
+    px = pd.DataFrame(dict(stock_id=uni.stock_id, close=[10, 20, 30], change_pct=[0., 1., 2.]))
+    if case == "absent":
+        px = px.iloc[1:].copy()
+    else:
+        px.loc[0, "change_pct"] = case
+    page = tmp_path / "index.html"
+    meta = performance.calc_universe_performance(uni, px)
+    index_generator.generate(DAYS[-1].date(), meta, uni, {}, {}, px, {},
+                             output_path=str(page), secondary_path=path)
+    text = page.read_text(encoding="utf-8")
+    related = json.JSONDecoder().raw_decode(text.split("const RELATED = ", 1)[1])[0]
+    assert related["導線架"][0]["change_pct"] == expected
+    stocks = json.JSONDecoder().raw_decode(text.split("const STOCKS = ", 1)[1])[0]
+    stock = next(s for s in stocks["散熱"] if s["stock_id"] == "3653")
+    assert stock["change_pct"] == expected
+    assert stock["no_data"] == (case == "absent")
+    assert stock["close"] == (None if case == "absent" else 10)
+    js = "function _dailyChange" + text.split("function _dailyChange", 1)[1].split("function _volumeChangeTd", 1)[0]
+    js += "console.log(_dailyChange(" + json.dumps(expected) + ").text)"
+    output = subprocess.check_output(["node", "-e", js], text=True, encoding="utf-8")
+    assert output.strip() == ("—" if expected is None else "─ +0.00%")

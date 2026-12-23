@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from scrapers.trading_calendar import confirmed_tail
 from dataclasses import dataclass, field
 import logging
@@ -131,22 +132,26 @@ def calc_volume_changes(universe_df, trade_date=None, intraday=False, db_path="d
     groups = universe_df.set_index("stock_id").meta_sector
     groups.index = groups.index.astype(str)
     px["stock_id"] = px.stock_id.astype(str)
-    px["volume"] = px.volume.astype(float).where(px.volume.ge(0))
-    px["value"] = px.volume * px.close.where(px.close.gt(0))
+    # 先保留原始十進位成交量與價格，避免 600→687 算成 14.499999999999998%。
+    volume = px.volume.where(px.volume.ge(0) & np.isfinite(px.volume))
+    close = px.close.where(px.close.gt(0) & np.isfinite(px.close))
+    px["volume"] = volume.map(lambda x: Decimal(str(x)) if pd.notna(x) else None)
+    px["value"] = [v * Decimal(str(c)) if v is not None and pd.notna(c) else None
+                   for v, c in zip(px.volume, close)]
     for field_name, target in (("volume", out.stocks), ("value", out.sectors)):
         matrix = px.pivot(index="stock_id", columns="date", values=field_name).reindex(columns=dates)
-        matrix = matrix.where(np.isfinite(matrix))
         for n in VOLUME_DAYS:
             if verified < 2 * n:
                 continue
             complete = matrix.iloc[:, -2*n:].dropna()
             if field_name == "value":
                 complete = complete.groupby(groups).sum()
-            prior = complete.iloc[:, :n].sum(axis=1)
-            recent = complete.iloc[:, n:].sum(axis=1)
-            change = (recent - prior) / prior.where(prior.gt(0)) * 100
-            for key, value in change[np.isfinite(change)].items():
-                target.setdefault(key, {})[n] = value
+            for key, *values in complete.itertuples(name=None):
+                prior = sum(values[:n])
+                if prior > 0:
+                    change = float((sum(values[n:]) - prior) * 100 / prior)
+                    if np.isfinite(change):
+                        target.setdefault(key, {})[n] = change
     return out
 
 

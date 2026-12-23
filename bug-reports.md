@@ -12200,3 +12200,18 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - ✅ Chrome 390／1440 以 Enter 開導線架及相關股票，再由副群連結回抽屜。搜尋「導線架」以方向鍵、Enter 進 3653，主散熱、兩個副群及連結正確，2351 同群比較只含五檔主股，沒有 3653。無副群不列相關股，無報價列顯 —。兩寬無整頁橫溢。補合成 settlement.json 後無本機 HTTP 錯誤及 Runtime 例外，封鎖外部圖表下載造成 6 筆 console error，未驗外部 K 線。
 
 定向 pytest 193 過、1 排除、2 警告。隔離會載入 main、排程的 conftest，排除 test_main_and_index_wiring。證據 /private/tmp/k-independent.O575d2ua/ 的 audit.log、build0.log、build1.log、tests.log、page.log、round.log、ui-390.json、ui-1440.json、errors.json、related／search／chips 截圖。未跑全套、main、正式流程、排程、Telegram、部署或 push。僅寫暫存合成資料與此報告。正式排名、真實熱度、搜尋與個股 JSON 重產、全站頁首驗證留桌電。
+
+## [2026-12-24] 筆電報告 - K 族群劃分修正複驗（4551ba764）
+
+**首驗四個原例已修正。K-R1、K-R2、K-Y1 通過，🟡 K-Y2 在整群缺資料時仍需補驗。** 依 debug-tasks.md:10137 核對 b15c8cc14 → 4d606dba9 五檔，檔案雜湊符合交接。從首驗 /private/tmp/k-independent.O575d2ua/ 複製 page.py、round.py，cmp 相同，在全新暫存用合成資料重建。未改正式三表。
+
+### Spec（首驗四項）
+- ✅ K-R1。3653 有有效收盤、change_pct=NaN，主群 STOCKS、導線架與機器人/自動化兩份 RELATED 都為 null。390／1440 相關股票、主群抽屜與個股卡均顯 —，保留收盤，未再拋 ValueError。真零顯 0.00%，完全無列為「無行情」且不開卡。暫存副表有無對照，兩盤別的主表整段、STOCKS、CARD_META、今日彙總與熱度相同。副表驗證、同日換群、增刪副群、同群比較隔離控制通過。
+- ✅ K-R2。原量 600→687／513 已算出精確 ±14.5%，整頁、patch 和兩寬抽屜都是 +15%／−15%。±2.5、±0.5、±0.49、真零、零分母均符合。另用 10.11 定價、3／5／7 日 × 盤中／收盤 × 13 組，以整數分數獨算，含 ±14.4999%、±0.0000001%、−100%。盤中排除當日極大量，12/22 截止，收盤含 12/23。另驗多股異價、缺一天、量 NULL／負數、收盤零和全缺量，成交值三窗與手算一致。兩寬含原例共 176 次主表與抽屜顯示一致。
+- ✅ K-Y1。Chrome 以 Enter 切換主表量能欄，兩寬 28 次升降冪均依未取整數值排序，缺值置末。原 G4／G5／G6 都顯 0%，降冪為 +0.49、0、−0.49，升冪反向。極小值排序鍵無科學記號。
+- ✅ K-Y2 原例。現表載板 4 檔，有報價時整頁與 patch 都顯「載板 4 檔」、上漲 3／4，熱度 88 提示保留 8／13 檔（12/22）。同分母顯 2／4 檔，低流動性無分數或無熱度時顯 4 檔。六群頁 390 的鍵盤提示完整可讀；首驗只有一列的極小表在 390 提示上緣被容器裁切，title 內容完整，見 multi-390.png、tip-390.png。
+- 🟡 K-Y2 缺值分支仍取舊分母。用另一群保留有效報價，載板 4 檔全無列或漲跌幅皆 NaN，累積資料為空（合成 DB 僅一天即可），12/22 舊熱度 n=8、n_all=13。盤中與收盤整頁及 patch 的名稱旁回到「載板 8／13 檔」，按 Enter 不開抽屜。補入載板累積列即正確顯「載板 4 檔 今日無行情」。export/heat_section.py:112 僅由卡片與累積列建 returns，export/index_generator.py:1162 額外只傳名稱，故舊熱度單獨補列時 :201、:229 回退到歷史總數與可點狀態。建議快照為現表缺資料群保留 n_all 和 clickable=False，舊樣本只留提示。見 check.log 的 oldgap／oldhist、multi.log、oldgap-*.png。
+
+### Standards（資料邊界與範圍）
+- 🟡 既有主群彙總限制，與副表無關。額外注入 3653 漲跌幅正負無窮，個股與相關清單已正確為 —，但 processors/performance.py:75–83 只 dropna，主表今日仍顯 +inf%／−inf%，正無窮還將上漲 2／5 變成 3／5。有無副群均相同。建議另在彙總前排除非有限值，此項未判為 K-R1 產頁失敗復發。
+- 定向 pytest 201 過、1 排除、2 警告。隔離會載入 main 與排程的 conftest，排除 test_main_and_index_wiring。Chrome 無 Runtime 例外及本機 HTTP 錯誤，封鎖外部 K 線下載造成 8 筆 console error。證據 /private/tmp/k-reverify.v71H1tKF/ 的 page.log、round.log、check.log、edge.log、multi.log、verify.log、tests.log、check-{390,1440}.json、errors.json 及同目錄 PNG。正式三表 SHA-256 前後一致。未跑全套、main、正式流程、排程、Telegram、部署或推送。正式資料及全站重產留桌電。

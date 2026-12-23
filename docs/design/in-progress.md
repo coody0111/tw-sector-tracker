@@ -5,7 +5,3 @@
 scripts/git_guard.py｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23
 tests/test_git_guard.py｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23
 CLAUDE-developer.md｜docs/design/specs/2026-12-23-planning-harness.md｜2026-12-23
-config.py｜docs/design/specs/2026-12-23-sector-reclassify.md｜2026-12-23
-data/sector_overrides.csv｜docs/design/specs/2026-12-23-sector-reclassify.md｜2026-12-23
-data/stock_universe.csv｜docs/design/specs/2026-12-23-sector-reclassify.md｜2026-12-23
-scripts/build_universe.py｜docs/design/specs/2026-12-23-sector-reclassify.md｜2026-12-23

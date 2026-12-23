@@ -47,6 +47,11 @@ def calc_sector_performance(
     return sorted(results, key=lambda r: r["avg_change_pct"], reverse=True)
 
 
+def _finite_change_pct(values: pd.Series) -> pd.Series:
+    """主群今日與累積列都將無窮漲跌視同缺值，保留成員與交易日。"""
+    return values.mask(values.isin([np.inf, -np.inf]))
+
+
 def calc_universe_performance(
     universe_df: pd.DataFrame,
     prices_df: pd.DataFrame,
@@ -68,6 +73,7 @@ def calc_universe_performance(
         how="left",
     )
 
+    merged["change_pct"] = _finite_change_pct(merged["change_pct"])
     meta_order = [m for m, _ in META_PRIORITY_LIST] + ["其他電子"]
 
     results = []
@@ -188,6 +194,7 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
     prices_df["stock_id"] = prices_df["stock_id"].astype(str)
 
     merged = prices_df.merge(universe, on="stock_id", how="inner")
+    merged["change_pct"] = _finite_change_pct(merged["change_pct"])
     merged = merged.dropna(subset=["change_pct", "meta_sector"])
 
     daily_avg = merged.groupby(["meta_sector", "date"])["change_pct"].mean()

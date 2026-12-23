@@ -318,3 +318,55 @@ def test_short_table_heat_hint_and_missing_quote_label_fit_their_cells():
     assert "position:static" in rule and "display:block" in rule
     status = css.split(".hx-name.off small{", 1)[1].split("}", 1)[0]
     assert "display:block" in status and "white-space:nowrap" in status
+
+
+@pytest.mark.parametrize("bad", [float("inf"), -float("inf")])
+@pytest.mark.parametrize("mode", ["close", "intraday"])
+def test_nonfinite_changes_are_missing_for_sector_mean_and_counts(tmp_path, bad, mode):
+    import json
+    from export.index_generator import generate
+
+    ids = ["3653", "3017", "3324", "2421", "2486", "1001", "1002"]
+    uni = pd.DataFrame(dict(stock_id=ids, stock_name=ids, sub_sector=ids,
+                            meta_sector=["散熱"] * 5 + ["載板"] * 2))
+    px = pd.DataFrame(dict(stock_id=ids, close=10., change_pct=[bad, 3., 1., -2., 0., bad, -bad]))
+    meta = perf.calc_universe_performance(uni, px)
+    assert [r["meta_name"] for r in meta] == ["散熱"]
+    assert meta[0]["stock_ids"] == ids[:5]
+    assert meta[0]["avg_change_pct"] == 0.5
+    assert (meta[0]["up_count"], meta[0]["down_count"], meta[0]["flat_count"]) == (2, 1, 1)
+    assert meta == perf.calc_universe_performance(uni, px.replace([bad, -bad], float("nan")))
+
+    path = tmp_path / "index.html"
+    generate(pd.Timestamp("2026-12-23").date(), meta, uni, {}, {}, px, {},
+             cum_data=[], data_mode=mode, output_path=str(path))
+    for patch in (False, True):
+        if patch:
+            assert heat.patch_index({"sectors": [dict(sector="載板", n=8, n_all=13, score=88)]}, str(path))
+        soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        table = soup.select_one(".hx-table")
+        assert "inf" not in table.get_text().lower()
+        assert table.select_one('[data-meta-name="載板"]').name == "span"
+        row = table.select_one('[data-meta-name="散熱"]').find_parent("tr")
+        assert [td.text for td in row.select("td")[3:5]] == ["+0.50%", "2／5"]
+        json.loads(soup.select_one("#hx-input").string, parse_constant=pytest.fail)
+
+
+def test_nonfinite_changes_cannot_reenter_sector_rows_from_cumulative_data(tmp_path):
+    db = str(tmp_path / "prices.db")
+    ids = ["1001", "1002", "1003", "1004"]
+    uni = pd.DataFrame(dict(stock_id=ids, meta_sector=["有行情"] * 2 + ["整群缺"] * 2))
+    day = pd.Timestamp("2026-12-23").date()
+    px = pd.DataFrame([(sid, dt.date(), 0. if dt.date() != day else pct)
+                       for sid, pct in zip(ids, [1., float("inf"), float("inf"), -float("inf")])
+                       for dt in pd.bdate_range(end=day, periods=3)],
+                      columns=["stock_id", "date", "change_pct"])
+    with duckdb.connect(db) as con:
+        con.execute("CREATE TABLE daily_prices AS SELECT * FROM px")
+    actual = perf.calc_cumulative_meta(uni, db, as_of=day)
+    with duckdb.connect(db) as con:
+        con.execute("UPDATE daily_prices SET change_pct = NULL WHERE NOT isfinite(change_pct)")
+    assert actual == perf.calc_cumulative_meta(uni, db, as_of=day)
+    rows = {r["meta_name"]: r for r in heat.returns_rows({}, actual)}
+    assert rows["有行情"]["pct"] == 1.0 and rows["有行情"]["up_count"] == 1
+    assert rows["整群缺"]["pct"] is None and rows["整群缺"]["cum3"] is None

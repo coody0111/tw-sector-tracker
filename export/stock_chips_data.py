@@ -16,6 +16,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from export.sector_secondary import load_secondary
 from processors.branch_exit import build_payload, find_swing
 from processors.kline_periods import period_bars
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
@@ -236,9 +237,16 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         raw = Path(events_path).read_bytes()
     except FileNotFoundError:
         raw = b""
+    universe_raw = Path(universe_path).read_bytes()
+    uni = pd.read_csv(BytesIO(universe_raw), dtype=str, encoding="utf-8-sig")
+    secondary = load_secondary(Path(universe_path).with_name("sector_secondary.csv"), uni)
     con = _connect(db_path)
     try:
         key = data_key(con)
+        # 同日換群也要更新個股與搜尋，避免價格日期沒變就沿用舊分類。
+        key["classification_sha256"] = hashlib.sha256(
+            universe_raw + b"\0" + json.dumps(secondary, sort_keys=True).encode()
+        ).hexdigest()
         if raw:  # 同日補齊或修正事件表也要重產，不能沿用錯誤的價格口徑。
             key["events_sha256"] = hashlib.sha256(raw).hexdigest()
         if not force and _old_key(out_dir / META_NAME) == key:
@@ -252,7 +260,6 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
     finally:
         con.close()
 
-    uni = pd.read_csv(universe_path, dtype=str, encoding="utf-8-sig")
     empty = pd.DataFrame()
     out_dir.mkdir(parents=True, exist_ok=True)
     written, by_sector = set(), {}
@@ -263,6 +270,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         sector = r.meta_sector if isinstance(r.meta_sector, str) else ""
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
                               *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
+        if sid in secondary:
+            payload["secondary"] = secondary[sid]
         payload["v"] = SCHEMA_VERSION
         payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
         payload["events"] = markers.get(sid, [])
@@ -275,7 +284,12 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         written.add(f"{sid}.json")
         if sector:
             by_sector.setdefault(sector, []).append(payload)
-    _write(out_dir / SECTORS_NAME, {s: sector_rows(ps) for s, ps in sorted(by_sector.items())})
+    sectors = {s: sector_rows(ps) for s, ps in sorted(by_sector.items())}
+    for members in sectors.values():
+        for row in members:
+            if row["stock_id"] in secondary:
+                row["secondary"] = secondary[row["stock_id"]]
+    _write(out_dir / SECTORS_NAME, sectors)
     for f in out_dir.glob("*.json"):                # 已經不在股票池的股票（興櫃的 json 同資料夾，不是這裡管的，2026-12-18）
         if not f.name.startswith("_") and f.name not in written and not _is_emerging_json(f):
             f.unlink()

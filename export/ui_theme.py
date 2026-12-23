@@ -306,8 +306,15 @@ _HEADER_SEARCH_JS = r"""
     const sectorMatches = query && index ? index.sectors.filter(name =>
       fold(name).includes(query)).slice(0, 3).map(name =>
       ({href: root + 'index.html#meta=' + encodeURIComponent(name), text: name + '（族群）'})) : [];
-    const stockMatches = query && index ? stockMatchesFor(index.stocks, query).map(stock =>
-      ({href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id), text: stock.stock_id + ' ' + stock.name + (stock.market ? '（' + stock.market + '）' : '')})) : [];
+    const direct = query && index ? stockMatchesFor(index.stocks, query) : [];
+    const related = query && index ? index.stocks.filter(stock => Array.isArray(stock.secondary) &&
+      stock.secondary.some(name => fold(name).includes(query))) : [];
+    const stockMatches = [...new Set([...direct, ...related])].map(stock => {
+      const extra = Array.isArray(stock.secondary) && stock.secondary.length ?
+        '（副族群：' + stock.secondary.join('、') + '）' : '';
+      return {href: root + 'chips.html#stock=' + encodeURIComponent(stock.stock_id),
+        text: stock.stock_id + ' ' + stock.name + (stock.market ? '（' + stock.market + '）' : '') + extra};
+    });
     const matches = sectorMatches.concat(stockMatches).slice(0, 8);
     if (!matches.length) {
       // 直接開電腦裡的檔案（file:///…/docs/…），Chrome 不讓它讀股票清單 → 說清楚、連到網站同一頁（2026-12-17 Cody）

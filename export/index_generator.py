@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from export.sector_secondary import load_secondary, related_stocks
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows, drawer_rank_labels, table_dates
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
@@ -867,6 +868,11 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 /* 12/21 Cody「族群上面 K 棒跟數據排版調整」：長條、法人、近 5 週排名並排成一列等高（窄螢幕 2＋1、手機 1 欄） */
 .sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;margin:0 0 14px}.sector-drawer .detail-three-col .tc-box{display:flex;flex-direction:column;min-width:0}
 @media (max-width:1180px){.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}}
+.related-stocks{margin-top:20px;border-top:1px solid var(--border);padding-top:12px}
+.related-stocks h4{font-size:1rem;margin:0 0 4px}
+.related-stocks small{color:var(--ink-2)}
+.related-stocks a{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;min-height:44px;gap:8px;border-bottom:1px solid var(--border);color:var(--ink);overflow-wrap:anywhere}
+.related-stocks a:hover,.related-stocks a:focus-visible{background:var(--panel-2)}
 .sector-drawer .overflow-wrap{scroll-padding-inline-start:10rem}
 .sector-drawer .stock-list-table{min-width:1120px;border-collapse:separate;border-spacing:0;--watch-space:4.5rem}
 .sector-drawer .stock-list-table tbody td:first-child{position:sticky;left:calc(-1 * var(--watch-space));background:var(--panel);box-shadow:1px 0 var(--border);z-index:1}
@@ -1025,6 +1031,7 @@ def generate(
     output_path: str = "docs/index.html",
     heat: Optional[Dict[str, Any]] = None,
     volume_changes=None,
+    secondary_path=None,
 ) -> None:
     """
     產生 docs/index.html（族群總覽頁熱區格版面）。meta_perf 為空時不寫檔（比照舊
@@ -1080,6 +1087,8 @@ def generate(
             if volume_changes and not stock.get("no_data"):
                 stock["volume_changes"] = volume_changes.stocks.get(stock["stock_id"], {})
 
+    related = related_stocks(stock_detail, load_secondary(secondary_path, universe_df))
+    related_js = json.dumps(related, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     stock_detail_js = json.dumps(stock_detail, ensure_ascii=False).replace("</", "<\\/")
     rank21_labels = drawer_rank_labels(table_rows)
     card_meta = {}
@@ -1147,7 +1156,7 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  {render_heat_section(heat, table_rows, is_intraday, quote_date=date_str)}
+  {render_heat_section(heat, table_rows, is_intraday, quote_date=date_str, sector_names=list(member_counts))}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
   </section>
@@ -1206,6 +1215,7 @@ def generate(
   </dl>
 </dialog>
 <script>
+const RELATED = {related_js};
 const STOCKS = {stock_detail_js};
 const CARD_META = {card_meta_js};
 const DATA_MODE = '{"intraday" if is_intraday else "close"}';
@@ -1562,8 +1572,9 @@ function _lotsTd(v) {{
 
 function _volumeChangeTd(v) {{
   if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
-  const color = v > 0 ? 'var(--up)' : v < 0 ? 'var(--down)' : 'var(--ink-3)';
-  return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : v < 0 ? '−' : ''}}${{Math.abs(v).toFixed(0)}}%</td>`;
+  const rounded = Math.sign(v) * Math.round(Math.abs(v));
+  const color = rounded > 0 ? 'var(--up)' : rounded < 0 ? 'var(--down)' : 'var(--ink-3)';
+  return `<td class="num tabular" style="color:${{color}}">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
 }}
 
 function renderStockListItem(s) {{
@@ -1960,6 +1971,19 @@ function selectGroup(name, toggle) {{
         </tr></thead>
         <tbody id="panelStocksWrap"></tbody>
       </table></div>`;
+  }}
+
+  const related = RELATED[name];
+  if (Array.isArray(related) && related.length) {{
+    const links = related.map(s => {{
+      const pct = s.change_pct;
+      const label = Number.isFinite(pct) ? (pct > 0 ? '+' : '') + pct.toFixed(2) + '%' : '—';
+      return `<a href="chips.html#stock=${{encodeURIComponent(s.stock_id)}}">
+        <span>${{escHtml(s.stock_id)}} ${{escHtml(s.stock_name)}}</span><span>${{escHtml(s.primary)}}</span>
+        <span class="tabular">${{label}}</span></a>`;
+    }}).join('');
+    panel.insertAdjacentHTML('beforeend', `<section class="related-stocks"><h4>相關股票</h4>
+      <small>主族群與今日漲跌 · 不計入本族群漲幅</small>${{links}}</section>`);
   }}
 
   if (!drawer.classList.contains('open')) {{

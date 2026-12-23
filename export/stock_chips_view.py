@@ -562,6 +562,11 @@ function _skvEmergingView(p) {
     <section class="skv-card"><div class="skv-h2"><h2>其他籌碼</h2></div><div class="skv-stats">${missing}</div></section>`;
 }
 
+function _skvSecondary(p) {
+  if (!Array.isArray(p.secondary)) return '';
+  return p.secondary.map(name => `<span>副族群 <a href="index.html#meta=${encodeURIComponent(name)}">${scEsc(name)} →</a></span>`).join('');
+}
+
 function renderStockView(p, sectorRows) {
   if (p.market === 'emerging') return _skvEmergingView(p);
   const pct = p.change_pct;
@@ -573,7 +578,7 @@ function renderStockView(p, sectorRows) {
       <div class="skv-title"><h1>${scEsc(p.name)}</h1><span class="id">${scEsc(p.stock_id)}${market ? ' · ' + market : ''}</span>
         <span class="px">${fmtPrice(p.close)}</span>
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
-      <div class="skv-meta">${sector}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
+      <div class="skv-meta">${sector}${_skvSecondary(p)}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
     ${stockKChartHTML(p.name)}
     ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;

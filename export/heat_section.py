@@ -14,6 +14,7 @@ from datetime import date
 from html import escape
 from math import isfinite
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
 
 from processors.performance import VOLUME_DAYS
 
@@ -65,6 +66,8 @@ def _signed(v, suffix: str = "%", nd: int = 1) -> str:
     if v is None:
         return '<span class="muted">—</span>'
     v = float(v)
+    if nd == 0:
+        v = Decimal(str(v)).to_integral_value(rounding=ROUND_HALF_UP)
     cls = "up" if v > 0 else "down" if v < 0 else "muted"
     return f'<span class="{cls}">{"+" if v > 0 else "−" if v < 0 else ""}{abs(v):.{nd}f}{suffix}</span>'
 
@@ -248,7 +251,8 @@ HOW = ('<details class="hx-how"><summary>怎麼算</summary><ul>'
        '<li>用中位數：一兩檔大漲股拉不動整個族群。每晚籌碼到齊後算一次。</li>'
        '<li>今日～21 日是等權漲幅（原始價日漲跌幅，成分股每天漲跌平均再連乘），盤中包含即時行情。</li>'
        '<li>外資變化、大戶週增只顯示，不計入熱度。</li>'
-       '<li>點欄位排序，點族群名稱看成員。</li>')
+       '<li>點欄位排序，點族群名稱看成員。</li>'
+       '<li>熱度與剛轉強的歷史回測採舊分類。</li>')
 
 
 def _backtest_item() -> str:
@@ -276,16 +280,19 @@ def _backtest_item() -> str:
 
 
 def _brief(rows) -> str:
-    lead = ('<p class="hx-lead">名次依 21 日等權漲幅，與 5 個交易日前比較。<b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
+    lead = ('<p class="hx-lead">2026-12 起用新分類。名次依 21 日等權漲幅，與 5 個交易日前比較。<b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
             '</p>')
     return f'<div class="hx-brief">{lead}{_movers(rows)}{HOW}{_backtest_item()}</ul></details></div>'
 
 
-def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False, quote_date: str | None = None) -> str:
+def render_section(heat: dict | None, returns: list | None = None, is_intraday: bool = False,
+                   quote_date: str | None = None, sector_names: list | None = None) -> str:
     """兩期名次均依 21 日等權漲幅，缺值置後。"""
     heat = heat or {}
     sectors = heat.get("sectors") or heat.get("top") or []
-    by_heat = {x["sector"]: x for x in sectors}
+    # 盤中可能仍讀到改版前一天的熱度。只顯示產頁時仍有成員的族群。
+    current = set(sector_names or ())
+    by_heat = {x["sector"]: x for x in sectors if not current or x["sector"] in current}
     by_ret = _rank_returns(returns or [])
     names = sorted(set(by_heat) | set(by_ret), key=lambda n: (by_ret.get(n, {}).get("rank", float("inf")), n))
     volume_date = next((r["volume_date"] for r in by_ret.values() if r.get("volume_date")), None)
@@ -313,7 +320,7 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
             f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div>'
         )
     snapshot = json.dumps({"day": quote_date, "mode": "intraday" if is_intraday else "close",
-                           "rows": returns or []}, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+                           "rows": returns or [], "sector_names": sector_names}, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section><script type="application/json" id="hx-input">{snapshot}</script>{END}'
 
 
@@ -337,7 +344,7 @@ def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
         rows = data["rows"]
         for row in rows:
             row["volume"] = {int(n): v for n, v in row["volume"].items()}
-        section = render_section(heat, rows, mode[1] == "intraday", day)
+        section = render_section(heat, rows, mode[1] == "intraday", day, data.get("sector_names"))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         logging.getLogger(__name__).warning("保留原族群主表 %s：%s", p, exc)
         return False

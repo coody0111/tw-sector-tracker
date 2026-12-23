@@ -2055,6 +2055,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                                  fundamentals_df=index_fundamentals_df,
                                  chips_trend_df=index_chips_trend_df,
                                  data_mode="intraday" if realtime else "close",
+                                 secondary_path=UNIVERSE_PATH.with_name("sector_secondary.csv"),
                                  volume_changes=calc_volume_changes(universe_df, trade_date, realtime),
                                  heat=_latest_heat())
             logger.info("HTML generated → docs/index.html")

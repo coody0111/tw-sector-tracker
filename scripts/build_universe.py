@@ -85,7 +85,15 @@ def build() -> None:
             f"重新從 MoneyDJ 產生族群中繼檔後再跑 build。"
         )
 
-    df = pd.read_csv(SECTOR_CSV, encoding="utf-8")
+    df = pd.read_csv(SECTOR_CSV, encoding="utf-8-sig", dtype=str)
+    existing = {}
+    if UNIVERSE_CSV.exists():
+        with UNIVERSE_CSV.open(encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                sid = row["stock_id"].strip()
+                if not sid or sid in existing:
+                    raise ValueError(f"既有名單代號空白或重複：{sid}")
+                existing[sid] = row
 
     # 每支股票的所有子族群（去重）
     stock_subs: dict[str, dict] = {}
@@ -145,6 +153,21 @@ def build() -> None:
 
     # 最後套用人工校正（財報狗題材佐證），使其在每次 rebuild 後仍存活
     overrides = load_overrides()
+    # 舊標籤可能同時少股、多股或有更名。既有名單的增刪與換群須經審查。
+    review = []
+    if existing:
+        proposed = {row["stock_id"]: row for row in rows}
+        rows = []
+        for sid, old in existing.items():
+            candidate = proposed.get(sid)
+            if not candidate:
+                review.append(f"{sid} {old['stock_name']} 缺標籤，保留原列")
+            elif sid not in overrides and candidate["meta_sector"] != old["meta_sector"]:
+                review.append(f"{sid} {old['stock_name']} 保留 {old['meta_sector']}，候選 {candidate['meta_sector']}")
+            rows.append(dict(old, stock_id=sid))
+        for sid in sorted(proposed.keys() - existing.keys()):
+            review.append(f"{sid} {proposed[sid]['stock_name']} 僅在標籤，未新增")
+        ambiguous = [a for a in ambiguous if a[0] in existing and a[2] == existing[a[0]]['meta_sector']]
     missing_override_ids = apply_overrides(rows, overrides)
 
     # override 已校正的股不應再列入「需人工 review」清單（避免報告與實際輸出矛盾）
@@ -165,6 +188,9 @@ def build() -> None:
     lines.append(f"[OK] 輸出 {len(universe_df)} 支股票 -> {UNIVERSE_CSV}")
     lines.append(f"     META 共 {universe_df['meta_sector'].nunique()} 個")
     lines.append("")
+
+    if review:
+        lines.extend(["[!] 成員與規則差異，未自動採用", *review, ""])
 
     if ambiguous:
         lines.append(f"[!]  需人工 review 的股票（{len(ambiguous)} 支）：")

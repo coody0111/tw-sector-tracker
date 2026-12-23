@@ -90,19 +90,19 @@ def test_confirmed_windows(tmp_path, monkeypatch, missing, valid, unknown):
 def test_patch_preserves_quote_snapshot_and_rounding(tmp_path, mode):
     from export.index_generator import generate
     uni = pd.DataFrame(dict(stock_id=["5203", "6910"], stock_name=["A", "B"],
-                            meta_sector=["生物辨識"]*2, sub_sector=["A", "B"]))
+                            meta_sector=["軟體"]*2, sub_sector=["A", "B"]))
     px = pd.DataFrame(dict(stock_id=["5203", "6910"], change_pct=[1.68, 1.21], close=[10, 11]))
     meta = perf.calc_universe_performance(uni, px)
     path = tmp_path / "index.html"
     generate(pd.Timestamp("2026-10-22").date(), meta, uni, {}, {}, px, {},
-             cum_data=[dict(meta_name="生物辨識", cum1=1.45, cum21=3., prev_cum21=2., compare_date="2026-10-15")],
-             volume_changes=perf.VolumeChanges("2026-10-21", {}, {"生物辨識":{3:15}}),
+             cum_data=[dict(meta_name="軟體", cum1=1.45, cum21=3., prev_cum21=2., compare_date="2026-10-15")],
+             volume_changes=perf.VolumeChanges("2026-10-21", {}, {"軟體":{3:15}}),
              data_mode=mode, output_path=str(path))
     def capture():
         soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
         return [x.text for x in soup.select(".hx-table td")][:13], soup.select_one(".hx-table thead").text
     before = capture()
-    assert heat.patch_index({"sectors":[dict(sector="生物辨識", score=77)]}, str(path))
+    assert heat.patch_index({"sectors":[dict(sector="軟體", score=77)]}, str(path))
     assert capture() == before
     assert before[0][3:5] == ["+1.44%", "2／2"] and before[0][10] == "+15%"
     assert ("盤中，未收盤確認" in path.read_text(encoding="utf-8")) == (mode == "intraday")

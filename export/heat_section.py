@@ -34,19 +34,20 @@ HEAT_SECTION_CSS = r"""
 .hx-how summary{cursor:pointer;color:var(--ink-3);font-size:.75rem;width:max-content}
 .hx-how summary:hover,.hx-how summary:focus-visible{color:var(--ink)}
 .hx-how ul{margin:6px 0 0;padding-left:1.2em}
-.hx-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
-.hx-wrap{scroll-padding-inline-start:11rem}
+.hx-wrap{overflow-x:auto;scroll-padding-inline-start:11rem;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+.table-dates{margin:8px 0;color:var(--ink-2);font-size:.8125rem}
 .hx-table :is(th,td):nth-child(2){position:sticky;left:0;z-index:2;background:var(--panel);box-shadow:1px 0 var(--border)}
 .hx-table thead th:nth-child(2){z-index:3;background:var(--panel-2)}
-.hx-table .hx-name{display:inline-block;width:7.5rem;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
-.hx-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.875rem;white-space:nowrap}
-.hx-table th{position:sticky;top:0;padding:8px 10px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
-.hx-table td{padding:7px 10px;border-bottom:1px solid var(--border)}
+.hx-table .hx-name{display:inline-block;width:7.5rem;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.hx-table .hx-name .muted{white-space:nowrap}
+.hx-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.875rem;line-height:1.5;white-space:nowrap}
+.hx-table th{position:sticky;top:0;padding:8px 7px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
+.hx-table td{padding:7px;border-bottom:1px solid var(--border)}
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
 .hx-score{color:var(--ink)}
 .hx-score[tabindex]{position:relative}
-.hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:1}
+.hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:4}
 .hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.78125rem;font-weight:400;box-shadow:var(--shadow-2)}
 .hx-table tr:nth-last-child(-n+2) .hx-score:focus-visible::after{inset-block:auto 100%}
 .hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
@@ -72,19 +73,23 @@ def _ratio(v) -> str:
     return "—" if v is None else f"{v:.0f}%"
 
 
-def _change(s: dict) -> str:
-    """名次變化：▲3／▼2／新進／持平（顏色之外也有符號）。"""
+def _change_label(s: dict) -> tuple[str, str]:
+    """主表與抽屜共用 21 日排名變化文字，顏色只用在主表。"""
     if not s.get("rank") or not s.get("compare_date"):
-        return "—"
-    prev = s.get("prev_rank")
-    if prev is None:
-        return '<span class="muted">新進</span>'
-    d = prev - s["rank"]
-    if d > 0:
-        return f'<span class="up">▲{d}</span>'
-    if d < 0:
-        return f'<span class="down">▼{-d}</span>'
-    return '<span class="muted">持平</span>'
+        return "", "—"
+    if s.get("prev_rank") is None:
+        return "muted", "新進"
+    delta = s["prev_rank"] - s["rank"]
+    if delta > 0:
+        return "up", f"▲{delta}"
+    if delta < 0:
+        return "down", f"▼{-delta}"
+    return "muted", "持平"
+
+
+def _change(s: dict) -> str:
+    color, label = _change_label(s)
+    return f'<span class="{color}">{label}</span>' if color else label
 
 
 def _status(s: str) -> str:
@@ -108,15 +113,34 @@ def returns_rows(today_pct: dict, cum_data: list | None, member_counts: dict | N
         row = cum.get(name, {})
         return row.get(key) if row.get("confirmed_days", 26) >= int(key[3:]) else None
 
-    return [{"meta_name": n, "pct": today_pct.get(n, cum.get(n, {}).get("cum1")), "clickable": n in today_pct,
+    def today(name):
+        if name in today_pct:
+            return today_pct[name]
+        row = cum[name]
+        return row.get("cum1") if row.get("current_quote", True) else None
+
+    return [{"meta_name": n, "pct": today(n), "clickable": n in today_pct,
              "n_all": counts.get(n), "up_count": (up_counts or {}).get(n, cum.get(n, {}).get("up_count")),
              "prev_cum21": cum.get(n, {}).get("prev_cum21"), "compare_date": cum.get(n, {}).get("compare_date"),
              "volume": volume.sectors.get(n, {}) if volume else {}, "volume_date": volume.date if volume else None,
              **{k: value(n, k) for k, _ in RETURN_COLUMNS[1:]}} for n in names]
 
 
-def volume_label(n, day, intraday):
-    return f"量 {n} 日" + (f"（{day[5:7]}/{day[8:10]}）" if day else "")
+def table_dates(quote_date, volume_date):
+    """表外顯示實際報價日與量窗截止日，橫向捲動時仍可見。"""
+    def label(day):
+        return f"{day[5:7]}/{day[8:10]}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or "") else "—"
+
+    return f"漲幅 {label(quote_date)}・量能算到 {label(volume_date)}"
+
+
+def drawer_rank_labels(rows):
+    labels = {}
+    for name, row in _rank_returns(rows).items():
+        if row.get("rank"):
+            _, change = _change_label(row)
+            labels[name] = f'#{row["rank"]} {change}'
+    return labels
 
 
 def _rank_returns(rows):
@@ -266,7 +290,6 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     names = sorted(set(by_heat) | set(by_ret), key=lambda n: (by_ret.get(n, {}).get("rank", float("inf")), n))
     volume_date = next((r["volume_date"] for r in by_ret.values() if r.get("volume_date")), None)
     d = heat.get("date") or ""
-    stamp = f"（{quote_date[5:7]}/{quote_date[8:10]}）" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", quote_date or "") else ""
     member_counts = heat.get("member_counts") or {}
     when = (f"熱度 {d[5:7]}/{d[8:10]} 收盤資料" if d else "熱度還沒算") + (" · 漲幅盤中，未收盤確認" if is_intraday else "")
     head = ('<div class="section-head compact"><div>'
@@ -276,11 +299,12 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     else:
         ret_head = "".join(f'<th class="r">{label}</th>' for _, label in RETURN_COLUMNS[1:])
         vol_head = "".join(f'<th class="r" title="近 {n} 日成交值 ÷ 前 {n} 日 − 1">'
-                           f'{volume_label(n, volume_date, is_intraday)}</th>' for n in VOLUME_DAYS)
+                           f'量 {n} 日</th>' for n in VOLUME_DAYS)
         body = (
-            _brief(list(by_ret.values())).replace("今日～21 日", f"今日{stamp}～21 日")
+            _brief(list(by_ret.values()))
+            + f'<div class="table-dates">{table_dates(quote_date, volume_date)}</div>'
             + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th>'
-            f'<th class="r">名次變化</th><th class="r">今日{stamp}</th>'
+            '<th class="r">名次變化</th><th class="r">今日</th>'
             '<th class="r" title="今天收漲的成分股／全部成分股">上漲家數</th>'
             f'{ret_head}{vol_head}<th class="r">熱度</th>'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th>'

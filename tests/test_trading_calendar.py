@@ -67,3 +67,14 @@ def test_update_calendar_skips_confirmed_months_and_stops_when_blocked(cal_path)
     assert calls == [date(2026, 9, 1), date(2026, 10, 1)]
     assert n == 1
     assert calendar_status(date(2026, 9, 1)) is True
+
+
+@pytest.mark.parametrize("flag", ["", " ", "NaN", "2", "unknown", "-1"])
+def test_only_explicit_calendar_values_confirm_days(cal_path, flag):
+    cal_path.write_text(
+        "date,is_trading\n2026-12-20,0\n2026-12-21," + flag +
+        "\n2026-12-22,1\n2026-12-23,1\n", encoding="utf-8")
+    days = [date(2026, 12, d) for d in (21, 22, 23)]
+    assert calendar_status(date(2026, 12, 20)) is False
+    assert calendar_status(days[0]) is None
+    assert tc.confirmed_tail(days, days[-1], 3) == 2

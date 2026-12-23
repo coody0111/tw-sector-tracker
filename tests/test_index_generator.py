@@ -1518,6 +1518,13 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
     assert "event.defaultPrevented || event.key !== 'Escape'" in html
     assert "_drawerReturnFocus.focus()" in html
+    assert "document.addEventListener('focusin'" in html
+    assert "thead button, .hx-score" in html
+    assert "rect.right - right" in html and "rect.left - left" in html
+    def layer(selector):
+        rule = html.split(selector + "{", 1)[1].split("}", 1)[0]
+        return int(rule.split("z-index:")[1].split(";")[0])
+    assert layer(".hx-score:focus-visible") > layer(".hx-table :is(th,td):nth-child(2)")
     assert "width:min(1400px,calc(100vw - 48px))" in html
     assert "body.drawer-open::after" in html   # 開抽屜時後面的首頁調暗
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
@@ -1546,7 +1553,7 @@ def test_drawer_text_is_never_smaller_than_12px(tmp_path):
             for one in selector.split(","):
                 drawer_sizes[one.strip()] = float(m.group(1))
     for inner in (".stock-list-table .sort-button", ".watchlist-button", ".vol-burst-badge", ".maint-badge",
-                  ".stock-item .si-id", ".stock-list-table caption"):
+                  ".stock-item .si-id", ".table-dates"):
         assert drawer_sizes.get(f".sector-drawer {inner}", 0) >= 12, inner
     assert ".sector-drawer .meta-sparkline svg{height:72px}" in html
     # 12/21 第二次：長條、法人、近 5 週排名桌機並排一列；長條圖有頭尾日期與最新一天
@@ -1698,7 +1705,7 @@ def test_heat_table_has_all_sectors_and_returns_sorted_by_5d_without_heat(tmp_pa
              data_mode="intraday", output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
     table = _merged_table(html)
-    for label in ("今日（12/02）", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
+    for label in ("今日", "3 日", "5 日", "7 日", "14 日", "21 日", "熱度", "法人買超占比"):
         assert f">{label}</th>" in table, label
     names = [table.index(f'data-meta-name="{n}"') for n in ("族群A", "族群C", "族群B")]
     assert names == sorted(names)                                      # 21 日 A 6 > C -5 > B 缺值
@@ -1791,7 +1798,7 @@ def test_drawer_table_is_momentum_plus_chips(tmp_path):
     src = output.read_text(encoding="utf-8")
     head = src[src.index("sortStockList(this.parentElement,'id')"):src.index("</tr></thead>", src.index("sortStockList(this.parentElement,'id')"))]
     labels = re.findall(r"\)\">([^<]+)</button>", head)
-    assert labels == ["股票", "收盤", "漲跌%", "5日", "7日", "10日", "14日", "20日", "量比", "量增", "量 3 日", "量 5 日", "量 7 日", "外資連買", "投信連買", "外資5日", "投信5日", "大戶週變", "融資5日"]
+    assert labels == ["股票", "收盤", "今日", "5日", "7日", "10日", "14日", "20日", "量比", "量增", "量 3 日", "量 5 日", "量 7 日", "外資連買", "投信連買", "外資5日", "投信5日", "大戶週變", "融資5日"]
     assert '<td colspan="18">無行情</td>' in src
     for gone in ("大戶佔比", "融資佔比", "融資維持", "融券佔比", "融券維持"):
         assert f">{gone}</button>" not in head

@@ -60,7 +60,7 @@ def test_rank_change_volume_breadth_and_patch(tmp_path):
     assert last.td.text == "—" and "G11" in last.text
     assert "G0" in soup.select(".hx-mv")[0].text and "G11" in soup.select(".hx-mv")[1].text
     assert "跟 12/16 比" in soup.text
-    assert "量 5 日（12/22）" in heat.render_section(payload, returns, True)
+    assert "量能算到 12/22" in heat.render_section(payload, returns, True)
     assert "--ui-accent" not in heat.HEAT_SECTION_CSS.split(".hx-score{")[1].split("}")[0]
 
 
@@ -132,3 +132,85 @@ def test_only_names_stick_on_horizontal_scroll():
         rule = css.split(selector + "{", 1)[-1].split("}", 1)[0]
         assert "position:sticky" in rule and "background:var(--panel)" in rule
     assert "left:calc(-1 * var(--watch-space))" in rule
+
+
+@pytest.mark.parametrize("mode,volume_day,label", [
+    ("close", "2026-10-22", "10/22"),
+    ("intraday", "2026-10-21", "10/21"),
+    ("close", None, "—"),
+])
+def test_drawer_matches_table_before_and_after_heat_patch(tmp_path, mode, volume_day, label):
+    import json
+    from export.index_generator import generate
+
+    names = ["甲", "乙", "丙"]
+    ids = ["1001", "1002", "1003"]
+    uni = pd.DataFrame(dict(stock_id=ids, stock_name=names, meta_sector=names, sub_sector=names))
+    px = pd.DataFrame(dict(stock_id=ids, change_pct=[-2, 0, 4], close=[10, 11, 12]))
+    meta = perf.calc_universe_performance(uni, px)
+    path = tmp_path / "index.html"
+    cum = [dict(meta_name=n, cum21=v, prev_cum21=p, compare_date="2026-10-15")
+           for n, v, p in zip(names, [5, 2, None], [1, 3, 2])]
+    generate(pd.Timestamp("2026-10-22").date(), meta, uni, {}, {}, px, {}, cum_data=cum,
+             volume_changes=perf.VolumeChanges(volume_day, {}, {}), data_mode=mode, output_path=str(path))
+    for patch in (False, True):
+        if patch:
+            assert heat.patch_index({"date": "2026-10-20", "sectors": [{"sector": "丙", "score": 99}]}, str(path))
+        html = path.read_text(encoding="utf-8")
+        soup = BeautifulSoup(html, "html.parser")
+        headers = [th.text for th in soup.select(".hx-table th")]
+        assert headers[3] == "今日" and headers[10:13] == ["量 3 日", "量 5 日", "量 7 日"]
+        assert html.count(f"漲幅 10/22・量能算到 {label}") == 2
+        drawer = html.split('class="stock-list-table"')[1].split("</thead>")[0]
+        assert all(f">{col}</button>" in drawer for col in headers[10:13] + ["今日"])
+        assert "10/2" not in drawer
+        cards = json.JSONDecoder().raw_decode(html.split("const CARD_META = ", 1)[1])[0]
+        assert cards["甲"]["rank"] == 3
+        assert "<b>21 日排名</b>" in html and "escHtml(meta.rank21_label)" in html
+        assert cards["甲"]["rank21_label"] == "#1 ▲2"
+        for row in soup.select(".hx-table tbody tr"):
+            name = row.select_one(".hx-name")["data-meta-name"]
+            rank, _, change = [cell.text for cell in row.select("td")[:3]]
+            assert cards[name]["rank21_label"] == ("—" if rank == "—" else f"#{rank} {change}")
+
+
+def test_drawer_ties_and_missing_comparison():
+    rows = [
+        dict(meta_name=name, cum21=3, prev_cum21=prev, compare_date="2026-10-15")
+        for name, prev in [("C", None), ("B", 2), ("A", 4)]
+    ]
+    for order in (rows, rows[::-1]):
+        assert heat.drawer_rank_labels(order) == {"A": "#1 持平", "B": "#2 持平", "C": "#3 新進"}
+    assert heat.drawer_rank_labels([dict(meta_name="C", cum21=3)]) == {"C": "#1 —"}
+
+
+@pytest.mark.parametrize("mode", ["intraday", "close"])
+def test_absent_today_cannot_supply_yesterday_as_today(tmp_path, mode):
+    from export.index_generator import generate
+    db = str(tmp_path / "missing.db")
+    with duckdb.connect(db) as con:
+        con.execute("""CREATE TABLE daily_prices AS
+            SELECT '1001' AS stock_id, d::date AS date, 1.0 AS change_pct
+            FROM generate_series(DATE '2026-12-18', DATE '2026-12-22', INTERVAL 1 DAY) t(d)
+            WHERE isodow(d) <= 5""")
+    uni = pd.DataFrame(dict(stock_id=["1001", "1002"], stock_name=["A", "B"],
+                            meta_sector=["缺行情", "有報價"], sub_sector=["甲", "乙"]))
+    day = pd.Timestamp("2026-12-23").date()
+    px = pd.DataFrame(dict(stock_id=["1002"], change_pct=[2.0], close=[10]))
+    cum = perf.calc_cumulative_meta(uni, db, as_of=day)
+    assert cum[0]["cum1"] == 1  # 保留原序列，僅主表須檢查日期。
+    path = tmp_path / "index.html"
+    generate(day, perf.calc_universe_performance(uni, px), uni, {}, {}, px, {},
+             cum_data=cum, data_mode=mode, output_path=str(path))
+    for patch in (False, True):
+        if patch:
+            assert heat.patch_index({"sectors": [{"sector": "缺行情", "score": 45}]}, str(path))
+        soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        rows = {tr.select_one(".hx-name")["data-meta-name"]: [c.text for c in tr.select("td")[3:5]]
+                for tr in soup.select(".hx-table tbody tr")}
+        assert rows == {"有報價": ["+2.00%", "1／1"], "缺行情": ["—", "—"]}
+
+
+def test_unreadable_cumulative_market_is_logged(tmp_path, caplog):
+    assert perf.calc_cumulative_meta(pd.DataFrame(), tmp_path / "absent.db") == []
+    assert "累積漲幅" in caplog.text

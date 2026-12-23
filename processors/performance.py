@@ -168,6 +168,7 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
             """, [as_of] if as_of is not None else []).df()
         dates_df = prices_df[["date"]].drop_duplicates()
     except Exception:
+        logging.getLogger(__name__).warning("無法讀取族群累積漲幅行情", exc_info=True)
         return []
 
     if prices_df.empty or len(dates_df) < 3:
@@ -187,6 +188,7 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
     daily_avg = merged.groupby(["meta_sector", "date"])["change_pct"].mean()
     pivot = daily_avg.unstack(level="date").reindex(columns=all_dates)
 
+    current = as_of is None or all_dates[-1].date() == pd.Timestamp(as_of).date()
     up = merged.loc[merged.date == all_dates[-1]].groupby("meta_sector").change_pct
     counts = up.apply(lambda x: int((x > 0).sum())).to_dict()
     results = []
@@ -207,7 +209,7 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
         results.append({"meta_name": meta_name, "prev_cum21": _cum(21, 5) if verified >= 26 else None,
                         "confirmed_days": verified,
                         "compare_date": all_dates[-6].date().isoformat() if verified >= 26 else None,
-                        "up_count": counts.get(meta_name, 0),
+                        "current_quote": current, "up_count": counts.get(meta_name, 0) if current else None,
                         **{f"cum{n}": _cum(n) for n in CUM_WINDOWS}})
 
     return results

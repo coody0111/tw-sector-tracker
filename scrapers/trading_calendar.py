@@ -75,8 +75,10 @@ def _load(path_str: str) -> dict:
     path = Path(path_str)
     if not path.exists():
         return {}
-    df = pd.read_csv(path, dtype={"date": str})
-    return dict(zip(df["date"], df["is_trading"].astype(bool)))
+    df = pd.read_csv(path, dtype={"date": str, "is_trading": str})
+    # 空格、缺值與非 0/1 皆未確認，不能讓 NaN 或非空字串成為開市日。
+    flags = pd.to_numeric(df["is_trading"], errors="coerce")
+    return {day: bool(flag) for day, flag in zip(df["date"], flags) if flag in (0, 1)}
 
 
 def calendar_status(d: date, path: Path | None = None) -> bool | None:

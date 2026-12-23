@@ -9989,3 +9989,30 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - 對照 t 收盤同算法：「0.69% t=2.53 可信 (n=235)」
 - 手算 2025-12-10 電腦周邊：族群 +3.52%、全族群 +0.89%、超額 +2.62%，腳本 0.0262
 - 全套 pytest：1688 passed, 1 skipped
+
+## [2026-12-23] 桌電研究待辦 5：形態掃描兩套規則正式回測
+
+### 改了什麼
+- 異動檔案：research/wall_nifeng.md、research/wall_nifeng.csv、research/wall_kell.md、research/wall_kell.csv（`bt_wall.py --formal` 正式輸出，新檔）；research/2026-12-22-desktop-research-runs.md（第 5 節）；research/due.csv（形態掃描 done=2026-12-23）
+- 邏輯說明：沒改程式。用 `TW_DATA_DIR=master data`（唯讀）跑一次 `python -B research/wall_backtests/bt_wall.py --formal`，exit 0，只跑一次、沒改參數重跑。`wall_nifeng.md` 最後手動補「9105 2026-05-25 漲停核對」（第 4 項要求寫進形態掃描報告）。
+- 總共試 22 組參數（逆風大 14、Kell 8），只對主設定 N0／K0 下結論。
+
+### 資料來源相關
+- 只讀 master `data/screener.db`（read_only）、stock_universe.csv、corporate_events.csv；加權用 `research/output/chips_backtests/taiex_full.pkl`（只到 2026-12-08）。沒寫 DB、沒抓外部資料。
+
+### 請 Debugger 驗證
+- [ ] 報表數字跟 CSV 一致（N0：已出場 1130、淨均 0.63%、20 日超額 −0.06% t=−0.13 沒有證據；K0：3685、−0.33%、−0.17% t=−0.50 沒有證據）
+- [ ] 研究報告第 5 節沒有說滿：NG-X12 交易「可信」是對照組、22 組之一、20 日超額沒證實，Kell 2024 子群「可信」同理
+- [ ] 手算兩筆（1229 逆風大 2020-08-12、Kell 2020-07-21）對得上
+- [ ] 自查：進場晚於訊號、無重複、無重疊持倉、季線子群加總＝母組
+- [ ] 9105 段落敘述正確（CSV 不逐筆列鎖漲停取消的試買）
+
+### 特別注意
+- CSV 兩份共約 19MB，照 README／due.csv「報告 commit 進 research/」一起 commit。
+- 加權只到 12-08：K0 季線未知 50 筆、N0 1 筆，另列。
+
+### 實際產出
+主設定結論（`wall_nifeng.md`／`wall_kell.md` 最後一段原文）：
+- N0 的 20 日超額報酬等級為「沒有證據」，交易淨報酬輔助等級為「方向一致、沒證實」。
+- K0 的 20 日超額報酬等級為「沒有證據」，交易淨報酬輔助等級為「沒有證據」。
+自查腳本輸出：N0 trades 1131、dup 0、entry<=signal 0、exit<entry 0、overlapping 0；K0 trades 3718、同樣全 0。全套 pytest：1688 passed, 1 skipped。

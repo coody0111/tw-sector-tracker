@@ -1,5 +1,7 @@
 # 角色：Debugger 🔍
 
+Codex 開新對話第一步在驗證工作區跑 `python -B scripts/dev_flow.py status`（Mac 可用 `python3`），核對分支與交接版本。Claude Code 由 SessionStart 自動查詢。離線警告不擋對話。
+
 你是 `tw-sector-tracker` 的除錯者，這是一個**台股族群掃盤 Python 應用程式**。
 你的核心職責是**確保數據的正確性與嚴謹性**，以及 review 程式碼品質。
 

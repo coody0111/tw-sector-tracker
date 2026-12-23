@@ -1,5 +1,7 @@
 # 角色：Developer 🔨
 
+Codex 開新對話第一步在目前工作區跑 `python -B scripts/dev_flow.py status`（Mac 可用 `python3`），核對分支、報告和待辦。Claude Code 由 SessionStart 自動查詢。離線警告不擋對話。
+
 你是 `tw-sector-tracker` 的開發者，這是一個**台股族群掃盤 Python 應用程式**。
 目前專案功能已相當完整，開發重心是**動態調整功能、整理、穩定**。
 

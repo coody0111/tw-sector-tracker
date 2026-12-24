@@ -386,6 +386,86 @@ def test_later_ambiguous_report_cannot_reuse_green(pair):
     assert git(remote, "rev-parse", "laptop") == old
 
 
+@pytest.mark.parametrize("body,previous", [
+    pytest.param("交接 commit：{oid}\n最終結論：需要修改\n🔴 仍待修", True, id="legacy"),
+    pytest.param("- 涵蓋交接 commit：{oid}\n- 最終結論：需要修改\n🔴 仍待修", True, id="bullet"),
+    pytest.param("以下是預期格式，尚未驗收\n```text\n涵蓋交接 commit：{oid}\n"
+                 "最終結論：通過\n```\n🔴 尚未完成驗證", False, id="example"),
+    pytest.param("- ```text\n  涵蓋交接 commit：{oid}\n  最終結論：通過\n  ```", False, id="list-fence"),
+    pytest.param("<blockquote>\n涵蓋交接 commit：{oid}\n最終結論：通過\n</blockquote>", False, id="html"),
+])
+def test_ship_requires_current_formal_approval(pair, body, previous):
+    a, b, remote, _ = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    oid = git(a, "rev-parse", "HEAD")
+    if previous:
+        report(b, oid)
+    append(b, REPORT, f"\n## [2026-12-25] 補驗\n{body.format(oid=oid)}\n")
+    commit(b, REPORT)
+    received = flow(a, "receive")
+    status = flow(a, "status", "--offline")
+    before = git(remote, "rev-parse", "laptop")
+    blocked = flow(a, "ship", ok=False)
+    assert git(remote, "rev-parse", "laptop") == before
+    assert oid[:9] in blocked and oid[:9] in status
+    assert "通過" not in status and "待修" in status.splitlines()[-1]
+    assert "最終結論：通過" not in received
+    # 明確的後續複驗仍可解除阻擋。
+    report(b, oid)
+    flow(a, "receive")
+    flow(a, "ship")
+    assert git(remote, "rev-parse", "laptop") == git(a, "rev-parse", "HEAD")
+
+
+def test_examples_do_not_create_reports_or_override_real_verdict(pair):
+    a, b, remote, _ = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    oid = git(a, "rev-parse", "HEAD")
+    before = git(remote, "rev-parse", "laptop")
+    for mark in ("~~~md", "````text", ">", "    ", "<!--"):
+        fields = [f"涵蓋交接 commit：{oid}", "最終結論：通過"]
+        if mark in (">", "    "):
+            sample = "\n".join(mark + line for line in fields)
+        else:
+            end = "-->" if mark == "<!--" else mark[0] * 5
+            sample = "\n".join([mark, "```", "## [2026-12-25] 假標題", *fields, end])
+        append(b, REPORT, f"\n## [2026-12-25] 未驗\n{sample}\n\n🔴 未驗\n")
+        commit(b, REPORT)
+        summary = flow(a, "receive")
+        assert "🔴 未驗" in summary and "假標題" not in summary and "通過" not in summary
+        assert oid[:9] in flow(a, "ship", ok=False)
+        assert git(remote, "rev-parse", "laptop") == before
+    # 範例中的待修也不能推翻正式通過，或變成另一份報告。
+    report(b, oid, notes=f"~~~\n## [2026-12-25] 假標題\n涵蓋交接 commit：{oid}\n"
+                          "最終結論：需要修改\n🔴 舉例\n~~~\n🟡 待桌電驗")
+    summary = flow(a, "receive")
+    assert "🟡 待桌電驗" in summary and "🔴" not in summary and "假標題" not in summary
+    assert "🟡 待桌電驗" in flow(a, "ship")
+    assert git(remote, "rev-parse", "laptop") == git(a, "rev-parse", "HEAD")
+
+
+def test_unclosed_example_cannot_hide_later_rejection(pair):
+    a, b, remote, _ = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    oid = git(a, "rev-parse", "HEAD")
+    report(b, oid, notes="```text\n漏了結尾")
+    report(b, oid, "需要修改")
+    flow(a, "receive")
+    before = git(remote, "rev-parse", "laptop")
+    assert oid[:9] in flow(a, "ship", ok=False)
+    assert git(remote, "rev-parse", "laptop") == before
+    append(b, REPORT, "```\n")
+    report(b, oid)
+    flow(a, "receive")
+    flow(a, "ship")
+
+
 def test_handoff_recovers_committed_tree_and_does_not_requeue(pair):
     a, b, _, log = pair
     config(a)

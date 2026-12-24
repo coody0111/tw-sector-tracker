@@ -344,19 +344,60 @@ def _handoffs(revs, laptop=True):
 
 
 def _reports(text):
-    return re.split(r"(?m)(?=^## \[)", text)[1:]
+    """先跳過 Markdown 範例，避免範例內的標題切斷真正的報告。"""
+    sections = []
+    closing = None
+    quoted = False
+    for line in text.splitlines():
+        if closing:
+            if closing.search(line):
+                closing = None
+            continue
+        if line.startswith(("    ", "\t")) or re.match(r"^ {1,3}\t", line):
+            continue
+        stripped = line.lstrip()
+        if stripped.startswith(">"):
+            quoted = True
+            continue
+        # Markdown 引用後未另起段落的文字仍可能是引用的續行。
+        if not stripped or stripped.startswith("#"):
+            quoted = False
+        block = re.sub(r"^(?:[-+*]|\d+[.)])\s+", "", stripped)
+        opening = re.match(r"^(`{3,}|~{3,})", block)
+        if opening:
+            marker = opening[1]
+            closing = re.compile(rf"^ {{0,3}}{marker[0]}{{{len(marker)},}}[ \t]*$")
+            quoted = False
+            continue
+        tag = re.match(r"<(blockquote|pre|code)\b", block, re.I)
+        if tag or block.startswith("<!--"):
+            end = re.compile(rf"</{tag[1]}\s*>" if tag else "-->", re.I)
+            if not end.search(block):
+                closing = end
+            continue
+        if not stripped or quoted:
+            continue
+        if line.startswith("## ["):
+            sections.append([])
+        if sections:
+            sections[-1].append(line)
+    # 未閉合的範例可能吞掉較新的補驗，無法安全沿用先前任何結論。
+    return sections, closing is not None
 
 
 def _review(text, targets):
     """只接受明確的編號、結論。後續涵蓋同一筆的報告覆蓋之前一筆。"""
     latest = {}
-    for part in _reports(text):
-        lines = part.replace("**", "").replace("`", "").splitlines()
+    sections, unfinished = _reports(text)
+    if unfinished:
+        return {oid: ("報告範例未閉合，請補上結尾並明列複驗結論", []) for oid in targets}
+    for section in sections:
+        lines = [line.replace("**", "") for line in section]
         fields = [match[1] for line in lines if (match := _COVERAGE.match(line.strip()))]
         linked = set()
         uncertain = set()
         for value in fields:
-            tokens = re.split(r"[,，、；;／/\s]+", value.strip())
+            tokens = re.split(r"[,，、；;／/\s]+", value.replace("`", "").strip())
             if not all(_HASH.fullmatch(t) for t in tokens):
                 # 新報告提到已驗 commit 但格式不明時，不沿用上一份綠燈。
                 uncertain.update(k for k in targets for t in _HASH.findall(value) if k.startswith(t.lower()))
@@ -367,16 +408,18 @@ def _review(text, targets):
                     linked.add(matches[0])
                 else:
                     uncertain.update(matches)
-        # 舊報告只有標題中的 hash 時仍列出結論，但不能把「原例通過，仍待修」誤當放行。
-        fallback = {k for k in targets for t in re.findall(r"\b[a-fA-F0-9]{7,40}\b", lines[0])
-                    if k.startswith(t.lower())}
-        fallback.update(uncertain)
-        if not linked and not fallback:
+        # 舊欄名、清單和自由文字中的編號只能撤銷先前通過，不能用來核准。
+        # 明確列了涵蓋範圍時，正文中的其他基線或對照版本不算驗收對象。
+        references = lines[:1] if linked else lines
+        for line in references:
+            for token in _HASH.findall(line):
+                uncertain.update(k for k in targets if k.startswith(token.lower()))
+        if not linked and not uncertain:
             continue
         conclusions = [m[1].strip() for line in lines
                        if (m := re.fullmatch(r"最終結論\s*[：:]\s*(.+)", line.strip()))]
         issues = [s.strip() for s in lines if "🔴" in s or "🟡" in s]
-        for oid in linked | fallback:
+        for oid in linked | uncertain:
             result = "舊格式或結論不明，請追加明確涵蓋範圍與最終結論"
             if oid in linked and len(fields) == len(conclusions) == 1:
                 result = conclusions[0]
@@ -393,10 +436,12 @@ def _report_text():
 
 
 def _last_report():
-    sections = _reports(_report_text())
+    sections, unfinished = _reports(_report_text())
+    if unfinished:
+        return "報告範例未閉合，請補上結尾並明列複驗結論"
     if not sections:
         return "尚無報告"
-    lines = sections[-1].splitlines()
+    lines = sections[-1]
     return "\n".join(s for i, s in enumerate(lines)
                      if i == 0 or any(k in s for k in ("結論", "🔴", "🟡", "🟢", "✅", "通過", "待修")))
 

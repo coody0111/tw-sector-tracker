@@ -12290,3 +12290,72 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - 另建四筆交接，以前三份報告的追加原文替換為合成編號。首份 467c6b8ea 的結論欄共出現兩次，後續兩份仍各自只覆蓋明列的交接。三個固定字串分別驗漏寫、行中引用及同一行重複，另驗欄位擠在同一行、標題前貼範例、順序錯誤、清單前綴及同一句引用兩次。14 種不合格追加都擋住四筆，次數與行數正確。只補第四筆仍擋前三筆，連同首份共核對 16 次回傳 1 且假遠端未動。明列四筆後才解除，黃項有列出，假遠端與本機同為 a0ca5d15d。
 - 新版 J1 與桌電定向回歸 51 過，含新範本、合併帶入及已推舊報告排除。加上五份原腳本與四筆合驗共 86 過，逐筆核對的 59 次阻擋均符合預期。證據在 /private/tmp/j1-q96-independent.SgJr9csz/ 的 red.log、fixed.log、replay.log、four.log、regression.log、audit.log、verify.log 及 suite/tests/test_four.py。
 - 真實工作區的 dev_flow 僅跑 status --offline，0.23 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 與虛構收件人。依 Q96 未測刻意規避，未跑全套、正式流程、main、排程、Telegram 或真推送。Windows 與實際 Claude Code 啟動留桌電驗證。
+
+## [2026-12-24] 報告 - 合筆電 origin/laptop（族群主表與抽屜 H、族群劃分 K、工作流 J1）＋桌電 Windows 修正（c645cdc2）
+
+### 🔴 數據問題（需立刻修）
+- 無。
+
+### 🔴 程式問題（需立刻修）
+- 問題：SessionStart 自動顯示開工狀態在 Windows 上是亂碼，等於沒有作用。
+  位置：`.claude/settings.json` 的 hook ＋ `scripts/dev_flow.py` main()（第 627～629 行只設 `errors="replace"`，沒設 encoding）
+  重現方式：
+  - 在 debug worktree 以 `claude -p ... --output-format stream-json --verbose` 開一個新對話，hook 有執行（exit 0，約 1.6 秒，10 秒逾時內）。
+  - 但 hook_response 的 stdout 是「�ثe���� debug�A�u�@�ϰ��b…」。原因：stdout 是 pipe 不是主控台，Python 用 cp950 輸出；`xxd` 看到 `a5d8 ab65`（「目前」的 cp950），Claude Code 以 UTF-8 解讀。
+  - 主控台手動跑 status 正常，所以 Codex 手動跑不受影響；壞的只有 Claude Code 自動帶入這條路。
+  建議：dev_flow main() 改 `stream.reconfigure(encoding="utf-8", errors="replace")`，或 hook 指令前加 `PYTHONIOENCODING=utf-8`／`python -X utf8`。修完用同樣方式開新對話，確認 hook_response 是可讀中文。
+
+### 🟡 建議改善
+1. **交接裡的真資料重產用了 master 的舊分類表，不代表 K 上線後的樣子。**
+   - Developer 暫存 render 的 `data/stock_universe.csv`、`sector_overrides.csv` 是 robocopy 從 master 蓋過去的（`git status` 顯示 M）。跟 dev 版差 310／158 行，就是 K 的 155 檔校正。
+   - 所以交接摘錄的「47 族群、資安 7/9 檔、生物辨識 2 檔」都是 K 之前的分類。
+   - 我改用 dev 的三份分類表加 12:05 master data 複本重產：53 族群，沒有生物辨識。資安 10 檔，排名、數值見下方 ✅。
+   - 「特別注意」第 2 點的答案：生物辨識那 2 檔是 5203 訊連、6910 德鴻，K 名單（`2026-12-23-sector-reclassify-list.csv`）都改成「軟體」，dev 分類表已經 0 檔。首頁出現「生物辨識 2 檔」只是用了舊表，符合 K 規格的預期。
+   - master 本來就追蹤 universe／overrides 兩檔、工作區乾淨，publish merge dev 會一起更新，不會擋；`sector_secondary.csv` 是新增檔，master 沒有同名未追蹤檔，也不會撞。
+   - 以後重產驗分類類改動，複製 master data 時請排除這三份表（或複製後 `git checkout -- data/`）。
+2. `publish --rebuild` 沒演練：會觸發真的 TW-Sector-DailyClose 排程，隔離 repo 也擋不住。程式碼跟上次驗過的版本相同。
+3. 加權指數 −3.61%（Developer 說線上舊版也一樣、另外查）這次沒驗。
+
+### ✅ 驗證通過
+- **全套 pytest**：1798 passed, 1 skipped（與交接一致）。
+- **dev_flow status（真工作區）**：主控台與 Git Bash 都能跑，`git worktree list` 沒用 `-z`，git 2.35.1 正常；debug 分支顯示「最後交接 c645cdc22」與最新報告摘要、遠端狀態。
+- **dev_flow 隔離演練**：
+  - 環境：scratchpad `fr2/`，本機 bare `origin.git`、master／dev／debug 三個 worktree、`core.hooksPath githooks`、autocrlf=true、另一個 clone 當排程。
+  - start：沒給檔名被擋；在 debug 執行被擋；dev 正常同步 master。
+  - handoff：以下情況都被擋：`../evil.py`、目錄、帶 bug-reports.md、交接沒有「實際產出」、已有其他 staged 檔、debug-tasks.md 插在最上面。正常交接會 commit（trailer 正確），debug 自動快轉，並印出 SendMessage 文字。
+  - receive：debug 夾帶程式檔被擋（「含非追加報告變更」）、debug 有未 commit 變更被擋；正常報告會 FF 合回 dev、debug 同步，並印報告摘要。
+  - publish：排程在 origin 先推一筆 docs → 正常 merge origin/master＋dev 後 push，`origin/master..master` 為空；master 有 staged 檔被擋；master 有未 commit 改動 → 回報「不是衝突」；真衝突 → 「衝突，已 abort」，沒留 MERGE_HEAD。
+  - 全程只 push 到暫存 bare repo，沒碰真的 origin；`--rebuild` 沒跑。
+- **git_guard（隔離 repo 實際 commit／push）**：
+  - 三份分類表單獨 commit 可過。
+  - `data/screener.db`、`data/other.csv`、`.env`、`.env.local` 被擋，`.env.example` 放行。
+  - master 資料夾 commit `scripts/` 被擋。
+  - bug-reports.md 改舊內容被擋。
+  - push dev、push debug、`debug:refs/heads/tmpx` 都被 pre-push 擋（`debug:master` 先被 non-fast-forward 擋下，git_guard 單元測試另有涵蓋）。
+- **e0a7d891 只放寬今天**：用假日曆直接測 `confirmed_tail`：
+  - 今天有報價、日曆沒今天、`end_open=True` → 22。
+  - `end_open=None`（舊行為）→ 0。
+  - `end_open=False`（假日表判休市，例如颱風假）→ 0，不採用。
+  - 中間 12/22 未知 → 只到 2，照樣停。
+  - 今天沒報價的情況跟舊行為一樣是 0，不是這次造成的。
+  - `_quote_day_open` 只在報價日＝今天時給值，用 `config.is_trading_day`（日曆→週末→假日表）。
+  - 我的重產沒有「交易日曆未確認」警告，3～21 日與排名都有值。
+- **桌電真資料重產**（dev c645cdc2 git archive＋dev 分類表＋12:05 master data 複本，排程鎖釋放後才複製；`main.py --realtime --no-push`，Telegram 變數清空、沒有 .env）：
+  - summary `success`、warnings []、即時 1017/1041。
+  - **族群主表 53 列逐格比對**：我用 DB 獨立重算（等權 change_pct 逐日連乘），名次、檔數、3／5／21 日、名次變化、上漲家數 53 族群 0 差異。
+    - 名次變化的比較日 12/17（往前第 6 個交易日），例如 AI晶片 #20→#10 ▲10、雲端/系統整合 #3→#6 ▼3。
+    - 「今日」有 3 族群差 0.01：成分股平均剛好是 −0.085 這種半分位，浮點捨入方向不同，不是錯。
+  - **量能 3／5／7 日**：獨立重算 12/04～12/23（盤中不含今天，同一批完整成員的成交值），所有族群 0 差異；頁面寫「漲幅 12/24・量能算到 12/23」。
+  - **搜尋與個股頁**（`stock_chips_data.publish(force=True)` 產 `docs/stocks/`）：
+    - `_sectors.json` 53 族群，成員和分類表逐筆一致（差集 0）。
+    - 1416 個個股 JSON 的 sector 都等於主族群。
+    - 分類表 hash 已納入 key，同日換群也會重產。
+  - **副族群**：正式 `sector_secondary.csv` 目前只有表頭，所以在暫存複本加一列「5203→雲端/系統整合」重產，用 headless Chrome 實測：
+    - 搜尋「雲端」：族群＋7747 昕奇雲端＋「5203 訊連（副族群：雲端/系統整合）」；搜「5203」「訊連」也都有附註。
+    - 個股頁 5203：「主族群 軟體 →」「副族群 雲端/系統整合 →」，連到 `index.html#meta=雲端%2F系統整合`。
+    - 雲端抽屜底部：「相關股票・主族群與今日漲跌・不計入本族群漲幅」列出 5203 訊連（軟體 −9.60%）。抽屜與主表仍是 42 檔、#6 ▼3，沒有被算進統計。
+    - 頁面沒有 JS 錯誤。
+
+### 結論
+- [x] 需要修改後再確認：🔴 SessionStart 輸出編碼（修完開新對話看 hook 輸出是否為可讀中文即可）。
+- 族群主表／量能／搜尋／個股頁／K 分類、dev_flow 與 git_guard 在 Windows 上都通過；🟡1 只是交接的實際產出用錯分類表，程式與發佈路徑沒問題。

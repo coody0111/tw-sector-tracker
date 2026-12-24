@@ -10294,3 +10294,27 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 重新跑原三份獨立腳本及本次 J1 測試，確認原誤放行案例在 hooks 開關下均 exit 非零、逐一列出交接與異常報告編號及原因、遠端不動。驗一筆提交多份、欄位順序、標題前範例、各類重複欄位、合併帶入、只補部分及全部補齊、舊報告不重判、範本與桌電原測試。
 - [ ] 僅使用隔離 HOME、暫存 Git worktree、本機 bare 遠端、假 Codex 與虛構收件人。真實工作區 dev_flow 只可用 status --offline。不得真推送、啟動正式流程或改角色設定。
 - [ ] 報告依 CLAUDE-debugger.md 筆電固定格式一份一提交，若涵蓋三輪，請在同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289 和本次交接提交的完整 SHA，實際結果依獨立驗證填寫。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 Q96 原文計數與四筆交接合驗
+
+### 改了什麼
+- 基線 4a6b527ba（第三輪報告，bug-reports.md:12270）。修正 9c87d65d9 僅含 scripts/dev_flow.py、tests/test_workflow_j1.py、CLAUDE-debugger.md 以及規劃方更新的 docs/design/specs/2026-12-23-workflow-v2.md §9 第 6 點。未覆蓋 Debugger 本地角色。
+- 刪除 _PREFIX 與去前綴處理。每筆報告提交的新增原文直接計數標題、涵蓋欄、結論欄三個固定字串，任何位置各只能出現一次。次數有誤時另列所在行數。同一行出現兩次、HTML 屬性帶大於號、行中引用或範例都會擋住。保留前三個非空行頂格與順序檢查，欄位擠在不足三行時列出原因。範本提醒正文使用欄位簡稱。
+- **驗收範圍依 Q96（Cody 選 A）**。只驗團隊 Debugger 正常可能寫出的報告，含忘了格式、重複、引用舊報告、貼範例。刻意用編碼或隱藏字元規避檢查不在範圍，不列阻擋缺陷。
+
+### 實際產出
+- 證據 /private/tmp/j1-q96-20261224.7kZpBncP/。baseline.log 兩個獨立檔的屬性與三欄原例修前 5 failed、2 passed。修後原封跑 test_fixed.py、test_html_fields.py 全部 8 passed（fixed.log），共 16 次應攔截的 ship 都 exit 1 且假遠端 SHA 不變。舊三份獨立腳本 prior.log 26 passed，27 次應擋的假遠端檢查無前進。新增八個回歸先紅後綠，加範本對照 9 passed。只用本機假遠端和假 Codex，以下為 fixed.log 與另建四筆交接演練 four.log 摘錄。
+
+    最後交接 0fada05a6：結論不明，報告 074173a1b 需要修改：報告標題應恰好出現一次，實得 2 行、共 2 次
+    最後交接 0fada05a6：結論不明，報告 4587c0c98 需要修改：涵蓋欄應恰好出現一次，實得 2 行、共 2 次
+    最後交接 0fada05a6：結論不明，報告 d3f78d2ed 需要修改：結論欄應恰好出現一次，實得 2 行、共 2 次
+    4/4 blocked, remote unchanged 76b2c144b
+    3/4 still blocked after partial review
+    4/4 covered, fake remote matches
+
+- 全套 pytest，基線 4a6b527ba 加本次四檔的乾淨副本 cleanfull.log 1793 passed、1 skipped、5 warnings，四檔與提交逐檔 cmp 一致。同時有其他任務在改檔，工作區 full.log 1794 passed、1 failed、1 skipped，唯一失敗 test_read_text_always_names_encoding 掃到被 Git 忽略的 logs/reviewer/checklayout.py、browser.py、verify.py 第 17 行。未改動這些檔案，其他任務的變更未納入本提交。Windows 專用探活未驗。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 依 Q96 重跑原 test_fixed、test_html_fields、前輪誤放行與 J1 工作流回歸。核對 hooks 開關、三個字串任一位置與同一行重複、前三非空行、部分複驗與全數解除。應擋時核對非零、識別報告與交接、假遠端 SHA 不變。
+- [ ] 本次合驗四筆，依新版 CLAUDE-debugger.md 一份一提交。涵蓋欄同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6 和本交接單的完整 SHA。正文請用標題、涵蓋欄、結論欄簡稱，切勿貼原格式範例。結論依驗證結果填寫。
+- [ ] 真實 repo 的 dev_flow 限 status --offline。其他以隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人驗證，不真推送、不執行正式流程。只追加並提交 bug-reports.md，停止 Git 後回覆。L1 等規劃通知。

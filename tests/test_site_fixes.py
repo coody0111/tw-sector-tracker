@@ -37,7 +37,7 @@ def test_meta_expands_inside_each_panel(tmp_path, mode):
 def test_patterns_meta_filter_covers_both_bodies_and_labels_global_totals(tmp_path):
     rows = [ROW, dict(ROW, stock_id="8076", exchange="TPEx")]
     soup = pattern_page(tmp_path, rows)
-    assert "全市場" in soup.select_one(".ui-page-summary").text
+    assert "網站股票池" in soup.select_one(".ui-page-summary").text
     for panel in ("tab-overview", "tab-meta"):
         body = soup.find(id=panel).find(id=re.compile("^mh-"))
         assert [r["data-exchange"] for r in body.select("tbody tr")] == ["TWSE", "TPEx"]
@@ -178,8 +178,10 @@ def test_mobile_sticky_stock_identity_in_live_and_refreshed_styles(tmp_path):
 
 def test_pattern_scores_and_fixed_assumptions(tmp_path):
     page = pattern_page(tmp_path, [ROW, dict(ROW, stock_id='2345', score=1, composite_score=55)])
-    assert {"綜合分 51", "綜合分 55"} <= {v.get_text() for v in page.select(".pattern-score")}
-    for s in ["綜合分 ≥ 55 或形態分 ≥ 2", "固定盈虧假設試算", "2026H1", "未分級"]:
+    assert len(page.select("#tab-screener .pattern-card")) == 2
+    assert not page.select(".pattern-score")
+    assert not any(w in page.get_text() for w in ("綜合分", "R:", "進場", "停損", "目標", "2R"))
+    for s in ["沒有證據", "還沒回測", "2026H1", "未分級"]:
         assert s in page.get_text()
 
 

@@ -852,3 +852,27 @@ def test_print_accumulation_calibration_breaks_down_by_regime():
     out = buf.getvalue()
     assert "60-100分/多頭" in out
     assert "60-100分/空頭" in out
+
+
+def test_wall_is_separate_from_scan_and_signal_tracking(tmp_path, monkeypatch):
+    import shutil
+    import screener.patterns as patterns
+    pool = tmp_path / 'pool.csv'
+    pool.write_text("stock_id,stock_name,meta_sector,exchange\n9999,甲,電子,TWSE\n8888,乙,航運,TWSE\n",encoding="utf-8")
+    monkeypatch.setattr(patterns, "_UNIVERSE_PATH", str(pool))
+    a, b = tmp_path / "plain.db", tmp_path / "wall.db"
+    _seed_scan_and_track_db(a)
+    with duckdb.connect(str(a)) as con:
+        con.execute("INSERT INTO daily_prices SELECT '7777',date,open,high,low,close,volume,change_pct FROM daily_prices")
+        con.execute("INSERT INTO pattern_signals SELECT '7777',* EXCLUDE(stock_id) FROM pattern_signals")
+    shutil.copyfile(a,b)
+    wall = {}
+    before = scan_and_track("2026-07-03",str(a))
+    after = scan_and_track("2026-07-03",str(b),wall=wall)
+    assert before == after and len(after) == 2
+    with duckdb.connect(str(a),read_only=True) as left, duckdb.connect(str(b),read_only=True) as right:
+        sql = "SELECT * FROM pattern_signals ORDER BY stock_id"
+        assert left.execute(sql).fetchall() == right.execute(sql).fetchall()
+    assert wall["ids"] == {"9999"} and wall["lagging"] == 1
+    assert wall["stocks"]["9999"]["inst_streak_foreign"] is None
+    assert wall["stocks"]["9999"]["vol_ratio"] is None

@@ -8,6 +8,109 @@
 """
 from export.macd_js import MACD_JS
 
+CHART_STYLE_JS = """
+const MA_COLORS = {5:'#a5cabc',10:'#5f9fe0',20:'#ce9ddf',60:'#9f94ef'};
+const VOLUME_BLUE = '#4a87c6';
+function stockUp(open, close, previous) {
+  return open === close ? close >= (previous ?? open) : close > open;
+}
+function weekDistance(week) {
+  const n = week?.distance;
+  return Number.isFinite(n) ? (n > 0 ? '+' : '') + n.toFixed(2) + '%' : '—';
+}
+// 小格、個股大圖和時間表共用。輪次與同日順序沿用產生器，不重算訊號。
+function kellMarks(k) {
+  const names={
+    '反轉延伸':['跌太深','收盤比 10 日 EMA 低至少 10%。'],
+    '楔形突破':['站回均線','跌太深後 30 個交易日內，收盤首次同時站上 10 日和 20 日 EMA。'],
+    'EMA 回抽站回':['拉回再站穩','站回後 30 個交易日內，股價首次回到較高均線的上方 1% 以內或更低，收盤仍守住 20 日 EMA。'],
+    '底部突破':['整理後突破','前 10 個交易日都收在 20 日 EMA 上方，高低價差在 8% 內，當天收盤突破這段期間的最高價。'],
+    '衰竭延伸':['漲太遠','收盤比 10 日 EMA 高至少 10%。'],
+    '楔形回落':['跌破均線','漲太遠後 30 個交易日內，收盤首次同時跌破 10 日和 20 日 EMA。']
+  };
+  const recent=[], extra=[];
+  for (const [day,label] of k?.stages||[]) {
+    const base=label.startsWith('底部突破 ');
+    const key=base?'底部突破':label;
+    if (!Object.hasOwn(names,key)) continue;
+    const [plain,note]=names[key];
+    const count=base?' 第 '+label.slice(5)+' 次':'';
+    const text=plain+count+'（'+key+'）';
+    const above=key==='衰竭延伸'||key==='楔形回落';
+    (day>=k.cycle?recent:extra).push({day,text,plain,note,above});
+  }
+  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,above:true});
+  extra.sort((a,b)=>a.day.localeCompare(b.day));
+  return {recent,extra};
+}
+// 圖表以左端第一個像素畫出區間首棒，座標可能落在 -0.5 到 0 之間。
+function chartMarkX(x,width) {
+  if(x==null || x<-.5 || x>width+.5) return null;
+  return Math.min(width,Math.max(0,x));
+}
+// 相鄰的標記優先錯開高度。每排先從右邊預留寬度，再由左往右排，保留原始 K 棒座標。
+const LABEL_STEP=19;
+function layoutChartLabels(labels,width) {
+  const counts={top:0,bottom:0};
+  for(const above of [true,false]){
+    const items=labels.filter(p=>p.above===above).sort((a,b)=>a.x-b.x);
+    // 先估排數再分散同一日期附近的文字，避免大批標記擠到同一側。
+    for(const p of items) p.w=p.text.length*12+10;
+    const total=items.reduce((n,p)=>n+p.w,0);
+    const lanes=Math.ceil(total/Math.max(width-32,1));
+    const rows=[];
+    for(const p of items){
+      const available=rows.filter(r=>r.used+p.w<=width).sort((a,b)=>a.used-b.used);
+      let row=available[0];
+      const crowded=row && p.x-row.last.x<(p.w+row.last.w)/2;
+      if(!row || rows.length<lanes || (crowded && rows.length<2)){
+        row={items:[],used:0};
+        rows.push(row);
+      }
+      row.items.push(p);
+      row.used+=p.w;
+      row.last=p;
+    }
+    counts[above?'top':'bottom']=rows.length;
+    rows.forEach(({items},lane)=>{
+      let right=width;
+      for(let i=items.length-1;i>=0;i--){
+        const p=items[i];
+        p.tx=Math.min(p.x,right-p.w/2);
+        right=p.tx-p.w/2;
+      }
+      let left=0;
+      for(const p of items){
+        p.lane=lane;
+        p.tx=Math.max(p.tx,left+p.w/2);
+        left=p.tx+p.w/2;
+      }
+    });
+  }
+  return counts;
+}
+function chartLabels(svg,labels,bottom) {
+  const node = (name, attrs) => {
+    const el=document.createElementNS(svg.namespaceURI,name);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    svg.append(el);
+    return el;
+  };
+  // 引線先畫，文字用底色描邊，避免遠排引線穿過近排文字。
+  for(const p of labels){
+    p.ty=p.above?14+p.lane*LABEL_STEP:bottom-p.lane*LABEL_STEP;
+    if(p.line) node('path',{d:`M${p.tx} ${p.ty+(p.above?4:-12)}L${p.x} ${p.y}`,
+      stroke:p.focus?'#63cde4':'currentColor',opacity:p.focus?1:.62,'stroke-dasharray':'2 3'});
+  }
+  for(const p of labels){
+    const text=node('text',{x:p.tx,y:p.ty,'text-anchor':'middle',fill:p.focus?'#63cde4':'currentColor',
+      'font-size':12,'font-weight':p.focus?700:500,'paint-order':'stroke',stroke:'var(--ui-surface-2)',
+      'stroke-width':3,'stroke-linejoin':'round'});
+    text.textContent=p.text;
+  }
+}
+"""
+
 STOCK_CHART_CSS = """
 .tv-chart-shell{min-width:0;position:relative;margin:14px 0 12px;padding:10px 10px 6px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2)}
 .tv-chart-controls{display:grid;gap:8px;margin-bottom:8px}
@@ -39,6 +142,7 @@ STOCK_CHART_CSS = """
 .tv-macd-error{flex-basis:100%;margin:0;color:var(--ink,var(--ui-text))}
 .tv-chart-ranges button:not(:disabled):hover{border-color:var(--ui-muted)}
 .tv-chart-caption{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-top:6px;font-size:.8rem;color:var(--ui-ink-2)}
+.tv-chart-caption [data-chart=volume]{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tv-chart-caption output{display:block;color:var(--ui-text);font-variant-numeric:tabular-nums;text-wrap:balance}
 .tv-chart-caption output:empty,.tv-chart-history-status:empty{display:none}
 @media(max-width:820px){.tv-chart{height:400px}.tv-chart-macd-legend{font-size:.66rem;max-width:calc(100% - 64px)}}
@@ -52,6 +156,7 @@ STOCK_CHART_JS = r"""
 const LIGHTWEIGHT_CHARTS_SRC = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.0/dist/lightweight-charts.standalone.production.js';
 let _lightweightChartsPromise = null;
 let _stockChart = null;
+let _weekChart = null;
 let _stockChartResizeObserver = null;
 
 function ensureLightweightCharts() {
@@ -76,6 +181,11 @@ function ensureLightweightCharts() {
 }
 
 function destroyStockChart() {
+  if (_weekChart) {
+    _weekChart.observer?.disconnect();
+    _weekChart.chart.remove();
+    _weekChart = null;
+  }
   if (_stockChartResizeObserver) {
     _stockChartResizeObserver.disconnect();
     _stockChartResizeObserver = null;
@@ -162,6 +272,7 @@ function stockKChartHTML(name, {ids = true} = {}) {
     <p${id('stockChartHistoryStatus')} data-chart="history" class="tv-chart-history-status" role="status">正在讀取較長日 K…</p>
     <div class="tv-chart-caption">
       <span${id('stockChartPeriodStatus')} data-chart="period" role="status"></span>
+      <span${id('stockChartVolume')} data-chart="volume"></span>
       <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       <output${id('stockChartEvent')} data-chart="event"></output>
     </div>
@@ -179,13 +290,14 @@ const MACD_PARAMS_EVENT = 'tw-macd-params';
 
 // keep(chart, observer)：一頁好幾張圖時由呼叫端收；沒給就是單張圖頁面，記在 _stockChart（destroyStockChart 收）
 // market：'emerging'＝興櫃，畫成交均價線＋高低區間（沒有開盤、收盤價，spec 2026-12-18-emerging-stocks.md §4）
-async function renderStockKChart(root, {s = {}, payload, keep, market = '', failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
+async function renderStockKChart(root, {s = {}, payload, keep, paired = false, weekly = false, initialMonths = 9, market = '', failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
   const emerging = market === 'emerging';
   const pick = (id, key) => root.querySelector('#' + id) || root.querySelector('[data-chart="' + key + '"]');
   const container = pick('stockTvChart', 'plot');
   const status = pick('stockTvChartStatus', 'status');
   const historyStatus = pick('stockChartHistoryStatus', 'history');
   const periodStatus = pick('stockChartPeriodStatus', 'period');
+  const volumeNote = pick('stockChartVolume', 'volume');
   const eventText = pick('stockChartEvent', 'event');
   const ranges = pick('stockChartRanges', 'ranges');
   const macdLegend = pick('stockMacdLegend', 'legend');
@@ -214,7 +326,8 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
         horzLines: {color: color('--ui-border')},
       },
       rightPriceScale: {borderColor: color('--ui-line')},
-      timeScale: {borderColor: color('--ui-line'), timeVisible: false},
+      timeScale: {borderColor: color('--ui-line'), timeVisible: false,
+        lockVisibleTimeRangeOnResize: paired && !weekly},
       crosshair: {mode: LightweightCharts.CrosshairMode.Normal},
     });
     const candles = emerging
@@ -237,13 +350,18 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
     });
 
     const volumes = chart.addSeries(LightweightCharts.HistogramSeries, {
-      priceFormat: {type: 'volume'}, priceScaleId: '',
+      // 疊在價格窗的量柱不能借用右側價格刻度。最新一根的量改列在圖下。
+      priceFormat: {type: 'volume'}, priceScaleId: '', lastValueVisible: false, priceLineVisible: false,
     });
     volumes.priceScale().applyOptions({scaleMargins: {top: 0.78, bottom: 0}});
-    const volumeColor = color('--ui-ink-2');
+    const volumeColor = VOLUME_BLUE;
     const upColor = color('--ui-up');
     // MACD 子圖（pane 1）：只畫線跟數字，不標交叉（spec 2026-12-16-macd.md）
     const lineOpts = {lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false};
+    const emaLines = paired ? [10,20].map(n=>chart.addSeries(LightweightCharts.LineSeries, {
+      ...lineOpts, color: MA_COLORS[n], lineWidth: 2
+    })) : [];
+    let kell = null, marks = null;
     const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {
       priceLineVisible: false, lastValueVisible: false, priceFormat: {type: 'price', precision: 2, minMove: 0.01},
     }, 1);
@@ -279,10 +397,120 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
     }
     const markers = LightweightCharts.createSeriesMarkers(candles, []);
     const events = new Map();
+    let focusedRow = null, selectionNote = null, revealCount = 0;
+    const visibleDays=()=>data.day.slice(-Math.max(STOCK_CHART_SESSIONS[selected],revealCount));
+    function selectRow(row) {
+      focusedRow?.setAttribute('aria-pressed','false');
+      focusedRow=row;
+      revealCount=0;
+      row?.setAttribute('aria-pressed','true');
+      if (selectionNote) selectionNote.textContent=row
+        ? '標亮 '+row.dataset.kellDay+' · '+row.dataset.kellName : '';
+    }
+    let redrawMarks = null;
+    if (paired && !weekly) {
+      const overlay = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      overlay.style.cssText='position:absolute;inset:0;z-index:1;pointer-events:none;width:100%;height:100%;color:var(--ui-text)';
+      overlay.setAttribute('aria-hidden','true');
+      container.after(overlay);
+      let frame, lastLayout;
+      const baseHeight=container.clientHeight;
+      const scale=chart.timeScale();
+      // 密集時增加價格窗高度，讓標籤留在 K 棒上下的空白區，不擠入成交量。
+      function reserveLabelSpace(rows) {
+        const extra=Math.max(0,rows.top+rows.bottom-5)*26;
+        const height=baseHeight+extra;
+        if(container.clientHeight!==height){
+          container.style.height=height+'px';
+          chart.resize(container.clientWidth,height,true);
+          macdPane?.setHeight(narrow?90:110);
+          // 圖表在下一幀才套用新高度，不能用舊窗高來算新排數的留白。
+          redrawMarks();
+          return false;
+        }
+        const pane=chart.panes()[0].getHeight();
+        const layout=[rows.top,rows.bottom,pane].join(',');
+        if(layout===lastLayout) return true;
+        lastLayout=layout;
+        placeMacdLegend();
+        const top=Math.max(.12,(rows.top*LABEL_STEP+10)/pane);
+        const bottom=Math.max(.32,.22+(rows.bottom*LABEL_STEP+10)/pane);
+        if(top+bottom<1) candles.priceScale().applyOptions({scaleMargins:{top,bottom}});
+        redrawMarks();
+        return false;
+      }
+      const panel=root.closest('.skv-pair');
+      selectionNote=document.createElement('p');
+      selectionNote.className='skv-selection';
+      selectionNote.setAttribute('role','status');
+      container.parentElement.before(selectionNote);
+      const toggle=panel.querySelector('[data-kell-all]');
+      const extraList=panel.querySelector('[data-kell-extra]');
+      toggle.addEventListener('change',()=>{
+        extraList.hidden=!toggle.checked;
+        if (!toggle.checked && focusedRow && extraList.contains(focusedRow)) selectRow(null);
+        if (period!=='day') {period='day';showRange();}
+        else redrawMarks();
+      });
+      panel.querySelector('.skv-timeline').addEventListener('click',e=>{
+        const row=e.target.closest('[data-kell-day]');
+        if (!row) return;
+        const i=data.day.findIndex(b=>b.time===row.dataset.kellDay);
+        if (i<0) return;
+        selectRow(row);
+        period='day';
+        const span=data.day.length-i;
+        revealCount=span;
+        if (span>STOCK_CHART_SESSIONS[selected])
+          selected=[6,9,12].find(m=>STOCK_CHART_SESSIONS[m]>=span)||12;
+        showRange();
+        container.scrollIntoView({block:'center',behavior:'instant'});
+      });
+      redrawMarks=()=>{
+        cancelAnimationFrame(frame);
+        frame=requestAnimationFrame(()=>{
+          overlay.replaceChildren();
+          if (!container.isConnected || !kell) return;
+          if (period!=='day') {reserveLabelSpace({top:0,bottom:0});return;}
+          const width=scale.width();
+          if(!width) return;
+          const {recent,extra}=marks;
+          const labels=[];
+          const bars=new Map(visibleDays().map(b=>[b.time,b]));
+          for(const mark of toggle.checked ? recent.concat(extra) : recent) {
+            const bar=bars.get(mark.day);
+            if (!bar) continue;
+            const x=chartMarkX(scale.timeToCoordinate(bar.time),width);
+            if(x==null) continue;
+            const above=mark.above && !events.has(bar.time);
+            const focus=mark.day===focusedRow?.dataset.kellDay && mark.plain===focusedRow.dataset.kellName;
+            labels.push({text:mark.plain,x,bar,above,line:true,focus});
+          }
+          if(!reserveLabelSpace(layoutChartLabels(labels,width))) return;
+          for(const label of labels){
+            const {bar,x,focus}=label;
+            const high=candles.priceToCoordinate(bar.high),low=candles.priceToCoordinate(bar.low);
+            if(high==null || low==null) continue;
+            label.y=label.above?high:low;
+            if(focus) {
+              const rect=document.createElementNS(overlay.namespaceURI,'rect');
+              const w=Math.max(9,scale.options().barSpacing+4);
+              for (const [key,v] of Object.entries({x:x-w/2,y:high-5,width:w,height:low-high+10,
+                rx:3,stroke:'#63cde4','stroke-width':2,fill:'#63cde4','fill-opacity':.18,'data-day':bar.time}))
+                rect.setAttribute(key,v);
+              overlay.append(rect);
+            }
+          }
+          chartLabels(overlay,labels.filter(p=>p.y!=null),chart.panes()[0].getHeight()*.78-5);
+        });
+      };
+      scale.subscribeVisibleLogicalRangeChange(redrawMarks);
+      candles.priceScale().applyOptions({scaleMargins:{top:.12,bottom:.32}});
+    }
     const data = {day:mergeStockChartPoints(s, []), wk:[], mo:[]};
     // 週／月 K 只顯示 1 年，前幾年的還原收盤只給 MACD 暖機（12-18 Debugger 🔴、Cody 選多帶資料）
     const warm = {day:[], wk:[], mo:[]};
-    let period = 'day';
+    let period = weekly ? 'wk' : 'day';
     let selected = 3;
     let userSelected = false;
     let adjMissing = false;
@@ -317,26 +545,31 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
 
     function showRange() {
       const daily = period === 'day';
-      const visible = daily ? data.day.slice(-STOCK_CHART_SESSIONS[selected]) : data[period];
+      const visible = daily ? visibleDays() : data[period];
       ranges.hidden = !daily;
       periods.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chartPeriod === period)));
       buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.chartMonths) === selected)));
       const missing = adjMissing ? '還原資料缺，週／月 K 為原始價' : '';
-      const tail = `1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
+      const tail = paired && period==='wk' && kell?.partial===false ? '1 年' : `1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
       periodStatus.textContent = emerging
         ? `成交均價（興櫃沒有開盤、收盤價）· 原始價${daily ? '' : ' · ' + tail}`
         : daily ? ['日 K 原始價', missing].filter(Boolean).join(' · ') : `${missing || '還原價'} · ${tail}`;
       eventText.textContent = '';
       markers.setMarkers([]);
-      candles.setData(visible.map(({time, open, high, low, close}) => ({
-        time, open, high, low, close, ...(!emerging && close === open ? {color: upColor, wickColor: upColor} : {})
+      const history = data[period];
+      const offset = history.length-visible.length;
+      candles.setData(visible.map(({time, open, high, low, close}, i) => {
+        const tone = stockUp(open,close,history[offset+i-1]?.close) ? upColor : color('--ui-down');
+        return {time, open, high, low, close, ...(!emerging && close===open ? {color:tone,wickColor:tone} : {})};
+      }));
+      const pairs = daily ? kell?.ema : period==='wk' ? kell?.week?.ema : null;
+      emaLines.forEach((line,j)=>line.setData(visible.map(({time},i)=>{
+        const value = pairs?.[offset+i]?.[j];
+        return Number.isFinite(value) ? {time,value} : {time};
       })));
       if (avgLine) avgLine.setData(visible.map(({time, close}) => ({time, value: close})));
-      volumes.setData(visible.map(point => ({
-        time: point.time,
-        value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
-        color: volumeColor,
-      })));
+      volumes.setData(visible.map(({time,volume}) => Number.isFinite(volume)
+        ? {time, value:volume, color:volumeColor} : {time}));
       // MACD 用暖機收盤＋這個週期的全部資料算、再切顯示區間；算不出來的暖機段留空不畫
       // 柱子顏色要看前一根，所以用全部資料算好顏色再切（區間第一根也看得到前一根）
       const full = data[period];
@@ -355,16 +588,20 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       if (macdLegend) macdLegend.textContent = macdText(lastMacd);
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(placeMacdLegend);
       const last = visible[visible.length - 1];
+      if (volumeNote) volumeNote.textContent = '最新量 ' + (Number.isFinite(last?.volume)
+        ? last.volume.toLocaleString('zh-TW') + (emerging ? ' 股' : ' 張') : '—');
       priceGuide.applyOptions({price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last});
       if (visible.length) chart.timeScale().fitContent();
       status.hidden = visible.length > 0;
       if (daily) {
         markedBars = visible.filter(p => events.has(p.time));
-        markers.setMarkers(markedBars.map(p => ({
+        const points = markedBars.map(p => ({
           id:p.time, time:p.time, position:'aboveBar', shape:'circle', size:0,
           color:color('--ui-text'), text:events.get(p.time)[1],
-        })));
+        }));
+        markers.setMarkers(points);
       }
+      redrawMarks?.();
     }
 
     buttons.forEach(button => {
@@ -372,6 +609,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       button.addEventListener('click', () => {
         if (button.disabled) return;
         userSelected = true;
+        selectRow(null);
         selected = Number(button.dataset.chartMonths);
         showRange();
       });
@@ -380,6 +618,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       button.disabled = button.dataset.chartPeriod !== 'day';
       button.addEventListener('click', () => {
         if (button.disabled) return;
+        selectRow(null);
         period = button.dataset.chartPeriod;
         showRange();
       });
@@ -430,6 +669,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       observer = new ResizeObserver(entries => {
         const width = Math.floor(entries[0].contentRect.width);
         if (width > 0) chart.applyOptions({width});
+        redrawMarks?.();
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(placeMacdLegend);
       });
       observer.observe(container);
@@ -448,6 +688,10 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       warm.wk = warmCloses(stock.wk_warm);
       warm.mo = warmCloses(stock.mo_warm);
       adjMissing = !!stock.adj_missing;
+      if (paired && stock.kell?.date===history.at(-1)?.time) {
+        kell=stock.kell;
+        if (!weekly) marks=kellMarks(kell);
+      }
       macdReady = true;
       for (const row of stock.events || []) {
         if (Array.isArray(row) && row.length === 6) events.set(row[0], row);
@@ -455,13 +699,14 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       periods.forEach(b => { b.disabled = !data[b.dataset.chartPeriod].length; });
       buttons.forEach(b => { b.disabled = false; });
       historyStatus.textContent = '';
-      if (!userSelected) selected = 9;
+      if (!userSelected) selected = initialMonths;
     } else {
       historyStatus.textContent = stock == null && location.protocol === 'file:'
         ? SC_FILE_HISTORY_ERROR : '長期資料尚未產生';
     }
     showRange();
-    if (!data.day.length) status.textContent = '走勢資料不足';
+    if (weekly && !data.wk.length) status.textContent='週 K 資料不足 —';
+    else if (!data.day.length) status.textContent = '走勢資料不足';
   } catch (error) {
     if (!container.isConnected) return;
     status.hidden = false;
@@ -474,5 +719,5 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
 
 _LOADER_VAR = "let _lightweightChartsPromise = null;" + chr(10)
 # MACD 函式（computeMacd、macdBarColor、參數讀寫）放在載入器變數後面
-STOCK_CHART_JS = STOCK_CHART_JS.replace(_LOADER_VAR, _LOADER_VAR + MACD_JS, 1)
+STOCK_CHART_JS = STOCK_CHART_JS.replace(_LOADER_VAR, _LOADER_VAR + MACD_JS + CHART_STYLE_JS, 1)
 assert MACD_JS in STOCK_CHART_JS

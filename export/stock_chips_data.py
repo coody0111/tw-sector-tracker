@@ -19,13 +19,14 @@ import pandas as pd
 from export.sector_secondary import load_secondary
 from processors.branch_exit import build_payload, find_swing
 from processors.kline_periods import period_bars
+from processors.kell_stages import build as kell_stages
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 4                               # 4：週／月 K 加 MACD 暖機收盤（wk_warm／mo_warm）
+SCHEMA_VERSION = 5  # Kell 全歷史與日週合併判斷
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
@@ -169,20 +170,27 @@ def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4)
     return shown, warm
 
 
-def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
+def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None) -> dict:
     """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
     last = date.fromisoformat(price_day)
     cutoff = date(last.year - 1, last.month, last.day) if (last.month, last.day) != (2, 29) else date(last.year - 1, 2, 28)
     query_from, month1 = _warmup_start(last)
+    # 只輸出股票池。分批讀完整歷史，避免同時持有全市場的多年行情。
+    if stock_ids is not None and len(stock_ids) > 100:
+        out = {}
+        for i in range(0, len(stock_ids), 100):
+            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100]))
+        return out
+    pool_filter = " AND stock_id IN (SELECT unnest(?))" if stock_ids is not None else ""
     rows = con.execute(
         """SELECT stock_id, date, open, high, low, close, volume
            FROM daily_prices
-           WHERE date >= CAST(? AS DATE)
+           WHERE date <= CAST(? AS DATE)
              AND isfinite(open) AND isfinite(high) AND isfinite(low) AND isfinite(close)
-           ORDER BY stock_id, date""",
-        [query_from],
+           """ + pool_filter + " ORDER BY stock_id, date",
+        [last, stock_ids] if stock_ids is not None else [last],
     ).fetchall()
     if not rows:
         return {}
@@ -197,12 +205,17 @@ def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
     for sid, group in groupby(rows, key=lambda row: row[0]):
         days = [row[1:] for row in group]
         end = start + len(days)
-        wk, mo = period_bars(days, factors[start:end])
+        adj = factors[start:end]
+        # 原有週月暖機長度保持不變，日線 Kell 讀更早的日資料。
+        first = next((i for i, row in enumerate(days) if row[0] >= query_from), len(days))
+        wk, mo = period_bars(days[first:], adj[first:])
         mo = [bar for bar in mo if bar[0] >= month1.isoformat()]          # 查詢起點前半個月不完整
         wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()))
         mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1))
         by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days if day >= cutoff],
                          "wk": wk, "mo": mo, "wk_warm": wk_warm, "mo_warm": mo_warm}
+        if events is not None and days[-1][0] == last:
+            by_stock[sid]["kell"] = kell_stages(days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk)
         start = end
     return by_stock
 
@@ -255,7 +268,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         price_day = key["price"][:10] if key["price"] else None
         events = _read_events(raw, price_day)
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
-        ohlcv = _ohlcv_by_stock(con, price_day, events)
+        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist())
         markers = _markers_by_stock(events, price_day)
     finally:
         con.close()
@@ -273,6 +286,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         if sid in secondary:
             payload["secondary"] = secondary[sid]
         payload["v"] = SCHEMA_VERSION
+        payload["holder_day"] = (key.get("shareholder") or "")[:10] or None
         payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
         payload["events"] = markers.get(sid, [])
         if events is None:

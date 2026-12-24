@@ -138,7 +138,31 @@ def _safe_arr(hist: pd.DataFrame, col: str, fallback: np.ndarray) -> np.ndarray:
     return fallback.copy()
 
 
-def detect_double_bottom(df: pd.DataFrame) -> bool:
+def _point(df, offset, price):
+    day = str(df.date.iloc[offset])[:10] if "date" in df else len(df) + offset
+    return [day, float(price)]
+
+
+def _turns(df, seg, pivots, neckline, top=False):
+    n = len(seg)
+    first, last = pivots[0], pivots[-1]
+    extreme = max if top else min
+    level = extreme(seg[i] for i in pivots)
+    reasons = []
+    for part, label in [(seg[first:last], "形態期間"), (seg[last+1:-1], "最後轉折後")]:
+        if len(part) and (extreme(part) > level if top else extreme(part) < level):
+            reasons.append(label + ("收盤高於所標高點" if top else "收盤低於所標低點"))
+    return {"lines": [[_point(df, i-n, seg[i]) for i in pivots],
+                      [_point(df, i-n, price) for i, price in neckline]],
+            "warning": "、".join(reasons)}
+
+
+def _edges(df, n, hs, hi, ls, li):
+    return {"lines": [[_point(df, -n-1, b), _point(df, -1, m*n+b)]
+                      for m, b in [(hs, hi), (ls, li)]], "warning": ""}
+
+
+def detect_double_bottom(df: pd.DataFrame) -> dict | bool:
     """
     雙底：近60日兩個局部低點（差<5%，間距≥10根），中間反彈≥8%（頸線），
     第一低點前有下跌趨勢（前高≥低點×1.15），第二底在最後10根內，
@@ -206,12 +230,13 @@ def detect_double_bottom(df: pd.DataFrame) -> bool:
             stop   = round(actual_low * 0.99, 2)
             target = round(anchor + (anchor - actual_low), 2)
             rr     = round((target - anchor) / (anchor - stop), 2) if anchor > stop else 0.0
-            return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+            drawing = _turns(df, seg, (i1, i2), [(i1, anchor), (seg_n-1, anchor)])
+            return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
     return False
 
 
-def detect_double_top(df: pd.DataFrame) -> bool:
+def detect_double_top(df: pd.DataFrame) -> dict | bool:
     """
     雙頂：近60日兩個局部高點（差<3%），中間拉回≥5%（頸線），
     今日收盤跌破頸線 + 量>20MA×1.2。
@@ -263,7 +288,8 @@ def detect_double_top(df: pd.DataFrame) -> bool:
             stop   = round(anchor * 1.03, 2)
             target = round(anchor - (top_avg - anchor), 2)
             rr     = round((anchor - target) / (stop - anchor), 2) if stop > anchor else 0.0
-            return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+            drawing = _turns(df, seg, (i1, i2), [(i1, anchor), (seg_n-1, anchor)], top=True)
+            return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
     return False
 
@@ -335,7 +361,8 @@ def detect_triangle_up(df: pd.DataFrame) -> dict | bool:
     stop   = round(float(lows[tr[-1]]), 2)
     target = round(anchor + gap0, 2)
     rr     = round((target - anchor) / (anchor - stop), 2) if anchor > stop else 0.0
-    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+    drawing = _edges(df, n, hs, hi, ls, li)
+    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
 
 def detect_ascending_triangle(df: pd.DataFrame) -> dict | bool:
@@ -410,7 +437,8 @@ def detect_ascending_triangle(df: pd.DataFrame) -> dict | bool:
     stop        = round(float(lows[tr[-1]]), 2)
     target      = round(anchor + tri_height, 2)
     rr          = round((target - anchor) / (anchor - stop), 2) if anchor > stop else 0.0
-    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+    drawing = _edges(df, n, hs, hi, ls, li)
+    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
 
 def detect_falling_wedge(df: pd.DataFrame) -> dict | bool:
@@ -483,7 +511,8 @@ def detect_falling_wedge(df: pd.DataFrame) -> dict | bool:
     stop   = round(float(lows[tr[-1]]), 2)
     target = round(anchor + gap0, 2)
     rr     = round((target - anchor) / (anchor - stop), 2) if anchor > stop else 0.0
-    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+    drawing = _edges(df, n, hs, hi, ls, li)
+    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
 
 def detect_triangle_down(df: pd.DataFrame) -> dict | bool:
@@ -549,7 +578,8 @@ def detect_triangle_down(df: pd.DataFrame) -> dict | bool:
     stop      = round(float(highs[pk[-1]]), 2)
     target    = round(anchor - gap0, 2)
     rr        = round((anchor - target) / (stop - anchor), 2) if stop > anchor else 0.0
-    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+    drawing = _edges(df, n, hs, hi, ls, li)
+    return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
 
 def detect_breakout_confirm(df: pd.DataFrame) -> dict | bool:
@@ -819,7 +849,8 @@ def detect_inverse_hs(df: pd.DataFrame) -> dict | None:
                 target     = round(anchor + head_depth, 2)
                 rr_denom   = anchor - stop
                 rr         = round((target - anchor) / rr_denom, 2) if rr_denom > 0 else 0.0
-                return {"anchor": anchor, "stop": stop, "target": target, "rr": rr}
+                drawing = _turns(df, seg, (ls_idx, hd_idx, rs_idx), [(pk1_idx, pk1), (pk2_idx, pk2), (seg_n-1, anchor)])
+                return {"anchor": anchor, "stop": stop, "target": target, "rr": rr, "drawing": drawing}
 
     return False
 
@@ -884,6 +915,9 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
         name_map = {}
 
     if not price_df.empty:
+        # DuckDB nullable 整數的 pd.NA 不能做 bool / float。保留 NaN，不補零。
+        if price_df["volume"].isna().any():
+            price_df["volume"] = price_df["volume"].astype(float)
         # Keep only last 65 rows per stock
         price_df = price_df.groupby("stock_id").tail(65).reset_index(drop=True)
         price_df["date"] = pd.to_datetime(price_df["date"])
@@ -1054,13 +1088,41 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
     return results
 
 
+def _detectors():
+    return {
+        "雙底": detect_double_bottom,
+        "頭肩底": detect_inverse_hs,
+        "收斂三角": detect_triangle_up,
+        "上升三角": detect_ascending_triangle,
+        "下降楔型": detect_falling_wedge,
+        "多頭拐點": detect_breakout_confirm,
+        "VCP突破": detect_vcp,
+        "雙頂": detect_double_top,
+        "三角跌破": detect_triangle_down,
+    }
+
+
+def signal_drawing(prices, pattern, day):
+    """僅用訊號日當時的掃描窗與偵測函式重建舊訊號。"""
+    detector = _detectors().get(pattern)
+    if not detector or pattern in ("多頭拐點", "VCP突破"):
+        return None
+    end = pd.Timestamp(day)
+    hist = prices[prices.date.between(end - pd.Timedelta(days=90), end)].tail(65)
+    if hist.empty or hist.date.iloc[-1] != end:
+        return None
+    info = detector(hist.reset_index(drop=True))
+    return info.get("drawing") if info else None
+
+
 def scan_and_track(
     date_str: str,
     db_path: str = _DB_PATH,
     margin_divergence_data: dict = None,
+    *, wall: dict | None = None,
 ) -> list[dict]:
     """
-    新訊號掃描 + 歷史訊號追蹤。
+    新訊號掃描 + 歷史訊號追蹤。wall 選填，接收顯示資料，不改回傳欄位與追蹤表。
 
     今日觸發的新訊號寫入 pattern_signals；
     歷史 active 訊號依停損/目標/時間更新狀態；
@@ -1093,6 +1155,14 @@ def scan_and_track(
     ctx = _load_chips_context(con, date_str)
     price_df = ctx["price_df"]
 
+    if wall is not None:
+        pool = set(ctx["name_map"])
+        live_ids = set()
+        if not price_df.empty:
+            current = price_df.date.eq(pd.Timestamp(date_str)) & np.isfinite(price_df.close)
+            live_ids = pool.intersection(price_df.loc[current, "stock_id"])
+        wall.update(ids=live_ids, lagging=len(pool - live_ids), stocks={})
+
     if price_df.empty:
         con.close()
         logger.warning("scan_and_track: 無行情資料 (%s)", date_str)
@@ -1109,17 +1179,8 @@ def scan_and_track(
     }
 
     # ── 偵測今日新訊號並寫入 DB ───────────────────────────────────────────
-    _ALL_DETECTORS = [
-        ("雙底",     detect_double_bottom),
-        ("頭肩底",   detect_inverse_hs),
-        ("收斂三角",  detect_triangle_up),
-        ("上升三角",  detect_ascending_triangle),
-        ("下降楔型",  detect_falling_wedge),
-        ("多頭拐點",  detect_breakout_confirm),
-        ("VCP突破",   detect_vcp),
-        ("雙頂",     detect_double_top),
-        ("三角跌破",  detect_triangle_down),
-    ]
+    detectors = _detectors()
+    drawings = {}
     _BEARISH_PATTERNS = {"雙頂", "三角跌破"}
 
     today_close_map: dict[str, tuple] = {}  # sid -> (close, volume)
@@ -1133,9 +1194,11 @@ def scan_and_track(
         today_row = today_rows.iloc[0]
         today_close_map[str(sid)] = (float(today_row["close"]), float(today_row["volume"]))
 
-        for pattern_name, detector in _ALL_DETECTORS:
+        for pattern_name, detector in detectors.items():
             info = detector(grp)
             if info:
+                if wall is not None:
+                    drawings[str(sid), pattern_name, date_str] = info.get("drawing")
                 con.execute("""
                     INSERT INTO pattern_signals
                         (stock_id, pattern, signal_date, anchor, stop, target, rr,
@@ -1198,6 +1261,18 @@ def scan_and_track(
         WHERE status = 'active'
         ORDER BY signal_date DESC, rr DESC
     """).df()
+    if wall is not None:
+        # 只為舊訊號補齊當時的 90 個日曆天。不能用今日的 65 根往回截。
+        older = active_final[active_final.signal_date < target_date]
+        history = {}
+        if not older.empty:
+            prior = con.execute("""
+                SELECT stock_id, date, open, high, low, close, volume FROM daily_prices
+                WHERE stock_id IN (SELECT DISTINCT stock_id FROM pattern_signals WHERE status='active')
+                AND date BETWEEN CAST(? AS DATE) - INTERVAL '90 days' AND ?
+                ORDER BY stock_id, date
+            """, [older.signal_date.min().date(), date_str]).df()
+            history = {key: rows for key, rows in prior.groupby("stock_id")}
     con.close()
 
     if active_final.empty:
@@ -1269,6 +1344,29 @@ def scan_and_track(
         )
 
         info = name_map.get(sid, {})
+
+        if wall is not None and sid in live_ids:
+            signals = []
+            for sig in sigs:
+                day = str(sig["signal_date"])[:10]
+                pattern = sig["pattern"]
+                drawing = drawings.get((sid, pattern, day))
+                if day != date_str and sid in history:
+                    drawing = signal_drawing(history[sid], pattern, day)
+                signals.append(dict(pattern=pattern, date=day, days=int(sig["days_held"]), drawing=drawing))
+
+            def streak(col, value):
+                if stock_inst.empty or col not in stock_inst:
+                    return None
+                last = stock_inst.iloc[-1]
+                return value if str(last.date)[:10] == date_str and pd.notna(last[col]) else None
+
+            valid_volume = len(grp) >= 21 and pd.notna(today.volume) and vol_ma20 > 0 and grp.volume.iloc[-21:-1].notna().all()
+            wall["stocks"][sid] = dict(
+                signals=signals,
+                vol_ratio=vol_ratio if valid_volume else None,
+                inst_streak_foreign=streak("foreign_net", f_streak),
+                inst_streak_trust=streak("trust_net", t_streak))
 
         results.append({
             "stock_id":            sid,

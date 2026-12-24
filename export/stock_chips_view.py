@@ -166,6 +166,41 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
 .skv>*{min-width:0}
 .skv>.tv-chart-shell{margin:0}
+.skv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.skv-pair .tv-chart-shell{margin:4px 0}
+.skv-pair .tv-chart-ranges button{white-space:nowrap}
+@media(max-width:540px){
+  .skv-pair .tv-chart-controls .tv-chart-ranges{gap:4px}
+  .skv-pair .tv-chart-ranges button{padding-inline:4px;flex:1 0 auto}
+  .skv-pair .tv-chart-ranges[data-chart=ranges]{flex:1 0 auto}
+}
+.skv-pair .tv-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.skv-pair .tv-macd-params{margin-left:auto}
+.skv-week .tv-chart-controls .tv-chart-ranges,.skv-day [data-chart-period=wk]{display:none}
+.skv-week .tv-chart-controls:before{content:"週 K · 一年";display:flex;align-items:center;min-height:44px;font-weight:700}
+.skv-kell{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;color:var(--ui-muted);font-size:14px}
+.skv-kell strong{color:var(--ui-text);font-size:17px}
+.skv-selection:empty{display:none}
+.skv-selection{font-size:14px;color:var(--ui-text);border-left:3px solid #63cde4;padding-left:8px;margin:10px 0}
+.skv-now,.skv-timeline{grid-column:1/-1}
+.skv-now,.skv-timeline-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px}
+.skv-now{padding-top:10px;border-top:1px solid var(--ui-border);margin-top:12px}
+.skv-now strong{font-size:17px;line-height:1.6}
+.skv-now label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font-size:14px}
+.skv-now input{width:18px;height:18px;margin:0;accent-color:var(--ui-text)}
+.skv-timeline{border:1px solid var(--ui-border);border-radius:8px;padding:4px 16px 0;margin-bottom:12px}
+.skv-timeline-head{padding:10px 0}
+.skv-timeline small{font-size:13px;color:var(--ui-muted)}
+.skv-timeline button{display:grid;grid-template-columns:92px minmax(230px,1fr) 2fr;align-items:center;gap:4px 10px;width:100%;min-height:48px;padding:9px 0;background:transparent;border:0;border-top:1px solid var(--ui-border);color:var(--ui-text);text-align:left;font:inherit;font-size:14px;line-height:1.6;cursor:pointer}
+.skv-timeline time{font:13px var(--ui-mono);font-variant-numeric:tabular-nums}
+.skv-timeline button:hover,.skv-timeline button[aria-pressed=true]{background:var(--ui-surface-2)}
+.skv-timeline button[aria-pressed=true] time{font-weight:700;text-decoration:underline}
+.skv-timeline button:focus-visible,.skv-now input:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
+@media(max-width:820px){
+  .skv-timeline{padding-inline:10px;margin-bottom:0}
+  .skv-timeline button{grid-template-columns:minmax(0,1fr);gap:2px}
+  .skv-week{grid-row:4}
+}
+@media(max-width:820px){.skv-pair{grid-template-columns:minmax(0,1fr)}.skv-week .tv-chart-controls:before{min-height:38px}.skv-pair .tv-chart-controls{min-height:0}}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .skv a{color:var(--ui-ink);text-decoration:underline;text-underline-offset:3px}
 .skv-crumb{font-size:.76rem;color:var(--ui-ink-2)}
@@ -274,7 +309,11 @@ async function showStockView(id) {
     _skvAllWeeks = false;
     v.innerHTML = _skvShell(renderStockView(payload, sectors[payload.sector] || []));
     _skvBindWatch(v);
-    renderStockKChart(v, {payload, market: payload.market || ''});
+    const paired = payload.market !== 'emerging' && !!payload.wk?.length;
+    renderStockKChart(paired ? v.querySelector('.skv-day') : v, {payload, paired, initialMonths:3, market: payload.market || ''});
+    if (paired) renderStockKChart(v.querySelector('.skv-week'), {
+      payload, paired, weekly:true, keep:(chart,observer)=>{ _weekChart={chart,observer}; }
+    });
     window.scrollTo(0, 0);
   } catch (e) {
     if (request !== _skvRequest || _skvHashId() !== id) return;
@@ -567,6 +606,32 @@ function _skvSecondary(p) {
   return p.secondary.map(name => `<span>副族群 <a href="index.html#meta=${encodeURIComponent(name)}">${scEsc(name)} →</a></span>`).join('');
 }
 
+function _skvCharts(p) {
+  if (!p.wk?.length) return stockKChartHTML(p.name);
+  const k=p.kell?.date===p.asof?.price ? p.kell : null;
+  const {recent,extra}=kellMarks(k);
+  const latest=recent.at(-1);
+  const row=m=>`<button type="button" data-kell-day="${scEsc(m.day)}" data-kell-name="${scEsc(m.plain)}" aria-pressed="false">
+    <time>${scEsc(m.day)}</time><b>${scEsc(m.text)}</b>
+    ${m.note?' <small>'+scEsc(m.note)+'</small>':''}</button>`;
+  return `<div class="skv-kell"><strong>${scEsc(k?.summary||'—')}</strong>
+    <span>距 10 週 EMA ${weekDistance(k?.week)}${k?.partial?' · 本週進行中':''}</span>
+    <span>Kell 算到 ${k?scEsc(k.date.slice(5).replace('-','/'))+' 收盤':'—'}</span>
+    ${k?.liquid===false?'<span>前 20 日均成交值不到 1 億元 · 不在回測範圍</span>':''}
+    <span>階段與門檻為本專案定義 · <b style="color:${MA_COLORS[10]}">EMA 10</b> ／ <b style="color:${MA_COLORS[20]}">EMA 20</b></span></div>
+    <div class="skv-pair">
+    <div class="skv-now"><strong>目前：${latest?scEsc(latest.plain+' · '+latest.day):'—'}</strong>
+      <label><input type="checkbox" data-kell-all autocomplete="off">顯示全部標記</label></div>
+    <div class="skv-day">${stockKChartHTML(p.name)}</div>
+    <div class="skv-week">${stockKChartHTML(p.name,{ids:false})}</div>
+    <section class="skv-timeline" aria-label="Kell 階段時間表">
+      <div class="skv-timeline-head"><strong>本輪時間表</strong><small>點選一列，標亮當天的日 K 棒</small></div>
+      ${recent.map(row).join('')||'—'}
+      <div data-kell-extra hidden><div class="skv-timeline-head"><strong>歷次階段與最近的 K 棒型態</strong></div>
+      ${extra.map(row).join('')||'—'}</div>
+    </section></div>`;
+}
+
 function renderStockView(p, sectorRows) {
   if (p.market === 'emerging') return _skvEmergingView(p);
   const pct = p.change_pct;
@@ -580,7 +645,7 @@ function renderStockView(p, sectorRows) {
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
       <div class="skv-meta">${sector}${_skvSecondary(p)}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
-    ${stockKChartHTML(p.name)}
+    ${_skvCharts(p)}
     ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;
 }
 

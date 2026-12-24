@@ -31,7 +31,7 @@ const btn = (k, v) => Object.assign(el(), {dataset:{[k]:v}, disabled:false});
 const periods = ['day','wk','mo'].map(p => btn('chartPeriod', p));
 const months = [3,6,9,12].map(m => btn('chartMonths', String(m)));
 const nodes = {plot:Object.assign(el(), {isConnected:true, clientWidth:500, clientHeight:400}), status:el(), history:el(),
-  period:el(), event:el(), legend:el(), ranges:Object.assign(el(), {querySelectorAll:()=>months})};
+  period:el(), volume:el(), event:el(), legend:el(), ranges:Object.assign(el(), {querySelectorAll:()=>months})};
 const root = {querySelector:q => { const m = /data-chart="(\w+)"/.exec(q); return m ? nodes[m[1]] || null : null; },
   querySelectorAll:q => q.includes('chart-period') ? periods : []};
 const days = Array.from({length:250}, (_, i) => new Date(Date.UTC(2025, 11, 1 + i)).toISOString().slice(0, 10));
@@ -42,6 +42,9 @@ const wkWarm = Array.from({length:52}, (_, i) => 90 + i % 13);
   await renderStockKChart(root, {market:'emerging', payload:{market:'emerging', avg, wk, mo:[], wk_warm:wkWarm, mo_warm:[]}});
   assert.ok(added.includes('bar') && added.includes('avgLine') && !added.includes('candle'));   // 不畫 K 棒
   assert.equal(written.barOpts.openVisible, false);
+  assert.equal(written.histOpts.lastValueVisible, false);
+  assert.equal(written.histOpts.priceLineVisible, false);
+  assert.equal(nodes.volume.textContent,'最新量 1,249 股');
   const shown = written.bar;
   assert.equal(shown.length, 180);                                     // 預設 9 個月
   assert.ok(shown.every(p => p.open === p.close && !('color' in p)));  // 開＝收＝均價，只看得到高低區間
@@ -54,6 +57,7 @@ const wkWarm = Array.from({length:52}, (_, i) => 90 + i % 13);
   assert.match(nodes.period.textContent, /興櫃沒有開盤、收盤價/);
   periods[1].onclick();
   assert.equal(written.bar.length, wk.length);
+  assert.equal(nodes.volume.textContent,'最新量 5,000 股');
   const wantWk = computeMacd(wkWarm.concat(wk.map(r => r[3])), 12, 26, 9).slice(-wk.length);
   assert.deepEqual(written.dif.map(p => p.value), wantWk.map(r => r ? r.dif : undefined));
   assert.match(nodes.period.textContent, /成交均價.*最後一根：本週進行中/);

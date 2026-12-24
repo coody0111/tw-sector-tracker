@@ -2085,7 +2085,10 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         try:
             from screener.patterns import scan_and_track
             from export.patterns_generator import generate as generate_patterns_html
-            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div)
+            if not realtime:
+                _refresh_twse_events(trade_date - timedelta(days=40))
+            wall = {}
+            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall)
             # Backfill composite_score into inst_results for stocks that appear in patterns
             comp_map = {r["stock_id"]: r.get("composite_score") for r in pattern_results if r.get("composite_score") is not None}
             for row in inst_results:
@@ -2095,7 +2098,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             platform = today_ids({r["stock_id"] for r in pattern_results}, trade_date, taiex_history)
             for row in pattern_results:
                 row["platform_breakout"] = row["stock_id"] in platform
-            generate_patterns_html(trade_date, pattern_results, "docs/patterns.html",
+            generate_patterns_html(trade_date, pattern_results, "docs/patterns.html", wall=wall,
                                    data_mode="intraday" if realtime else "close")
             logger.info("HTML generated → docs/patterns.html")
         except Exception as exc:

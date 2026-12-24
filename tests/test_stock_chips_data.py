@@ -112,7 +112,7 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
 
     assert scd.publish(**kw)
     payload = _read(stock_path)
-    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 4
+    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 5
     assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
     assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
     assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]
@@ -367,3 +367,27 @@ def test_reclassify_same_day_refreshes_index_without_duplicating_peers(env):
     assert peers == new and len(new["網通設備"]) == 1
     second.unlink()
     assert scd.publish(**kw) and "secondary" not in _read(out / "2345.json")
+
+
+def test_kell_full_history_uses_base_missing_events_and_stale(env):
+    db, _, out, kw = env
+    with duckdb.connect(str(db)) as con:
+        con.execute("DELETE FROM daily_prices")
+        days = pd.bdate_range(end="2026-11-27", periods=400).date
+        con.executemany("INSERT INTO daily_prices VALUES ('2345', ?, ?, ?, ?, ?, 900, 0)",
+                        [(d, x, x, x, x) for i,d in enumerate(days)
+                         for x in [140 if i<150 else 100 if i<390 else 50]])
+        con.execute("INSERT INTO daily_prices VALUES ('3596','2026-11-26',10,10,10,10,NULL,0)")
+    assert scd.publish(**kw)
+    assert not _read(out / '2345.json').get('kell')
+    kw['events_path'].write_text("stock_id,date,pre_close,ref,base,src\n"
+                                 f"2345,{days[390]},100,44,50,減資\n", encoding="utf-8")
+    assert scd.publish(**kw)
+    p = _read(out / '2345.json')
+    assert not _read(out / '3596.json').get('kell')
+    assert p['kell']['date'] == '2026-11-27'
+    adj = pd.Series([70.]*150+[50.]*250)
+    expected = adj.ewm(span=20,adjust=False).mean().to_numpy()
+    expected[:390] *= 2
+    assert [v[1] for v in p['kell']['ema']] == pytest.approx(expected[-len(p['ohlcv']):],abs=.000051)
+    assert not any(d==str(days[390]) for d,label in p['kell']['stages'])

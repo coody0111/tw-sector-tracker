@@ -101,7 +101,7 @@ def avg_volume(px: pd.DataFrame, end):
     """end（含）往前 20 個交易日的平均成交量（張）；沒有資料回 None。"""
     vol = _upto(px, end).tail(AVG_VOLUME_DAYS)
     avg = vol["volume"].mean() if not vol.empty else None
-    return None if avg is None or math.isnan(avg) else float(avg)
+    return None if pd.isna(avg) else float(avg)
 
 
 def inst_ratio(inst: pd.DataFrame, px: pd.DataFrame, end, n: int = PRICE_DAYS):

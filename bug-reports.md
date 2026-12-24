@@ -12267,3 +12267,16 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - 原 test_extra.py、test_hooks.py 複製後 cmp 相同。舊欄名、清單、程式碼圍欄三例含 hooks 在基線共六次誤放行。新版六次均列出交接編號、ship exit 1、假遠端 SHA 不變。receive 保留舊欄名與清單待修，排除圍欄內範例。status 前兩例列結論不明，圍欄例列缺報告。
 - 未閉合圍欄阻擋並列兩筆編號。補上結尾後，第二筆通過仍不能蓋掉首筆待修。追加明列兩筆的正式通過後，receive、status、ship 都列出黃項，排除引用內的紅項。假遠端與本機同為 553e1358b。
 - 證據 /private/tmp/j1-reverify.E6ShV2sW/ 的 red.log、repeat.log（原腳本 15 過）、targeted.log（J1 與桌電定向 34 過）、quotes.log（延伸 5 過、6 失敗）及 suite/tests/test_quotes.py。真實 repo 的 dev_flow 僅執行 status --offline，0.60 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 bare 遠端、假 Codex 與虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。
+## [2026-12-24] 筆電報告 - J1 固定格式驗收與推送阻擋複驗
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6
+最終結論：需要修改
+
+依 debug-tasks.md:10271 及工作流規格 §9 第 6 點驗 ab082e4f5 → 16f56e6a5。前兩輪誤放行原例均已修正，另有一項 HTML 行首重複計數漏判。
+
+- 🔴 J1 固定格式。單一提交先寫合格的三行通過報告，再在正文另起一行，用 span 包住第二個結論，內容為需要修改。span 的 title 屬性值為「A > B」，以雙引號括住。Python HTMLParser 確認去掉標籤後只剩重複欄位。receive 和 status 仍判通過，ship 回傳 0。未啟用 hooks 的假遠端由 ff9a928c7 前進至 c810be557，啟用專案 hooks 時由 515bdfdda 前進至 fc6298995。只把屬性值中的大於號改寫為 HTML 實體，兩組均正確回傳 1，列出交接、異常報告及重複原因，假遠端 SHA 未變。
+- 同一原因亦漏算重複標題及涵蓋欄。啟用 hooks 後以「量 > 1000」為屬性值，三種重複各自獨立驗證，均回傳 0 且假遠端前進。scripts/dev_flow.py:332、383–387 的行首規則在屬性引號內第一個大於號就停止，殘留文字使欄位不再位於行首。建議去除行首 HTML 標籤時辨識引號內的字元，無法確定時阻擋。修後應列出異常報告編號和原因，所有待推交接均須重新取得明確結論。
+
+### 原例與回歸
+- test_extra、test_hooks、test_quotes 三份首驗與複驗腳本逐位元相同，26 項全過。逐筆核對 15＋12 次阻擋均 exit 1、各假遠端 SHA 未變。原六種誤放行在 hooks 開關下均列出交接、異常報告編號與原因，receive、status、ship 一致。
+- J1 與桌電原測試共 43 過，含新範本、已推舊報告排除與標題前範例。另以三筆交接驗合併帶入、一提交多份、欄位順序、重複標題與欄位、無法對應的編號及結論多標點。八種不合格提交均擋三筆。只補第一、三筆仍擋第二筆，九次阻擋均 exit 1 且假遠端未變。補齊後列黃項並核對假遠端 8142c0da6，下一輪未重判舊報告。
+- 證據 /private/tmp/j1-fixed.LjTuz37W/ 的 replay.log、audit.log、regression.log、fixed.log（3 過、2 敗）、fields.log（同一問題 3 敗），重現用 suite/tests/test_fixed.py 與 test_html_fields.py。真實 repo 的 dev_flow 僅跑 status --offline，0.15 秒，index SHA-256 未變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。

@@ -10389,3 +10389,28 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 
 - 新拆族群（矽智財IP、衛星通訊、重電、驅動IC、廠務工程、PCB設備耗材、導線架）熱度是「—」：熱度用 12/23 收盤資料（舊分類），收盤重產後才會有。
 - 全套 pytest：1799 passed, 1 skipped。
+
+## [2026-12-25] 合筆電 🟡1：SessionStart UTF-8 改由 hook 指定（Cody 選 A）
+
+### 改了什麼
+- 異動檔案：scripts/dev_flow.py、.claude/settings.json、tests/test_dev_flow.py
+- 邏輯說明：撤回 6ac04e05 的「輸出被導向就改 UTF-8」（害 PowerShell `| Select-Object`、`> 檔` 變亂碼）。
+  dev_flow 輸出回到跟系統編碼；SessionStart hook 指令改成 `PYTHONIOENCODING=utf-8 "$py" -B scripts/dev_flow.py status`。
+- 測試：`test_piped_output_is_utf8_without_env` 換成 `test_session_start_hook_output_is_utf8_without_env`：
+  用 sh 實際跑 settings.json 裡的 hook 指令（status 換 --offline、拿掉 PYTHONIOENCODING／PYTHONUTF8），輸出要能用 UTF-8 解碼。
+  紅綠：settings.json 沒加前綴時 UnicodeDecodeError，加了通過。全套 1799 passed, 1 skipped。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 開新對話（dev 或 debug）SessionStart 自動顯示的開工狀態是正常中文
+- [ ] 預設 cp950 PowerShell：`python -B scripts/dev_flow.py status | Select-Object -First 3`、`> 檔案` 不亂碼
+- [ ] 直接執行 status 正常
+- [ ] 其餘 dev_flow 子命令不受影響
+
+### 實際產出
+- cp950 主控台：`status --offline | Select-Object -First 2` → 「目前分支 dev，有未 commit 的變更」「Developer 分支，對應 debug」。
+
+### 特別注意
+- 這次通過就發佈整批合筆電（Cody 12-25 已說「發佈」）。

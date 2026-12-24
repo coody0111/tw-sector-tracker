@@ -626,10 +626,9 @@ def main(argv=None) -> int:
     sub.add_parser("publish").add_argument("--rebuild", action="store_true")
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            # 輸出被導向時（SessionStart hook、管線）一律 UTF-8：Windows 預設 cp950，Claude Code 收到亂碼
-            # （2026-12-24 桌電 Debugger 🔴）。直接開終端機時保留系統編碼，命令列照樣看得懂。
-            piped = not stream.isatty()
-            stream.reconfigure(errors="replace", **({"encoding": "utf-8"} if piped else {}))
+            # 編碼跟系統（PowerShell 管線／存檔才不會亂碼）；SessionStart hook 要 UTF-8，
+            # 由 .claude/settings.json 的 PYTHONIOENCODING=utf-8 指定（2026-12-25 Cody 選 A）。
+            stream.reconfigure(errors="replace")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "status":

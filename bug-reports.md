@@ -12252,3 +12252,18 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - 非預設中文含空格目錄下，筆電先收 debug 報告再合 origin/master。衝突保留，人工解完重跑兩次 HEAD 與 debug 一致。桌電合 master，提示先審筆電，未自動合入。交接正文、指定檔、假 UUID 設定與覆寫、快轉失敗及入列不明重試、拒收非追加報告均通過。假 Codex 每筆只入列一次。
 - 標準兩筆流程中，缺報告、未收、待修、未提交均阻擋。第二筆通過未蓋掉第一筆待修。明列兩筆的複驗通過後列出黃項，核對假 origin/laptop 與本機同為 a5a02340c，重跑顯示已同步。另模擬遠端回傳錯誤 SHA，正確報錯。
 - /private/tmp/j1-independent.Emwv1s9q/ 的 real-status.log、builtin.log（原 tests/test_dev_flow.py 與 tests/test_workflow_j1.py 共 27 過）、extra.log（6 過、3 失敗）、hooks.log（3 過、相同 3 失敗），重現腳本在 suite/tests/test_extra.py、test_hooks.py。只用隔離 HOME、本機暫存 bare 遠端、假 Codex 和虛構收件人。未跑正式流程、main、排程、Telegram 或真推送。未啟動真實 Claude Code，Windows 端待桌電重驗。
+
+## [2026-12-24] 筆電報告 - J1-R1／R2 報告判讀與推送阻擋複驗
+
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289
+最終結論：需要修改
+
+依 debug-tasks.md:10246 驗 467c6b8ea → a661641bf。原三例已修正，但引用邊界仍有兩種誤放行。以下三個延伸案例分別在未啟用及啟用專案 pre-commit、pre-push、git_guard.py 的新暫存 repo 重現，六次 ship 都回傳 0 且假遠端前進。
+
+- 🔴 J1-R1 引用結束後的待修正文被略過。先對 H 正式通過，再追加有日期的複驗節，依序寫「> 前次紀錄」、單獨一行「>」、標準涵蓋 H 完整 SHA 及需要修改兩行。另一例在「> 前次紀錄」下一行直接用清單寫兩欄。markdown-it 的 CommonMark 輸出均顯示兩欄位於引用之外。receive 只印複驗標題，status 沿用通過，啟用 hooks 時假遠端分別由 bc5fdd620 → 7f016f4ed、81e08e9f1 → d96bdeb9f。scripts/dev_flow.py:358–379 將任何引文行設為 quoted，直到空白行或標題才解除。建議辨認引文段落結束及新清單，無法確定範圍時擋下並列出 H。改用真正空行分隔的對照正確攔下。
+- 🔴 J1-R2 巢狀 HTML 引用內的假報告可放行。未正式驗收，外層 blockquote 內先放一行完整的內層 blockquote，接著仍在外層內放假標題和兩行通過範例，外層結束後寫未驗。receive 印出假標題與通過，status 判通過，啟用 hooks 時假遠端由 2c61182c9 → b4eb81122。scripts/dev_flow.py:352–355、372–377 遇到內層結尾就停止排除。建議追蹤引用層級至最外層結束，未閉合要阻擋。單層對照正確攔下。
+
+### 原案例與回歸
+- 原 test_extra.py、test_hooks.py 複製後 cmp 相同。舊欄名、清單、程式碼圍欄三例含 hooks 在基線共六次誤放行。新版六次均列出交接編號、ship exit 1、假遠端 SHA 不變。receive 保留舊欄名與清單待修，排除圍欄內範例。status 前兩例列結論不明，圍欄例列缺報告。
+- 未閉合圍欄阻擋並列兩筆編號。補上結尾後，第二筆通過仍不能蓋掉首筆待修。追加明列兩筆的正式通過後，receive、status、ship 都列出黃項，排除引用內的紅項。假遠端與本機同為 553e1358b。
+- 證據 /private/tmp/j1-reverify.E6ShV2sW/ 的 red.log、repeat.log（原腳本 15 過）、targeted.log（J1 與桌電定向 34 過）、quotes.log（延伸 5 過、6 失敗）及 suite/tests/test_quotes.py。真實 repo 的 dev_flow 僅執行 status --offline，0.60 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 bare 遠端、假 Codex 與虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。

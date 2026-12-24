@@ -328,8 +328,6 @@ def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=Non
 _LAPTOP_NOTE = re.compile(r"^## \[[^\]\n]+\][ \t]*筆電[：:]")
 _COVERAGE = "涵蓋交接 commit："
 _VERDICT = "最終結論："
-# 僅用於重複計數。頂格三行的驗證一律使用原文。
-_PREFIX = re.compile(r"^(?:[\s>`*+-]|\d+[.)]|<[^>]+>)+")
 _HASH = re.compile(r"[0-9a-f]{7,40}", re.I)
 
 
@@ -379,12 +377,15 @@ def _parse_report(added, targets):
     """§9.6 每次新增恰好一份報告，只採用最前面的三個非空行。"""
     if added is None:
         raise ValueError("報告變更無法確認為單一提交的尾端追加")
-    lines = [line for line in added.split("\n") if line.strip()]
-    counted = [_PREFIX.sub("", line) for line in lines]
-    for prefix in ("## [", _COVERAGE, _VERDICT):
-        count = sum(line.startswith(prefix) for line in counted)
+    # Q96：整筆新增原文計次，行中引用和同一行內的重複也算。
+    for marker, name in (("## [", "報告標題"), (_COVERAGE, "涵蓋欄"), (_VERDICT, "結論欄")):
+        count = added.count(marker)
         if count != 1:
-            raise ValueError(f"「{prefix}」應恰好一行，實得 {count} 行")
+            rows = sum(marker in line for line in added.split("\n"))
+            raise ValueError(f"{name}應恰好出現一次，實得 {rows} 行、共 {count} 次")
+    lines = [line for line in added.split("\n") if line.strip()]
+    if len(lines) < 3:
+        raise ValueError("標題、涵蓋欄與結論欄必須各自獨立一行")
     if not lines[0].startswith("## ["):
         raise ValueError("首個非空行必須是頂格報告標題")
     if not lines[1].startswith(_COVERAGE) or not lines[2].startswith(_VERDICT):

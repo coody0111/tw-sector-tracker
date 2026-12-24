@@ -429,6 +429,54 @@ def test_ship_requires_current_formal_approval(pair, body, previous):
     assert git(remote, "rev-parse", "laptop") == git(a, "rev-parse", "HEAD")
 
 
+@pytest.mark.parametrize("example", [
+    pytest.param('<span title="A > B">最終結論：需要修改</span>', id="html-verdict"),
+    pytest.param('<span title="量 > 1000">## [2026-12-24] 示意</span>', id="html-heading"),
+    pytest.param('<span title="量 > 1000">涵蓋交接 commit：{oid}</span>', id="html-coverage"),
+    pytest.param('<span title="量 > 1000">最終結論：需要修改</span>', id="html-field"),
+    pytest.param("曾寫過 ## [2026-12-24] 舊報告", id="inline-heading"),
+    pytest.param("請查舊報告的涵蓋交接 commit：{oid}。", id="inline-coverage"),
+    pytest.param("先前紀錄為「最終結論：需要修改」。", id="inline-verdict"),
+])
+def test_q96_duplicate_anywhere_invalidates_approval(pair, example):
+    a, b, remote, _ = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    oid = git(a, "rev-parse", "HEAD")
+    before = git(remote, "rev-parse", "laptop")
+    report(b, oid, notes=example.format(oid=oid))
+    invalid = git(b, "rev-parse", "HEAD")
+    received = flow(a, "receive")
+    status = flow(a, "status", "--offline")
+    blocked = flow(a, "ship", ok=False)
+    assert git(remote, "rev-parse", "laptop") == before
+    assert oid[:9] in blocked and oid[:9] in status
+    for output in (received, status, blocked):
+        assert invalid[:9] in output and "結論不明" in output
+    report(b, oid, notes="先前的涵蓋欄和結論欄已核對。")
+    flow(a, "receive")
+    flow(a, "ship")
+    assert git(remote, "rev-parse", "laptop") == git(a, "rev-parse", "HEAD")
+
+
+def test_q96_counts_occurrences_not_lines_and_requires_three_lines(pair):
+    a, b, remote, _ = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    oid = git(a, "rev-parse", "HEAD")
+    before = git(remote, "rev-parse", "laptop")
+    for added in (f"## [日期] 抄錄 ## [前次]\n涵蓋交接 commit：{oid}\n最終結論：通過",
+                  f"## [日期] 測試\n涵蓋交接 commit：{oid} 最終結論：通過"):
+        append(b, REPORT, f"\n{added}\n")
+        invalid = commit(b, REPORT)
+        assert invalid[:9] in flow(a, "receive")
+        assert "結論不明" in flow(a, "status", "--offline")
+        assert oid[:9] in flow(a, "ship", ok=False)
+        assert git(remote, "rev-parse", "laptop") == before
+
+
 def test_example_fields_anywhere_in_commit_block_approval(pair):
     a, b, remote, _ = pair
     config(a)

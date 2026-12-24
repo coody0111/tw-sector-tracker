@@ -10242,3 +10242,28 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 暫存 repo 與假 Codex 隔離，測 status 唯讀與 10 秒上限、離線與 SessionStart 錯誤不阻塞。驗兩台分支與非預設目錄，開工順序、手動解衝突、桌電不自動合筆電。
 - [ ] 驗交接正文、收件人、僅指定檔、重試不重複、報告追加與同步。缺報告、待修、舊格式、未提交時要擋，前一筆待修不能因後一筆通過而消失，明列涵蓋兩筆的複驗通過才放行，黃項要列出。保留桌電原測試並核對假遠端 SHA。
 - [ ] 真實工作區只用 status --offline，切勿實跑 start／handoff／receive／ship／publish。不得真推送、跑正式流程或改設定。只追加並提交 bug-reports.md，報告分兩行寫「涵蓋交接 commit：本交接單提交的完整 SHA」與「最終結論：通過」或「最終結論：需要修改」。停止 Git 後回覆結果與報告 hash。
+
+## [2026-12-24] 筆電：J1-R1／R2 報告判讀與推送阻擋複驗
+
+### 改了什麼
+- 首驗交接 f277ffbe51de37608f471eccb341692a79af08bb，已收報告 467c6b8ea（bug-reports.md:12240）。修正 a661641bf 只改 scripts/dev_flow.py、tests/test_workflow_j1.py。
+- R1 新補驗正文的舊欄名或清單可辨識交接編號時，該筆改列「舊格式或結論不明」，擋下並列出編號。要明確列出涵蓋範圍和最終結論才可放行。
+- R2 在辨識分節前排除程式碼圍欄、縮排範例、引用與 HTML 範例，receive、status、ship 共用。範例未閉合可能遮住後續補驗，會先阻擋，待補結尾並明列複驗結論。
+- 原三個紅例及延伸案例納入 CLI 測試。只在隔離本機 bare 遠端、假 Codex 和虛構收件人演練 ship。真實工作區 dev_flow 僅跑 status --offline。
+
+### 實際產出
+- 證據 /private/tmp/j1-r-20261224.1KD3RoUT/。Debugger 提供的 test_extra.py、test_hooks.py 複製後未改。before.log 的判讀案例修前 6 failed、4 passed，含 hooks 開關。修後 after.log 共 15 passed。舊欄名、清單、圍欄各兩次均為 exit 1，假遠端 SHA 全部不動。以下摘錄為各案其中一組。
+
+    最後交接 b6bc73de5：舊格式或結論不明，請追加明確涵蓋範圍與最終結論
+    ship 1 b6bc73de5 🔴 仍待修
+    remote before 156c63696fbd830dcfa9964c7195b6ae62dc158b after 156c63696fbd830dcfa9964c7195b6ae62dc158b
+    最後交接 d96db100c：舊格式或結論不明，請追加明確涵蓋範圍與最終結論
+    ship 1 d96db100c 🔴 仍待修
+    最後交接 04e77ba3f：缺報告
+    remote before 0f33d5b3ddeba0474eaa8dc0e067a9dc3e7e3a01 after 0f33d5b3ddeba0474eaa8dc0e067a9dc3e7e3a01
+- green2.log 定向 34 passed。收報告前 full.log 工作區全套 1775 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 和 verify.py:17，未修改兩份既有腳本。cleanfull.log 乾淨副本全套 1776 passed、1 skipped。收報告後在 467c6b8ea 的乾淨副本再跑全套，recheck-full.log 為 1776 passed、1 skipped、5 warnings。兩檔與提交內容逐位元相同。跳過的為 Windows 探活，待桌電另驗。
+- 合入首驗報告後，在本機以 Python 3.9.6 跑 status --offline，顯示「最後交接 f277ffbe5：需要修改」及兩項紅項。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 原三紅用原腳本重跑，含啟用專案 hooks。核對 receive、status、ship，阻擋時必須 exit 非零、列出交接、假遠端 SHA 不前進。驗範例內假標題、引用、未閉合區塊，及正式補驗解除阻擋、前後兩筆交接、黃項與既有 J1 回歸。
+- [ ] 真實工作區 dev_flow 限 status --offline，其他流程全部隔離演練，不真推送、不跑正式流程。若驗收範圍足夠，請在新報告的「涵蓋交接 commit」同一行明列首驗 f277ffbe51de37608f471eccb341692a79af08bb 和本次交接完整 SHA，另起一行寫最終結論。只追加並提交 bug-reports.md，停止 Git 後回覆。

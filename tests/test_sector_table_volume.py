@@ -370,3 +370,25 @@ def test_nonfinite_changes_cannot_reenter_sector_rows_from_cumulative_data(tmp_p
     rows = {r["meta_name"]: r for r in heat.returns_rows({}, actual)}
     assert rows["有行情"]["pct"] == 1.0 and rows["有行情"]["up_count"] == 1
     assert rows["整群缺"]["pct"] is None and rows["整群缺"]["cum3"] is None
+
+
+@pytest.mark.parametrize("today_open", [True, False])
+def test_intraday_today_not_in_calendar_still_ranks(tmp_path, monkeypatch, today_open):
+    """桌電盤中官方日曆還沒有今天：今天的開市判斷改用 config.is_trading_day，3～21 日照算
+    （2026-12-24 真資料主表整排「–」）。判今天沒開市就不採用。"""
+    from datetime import date, timedelta
+    import config
+    today = date.today()
+    days = list(pd.bdate_range(end=today - timedelta(days=1), periods=29).date) + [today]
+    db = str(tmp_path / "today.db")
+    uni = pd.DataFrame(dict(stock_id=["A"], meta_sector=["甲"]))
+    with duckdb.connect(db) as con:
+        con.execute("CREATE TABLE daily_prices(stock_id VARCHAR,date DATE,close DOUBLE,volume BIGINT,change_pct DOUBLE)")
+        con.executemany("INSERT INTO daily_prices VALUES ('A',?,10,100,1)", [(d,) for d in days])
+    past = set(days[:-1])
+    monkeypatch.setattr("scrapers.trading_calendar.calendar_status",
+                        lambda d: None if d == today else d in past)
+    monkeypatch.setattr(config, "is_trading_day", lambda s: today_open)
+    row, = perf.calc_cumulative_meta(uni, db, as_of=today)
+    assert (row["confirmed_days"] >= 22) == today_open
+    assert (heat.returns_rows({}, [row])[0]["cum21"] is not None) == today_open

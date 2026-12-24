@@ -161,6 +161,15 @@ def calc_volume_changes(universe_df, trade_date=None, intraday=False, db_path="d
     return out
 
 
+def _quote_day_open(day):
+    """報價日官方日曆還沒公布（盤中的今天）時的開市判斷：只放寬今天，週末＋假日表（config.is_trading_day）。"""
+    from datetime import date as _date
+    if day != _date.today():
+        return None
+    from config import is_trading_day
+    return is_trading_day(day.isoformat())
+
+
 def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screener.db", *, as_of=None) -> List[Dict[str, Any]]:
     """
     從 DuckDB daily_prices 計算各 META 族群最近 N 個交易日的累積漲跌幅（等權：成分股每天 change_pct 平均，再逐日連乘）。
@@ -187,7 +196,8 @@ def calc_cumulative_meta(universe_df: pd.DataFrame, db_path: str = "data/screene
 
     all_dates = sorted(dates_df["date"].tolist())
     # 另外保留舊累積值給 Top 10 與籌碼頁。主表才按官方日曆逐窗把關。
-    verified = (confirmed_tail([d.date() for d in all_dates], pd.Timestamp(as_of).date(), n_dates)
+    verified = (confirmed_tail([d.date() for d in all_dates], pd.Timestamp(as_of).date(), n_dates,
+                               end_open=_quote_day_open(pd.Timestamp(as_of).date()))
                 if as_of is not None else len(all_dates))
     universe = universe_df[["stock_id", "meta_sector"]].copy()
     universe["stock_id"] = universe["stock_id"].astype(str)

@@ -855,6 +855,12 @@ def detect_inverse_hs(df: pd.DataFrame) -> dict | None:
     return False
 
 
+def _normalize_volume(prices: pd.DataFrame) -> None:
+    """當日掃描和舊訊號重建都用 NaN 表示缺量，避免 DuckDB 的 pd.NA 進入布林比較。"""
+    if prices["volume"].isna().any():
+        prices["volume"] = prices["volume"].astype(float)
+
+
 def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
     """載入 scan_patterns()/scan_and_track() 共用的行情+籌碼原始資料。
 
@@ -915,9 +921,7 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
         name_map = {}
 
     if not price_df.empty:
-        # DuckDB nullable 整數的 pd.NA 不能做 bool / float。保留 NaN，不補零。
-        if price_df["volume"].isna().any():
-            price_df["volume"] = price_df["volume"].astype(float)
+        _normalize_volume(price_df)
         # Keep only last 65 rows per stock
         price_df = price_df.groupby("stock_id").tail(65).reset_index(drop=True)
         price_df["date"] = pd.to_datetime(price_df["date"])
@@ -1111,7 +1115,9 @@ def signal_drawing(prices, pattern, day):
     hist = prices[prices.date.between(end - pd.Timedelta(days=90), end)].tail(65)
     if hist.empty or hist.date.iloc[-1] != end:
         return None
-    info = detector(hist.reset_index(drop=True))
+    hist = hist.reset_index(drop=True)
+    _normalize_volume(hist)
+    info = detector(hist)
     return info.get("drawing") if info else None
 
 

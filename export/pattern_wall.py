@@ -138,6 +138,25 @@ WALL_CSS = """
 """
 
 WALL_JS = CHART_STYLE_JS + r"""
+// 以完整交易棒序號裁切原線，保留斜率與窗內折點，不按日曆天估算。
+function visibleShapeLine(line,dates,start,n) {
+  const points=[];
+  for(const [day,price] of line){
+    const i=dates.indexOf(day);
+    if(i<0) return [];
+    points.push([i-start,price]);
+  }
+  const visible=[];
+  for(let j=1;j<points.length;j++){
+    const [x0,y0]=points[j-1], [x1,y1]=points[j];
+    const left=Math.max(0,x0), right=Math.min(n-1,x1);
+    if(left>=right) continue;
+    const at=i=>i===x0?y0:i===x1?y1:y0+(y1-y0)*(i-x0)/(x1-x0);
+    if(!visible.length) visible.push([left,at(left)]);
+    visible.push([right,at(right)]);
+  }
+  return visible;
+}
 (() => {
   const root = document.querySelector('[data-wall-day]');
   const cache = new Map(), visible = new Set();
@@ -174,6 +193,17 @@ WALL_JS = CHART_STYLE_JS + r"""
     const n=bars.length, start=src.length-n, width=340, step=width/n;
     const ma=curves(src,k,weekly).map(([m,v])=>[m,v.slice(start)]);
     const prices=bars.flatMap(b=>[b[2],b[3]]).concat(ma.flatMap(([,v])=>v.filter(Number.isFinite)));
+    const lines=[];
+    if(!weekly && !kell) {
+      const dates=src.map(b=>b[0]);
+      // 盤中訊號日尚無收盤 K 棒，只用其位置定斜率，繪圖仍截止最後收盤。
+      if(root.dataset.intraday==='1' && root.dataset.wallDay>dates.at(-1)) dates.push(root.dataset.wallDay);
+      for(const line of JSON.parse(card.dataset.lines)){
+        const points=visibleShapeLine(line,dates,start,n);
+        lines.push({points, anchors:line.map(([day])=>dates.indexOf(day)-start)});
+        for(const [,price] of points) prices.push(price);
+      }
+    }
     const lo=Math.min(...prices), hi=Math.max(...prices);
     const volume=Math.max(1,...bars.map(b=>b[5]||0)), bw=Math.max(1,step*.72);
     const x=i=>+(step*(i+.5)).toFixed(2);
@@ -207,20 +237,16 @@ WALL_JS = CHART_STYLE_JS + r"""
       const pts=values.map((v,i)=>Number.isFinite(v)?x(i)+','+y(v):'').filter(Boolean);
       if(pts.length) pieces.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${MA_COLORS[m]}" stroke-width="1.45"/>`);
     }
-    if(!weekly && !kell) {
-      JSON.parse(card.dataset.lines).forEach((line,j)=>{
-        const points=line.filter(([d])=>indices.has(d)).map(([d,v])=>[x(indices.get(d)),y(v)]);
-        // 盤中還沒有訊號日 K 棒時，只畫到最近的實際收盤日。
-        const [last,price]=line.at(-1), [previous,base]=line.at(-2);
-        if(last>bars.at(-1)[0] && indices.has(previous) && indices.get(previous)<n-1){
-          const i=indices.get(previous);
-          points.push([x(n-1),y(base+(price-base)*(n-1-i)/(n-i))]);
-        }
-        if(points.length<2) return;
-        pieces.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${j%2?'var(--ui-text)':'#5ecbe0'}" stroke-width="1.6" stroke-dasharray="${j%2?'4 3':'none'}"/>`);
-        if(!(j%2)) for(const [cx,cy] of points) pieces.push(`<circle cx="${cx}" cy="${cy}" r="2.8" fill="#5ecbe0"/>`);
-      });
-    }
+    lines.forEach(({points:line,anchors},j)=>{
+      if(!line.length) return;
+      const points=line.map(([i,v])=>[x(i),y(v)]);
+      pieces.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${j%2?'var(--ui-text)':'#5ecbe0'}" stroke-width="1.6" stroke-dasharray="${j%2?'4 3':'none'}"/>`);
+      // 視窗邊緣的插值只用來畫線，不標成偵測出的轉折點。
+      if(!(j%2)) for(const [i,v] of line) {
+        if(!anchors.includes(i)) continue;
+        pieces.push(`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="#5ecbe0"/>`);
+      }
+    });
     target.innerHTML=`<svg viewBox="0 0 340 200" role="img">${pieces.join('')}</svg>`;
     const svg=target.firstElementChild;
     for(const label of labels) label.y=y(label.price);

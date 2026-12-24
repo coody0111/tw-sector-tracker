@@ -162,3 +162,25 @@ console.log(_skvCharts({name:'甲',asof:{price:date},wk:[[]],kell}));
     hidden = doc.select_one("[data-kell-extra][hidden]")
     assert "內縮 K 棒" in hidden.text and "2026-11-03" in hidden.text
 
+
+def test_shape_lines_clipped_by_trading_bar_without_moving_original_points():
+    import subprocess
+    from export.pattern_wall import WALL_JS
+
+    subprocess.run(["node", "-"], check=True, text=True, input=WALL_JS.split("(() => {")[0]+"""
+const assert = require("node:assert/strict");
+const dates = Array.from({length:61},(_,i)=>new Date(Date.UTC(2026,6,27+2*i)).toISOString().slice(0,10));
+const clip = (line,n=60,start=1)=>visibleShapeLine(line,dates,start,n);
+for(const [a,b] of [[180,120],[120,180],[120,120],[180,150]]){
+  const line=[[dates[0],a],[dates[60],b]];
+  const saved=JSON.stringify(line);
+  assert.deepEqual(clip(line),[[0,a+(b-a)/60],[59,b]]);
+  assert.deepEqual(clip(line,61,0),[[0,a],[60,b]]);
+  assert.deepEqual(clip(line,60,0),[[0,a],[59,a+(b-a)*59/60]]);
+  assert.deepEqual(clip(line,59,1),[[0,a+(b-a)/60],[58,a+(b-a)*59/60]]);
+  assert.equal(JSON.stringify(line),saved);
+}
+assert.deepEqual(clip([[dates[0],10],[dates[3],16],[dates[6],10]]),[[0,12],[2,16],[5,10]]);
+assert.deepEqual(clip([[dates[0],10],[dates[1],20]]),[]);
+assert.deepEqual(clip([[dates[0],10],[dates[2],20]],58,3),[]);
+""")

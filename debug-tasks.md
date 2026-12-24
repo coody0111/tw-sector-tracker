@@ -10318,3 +10318,43 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - [ ] 依 Q96 重跑原 test_fixed、test_html_fields、前輪誤放行與 J1 工作流回歸。核對 hooks 開關、三個字串任一位置與同一行重複、前三非空行、部分複驗與全數解除。應擋時核對非零、識別報告與交接、假遠端 SHA 不變。
 - [ ] 本次合驗四筆，依新版 CLAUDE-debugger.md 一份一提交。涵蓋欄同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6 和本交接單的完整 SHA。正文請用標題、涵蓋欄、結論欄簡稱，切勿貼原格式範例。結論依驗證結果填寫。
 - [ ] 真實 repo 的 dev_flow 限 status --offline。其他以隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人驗證，不真推送、不執行正式流程。只追加並提交 bug-reports.md，停止 Git 後回覆。L1 等規劃通知。
+
+## [2026-12-24] 合筆電 origin/laptop（族群主表與抽屜 H、族群劃分 K、工作流 J1）＋桌電 Windows 修正
+
+### 改了什麼
+- 合併：`git merge origin/laptop`（58eccf47），無衝突。筆電 H／H-R1、K（含 K-R1、K-R2、K-Y1、K-Y2）、J1（含 R1、R2、Q96）在 bug-reports.md 都有筆電 Debugger「通過」報告。
+- 審查盤點：沒動 `.env`；`data/` 只有三份分類表（stock_universe、sector_overrides、sector_secondary），git_guard 精確放行；`.claude/settings.json`（SessionStart 跑 `dev_flow.py status`）三個資料夾原本都沒有這個檔，不擋合併。docs/ 變動來自筆電合 origin/master，不是筆電自己改的。
+- 合完 `CLAUDE-developer.md` → dev `CLAUDE.md`、`CLAUDE-debugger.md` → debug `CLAUDE.md`。比對過本機沒有獨有內容（debug 唯一不同行是 16f56e6a 改掉的舊文字）。
+- **420ed1a5 桌電 Windows 相容**（合完全套 36 failed）：
+  - `dev_flow.worktree()`：`git worktree list -z` 要 git 2.36，桌電 2.35.1 → status／start／handoff 全失敗。改換行格式解析＋`test_worktree_lookup_works_without_z_flag`。
+  - `dev_flow._queue()`：Windows codex 是 `codex.cmd`，`subprocess.run(["codex",...])` 找不到（WinError 2）→ `shutil.which("codex")`。
+  - `write_text()` 沒給 encoding 12 處（test_heat_page 桌電 cp950 寫、UTF-8 讀失敗）補上；`test_source_hygiene.py::test_write_text_always_names_encoding`（AST，純 ASCII 字面值可省）擋以後再犯。
+- **e0a7d891 盤中主表 3～21 日整排「–」**（真資料重產才發現）：TWSE 日曆收盤後才公布當天，盤中 `calendar_status(今天)=None`，`confirmed_tail` 第一天就停，47 族群全部沒有 3～21 日、沒有排名、header 寫「前期資料不足」。筆電測試日曆都含今天沒測到。`confirmed_tail(..., end_open=)` 只放寬結束日本身；`calc_cumulative_meta` 報價日＝今天時用 `config.is_trading_day`（週末＋假日表）。其他日子照舊要日曆確認。量能、投信的結束日是前一收盤日，不受影響。測試先紅（2 failed）後綠。
+
+### 資料來源相關
+- 沒改抓取來源。重產頁面用的是 master data/ 的複本（見實際產出），沒寫 master DB。
+
+### 請 Debugger 驗證（Cody 指定，在 Windows 重驗）
+- [ ] `dev_flow.py` 的 status、start、handoff、receive、publish：status 可以在真工作區跑；start／handoff／receive／publish 請用隔離的暫存 repo／worktree／本機 bare remote 演練，**不要真的 push、不要真的 publish**。
+- [ ] `git_guard.py`（含三份分類表放行、其他 data/ 照擋、master 只收 docs/）。
+- [ ] 開新 Claude Code 對話時 SessionStart 會不會自動顯示開工狀態（`.claude/settings.json` 的 hook 用 `command -v`／`cd`，看 Windows 上實際有沒有跑出來）。
+- [ ] 用桌電真資料驗族群排名（21 日、名次變化、比較日）、量能（3／5／7 日，盤中不含今天）、搜尋（`_sectors.json`、副族群附註）、個股頁（`docs/stocks/*.json` 副族群連結），並重產頁面看結果。我產好的頁面在下面，可以直接看，也可以自己再產一次。
+- [ ] e0a7d891：盤中今天不在日曆時，只放寬今天這一天；颱風假這類假日表判今天休市時不採用。
+- [ ] 全套 pytest。
+
+### 特別注意
+- 加權指數 −3.61%：master 線上舊版首頁同樣是 −3.61%，不是這次造成的，另外查。
+- 生物辨識：config 的 META 清單拿掉了，但首頁還有「生物辨識 2 檔」（來自分類表），請看是不是 K 規格的預期。
+
+### 實際產出
+- 暫存 worktree `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\render`（dev e0a7d891 detached），data/ 是 11:40 從 master robocopy 的複本（排程沒在跑，複製前後都沒鎖，DB 最後寫入 11:34）。Telegram 環境變數清空，`python -B main.py --realtime --no-push`。
+- 第一次（420ed1a5）：summary `success`、即時 701/1041；run.log `交易日曆未確認 2026-12-24，跨日窗口不採用`；首頁 47 族群 3～21 日全「–」、# 全「–」。
+- 第二次（e0a7d891）：summary `success`、warnings []、即時 1015/1041，沒有日曆警告。首頁截圖 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\home_desktop.png`、`home_mobile.png`。主表摘錄：
+
+    1 資安 7/9 檔  持平  今日 +2.69%  5/9  3日 +9.45%  5日 +21.03%  21日 +73.64%  量3日 +1%  熱度 73
+    2 生物辨識 2 檔  持平  −5.68%  0/2  21日 +37.74%
+    3 網通設備 45 檔  ▲4  +0.36%  18/45  21日 +23.29%  熱度 97
+    …
+    47 測試介面 6/6 檔  ▼11  −1.71%  21日 −15.49%
+    進榜前 10：AI晶片 #9；掉出前 10：軟體 #6→#12（跟 12/17 比）；「漲幅 12/24・量能算到 12/23」
+- 全套 pytest：1798 passed, 1 skipped。

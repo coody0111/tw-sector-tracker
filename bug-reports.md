@@ -12359,3 +12359,33 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [x] 需要修改後再確認：🔴 SessionStart 輸出編碼（修完開新對話看 hook 輸出是否為可讀中文即可）。
 - 族群主表／量能／搜尋／個股頁／K 分類、dev_flow 與 git_guard 在 Windows 上都通過；🟡1 只是交接的實際產出用錯分類表，程式與發佈路徑沒問題。
+
+## [2026-12-24] 報告 - 合筆電複驗：SessionStart 輸出改 UTF-8（6ac04e05）
+
+### 🔴 數據問題（需立刻修）
+- 無。
+
+### 🔴 程式問題（需立刻修）
+- 無。上一份的 🔴（SessionStart 亂碼）已修好。
+
+### 🟡 建議改善
+1. **預設 cp950 的 PowerShell 視窗裡，把 status 輸出接管線會變亂碼（修前不會）。**
+   - 重現：用 `Start-Process powershell.exe` 開新的預設主控台（`[Console]::OutputEncoding`＝big5、chcp 950），跑 `python -B scripts/dev_flow.py status --offline | Select-Object -First 2`，得到「?桀?? debug嚗極雿?銋暹楊」。
+   - 原因：這次是 stdout 不是終端機就一律輸出 UTF-8，但 PowerShell 接原生程式輸出時，是用主控台編碼（cp950）解碼。修前輸出 cp950，剛好對得上。
+   - 影響：只有在預設 PowerShell 裡接 `| Select-String`、`| more`、`> 檔案` 時才會發生。Claude Code 的 hook、Git Bash、我這邊的 PowerShell 工具（OutputEncoding 已是 utf-8）都正常；Mac 本來就是 UTF-8。
+   - 建議（擇一）：
+     - 改成只有 hook 才用 UTF-8：`.claude/settings.json` 的 hook 指令前加 `PYTHONIOENCODING=utf-8`（sh 語法，Mac 也適用），main() 回到只設 `errors="replace"`。
+     - 或保留現況，在 CLAUDE 檔寫明「PowerShell 接管線前先 `[Console]::OutputEncoding=[Text.Encoding]::UTF8`」。
+   - 不擋這次發佈。
+
+### ✅ 驗證通過
+- **SessionStart hook 實測**：拿掉 PYTHONIOENCODING／PYTHONUTF8，以 `claude -p ... --output-format stream-json --verbose` 開新對話。
+  - dev_flow 的 hook_response 是 exit 0、success，輸出整段是可讀中文（「目前分支 debug，工作區乾淨」「最後交接 6ac04e05c，請核對桌電報告」、報告摘要、遠端狀態、下一步）。
+  - jsonl 以嚴格 UTF-8 解碼沒有錯誤。
+- **PowerShell 直接跑**（新開的預設 cp950 主控台，不接管線）：isatty True，中文全部正常。只有 🔴🟡 emoji 顯示成方塊，是 big5 主控台字型畫不出 emoji，修前修後一樣。
+- **程式**：改動只在 main() 的 reconfigure，終端機保留系統編碼、導向時改 UTF-8，跟交接描述一致。`test_piped_output_is_utf8_without_env` 涵蓋 pipe 情境。
+- **全套 pytest**：1799 passed, 1 skipped（與交接一致）。
+- 交接「特別注意」🟡1 已照做（還原 dev 分類表重產，53 族群、生物辨識 0 檔），跟我上一份的重產一致。
+
+### 結論
+- [x] 可以繼續下一個任務：上一份 🔴 已修好，合筆電（H／K／J1＋Windows 修正＋本次）可以發佈。🟡1 擇一處理即可，不擋發佈。

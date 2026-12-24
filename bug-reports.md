@@ -12236,3 +12236,19 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - 四項回歸。Chrome 390／1440 驗 K-R1，3653 缺漲跌時主群保留收盤、相關股票顯 —，兩份副群資料均為 null。K-R2 的 ±14.5%、±2.5%、±0.5% 均遠離零取整，主表與抽屜量能 176 次一致。K-Y1 鍵盤排序 28 次通過，顯示 0% 的 ±0.49% 與真零依原值排序，缺值置末。K-Y2 有報價顯載板 4 檔、上漲 3／4，同分母顯 2／4 檔，Tab 可讀帶日期的歷史樣本。無 Runtime 例外、console error 或本機 HTTP 錯誤。
 
 證據在 /private/tmp/k-combined.K8osjYWf/ 的 red.log、green.log、pytest-red.log、pytest-green.log、matrix.log、finite.log、normal-base.log、normal-new.log、round.log、ui.log、check-{390,1440}.json 及截圖。正式三表 SHA-256 前後相同。僅驗交接範圍，未跑全套、正式流程、main、排程、Telegram 或推送。舊頁需桌電重產。
+
+## [2026-12-24] 筆電報告 - J1 兩台共用工作流與開工狀態
+
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb
+最終結論：需要修改
+
+依 debug-tasks.md:10190、工作流規格 §6～§9 驗 c5881294f → a86df82ae。兩個報告判讀問題會讓 ship 誤放行。以下三個失敗案例都在全新暫存 repo 重跑，啟用專案 pre-commit、pre-push 和 git_guard.py 後仍然重現。
+
+- 🔴 J1-R1　新的待修補驗被略過，沿用先前通過。先對交接 H 追加標準兩行通過，再追加一節有日期、標題未帶 SHA 的補驗，正文用「交接 commit：H」和「最終結論：需要修改」，H 為該筆完整 SHA。另一例用標準兩行但各加 Markdown 清單前綴「- 」。兩例 receive 均印出待修，status 卻仍顯示通過，ship 回傳 0 且假遠端 SHA 前進。scripts/dev_flow.py:350–375 僅從完整匹配的涵蓋欄與標題找對象，未識別的正文直接略過。建議對可辨識交接編號的舊欄名和清單格式，至少標為結論不明並列出編號，直到補上明確結論。對照組用標準待修或只在舊標題寫 SHA 均正確擋下。
+- 🔴 J1-R2　報告內的程式碼範例被當成正式驗收。新交接尚無通過報告，只追加一節註明尚未驗收，在 Markdown 圍欄內示範含完整 SHA 的兩行通過格式，圍欄外註明尚未完成驗證。status 顯示通過，ship 印出紅項卻回傳 0，假遠端由 ac4272464 前進至 f36b40ad6。scripts/dev_flow.py:346–383 直接去除反引號並掃描所有行，建議先排除範例區塊再解析標題、涵蓋與結論，沒有正文結論時應擋下。兩項修後均應確認 ship 非零且假遠端 SHA 不動。
+
+### 通過項目與證據
+- 真實 laptop-debug 的 dev_flow 僅跑 status --offline，0.45 秒，index SHA-256 前後相同。隔離 SessionStart 正常 0.30 秒，模擬本機 Git、遠端查詢各延遲 15 秒，分別 8.10、2.69 秒警告返回，末行有下一步，兩個工作區及假遠端檔案內容與修改時間未變。離線、錯誤目錄、到期清單和兩角色開工指示符合。
+- 非預設中文含空格目錄下，筆電先收 debug 報告再合 origin/master。衝突保留，人工解完重跑兩次 HEAD 與 debug 一致。桌電合 master，提示先審筆電，未自動合入。交接正文、指定檔、假 UUID 設定與覆寫、快轉失敗及入列不明重試、拒收非追加報告均通過。假 Codex 每筆只入列一次。
+- 標準兩筆流程中，缺報告、未收、待修、未提交均阻擋。第二筆通過未蓋掉第一筆待修。明列兩筆的複驗通過後列出黃項，核對假 origin/laptop 與本機同為 a5a02340c，重跑顯示已同步。另模擬遠端回傳錯誤 SHA，正確報錯。
+- /private/tmp/j1-independent.Emwv1s9q/ 的 real-status.log、builtin.log（原 tests/test_dev_flow.py 與 tests/test_workflow_j1.py 共 27 過）、extra.log（6 過、3 失敗）、hooks.log（3 過、相同 3 失敗），重現腳本在 suite/tests/test_extra.py、test_hooks.py。只用隔離 HOME、本機暫存 bare 遠端、假 Codex 和虛構收件人。未跑正式流程、main、排程、Telegram 或真推送。未啟動真實 Claude Code，Windows 端待桌電重驗。

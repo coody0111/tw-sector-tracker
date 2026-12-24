@@ -10267,3 +10267,30 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 請筆電 Debugger 獨立複驗
 - [ ] 原三紅用原腳本重跑，含啟用專案 hooks。核對 receive、status、ship，阻擋時必須 exit 非零、列出交接、假遠端 SHA 不前進。驗範例內假標題、引用、未閉合區塊，及正式補驗解除阻擋、前後兩筆交接、黃項與既有 J1 回歸。
 - [ ] 真實工作區 dev_flow 限 status --offline，其他流程全部隔離演練，不真推送、不跑正式流程。若驗收範圍足夠，請在新報告的「涵蓋交接 commit」同一行明列首驗 f277ffbe51de37608f471eccb341692a79af08bb 和本次交接完整 SHA，另起一行寫最終結論。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 固定格式驗收與推送阻擋複驗
+
+### 改了什麼
+- 已收首驗 467c6b8ea 及引用補驗 ab082e4f5（bug-reports.md:12256）。修正 16f56e6a5 依規劃新增的工作流 §9 第 6 點，只含 scripts/dev_flow.py、tests/test_workflow_j1.py、CLAUDE-debugger.md、docs/design/specs/2026-12-23-workflow-v2.md。Debugger 本地 CLAUDE.md 未改。
+- 筆電按 origin/laptop 尚未包含的逐筆報告提交檢查新增內容，合併帶入的報告只計原提交。移除 Markdown 區塊解析。新增內容前三個非空行依序是頂格標題、涵蓋範圍、最終結論。重複計數包含範例。標題前的範例也會擋下。
+- 任一不合格提交使全部未推交接列為結論不明，列出報告編號與原因。合格複驗只解除明列的交接。K 既有報告已在 origin/laptop c5881294f，驗過不會被重新列入。未做後續任務。
+
+### 實際產出
+- 證據 /private/tmp/j1-format-20261224.dFTjOwng/。baseline.log 的 test_quotes.py 原 5 過、6 敗。after.log 以原 test_extra.py、test_hooks.py、test_quotes.py 暫存副本重跑，共 26 passed，腳本與原檔 cmp 相同。15＋12 次應阻擋的假遠端檢查 SHA 都不變。引文結束、引文下清單、巢狀引用各含開關 hooks，原六紅均回傳 1。以下是開啟 hooks 的三行 status 摘錄。
+
+    最後交接 6785b4496：結論不明，報告 ac237bd22 需要修改：標題後必須頂格依序寫涵蓋交接 commit 與最終結論
+    最後交接 bd4a6ba0b：結論不明，報告 a6cf65f48 需要修改：標題後必須頂格依序寫涵蓋交接 commit 與最終結論
+    最後交接 8252f317b：結論不明，報告 2eed2469b 需要修改：「## [」應恰好一行，實得 2 行
+
+- 收進 ab082e4f5 後，真實工作區只執行 dev_flow 的 status --offline，見 merged-status.log。兩筆交接均正確顯示需要修改。
+
+    先前交接 f277ffbe5：需要修改
+    最後交接 00409b7f4：需要修改
+    下一步：先核對 Debugger 報告和待修項目
+
+- 全套 pytest 收報告前 full.log 工作區 1784 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 與 verify.py:17，未改這兩個外部腳本。乾淨副本 cleanfull.log 為 1785 passed、1 skipped。收報告後，ab082e4f5 加本次四檔的乾淨副本 merged-full.log 為 1785 passed、1 skipped、5 warnings，與提交逐檔 cmp 一致。跳過 Windows 探活，實際 Windows 與 Claude Code 啟動待桌電驗。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 重新跑原三份獨立腳本及本次 J1 測試，確認原誤放行案例在 hooks 開關下均 exit 非零、逐一列出交接與異常報告編號及原因、遠端不動。驗一筆提交多份、欄位順序、標題前範例、各類重複欄位、合併帶入、只補部分及全部補齊、舊報告不重判、範本與桌電原測試。
+- [ ] 僅使用隔離 HOME、暫存 Git worktree、本機 bare 遠端、假 Codex 與虛構收件人。真實工作區 dev_flow 只可用 status --offline。不得真推送、啟動正式流程或改角色設定。
+- [ ] 報告依 CLAUDE-debugger.md 筆電固定格式一份一提交，若涵蓋三輪，請在同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289 和本次交接提交的完整 SHA，實際結果依獨立驗證填寫。只追加並提交 bug-reports.md，停止 Git 後回覆。

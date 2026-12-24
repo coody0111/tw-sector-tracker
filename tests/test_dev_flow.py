@@ -139,3 +139,15 @@ def test_run_returns_stdout_only_so_git_warnings_are_not_data(monkeypatch):
     P.returncode = 1
     with pytest.raises(df.FlowError, match="CRLF"):
         df.run(["git", "merge"])
+
+
+def test_worktree_lookup_works_without_z_flag(monkeypatch, tmp_path):
+    """git 2.35（桌電）沒有 `worktree list -z`：不准用，換行格式也要找得到（2026-12-24）。"""
+    seen = []
+    listing = (f"worktree {tmp_path / 'm'}\nHEAD abc\nbranch refs/heads/master\n\n"
+               f"worktree {tmp_path / 'd'}\nHEAD def\nbranch refs/heads/debug\n\n")
+    (tmp_path / "d").mkdir()
+    monkeypatch.setattr(df, "raw_git", lambda *a: seen.append(a) or listing)
+    monkeypatch.setattr(df, "git", lambda repo, *a, check=True: "debug")
+    assert df.worktree("debug") == tmp_path / "d"
+    assert all("-z" not in a for a in seen)

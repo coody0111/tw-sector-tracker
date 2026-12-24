@@ -96,7 +96,7 @@ def test_bot_only_replies_to_configured_chat(monkeypatch, tmp_path):
     import scripts.telegram_bot as bot
     monkeypatch.setattr(bot, "handle", lambda text: f"答:{text}")
     monkeypatch.setattr(bot, "OFFSET_PATH", tmp_path / "o.txt")
-    monkeypatch.setattr(bot, "save_offset", lambda o, path=tmp_path / "o.txt": path.write_text(str(o)))
+    monkeypatch.setattr(bot, "save_offset", lambda o, path=tmp_path / "o.txt": path.write_text(str(o), encoding="utf-8"))
     updates = [{"update_id": 10, "message": {"chat": {"id": 999}, "text": "3147"}},
                {"update_id": 11, "message": {"chat": {"id": 123}, "text": "3147"}},
                {"update_id": 12, "message": {"chat": {"id": 123}}}]

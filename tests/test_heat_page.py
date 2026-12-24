@@ -84,7 +84,7 @@ def test_patch_requires_context_then_replaces(tmp_path):
     p.write_text(old, encoding="utf-8")
     assert not patch_index(_heat(), str(p)) and p.read_text(encoding="utf-8") == old
     p.write_text("<title>族群總覽 2026-10-27</title>const DATA_MODE = 'close';" +
-                 render_section(None, quote_date="2026-10-27") + "<section>市場</section>")
+                 render_section(None, quote_date="2026-10-27") + "<section>市場</section>", encoding="utf-8")
     assert patch_index(_heat(), str(p))
     first = p.read_text(encoding="utf-8")
     assert first.count(START) == 1 and first.index("族群熱度與漲幅") < first.index("市場")

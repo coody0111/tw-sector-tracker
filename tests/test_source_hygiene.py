@@ -32,3 +32,24 @@ def test_read_text_always_names_encoding():
             if _READ_NO_ENCODING.search(line):
                 bad.append(f"{p.relative_to(ROOT)}:{n}")
     assert not bad, bad
+
+
+def test_write_text_always_names_encoding():
+    """write_text() 不給 encoding：Mac 用 UTF-8 寫、桌電 Windows 用 cp950 寫，再用 UTF-8 讀就炸
+    （2026-12-24 合筆電，test_heat_page 失敗；read_text 那條只擋讀不擋寫）。純 ASCII 字面值可省略。"""
+    import ast
+    bad = []
+    for p in ROOT.rglob("*.py"):
+        if SKIP & set(p.relative_to(ROOT).parts):
+            continue
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        for n in ast.walk(tree):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "write_text"):
+                continue
+            if any(k.arg == "encoding" for k in n.keywords):
+                continue
+            first = n.args[0] if n.args else None
+            if isinstance(first, ast.Constant) and isinstance(first.value, str) and first.value.isascii():
+                continue
+            bad.append(f"{p.relative_to(ROOT)}:{n.lineno}")
+    assert not bad, bad

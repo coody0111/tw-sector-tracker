@@ -18,6 +18,7 @@ import csv
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,9 +75,10 @@ def raw_git(*args) -> str:
 
 
 def worktree(branch: str) -> Path:
-    listing = raw_git("worktree", "list", "--porcelain", "-z")
-    for record in listing.split("\0\0"):
-        fields = dict(line.partition(" ")[::2] for line in record.split("\0"))
+    # 不用 -z：git 2.36 才有，桌電 Windows 是 2.35（2026-12-24 合筆電，status／start 全失敗）。
+    listing = raw_git("worktree", "list", "--porcelain")
+    for record in listing.replace("\r\n", "\n").split("\n\n"):
+        fields = dict(line.partition(" ")[::2] for line in record.split("\n") if line)
         if fields.get("branch") == "refs/heads/" + branch and "prunable" not in fields:
             path = Path(fields["worktree"])
             if path.is_dir() and git(path, "branch", "--show-current") == branch:
@@ -216,7 +218,8 @@ def _queue(path, state):
     state["sending"] = True
     _save(path, state)
     try:
-        p = subprocess.run(["codex", "queue", "--resume", "--thread", debugger, "--message", message],
+        # Windows 的 codex 是 codex.cmd，CreateProcess 不看 PATHEXT，要先找完整路徑（2026-12-24）。
+        p = subprocess.run([shutil.which("codex") or "codex", "queue", "--resume", "--thread", debugger, "--message", message],
                            cwd=DEV, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25)
     except OSError:
         state.pop("sending")

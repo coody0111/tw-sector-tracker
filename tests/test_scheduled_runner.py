@@ -60,7 +60,7 @@ def test_execution_lock_acquire_and_release(tmp_path):
 
 def test_execution_lock_refuses_when_held_by_live_process(tmp_path):
     lock_path = tmp_path / "scheduler.lock"
-    lock_path.write_text(str(os.getpid()))  # 用自己的PID模擬「還活著的持鎖程序」
+    lock_path.write_text(str(os.getpid()), encoding="utf-8")  # 用自己的PID模擬「還活著的持鎖程序」
     lock = ExecutionLock(str(lock_path))
     assert lock.acquire() is False
 
@@ -79,14 +79,14 @@ def test_windows_stale_lock_from_exited_process_is_taken_over(tmp_path, monkeypa
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     proc.wait()
     lock_path = tmp_path / "scheduler.lock"
-    lock_path.write_text(str(proc.pid))
+    lock_path.write_text(str(proc.pid), encoding="utf-8")
 
     def no_kill(*_args):
         raise AssertionError("Windows 不可呼叫 os.kill 探活")
 
     monkeypatch.setattr("os.kill", no_kill)
     assert ExecutionLock(str(lock_path)).acquire() is True
-    lock_path.write_text(str(os.getpid()))
+    lock_path.write_text(str(os.getpid()), encoding="utf-8")
     assert ExecutionLock(str(lock_path)).acquire() is False
 
 
@@ -142,7 +142,7 @@ def test_execution_lock_refuses_when_held_by_live_process_with_permission_error(
     """PermissionError from os.kill means process exists but we can't signal it — should NOT steal lock."""
     lock_path = tmp_path / "scheduler.lock"
     held_pid = 12345  # arbitrary PID for the lock
-    lock_path.write_text(str(held_pid))
+    lock_path.write_text(str(held_pid), encoding="utf-8")
 
     def fake_kill(pid, sig):
         if pid == held_pid:

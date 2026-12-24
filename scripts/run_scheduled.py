@@ -146,7 +146,7 @@ class ExecutionLock:
                     logger.warning("執行鎖被 PID %d 持有，本次直接結束", held_pid)
                 return False
             logger.info("偵測到過期鎖（PID %s 已不存在），自動接管", held_pid)
-        self.lock_path.write_text(str(os.getpid()))
+        self.lock_path.write_text(str(os.getpid()), encoding="utf-8")
         return True
 
     def release(self) -> None:
@@ -472,7 +472,7 @@ def run_morning(now: datetime, sent_path: Path = _MORNING_SENT_PATH) -> int:
     if not sent:
         logger.warning("開盤前訊息未成功送出")
         return 1
-    sent_path.write_text(today.isoformat())
+    sent_path.write_text(today.isoformat(), encoding="utf-8")
     logger.info("開盤前訊息已發送（夜盤%s、美股 %d 檔）", "有" if brief.get("night") else "無",
                 sum(1 for q in (brief.get("us") or {}).values() if q))
     return 0
@@ -547,7 +547,7 @@ def _notify_if_lock_stuck(mode: str, lock: ExecutionLock,
     _notify_failure(mode, f"執行鎖被 PID {lock.held_pid} 持有已 {age / 3600:.1f} 小時，"
                           f"排程每一輪都跳過；請檢查卡住的程序", age)
     try:
-        notified_path.write_text(str(lock.held_pid))
+        notified_path.write_text(str(lock.held_pid), encoding="utf-8")
     except OSError:
         pass
     return True

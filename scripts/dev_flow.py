@@ -626,7 +626,10 @@ def main(argv=None) -> int:
     sub.add_parser("publish").add_argument("--rebuild", action="store_true")
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
+            # 輸出被導向時（SessionStart hook、管線）一律 UTF-8：Windows 預設 cp950，Claude Code 收到亂碼
+            # （2026-12-24 桌電 Debugger 🔴）。直接開終端機時保留系統編碼，命令列照樣看得懂。
+            piped = not stream.isatty()
+            stream.reconfigure(errors="replace", **({"encoding": "utf-8"} if piped else {}))
     a = ap.parse_args(argv)
     try:
         if a.cmd == "status":

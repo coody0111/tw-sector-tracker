@@ -10358,3 +10358,34 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
     47 測試介面 6/6 檔  ▼11  −1.71%  21日 −15.49%
     進榜前 10：AI晶片 #9；掉出前 10：軟體 #6→#12（跟 12/17 比）；「漲幅 12/24・量能算到 12/23」
 - 全套 pytest：1798 passed, 1 skipped。
+
+## [2026-12-24] 合筆電複驗：SessionStart 輸出改 UTF-8（Debugger 🔴）
+
+### 改了什麼
+- 異動檔案：scripts/dev_flow.py、tests/test_dev_flow.py
+- `main()`：stdout／stderr 不是終端機（SessionStart hook、管線）時 `reconfigure(encoding="utf-8")`；直接開終端機保留系統編碼（cp950 主控台照樣看得懂）。沒改 `.claude/settings.json`，Mac 也不用設環境變數。
+- `test_piped_output_is_utf8_without_env`：拿掉 PYTHONIOENCODING／PYTHONUTF8，用 pipe 跑 `status --offline`，輸出要能 UTF-8 解碼且有中文。修前紅、修後綠。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 用 `claude -p` stream-json 開新對話，SessionStart hook 輸出是可讀中文
+- [ ] 直接在 PowerShell 跑 `python -B scripts/dev_flow.py status` 中文沒有變亂碼
+- [ ] 全套 pytest
+
+### 特別注意
+- 🟡1 已照做：重產預覽時把三份分類表還原成 dev 版，53 族群、生物辨識 0 檔，跟你的結果一致。
+
+### 實際產出
+- 暫存 render worktree 還原 data/stock_universe.csv、sector_overrides.csv、sector_secondary.csv 為 dev 版後重跑 `main.py --realtime --no-push`：summary success、warnings []、即時 939/1041，首頁「53 個族群」、「生物辨識」出現 0 次。主表摘錄：
+
+    1 資安 10 檔  持平  今日 +1.52%  7/10  21日 +75.86%  熱度 73
+    2 矽智財IP 4 檔  持平  +0.72%  21日 +44.58%  熱度 —
+    3 衛星通訊 9 檔  ▲4  −1.71%  21日 +27.72%
+    …
+    53 載板 4 檔  ▼2  +2.56%  21日 −17.14%
+    進榜前 10：AI晶片 #10；掉出前 10：記憶體 #10→#12（跟 12/17 比）
+
+- 新拆族群（矽智財IP、衛星通訊、重電、驅動IC、廠務工程、PCB設備耗材、導線架）熱度是「—」：熱度用 12/23 收盤資料（舊分類），收盤重產後才會有。
+- 全套 pytest：1799 passed, 1 skipped。

@@ -85,6 +85,7 @@ GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push lapt
 - 不要自己執行程式跑資料（Cody 會自己開 terminal 跑）
 - 不要用自己跑測試取代 Debugger 驗證（交接前自己先跑一次全套 pytest，見「完成任務後」第 0 步；驗證照樣交給 Debugger）
 - 一次只專注一個任務，不要同時大改多個模組
+- 不要沒找過就新寫：動手前先找專案裡有沒有現成的函式或寫法，有就沿用，沒有才新寫（2026-12-24 Cody，Q97）
 - 不要動 `.env`（機敏資訊）
 
 ---
@@ -165,7 +166,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    - 全部 ✅ → 照下面「發佈到 master」→ 告訴 Cody 結果（改了什麼、驗了什麼）。
    - 🟡 裡需要 Cody 做決定的設計取捨 → **停下來問 Cody**，不要自己拍板。
      筆電的需求／設計取捨依「筆電工具分工」：交由 Claude Code 補定義或更新 spec／plan，再由 Cody 確認；一般執行授權仍直接詢問 Cody。桌電維持原流程。
-3. 同一個問題來回 3 輪還沒過 → 停下來找 Cody。
+3. 同一個問題第 2 次還沒過 → 先評估能不能刪掉或換簡單的做法，不要再補例外；核准的功能和檢查不能少（2026-12-24 Cody，Q97）。
+   來回 3 輪還沒過 → 停下來找 Cody。
 
 **發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；一般直接 `python scripts/dev_flow.py publish`（要重產頁面加 `--rebuild`），下面是它做的事；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
 1. `Test-Path $M/logs/scheduler.lock` 是 False（排程沒在跑）才繼續；是 True 就等它跑完（盤中一輪約 2.5 分鐘）。
@@ -208,6 +210,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    補了什麼寫進下面的表。
 2. **修之前先盤點「同一個問題還會出現在哪」**：同類頁面、**已經產好不會重產的檔案（歷史存檔、每週才產的頁）**、
    另一個流程（盤中／收盤／推薦發布）、另一台電腦。交接單「改了什麼」要寫盤點結果。
+   查出所有用到的地方，在共用的源頭修一次，不要每個地方各補一次（2026-12-24 Cody，Q97）。
 3. **驗收看上線的實際產出，不是只看產生器輸出或單元測試**：master `docs/` 的實際檔案、真的 DB、`logs/run.log`。
    改頁面外觀時，對 master `docs/` 底下全部頁面（含 `reports/`、`weekly/` 存檔）跑 `python scripts/healthcheck.py`，
    「頁首版本」要 ✅；發佈後回報 Cody 前再看一次。
@@ -468,7 +471,7 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
    - **在 Codex**：用 `codex agents` 找既有對話，以 `codex queue --thread '<Debugger 對話 UUID>' --message '<交接內容>'` 通知，
      訊息附上 Developer 對話 UUID（`CODEX_THREAD_ID`）供回覆。實際送出才算「已交接」，失敗就明確回報「尚未通知」與原因；寫進文件不等於通知成功。
    - 收到回報：`git merge laptop-debug`（只有 `bug-reports.md`）→ `git -C ../tw-sector-tracker-debug merge --ff-only laptop`
-   - 🔴 → 在 laptop 修，再交一次；同一個問題 3 輪沒過就找 Cody。
+   - 🔴 → 在 laptop 修，再交一次；同一個問題第 2 次沒過先評估簡化，3 輪沒過就找 Cody。
 7. **全部 ✅ 才** `git push origin laptop`（`laptop-debug` 永遠不 push），告訴 Cody
    「筆電改完、筆電 Debugger 驗過，在 laptop 分支 `<hash>`」。
 

@@ -12280,3 +12280,13 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 - test_extra、test_hooks、test_quotes 三份首驗與複驗腳本逐位元相同，26 項全過。逐筆核對 15＋12 次阻擋均 exit 1、各假遠端 SHA 未變。原六種誤放行在 hooks 開關下均列出交接、異常報告編號與原因，receive、status、ship 一致。
 - J1 與桌電原測試共 43 過，含新範本、已推舊報告排除與標題前範例。另以三筆交接驗合併帶入、一提交多份、欄位順序、重複標題與欄位、無法對應的編號及結論多標點。八種不合格提交均擋三筆。只補第一、三筆仍擋第二筆，九次阻擋均 exit 1 且假遠端未變。補齊後列黃項並核對假遠端 8142c0da6，下一輪未重判舊報告。
 - 證據 /private/tmp/j1-fixed.LjTuz37W/ 的 replay.log、audit.log、regression.log、fixed.log（3 過、2 敗）、fields.log（同一問題 3 敗），重現用 suite/tests/test_fixed.py 與 test_html_fields.py。真實 repo 的 dev_flow 僅跑 status --offline，0.15 秒，index SHA-256 未變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。
+## [2026-12-24] 筆電報告 - J1 Q96 原文計數與四筆交接合驗
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6、405b5e50e7b4e8535d259c03fc792368193eeaa1
+最終結論：通過
+
+依 debug-tasks.md:10298 及工作流規格 §9 第 6 點驗 4a6b527ba → 9c87d65d9。四筆交接在 Q96 選 A 的範圍內均通過，前三輪誤放行未再重現。舊報告保留原文。
+
+- 原五份獨立腳本複製後逐位元相同。基線重現 HTML 屬性含大於號的 5 個誤放行案例。新版 test_fixed、test_html_fields 共 8 過，test_extra、test_hooks、test_quotes 共 26 過。原報告判讀失敗案例在 hooks 開關下均能識別交接、異常報告及原因。兩組分別核對 16、27 次阻擋，ship 均回傳 1，假遠端 SHA 不變。
+- 另建四筆交接，以前三份報告的追加原文替換為合成編號。首份 467c6b8ea 的結論欄共出現兩次，後續兩份仍各自只覆蓋明列的交接。三個固定字串分別驗漏寫、行中引用及同一行重複，另驗欄位擠在同一行、標題前貼範例、順序錯誤、清單前綴及同一句引用兩次。14 種不合格追加都擋住四筆，次數與行數正確。只補第四筆仍擋前三筆，連同首份共核對 16 次回傳 1 且假遠端未動。明列四筆後才解除，黃項有列出，假遠端與本機同為 a0ca5d15d。
+- 新版 J1 與桌電定向回歸 51 過，含新範本、合併帶入及已推舊報告排除。加上五份原腳本與四筆合驗共 86 過，逐筆核對的 59 次阻擋均符合預期。證據在 /private/tmp/j1-q96-independent.SgJr9csz/ 的 red.log、fixed.log、replay.log、four.log、regression.log、audit.log、verify.log 及 suite/tests/test_four.py。
+- 真實工作區的 dev_flow 僅跑 status --offline，0.23 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 與虛構收件人。依 Q96 未測刻意規避，未跑全套、正式流程、main、排程、Telegram 或真推送。Windows 與實際 Claude Code 啟動留桌電驗證。

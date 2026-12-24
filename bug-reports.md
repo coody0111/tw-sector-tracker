@@ -12389,3 +12389,29 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 
 ### 結論
 - [x] 可以繼續下一個任務：上一份 🔴 已修好，合筆電（H／K／J1＋Windows 修正＋本次）可以發佈。🟡1 擇一處理即可，不擋發佈。
+
+## [2026-12-25] 報告 - 合筆電 🟡1：SessionStart UTF-8 改由 hook 指定（3739b887）
+
+### 🔴 數據問題（需立刻修）
+- 無（只改 dev_flow 輸出編碼與 hook 指令，不碰數據）。
+
+### 🔴 程式問題（需立刻修）
+- 無。
+
+### 🟡 建議改善
+- 資訊：SessionStart 顯示「origin/laptop 有 9 筆本分支尚未合入」（ef84f942 L2 工作紀錄、4ca6b80c／1c129673 L1 形態掃描、d59dcd64 版面優化等，12/24 16:34 推上）。那是這批合併之後筆電新推的，**不在這次發佈範圍**，下一批再合。不擋發佈。
+- 預設 PowerShell 存檔或管線時，🔴🟡 emoji 會變成「?」，因為 cp950 沒有 emoji，errors=replace 會換成問號。中文全部正常，可以接受。
+
+### ✅ 驗證通過
+- **新對話 SessionStart**：在 debug 拿掉 PYTHONIOENCODING／PYTHONUTF8 跑 `claude -p … --output-format stream-json --verbose`。dev_flow status 的 hook_response 是 exit 0、success，stdout 是完整可讀中文（「目前分支 debug，工作區乾淨」…「最後交接 3739b8878」），U+FFFD 0 個，整個 jsonl 用 strict UTF-8 可以解碼。
+- **預設 cp950 PowerShell**：Start-Process 新視窗，OutputEncoding=big5、chcp 950，用 transcript 記錄：
+  - 直接執行 `status --offline`：中文正常。
+  - `| Select-Object -First 3`：三行都是正常中文（上一版是「?桀??…」亂碼，已修好）。
+  - `> redir.txt`：整份中文正常，emoji 變成「?」。
+- **其餘子命令**：`start` 不帶參數，argparse 錯誤訊息正常、exit 2。這次的程式改動只把 reconfigure 回到 `errors="replace"`，跟 6ac04e05 之前一樣。test_dev_flow 全部通過。
+- **新測試** `test_session_start_hook_output_is_utf8_without_env`：直接讀 settings.json 的 hook 指令用 sh 跑，hook 前綴拿掉就會紅，寫法合理。
+- **全套 pytest**：1799 passed, 1 skipped。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務：🟡1 已照 Cody 選的 A 處理好。合筆電整批（H／K／J1＋Windows 修正＋SessionStart UTF-8）可以發佈；origin/laptop 新的 9 筆不在這批。

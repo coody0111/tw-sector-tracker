@@ -8,8 +8,8 @@
   python scripts/dev_flow.py publish [--rebuild]    桌電 dev → master，保留排程鎖與健康檢查
 
 筆電用 git config --local tracker.debuggerThread / tracker.developerThread 指定 UUID。
-先在 debug-tasks.md 追加「## [日期] 筆電：任務」及實際產出。報告分段追加到 bug-reports.md，
-每段用獨立兩行「涵蓋交接 commit：雜湊、雜湊」「最終結論：通過」或「最終結論：需要修改」。
+先在 debug-tasks.md 追加「## [日期] 筆電：任務」及實際產出。筆電報告每次提交只追加一份，
+標題後依序頂格寫「涵蓋交接 commit：雜湊、雜湊」「最終結論：通過」或「最終結論：需要修改」。
 """
 from __future__ import annotations
 
@@ -207,7 +207,7 @@ def _queue(path, state):
     head = state["commit"]
     debugger, developer = state["threads"]
     message = (f"請獨立驗證 {NOTES} 最後的『{state['title']}』，交接 {head}，laptop-debug 已同步。"
-               f"報告請分行寫「涵蓋交接 commit：{head}」與「最終結論：通過」或「最終結論：需要修改」。"
+               f"報告一份一提交，標題後頂格依序寫「涵蓋交接 commit：{head}」和「最終結論：通過」或「最終結論：需要修改」。"
                f"提交 {REPORT} 後停止 Git 並通知 Developer {developer}。")
     if state.get("queue"):
         return f"已入列 {state['queue']}，不重送，送達尚待確認"
@@ -326,13 +326,16 @@ def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=Non
 
 # 報告以交接 commit 對應，不靠標題相似度或全文搜尋「通過」。
 _LAPTOP_NOTE = re.compile(r"^## \[[^\]\n]+\][ \t]*筆電[：:]")
-_COVERAGE = re.compile(r"^涵蓋(?:哪些)?交接\s*commits?\s*[：:]\s*(.+)$", re.I)
+_COVERAGE = "涵蓋交接 commit："
+_VERDICT = "最終結論："
+# 僅用於重複計數。頂格三行的驗證一律使用原文。
+_PREFIX = re.compile(r"^(?:[\s>`*+-]|\d+[.)]|<[^>]+>)+")
 _HASH = re.compile(r"[0-9a-f]{7,40}", re.I)
 
 
 def _handoffs(revs, laptop=True):
     """列出範圍內新增交接所在的提交。合併只引入既有歷史，不重算一次。"""
-    log = raw_git("log", "--reverse", "--full-history", "--no-merges", "--format=%H",
+    log = raw_git("log", "--reverse", "--topo-order", "--full-history", "--no-merges", "--format=%H",
                   "-p", "-U0", "--no-renames", "--no-ext-diff", revs, "--", NOTES)
     found = {}
     for line in log.splitlines():
@@ -343,107 +346,92 @@ def _handoffs(revs, laptop=True):
     return found
 
 
-def _reports(text):
-    """先跳過 Markdown 範例，避免範例內的標題切斷真正的報告。"""
-    sections = []
-    closing = None
-    quoted = False
-    for line in text.splitlines():
-        if closing:
-            if closing.search(line):
-                closing = None
+def _report_version(rev):
+    entry = git(DEV, "ls-tree", rev, "--", REPORT)
+    return entry.split()[2] if entry else None
+
+
+def _report_changes(revs):
+    """逐筆取原提交的追加內容，不將合併帶入的內容另算成一份報告。"""
+    history = git(DEV, "log", "--full-history", "--reverse", "--topo-order",
+                  "--format=%H %P", revs, "--", REPORT)
+    if not history:
+        return
+    previous = _report_version(revs.split("..")[0])
+    for row in history.splitlines():
+        oid, *parents = row.split()
+        current = _report_version(oid)
+        if len(parents) > 1 and current == previous:
             continue
-        if line.startswith(("    ", "\t")) or re.match(r"^ {1,3}\t", line):
-            continue
-        stripped = line.lstrip()
-        if stripped.startswith(">"):
-            quoted = True
-            continue
-        # Markdown 引用後未另起段落的文字仍可能是引用的續行。
-        if not stripped or stripped.startswith("#"):
-            quoted = False
-        block = re.sub(r"^(?:[-+*]|\d+[.)])\s+", "", stripped)
-        opening = re.match(r"^(`{3,}|~{3,})", block)
-        if opening:
-            marker = opening[1]
-            closing = re.compile(rf"^ {{0,3}}{marker[0]}{{{len(marker)},}}[ \t]*$")
-            quoted = False
-            continue
-        tag = re.match(r"<(blockquote|pre|code)\b", block, re.I)
-        if tag or block.startswith("<!--"):
-            end = re.compile(rf"</{tag[1]}\s*>" if tag else "-->", re.I)
-            if not end.search(block):
-                closing = end
-            continue
-        if not stripped or quoted:
-            continue
-        if line.startswith("## ["):
-            sections.append([])
-        if sections:
-            sections[-1].append(line)
-    # 未閉合的範例可能吞掉較新的補驗，無法安全沿用先前任何結論。
-    return sections, closing is not None
+        # 並行報告分岔或在 merge 內另行改寫時，不能依時間戳推斷哪份有效。
+        if len(parents) != 1 or _report_version(parents[0]) != previous or not current:
+            yield oid, None
+        else:
+            before = raw_git("cat-file", "blob", previous) if previous else ""
+            after = raw_git("cat-file", "blob", current)
+            added = after[len(before):]
+            separate = not before or before.endswith("\n") or added.startswith("\n")
+            yield oid, added if after.startswith(before) and separate else None
+        previous = current
 
 
-def _review(text, targets):
-    """只接受明確的編號、結論。後續涵蓋同一筆的報告覆蓋之前一筆。"""
-    latest = {}
-    sections, unfinished = _reports(text)
-    if unfinished:
-        return {oid: ("報告範例未閉合，請補上結尾並明列複驗結論", []) for oid in targets}
-    for section in sections:
-        lines = [line.replace("**", "") for line in section]
-        fields = [match[1] for line in lines if (match := _COVERAGE.match(line.strip()))]
-        linked = set()
-        uncertain = set()
-        for value in fields:
-            tokens = re.split(r"[,，、；;／/\s]+", value.replace("`", "").strip())
-            if not all(_HASH.fullmatch(t) for t in tokens):
-                # 新報告提到已驗 commit 但格式不明時，不沿用上一份綠燈。
-                uncertain.update(k for k in targets for t in _HASH.findall(value) if k.startswith(t.lower()))
-                continue
-            for token in tokens:
-                matches = [k for k in targets if k.startswith(token.lower())]
-                if len(matches) == 1:
-                    linked.add(matches[0])
-                else:
-                    uncertain.update(matches)
-        # 舊欄名、清單和自由文字中的編號只能撤銷先前通過，不能用來核准。
-        # 明確列了涵蓋範圍時，正文中的其他基線或對照版本不算驗收對象。
-        references = lines[:1] if linked else lines
-        for line in references:
-            for token in _HASH.findall(line):
-                uncertain.update(k for k in targets if k.startswith(token.lower()))
-        if not linked and not uncertain:
-            continue
-        conclusions = [m[1].strip() for line in lines
-                       if (m := re.fullmatch(r"最終結論\s*[：:]\s*(.+)", line.strip()))]
-        issues = [s.strip() for s in lines if "🔴" in s or "🟡" in s]
-        for oid in linked | uncertain:
-            result = "舊格式或結論不明，請追加明確涵蓋範圍與最終結論"
-            if oid in linked and len(fields) == len(conclusions) == 1:
-                result = conclusions[0]
-            latest[oid] = (result, issues)
-    return latest
+def _parse_report(added, targets):
+    """§9.6 每次新增恰好一份報告，只採用最前面的三個非空行。"""
+    if added is None:
+        raise ValueError("報告變更無法確認為單一提交的尾端追加")
+    lines = [line for line in added.split("\n") if line.strip()]
+    counted = [_PREFIX.sub("", line) for line in lines]
+    for prefix in ("## [", _COVERAGE, _VERDICT):
+        count = sum(line.startswith(prefix) for line in counted)
+        if count != 1:
+            raise ValueError(f"「{prefix}」應恰好一行，實得 {count} 行")
+    if not lines[0].startswith("## ["):
+        raise ValueError("首個非空行必須是頂格報告標題")
+    if not lines[1].startswith(_COVERAGE) or not lines[2].startswith(_VERDICT):
+        raise ValueError("標題後必須頂格依序寫涵蓋交接 commit 與最終結論")
+    verdict = lines[2][len(_VERDICT):].strip()
+    if verdict not in ("通過", "需要修改"):
+        raise ValueError("最終結論的值不符合規格")
+    covered = set()
+    for token in re.split(r"\s*[,，、]\s*|\s+", lines[1][len(_COVERAGE):].strip()):
+        matches = [oid for oid in targets if oid.startswith(token.lower())]
+        if not _HASH.fullmatch(token) or len(matches) != 1:
+            raise ValueError("涵蓋編號無法唯一對應未推送交接")
+        covered.add(matches[0])
+    issues = [line for line in lines[3:] if not line.lstrip().startswith(">")
+              and ("🔴" in line or "🟡" in line)]
+    return covered, verdict, issues
 
 
-def _approved(result):
-    return result.strip("✅🟢 \t。") == "通過"
+def _review(revs, targets):
+    decisions = {}
+    summary = "尚無未推送的報告"
+    for report, added in _report_changes(revs):
+        try:
+            covered, verdict, issues = _parse_report(added, targets)
+            summary = "\n".join([f"報告 {report[:9]}　最終結論：{verdict}", *issues])
+        except ValueError as exc:
+            # 不合格的追加可能是任一交接的補驗，所有待推交接都必須重新取得明確結論。
+            covered = targets
+            summary = verdict = f"結論不明，報告 {report[:9]} 需要修改：{exc}"
+            issues = []
+        for task in covered:
+            decisions[task] = (verdict, issues)
+    return decisions, summary
 
 
-def _report_text():
-    return raw_git("show", "HEAD:" + REPORT) if git(DEV, "ls-tree", "--name-only", "HEAD", "--", REPORT) else ""
-
-
-def _last_report():
-    sections, unfinished = _reports(_report_text())
-    if unfinished:
-        return "報告範例未閉合，請補上結尾並明列複驗結論"
-    if not sections:
+def _last_report(branch):
+    if branch == "laptop":
+        revs = "refs/remotes/origin/laptop..HEAD"
+        return _review(revs, _handoffs(revs))[1]
+    # 桌電只顯示最近一次追加的摘要，未套用筆電推送條件。
+    patch = raw_git("log", "-1", "--no-merges", "--format=", "-p", "-U0", "--no-ext-diff",
+                    "--no-color", "HEAD", "--", REPORT)
+    lines = [s[1:] for s in patch.splitlines() if s.startswith("+") and not s.startswith("+++ ")]
+    if not lines:
         return "尚無報告"
-    lines = sections[-1]
-    return "\n".join(s for i, s in enumerate(lines)
-                     if i == 0 or any(k in s for k in ("結論", "🔴", "🟡", "🟢", "✅", "通過", "待修")))
+    return "\n".join(s for s in lines if s.startswith("## [") or
+                     any(k in s for k in ("結論", "🔴", "🟡", "🟢", "✅", "通過", "待修")))
 
 
 def ship():
@@ -466,13 +454,13 @@ def ship():
     titles = [x[1:] for x in added.splitlines() if x.startswith("+") and _LAPTOP_NOTE.match(x[1:])]
     if not tasks or sorted(titles) != sorted(x for names in tasks.values() for x in names):
         raise FlowError("無法逐筆對應筆電交接，請核對 debug-tasks.md 的新增紀錄與合併歷史")
-    decisions = _review(_report_text(), tasks)
+    decisions, _ = _review(revs, tasks)
     blocked = []
     for oid, names in tasks.items():
         verdict, issues = decisions.get(oid, ("缺報告", []))
         for item in issues:
             print(f"{oid[:9]} {item}")
-        if not _approved(verdict):
+        if verdict != "通過":
             blocked.append(f"{oid[:9]} {names[0]}：{verdict}")
     if blocked:
         raise FlowError("報告尚未全部通過，請補驗或追加明確結論：\n" + "\n".join(blocked))
@@ -529,28 +517,31 @@ def status(offline=False):
                 print("警告：上次入列結果不明，需人工確認")
             elif state.get("queue"):
                 print(f"上次訊息 {state['queue']} 僅確認入列")
-        tasks = _handoffs("HEAD", branch.startswith("laptop"))
-        if tasks:
-            last = next(reversed(tasks))
-            # 後一筆已驗收不代表前一筆也放行。只追溯尚未推送的筆電交接。
-            pending = {}
-            if branch.startswith("laptop") and git(
-                    DEV, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/laptop", check=False):
-                pending = _handoffs("refs/remotes/origin/laptop..HEAD")
-            pending.setdefault(last, tasks[last])
-            reviews = _review(_report_text(), pending)
-            for oid in pending:
-                decision, issues = reviews.get(oid, ("缺報告", []))
-                if oid != last and _approved(decision):
-                    continue
-                label = "最後交接" if oid == last else "先前交接"
-                print(f"{label} {oid[:9]}：{decision}")
-                for issue in issues:
-                    print(issue[:180])
-                if branch in DEBUG_BRANCH and not _approved(decision):
-                    next_step = "先核對 Debugger 報告和待修項目"
+        if branch.startswith("laptop"):
+            revs = "refs/remotes/origin/laptop..HEAD"
+            pending = _handoffs(revs)
+            if not pending:
+                print("沒有未推送的筆電交接")
+            else:
+                last = next(reversed(pending))
+                reviews, _ = _review(revs, pending)
+                for oid in pending:
+                    decision, issues = reviews.get(oid, ("缺報告", []))
+                    if oid != last and decision == "通過":
+                        continue
+                    label = "最後交接" if oid == last else "先前交接"
+                    print(f"{label} {oid[:9]}：{decision}")
+                    for issue in issues:
+                        print(issue[:180])
+                    if branch in DEBUG_BRANCH and decision != "通過":
+                        next_step = "先核對 Debugger 報告和待修項目"
         else:
-            print("尚無交接紀錄")
+            tasks = _handoffs("HEAD", laptop=False)
+            if tasks:
+                print(f"最後交接 {next(reversed(tasks))[:9]}，請核對桌電報告")
+                print(_last_report(branch))
+            else:
+                print("尚無交接紀錄")
         if branch in DEBUG_BRANCH and git(DEV, "rev-list", "--max-count=1",
                                          "HEAD.." + DEBUG_BRANCH[branch], check=False):
             next_step = "核對 Debugger 已停 Git 後執行 receive"
@@ -645,7 +636,7 @@ def main(argv=None) -> int:
             _clean(DEV, branch)
             _check_report_delta(branch)
             print(receive())
-            print(_last_report())
+            print(_last_report(branch))
         elif a.cmd == "ship":
             ship()
         else:

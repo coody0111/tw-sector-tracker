@@ -10016,3 +10016,401 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 - N0 的 20 日超額報酬等級為「沒有證據」，交易淨報酬輔助等級為「方向一致、沒證實」。
 - K0 的 20 日超額報酬等級為「沒有證據」，交易淨報酬輔助等級為「沒有證據」。
 自查腳本輸出：N0 trades 1131、dup 0、entry<=signal 0、exit<entry 0、overlapping 0；K0 trades 3718、同樣全 0。全套 pytest：1688 passed, 1 skipped。
+
+## [2026-12-23] 筆電：任務 H 族群主表與抽屜
+
+### 改了什麼
+基線 4fcf28a65，實作 20554fc25。依 docs/design/specs/2026-12-23-sector-table-volume.md §8 優先及同名 codex-review 案例。主表 18 欄依 21 日等權漲幅排序，同分依名稱，前五交易日比較，名次及前十進出共用。加上漲家數、族群成交值及個股量變化，熱度一般色。抽屜 19 欄含 7/10/14 日、投信 5 日。橫捲只固定名稱，#、自選按鈕捲走。
+
+### 盤點
+收盤與盤中 main 傳報價日及量能，盤中量窗不含今天。逐日核交易日曆，未知或缺開市日只影響跨缺口的窗，投信依交易所檢查。保留既有外資與連買、Top 10、其他頁口徑。推薦局部重寫讀原頁 hx-input 並檢查日期及模式，缺舊頁上下文保留並警告。生物辨識 5203 +1.68%、6910 +1.21% 平均直接 round2 是 +1.44%，原 cum1 多一次連乘轉百分比為 +1.45%，現沿用原頁彙總。報告、Telegram 不使用此表。沒有重產正式頁、改策略、執行 main 或推送。
+
+### 實際產出
+全套 pytest 1706 passed、1 skipped（Windows 專用）、5 warnings。/private/tmp/h-sector-20261223.dhF4eUG3 下 suite3.log、build.py、manual.py、check.js、metrics.json、check-net.json。筆電 data/screener.db 唯讀，DB 與名單前後 SHA 相符。10/22 共 47 族群，缺官方日曆及推薦熱度 payload。web/raw/ 原始版缺窗顯示 —。web/ 另以行情日期模擬日曆僅驗版面與算術，不證明正式日曆完整。盤中沿用相同報價模擬。兩模式兩版本 patch 後主表相同。
+- 模擬日曆，10/15→10/22 銅箔基板 4→1（12.17%→13.84%，今日 −4.17%，3／14），軟板/FPC 9→2（8.21%→11.50%）。銅箔基板成交值 3/5/7 日 +26.55/+39.16/+26.63%，盤中截至 10/21 顯示 +12/+20/+24%。
+- 2330 量 62350/105376、119536/146840、191031/146307，分別 −40.83/−18.59/+30.57%，投信 8371.95 張顯示 8372。
+- shots/h-close-{390,1440}.png、同前綴 -end、-drawer，原始版 h-raw-close，盤中 intraday。Chrome 兩寬×兩版×兩盤別 Enter 開名稱、投信排序、末欄及固定欄，頁寬 390/390、1440/1440，0 Runtime 及 HTTP 錯誤，外部資源封鎖。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 重驗 §8 缺日、官方未知、個股缺日、分母零、投信、盤中及各窗；排序同分、前期不足、進出榜、數字與日期。
+- [ ] 整頁及 patch 收盤／盤中、舊頁保留及生物辨識捨入。390/1440 真瀏覽器鍵盤焦點、名稱、排序對列、捲動、末欄與底色。正式資料留桌電。
+
+## [2026-12-23] 筆電：H＋H-R1 合併驗證（Q69、Q70 及首驗缺陷複驗）
+
+### 改了什麼
+請一次驗 H 20554fc25（基線 4fcf28a65，原交接 :10020）＋看版追加與修正 4c160772a（基線 6b80a3eae）。依 docs/design/specs/2026-12-23-sector-table-volume.md §8 含末段。首驗報告 46cb8d2f0 已合入 bug-reports.md:12143。規劃 H-R1 指看版追加，另稱報告兩紅為「缺今日」「日曆空值」避免混淆。
+- Q69 表外各一行日期，主表 18 欄、抽屜 19 欄不刪。固定名稱格與相鄰格對齊，手機仍可捲到末欄。Q70 抽屜用主表同一份資料及排序與變化函式，CARD_META.rank21_label 另存，不改 rank、rank_delta、近 5 週或篩選。
+- 缺報價日，阻止舊 cum1、上漲數冒充今日，當日有卡片仍用卡片。日曆讀檔只接受 0/1，空白等不確認。另處理 H-Y2 累積讀取失敗警告、H-Y3 鍵盤焦點左右裁切及熱度提示層次。
+
+### 盤點
+兩盤別整頁與推薦晚間 patch 共用主表，抽屜保留原頁報價及 21 日排名。日曆共用讀取影響異常旗標，正常 0/1 與合併寫檔邏輯不變。報告、Telegram、其他頁不產這兩張表。未執行 main.py、正式頁、正式 DB 寫入、排程、Telegram 或 push。
+- 另回規劃：H-Y1 上游缺量補零與單位、H-Y4 半數取整（主表 +2.5% 顯示 +2%，抽屜 +3%）、既有 get_rolling_returns 跨未知日退路未改。無新決策，請分列。
+
+### 實際產出
+全套 pytest 1719 passed、1 skipped（Windows 專用）、5 warnings。/private/tmp/h-r1-20261223.8XGuWgw9 下 suitedone.log、final.log、focus.log、keyboard.json、ind-path。沿用首驗 check.py 原檔副本、獨立 tmp，STALE 兩盤別缺今日皆 —／—，blank 12/21 日曆 None、量 None、投信 nan。9 個紅例已轉綠。DB 與名單 SHA 未變。
+- 筆電行情截至 10/22，無正式行事曆，web/raw/ 原樣缺窗。web/close.html 及 intraday.html 用相同唯讀行情與模擬日曆展示。夜間重寫 night-* 另用合成熱度。47 族群銅箔基板 21 日 +13.84%，主表與抽屜 #1 ▲3，原今日排名 40。收盤「漲幅 10/22・量能算到 10/22」，盤中量至 10/21。
+- shots/r1-close-390.png、r1-close-1440.png；抽屜同前綴 -start.png、-drawer.png，盤中換為 intraday，缺日曆 r1-raw-close-*。Chrome 6 頁×兩寬，1440 主表 1386/1386，390 表內橫捲。截圖讀取第 2～4 列固定欄及相鄰兩欄分隔線像素同高。鍵盤 74/74、tooltip-390.png。隔離 Chrome 外部資源封鎖，未測 Safari／實機或正式流程。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 合驗 :10020 H 及上述看版追加；重現首驗跨日、日曆空值、缺日窗口、排序、投信、熱度重寫與今日捨入。補 0、1、空白、異常旗標，真實今日卡與缺行情同頁。
+- [ ] Chrome 390／1440 主表與抽屜名次／變化一致、缺值、表外日期、兩盤別及晚間 patch。測 18／19 欄、桌面無橫捲、分隔線、最右欄、鍵盤逐欄、tooltip、排序與固定名稱。
+- [ ] 僅在 laptop-debug 追加及提交自己的報告，回覆 Developer 後停 Git。J 尚未開始，勿混驗。
+
+## [2026-12-23] 筆電：K 族群劃分修正（含 H-Y4）
+
+### 改了什麼
+- 基線 7afb59724，先行 9ef3b600d 審查與 Git 守門，再 87f1ff274 實作。規格、名單與可行性審查見 docs/design/specs/2026-12-23-sector-reclassify*。只允許 data/ 下 stock_universe.csv、sector_overrides.csv、sector_secondary.csv，提交正常跑 hook。
+- config.py、scripts/build_universe.py 和三份表依核准名單改 155 檔，4971 理由修正。無名單增刪，既有清單重建保留名稱、交易所及未核准的分類，列出差異給人工複核。生物辨識已取消，生物辨識IC 是原有細項。2027-03-23 季檢已登記。
+- 主表、盤中與收盤、局部刷新使用產頁時的有效族群，舊熱度的已取消列不回填。主表與抽屜量能半數離零，零不帶號，排序原值不動。主表提示新分類開始時間，「怎麼算」及研究 README 註明舊分類回測。未改研究、推薦計算、舊存檔、19 檔暫緩、H-Y1 或交易所來源。
+- main.py 只傳副表路徑。export/sector_secondary.py 檢查每股至多兩群及主副分離，首頁 RELATED 獨立於統計。stock_chips_data 的同日更新鍵含分類，搜尋沿用 _sectors.json 主列附註，stock_chips_view 提供副族群連結，共用頁首搜尋需一併更新。桌電須重產首頁、個股與搜尋 JSON，刷新並檢查全站及存檔頁首，保留舊正文與推薦紀錄。
+- 副表只存欄名。暫存 13 筆產品標籤候選已送規劃，未核准，僅當測試資料。請勿放進正式表。
+
+### 資料來源與實際產出
+- 比對 7afb59724，1,041 檔中只有 155 換主族群，886 檔保留，上市上櫃 exchange 及名稱逐檔相同。上銀等缺標籤 2049、2237、6741、7689、7835 都在。標籤獨有的 3426、4987、6236、674191、8291 未加入。再重建逐位元相同。
+- 名單外規則差異 13 檔全部保留原分類。2424、3306、3499、5348、6465 候選衛星通訊，3030、3455、6438、7730 候選 PCB設備耗材，8383 候選廠務工程，7770 候選驅動IC，8068、8084 舊規則候選軟體、電腦周邊。
+- 全套 pytest 1734 passed、1 Windows 專用 skip、5 warnings。首輪摘要文案回歸已移入「怎麼算」，另補兩個測例檢查舊熱度殘留和接近零的量能取整。70 項定向通過。
+- 暫存 /private/tmp/k-meta-20261223.EwJYIn3T/。筆電 2026-10-22 唯讀 DB，產頁前後 SHA-256 相同。web/raw.html 缺官方日曆，跨日窗口未放行。以下只有排名採用同份 DB 的相異交易日模擬日曆，web/before.html、after.html 分別讀基線及新版名單，用同一版首頁程式比較。沒有以筆電資料確認桌電正式排名或策略。桌電另以真 DB、官方日曆重驗。
+- 隔離 Chrome 390、1440 兩寬無整頁橫溢，主表內寬 364/1218、1386/1386。web/index.html 用暫存草稿，與空表的整張主表和 STOCKS 相同。導線架抽屜底列 3653 健策、散熱、-7.12%，搜尋能連到主散熱、副導線架，2351 同族群不含健策。shots/ 有 after、related、search、chips 各兩寬圖片。隔離封鎖外部資源，四次圖表下載被擋各產生一筆網路和一筆 console 錯誤，未驗外部 K 線。
+
+| 族群 | 舊檔數 | 新檔數 | 舊 21 日名次 | 新 21 日名次 |
+|---|---:|---:|---:|---:|
+| 銅箔基板 | 14 | 12 | 1 | 1 |
+| 軟板/FPC | 8 | 8 | 2 | 2 |
+| 載板 | 13 | 4 | 12 | 3 |
+| PCB設備耗材 | 0 | 17 | — | 4 |
+| 電信 | 4 | 4 | 5 | 5 |
+| 化合物半導體 | 4 | 5 | 6 | 6 |
+| 雲端/系統整合 | 41 | 42 | 4 | 7 |
+| PCB | 31 | 28 | 3 | 8 |
+| 網通設備 | 45 | 39 | 10 | 9 |
+| 軟體 | 9 | 12 | 11 | 10 |
+| 被動元件 | 39 | 42 | 8 | 11 |
+| LED | 24 | 24 | 17 | 12 |
+| 面板 | 57 | 49 | 15 | 13 |
+| 其他電子 | 18 | 11 | 35 | 14 |
+| 音響/耳機 | 11 | 11 | 16 | 15 |
+| 通訊IC | 11 | 15 | 7 | 16 |
+| 電子製造服務 | 37 | 43 | 23 | 17 |
+| 電動車 | 19 | 19 | 18 | 18 |
+| AI伺服器 | 44 | 31 | 14 | 19 |
+| 感測/影像IC | 9 | 13 | 9 | 20 |
+| 光學/相機 | 21 | 25 | 20 | 21 |
+| 連接器 | 46 | 47 | 19 | 22 |
+| MCU/嵌入式 | 28 | 22 | 28 | 23 |
+| 行動通訊 | 3 | 3 | 25 | 24 |
+| 電腦周邊 | 27 | 27 | 26 | 25 |
+| 遊戲/電競 | 17 | 16 | 27 | 26 |
+| 電源供應器 | 24 | 26 | 21 | 27 |
+| 消費電子 | 13 | 12 | 22 | 28 |
+| 驅動IC | 0 | 9 | — | 29 |
+| 資安 | 9 | 10 | 24 | 30 |
+| 重電 | 0 | 5 | — | 31 |
+| 半導體設備 | 95 | 62 | 29 | 32 |
+| 矽智財IP | 0 | 4 | — | 33 |
+| 網路服務 | 24 | 24 | 31 | 34 |
+| 半導體材料 | 18 | 20 | 32 | 35 |
+| IC封裝 | 24 | 22 | 38 | 36 |
+| 電子通路 | 31 | 40 | 39 | 37 |
+| 散熱 | 14 | 16 | 33 | 38 |
+| 工業電腦 | 39 | 42 | 37 | 39 |
+| 太陽能 | 17 | 17 | 30 | 40 |
+| 電池 | 17 | 18 | 34 | 41 |
+| 導線架 | 0 | 5 | — | 42 |
+| AI晶片 | 17 | 12 | 36 | 43 |
+| 衛星通訊 | 0 | 9 | — | 44 |
+| 功率半導體 | 17 | 16 | 44 | 45 |
+| PMIC | 27 | 13 | 43 | 46 |
+| 廠務工程 | 0 | 13 | — | 47 |
+| 機器人/自動化 | 8 | 12 | 41 | 48 |
+| 晶圓代工 | 7 | 5 | 40 | 49 |
+| 光通訊 | 22 | 25 | 42 | 50 |
+| 記憶體 | 21 | 20 | 45 | 51 |
+| 先進封裝設備 | 9 | 9 | 46 | 52 |
+| 測試介面 | 6 | 6 | 47 | 53 |
+| 生物辨識 | 2 | 0 | 13 | — |
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 守門三個精確路徑，與名單逐檔核對、保留交易所、舊分類及 5 檔，暫存重建可重複。另查取消列、季度登記。
+- [ ] 自建暫存副表涵蓋正常、無副群、重複／同主／超過兩個，抽屜與搜尋到個股，換群同日更新、同族群比較、漲幅、名次、家數、量能、熱度均不因副族群重算。兩寬及鍵盤請抽驗。
+- [ ] H-Y4 正負半數、零、缺值，主表整頁與 patch，舊熱度相容。只驗 K，不跑正式產頁、DB 寫入、main、通知、排程或推送。僅追加並提交驗證報告。
+
+## [2026-12-23] 筆電：K 族群劃分修正複驗（K-R1、K-R2、K-Y1、K-Y2）
+
+### 改了什麼
+- 首驗交接 e9b9925e3，報告 b15c8cc14（bug-reports.md:12185）已合入。修正 4d606dba9 只動下列五檔。核准名單、三份正式 CSV、交易所來源及副表待核對的安排均未變。
+- export/index_generator.py 保留有效收盤價，缺失或非有限的漲跌幅轉 null。RELATED 保留嚴格 JSON，抽屜與個股卡缺值顯示「—」，真零照顯。
+- processors/performance.py 用原始十進位量價算完整 3／5／7 日兩窗合計及變化率，最後才轉浮點。個股比量、族群比成交值，盤中仍算到前一收盤，未改來源或缺日判定。
+- export/heat_section.py 主表量能欄帶取整前的十進位排序值。若舊熱度分母和現表不同，名稱旁優先用現表檔數，熱度歷史樣本保留在含日期提示。整頁及 patch_index 共用。
+- tests/test_sector_secondary.py、tests/test_sector_table_volume.py 補真零、缺值、無報價、半數與略低於半數、量能排序、舊樣本數回歸。未改推薦、舊存檔、主群計權或規劃方檔案。
+
+### 實際產出
+- 23:35 重開後全套 pytest 1742 passed，1 skipped（Windows 專用），5 warnings。測前後 SHA-256 一致，依上列順序為 c36ef6b3、1c725d65、bd137c77、af4501e3、33f15ffd。證據 /private/tmp/k-meta-20261223.EwJYIn3T/ 的 kr4.sha256、suitek4.log、repro/check.log、repro/check-net.json、confirm2335/。用首驗 page.py 與 round.py 原檔副本在新暫存重產三頁，與 23:29 兩寬檢查的頁面只差頁首時間。唯讀筆電 DB 前後雜湊相同，重產的各群檔數與 21 日名次對照和首版逐位元相同，日曆限制見上輪。
+- 合成 3653 有收盤但 NaN，兩個相關清單均為 null。Chrome 390／1440 相關股票、主群抽屜與個股卡均顯示「—」。原量 600→687／513，主表、patch、兩寬抽屜均為 +15%／−15%。三列均顯示 0%，鍵盤按量 3 日排序鈕，降冪 0.49、0、−0.49，升冪反向。載板 4 檔、上漲 3／4，熱度提示 8／13 檔（12/22）。隔離封鎖外部圖表，兩寬各一筆下載失敗與 console error，未驗外部 K 線。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 用首驗原始案例及對照驗 K-R1／R2，包含有價缺漲幅、真零、無列、副群隔離，原始量算到主表與抽屜，3／5／7 日、盤中盤後、整頁和局部刷新。
+- [ ] 驗 K-Y1／Y2 的實際升降排序與舊熱度提示，回歸現表同分母、低流動性與缺值。正式三份分類表只讀，副群只用暫存測資。
+- [ ] 僅驗 K，不執行正式流程、main、正式產頁、排程、Telegram 或 push。只追加並提交 bug-reports.md，完成後停止 Git 並回報。正式真資料與全站重產由桌電另驗。
+
+## [2026-12-24] 筆電：K-Y2 整群缺報價與短表提示補驗
+
+### 改了什麼
+- 依 bug-reports.md:12204，報告基線 99e698ee2，實作 409152e29。僅 export/heat_section.py 與 tests/test_sector_table_volume.py。K-R1、R2、Y1 原結論保留。
+- returns_rows 合併今日卡片、累積列及現表成員名單。當日整群無有效漲跌且無累積資料時，快照保留現表 n_all、clickable=false，今日與上漲家數留缺。原始頁和局部熱度刷新共用。名稱為「載板 4 檔」，下方「今日無行情」完整一行，不提供無效按鈕。熱度提示仍有帶日期的歷史樣本數。
+- 只有當分數格位於首兩列且也位於末兩列時，鍵盤提示在格內撐開，避免短表上緣裁切。一般長表沿用原樣。未改統計、排行、交易所資料來源、正式分類 CSV 或舊存檔。請桌電重產首頁再驗正式資料，舊快照缺的現表檔數無法由歷史熱度還原。
+
+### 實際產出
+- /private/tmp/k-y2-20261224.9Et4d8Na/，red、green 用上輪原始 check.py、multi.py 暫存副本，含單日 DB。舊版兩模式整頁和 patch 回到可點的「8／13 檔」，新版均顯示不可點的「載板 4 檔 今日無行情」，今日、上漲均為 —，提示為 8／13 檔（12/22）。無熱度仍保留該列，同分母有報價顯示 2／4 檔。
+- 先重現四個資料紅例及一項樣式回歸，修後定向 151 passed，全套 1747 passed、1 Windows 專用 skip、5 warnings，兩檔及三份分類表 SHA-256 前後一致。390／1440 Chrome 共 18 組通過，0 Runtime 例外及本機 HTTP 錯誤，見 green/browser.log、green/shots/。筆電 10/22 DB 唯讀，前後 SHA 一致，laptop/counts.csv 與首驗 47→53 族群及 21 日名次對照逐位元相同。跨日排名仍用模擬日曆，原頁缺官方日曆時未給排名。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 重跑全無列、全 NaN 且無累積、舊熱度與無熱度的盤中／盤後產頁及 patch，確認現表 4 檔、缺值、不可點及快照。抽驗有報價、同分母、短表鍵盤提示與六群頁，確認其他有效群仍能開啟。
+- [ ] 只驗 K-Y2。限暫存合成或唯讀，勿動正式資料、排程、main、Telegram、推送或規劃方檔案。僅追加並提交 bug-reports.md，停止 Git 後回覆。
+
+### 給 Claude Code 的另案紀錄
+- 既有 processors/performance.py 的主群彙總只用 dropna。green/check.log 中 3653 注入 ±inf 時主表會出現 ±inf%，正無窮使上漲 2／5 變 3／5，有無副群都能重現。建議另案確認主群只採有限漲跌幅及全無有效成員時的行為。本次 K-Y2 未變更該資料口徑。
+
+## [2026-12-24] 筆電：K 兩項缺值修正合驗（整群缺價、主群正負無窮）
+
+### 改了什麼
+- 依最新 Claude Code 交接，主群正負無窮納入本輪。首份複驗報告 99e698ee2，K-Y2 整群缺價已修於 409152e29，獨立補驗報告 f633cf62b 已合入（bug-reports.md:12219）。前輪仍標為另案的 ±inf 現已修於 a93b98346。請以本交接為準。
+- 新提交僅 processors/performance.py、tests/test_sector_table_volume.py。今日主群和累積備援列的 change_pct 在彙總前均把 ±inf 當缺值，沿用原缺值處理，不列入平均、上漲、下跌及持平家數。保留代號、主族群總數、交易日、原始資料和真零。累積備援也需修，因無當日卡片時原本仍可能從 DB 補回異常上漲家數。
+- 不改來源、策略、歷史紀錄、正式三表、規劃文件或 UI。盤中與收盤沿用同一份彙總，patch_index 取用整頁快照。舊頁需桌電重產後才能反映兩項修正。
+
+### 實際產出與測試
+- 證據 /private/tmp/k-finite-20261224.tffBKXiH/。原始 check.py 的 3653 兩種副表條件，修前 +inf%／3／5、−inf%／2／5，修後皆 +0.50%／2／5，與 NaN 一致；有效零 +0.40%／2／5。整群全缺保留「載板 4 檔」及不可點的「今日無行情」，歷史 8／13 檔只在提示。新增 5 案先紅再綠，定向 156 passed。隔離 Chrome 390／1440 共 20 組通過，無 Runtime、console 或本機 HTTP 錯誤。
+- 本次主群修前（f633cf62b）與修後，固定時間、用 10/22 筆電唯讀 DB 的 1,033 筆行情，舊 47 群／新 53 群／新群加暫存副群各驗盤中及收盤，6 整頁＋6 局部刷新 HTML 及 3 組彙總 JSON 逐位元相同。沿用暫存模擬日曆，正式資料待桌電。原 DB、三份正式 CSV SHA 相同。
+- 兩輪 pytest 都跑全套，未刪減。Developer 現有工作區 suite.log 為 1751 passed、1 failed、1 Windows 專用 skip。唯一失敗 test_read_text_always_names_encoding 掃到被 Git 忽略的 logs/reviewer/browser.py:17 內 active.read_text() 未指定編碼。此檔由其他流程產生，未更動，請規劃方轉知審閱工具維護者。乾淨的本機 laptop 副本 f633cf62b 加相同兩檔，clean.log 為 1752 passed、1 Windows 專用 skip、5 warnings。兩個提交檔案已與該副本逐位元比對相同，SHA 前綴 93050e8a、66e67bb3。
+
+### 請筆電 Debugger 只驗以下範圍
+- [ ] K-Y2 缺值分支，盤中與收盤的全群無列或全 NaN、無累積、舊熱度、整頁及 patch。確認現表成員數與不可點、舊樣本只在提示。
+- [ ] 主群正負無窮比照缺值。驗與正常、持平、全缺混合時的平均與家數、成員保留、累積備援、正常資料前後輸出一致。
+- [ ] 原 K-R1 副群缺值、K-R2 半數、K-Y1 未取整排序、K-Y2 原有報價樣本數四項回歸。毋須重驗其他工作。僅暫存合成或唯讀，不執行正式流程、main、排程、Telegram 或推送。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 兩台共用工作流與開工狀態
+
+### 改了什麼
+- 已收 K 合驗報告 4cbb855dd。基線 c5881294f，實作 a86df82ae，範圍為 docs/design/specs/2026-12-23-workflow-v2.md §6～§9 的 J1。scripts/dev_flow.py 依分支和 worktree 清單定位，支援 status、start、handoff、receive、ship，保留桌電 publish。新增 tests/test_workflow_j1.py，原 tests/test_dev_flow.py 不變。
+- .claude/settings.json 只在 SessionStart 跑 status，.gitignore 放行共用設定。兩角色範本補上開工第一步，Developer 本地 CLAUDE.md 已同步，未改 Debugger 本地角色。J2 的 wip 和 J3 的送達監看、預覽與角色文件改寫另做。此交接仍依現行流程單獨提交並由 Developer 通知。
+- 筆電 handoff 使用本地 tracker.debuggerThread、tracker.developerThread 或命令列指定的不同 UUID。交接先寫正文與實際產出，提交指定檔，快轉後才入列。重跑核對本地 Git 目錄的交接紀錄，入列結果不明時先人工確認。ship 核對待推各筆交接的最後一份明確結論，無法辨識舊格式時列出編號，待人工核對。既有未追蹤項如 .DS_Store、.venv/ 會觸發乾淨工作區檢查，本輪未清理或排除。
+
+### 實際產出
+- 證據 /private/tmp/j1-20261224.yY3po5EN/。以下為 transcript-final.log，使用暫存 Git worktree、本機 bare origin 和假 Codex，兩次交接只入列一次。所有推送測試只到暫存目錄。
+
+    $ dev_flow.py status
+    目前分支 laptop，工作區乾淨
+    Developer 分支，對應 laptop-debug
+    研究到期：到期甲
+    wip 尚未接入（J2）。Codex 卡訊監看尚未接入（J3）。
+    尚無交接紀錄
+    遠端：origin/master 有 0 筆本分支尚未合入
+    下一步：核對規格後執行 start
+    $ dev_flow.py start J1 研究 甲.py
+    laptop 已完成開工同步，任務 J1。J1 尚未接 wip。
+    $ dev_flow.py handoff -m 測試交接 研究 甲.py debug-tasks.md
+    a7cc3bcc80df2dce3f3d4835b319301ab0075fbf 已入列 00000000-0000-4000-8000-000000000033，喚醒有警告，不代表已送達或已驗證
+    $ dev_flow.py handoff -m 測試交接 研究 甲.py debug-tasks.md
+    a7cc3bcc80df2dce3f3d4835b319301ab0075fbf 已入列 00000000-0000-4000-8000-000000000033，不重送，送達尚待確認
+    $ dev_flow.py ship
+    ship 失敗：報告尚未全部通過，請補驗或追加明確結論：
+    a7cc3bcc8 ## [2026-12-24] 筆電：測試：缺報告
+    下一步：核對 status 與上列原因，排除後再重跑。
+    $ dev_flow.py receive
+    1 file changed, 5 insertions(+)
+    ## [2026-12-24] 驗證
+    最終結論：需要修改
+    🔴 測試待修
+    $ dev_flow.py ship
+    a7cc3bcc8 🔴 測試待修
+    ship 失敗：報告尚未全部通過，請補驗或追加明確結論：
+    a7cc3bcc8 ## [2026-12-24] 筆電：測試：需要修改
+    下一步：核對 status 與上列原因，排除後再重跑。
+    $ dev_flow.py receive
+    1 file changed, 5 insertions(+)
+    ## [2026-12-24] 驗證
+    最終結論：通過
+    🟡 測試留待確認
+    $ dev_flow.py ship
+    a7cc3bcc8 🟡 測試留待確認
+    已核對 origin/laptop 4f1e4c5faa133fbfed64c17be346b95d2bd3f03c
+    fake queue calls 1
+
+- 筆電系統 Python 3.9.6 跑 status --offline，前後 .git/index SHA-256 相同。real-status.log 將舊交接 9551bb762 顯示為「舊格式或結論不明」，人工已依 4cbb855dd 確認 K 通過。未改舊報告。
+- 全套 pytest，Developer 工作區 full-2.log 為 1768 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 與 logs/reviewer/verify.py:17。未改動兩支外部暫存腳本。另從基線建乾淨副本，僅放入上述六檔，與提交逐檔 cmp 相同。clean-2.log 全套 1769 passed、1 skipped、5 warnings。兩輪都只跳過 Windows 探活，未刪減。Windows 端與真實 Claude Code 開新對話仍待桌電重驗。
+
+### 請筆電 Debugger 獨立驗證
+- [ ] 暫存 repo 與假 Codex 隔離，測 status 唯讀與 10 秒上限、離線與 SessionStart 錯誤不阻塞。驗兩台分支與非預設目錄，開工順序、手動解衝突、桌電不自動合筆電。
+- [ ] 驗交接正文、收件人、僅指定檔、重試不重複、報告追加與同步。缺報告、待修、舊格式、未提交時要擋，前一筆待修不能因後一筆通過而消失，明列涵蓋兩筆的複驗通過才放行，黃項要列出。保留桌電原測試並核對假遠端 SHA。
+- [ ] 真實工作區只用 status --offline，切勿實跑 start／handoff／receive／ship／publish。不得真推送、跑正式流程或改設定。只追加並提交 bug-reports.md，報告分兩行寫「涵蓋交接 commit：本交接單提交的完整 SHA」與「最終結論：通過」或「最終結論：需要修改」。停止 Git 後回覆結果與報告 hash。
+
+## [2026-12-24] 筆電：J1-R1／R2 報告判讀與推送阻擋複驗
+
+### 改了什麼
+- 首驗交接 f277ffbe51de37608f471eccb341692a79af08bb，已收報告 467c6b8ea（bug-reports.md:12240）。修正 a661641bf 只改 scripts/dev_flow.py、tests/test_workflow_j1.py。
+- R1 新補驗正文的舊欄名或清單可辨識交接編號時，該筆改列「舊格式或結論不明」，擋下並列出編號。要明確列出涵蓋範圍和最終結論才可放行。
+- R2 在辨識分節前排除程式碼圍欄、縮排範例、引用與 HTML 範例，receive、status、ship 共用。範例未閉合可能遮住後續補驗，會先阻擋，待補結尾並明列複驗結論。
+- 原三個紅例及延伸案例納入 CLI 測試。只在隔離本機 bare 遠端、假 Codex 和虛構收件人演練 ship。真實工作區 dev_flow 僅跑 status --offline。
+
+### 實際產出
+- 證據 /private/tmp/j1-r-20261224.1KD3RoUT/。Debugger 提供的 test_extra.py、test_hooks.py 複製後未改。before.log 的判讀案例修前 6 failed、4 passed，含 hooks 開關。修後 after.log 共 15 passed。舊欄名、清單、圍欄各兩次均為 exit 1，假遠端 SHA 全部不動。以下摘錄為各案其中一組。
+
+    最後交接 b6bc73de5：舊格式或結論不明，請追加明確涵蓋範圍與最終結論
+    ship 1 b6bc73de5 🔴 仍待修
+    remote before 156c63696fbd830dcfa9964c7195b6ae62dc158b after 156c63696fbd830dcfa9964c7195b6ae62dc158b
+    最後交接 d96db100c：舊格式或結論不明，請追加明確涵蓋範圍與最終結論
+    ship 1 d96db100c 🔴 仍待修
+    最後交接 04e77ba3f：缺報告
+    remote before 0f33d5b3ddeba0474eaa8dc0e067a9dc3e7e3a01 after 0f33d5b3ddeba0474eaa8dc0e067a9dc3e7e3a01
+- green2.log 定向 34 passed。收報告前 full.log 工作區全套 1775 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 和 verify.py:17，未修改兩份既有腳本。cleanfull.log 乾淨副本全套 1776 passed、1 skipped。收報告後在 467c6b8ea 的乾淨副本再跑全套，recheck-full.log 為 1776 passed、1 skipped、5 warnings。兩檔與提交內容逐位元相同。跳過的為 Windows 探活，待桌電另驗。
+- 合入首驗報告後，在本機以 Python 3.9.6 跑 status --offline，顯示「最後交接 f277ffbe5：需要修改」及兩項紅項。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 原三紅用原腳本重跑，含啟用專案 hooks。核對 receive、status、ship，阻擋時必須 exit 非零、列出交接、假遠端 SHA 不前進。驗範例內假標題、引用、未閉合區塊，及正式補驗解除阻擋、前後兩筆交接、黃項與既有 J1 回歸。
+- [ ] 真實工作區 dev_flow 限 status --offline，其他流程全部隔離演練，不真推送、不跑正式流程。若驗收範圍足夠，請在新報告的「涵蓋交接 commit」同一行明列首驗 f277ffbe51de37608f471eccb341692a79af08bb 和本次交接完整 SHA，另起一行寫最終結論。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 固定格式驗收與推送阻擋複驗
+
+### 改了什麼
+- 已收首驗 467c6b8ea 及引用補驗 ab082e4f5（bug-reports.md:12256）。修正 16f56e6a5 依規劃新增的工作流 §9 第 6 點，只含 scripts/dev_flow.py、tests/test_workflow_j1.py、CLAUDE-debugger.md、docs/design/specs/2026-12-23-workflow-v2.md。Debugger 本地 CLAUDE.md 未改。
+- 筆電按 origin/laptop 尚未包含的逐筆報告提交檢查新增內容，合併帶入的報告只計原提交。移除 Markdown 區塊解析。新增內容前三個非空行依序是頂格標題、涵蓋範圍、最終結論。重複計數包含範例。標題前的範例也會擋下。
+- 任一不合格提交使全部未推交接列為結論不明，列出報告編號與原因。合格複驗只解除明列的交接。K 既有報告已在 origin/laptop c5881294f，驗過不會被重新列入。未做後續任務。
+
+### 實際產出
+- 證據 /private/tmp/j1-format-20261224.dFTjOwng/。baseline.log 的 test_quotes.py 原 5 過、6 敗。after.log 以原 test_extra.py、test_hooks.py、test_quotes.py 暫存副本重跑，共 26 passed，腳本與原檔 cmp 相同。15＋12 次應阻擋的假遠端檢查 SHA 都不變。引文結束、引文下清單、巢狀引用各含開關 hooks，原六紅均回傳 1。以下是開啟 hooks 的三行 status 摘錄。
+
+    最後交接 6785b4496：結論不明，報告 ac237bd22 需要修改：標題後必須頂格依序寫涵蓋交接 commit 與最終結論
+    最後交接 bd4a6ba0b：結論不明，報告 a6cf65f48 需要修改：標題後必須頂格依序寫涵蓋交接 commit 與最終結論
+    最後交接 8252f317b：結論不明，報告 2eed2469b 需要修改：「## [」應恰好一行，實得 2 行
+
+- 收進 ab082e4f5 後，真實工作區只執行 dev_flow 的 status --offline，見 merged-status.log。兩筆交接均正確顯示需要修改。
+
+    先前交接 f277ffbe5：需要修改
+    最後交接 00409b7f4：需要修改
+    下一步：先核對 Debugger 報告和待修項目
+
+- 全套 pytest 收報告前 full.log 工作區 1784 passed、1 failed、1 skipped。唯一失敗 test_read_text_always_names_encoding 掃到 Git 忽略的 logs/reviewer/browser.py:17 與 verify.py:17，未改這兩個外部腳本。乾淨副本 cleanfull.log 為 1785 passed、1 skipped。收報告後，ab082e4f5 加本次四檔的乾淨副本 merged-full.log 為 1785 passed、1 skipped、5 warnings，與提交逐檔 cmp 一致。跳過 Windows 探活，實際 Windows 與 Claude Code 啟動待桌電驗。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 重新跑原三份獨立腳本及本次 J1 測試，確認原誤放行案例在 hooks 開關下均 exit 非零、逐一列出交接與異常報告編號及原因、遠端不動。驗一筆提交多份、欄位順序、標題前範例、各類重複欄位、合併帶入、只補部分及全部補齊、舊報告不重判、範本與桌電原測試。
+- [ ] 僅使用隔離 HOME、暫存 Git worktree、本機 bare 遠端、假 Codex 與虛構收件人。真實工作區 dev_flow 只可用 status --offline。不得真推送、啟動正式流程或改角色設定。
+- [ ] 報告依 CLAUDE-debugger.md 筆電固定格式一份一提交，若涵蓋三輪，請在同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289 和本次交接提交的完整 SHA，實際結果依獨立驗證填寫。只追加並提交 bug-reports.md，停止 Git 後回覆。
+
+## [2026-12-24] 筆電：J1 Q96 原文計數與四筆交接合驗
+
+### 改了什麼
+- 基線 4a6b527ba（第三輪報告，bug-reports.md:12270）。修正 9c87d65d9 僅含 scripts/dev_flow.py、tests/test_workflow_j1.py、CLAUDE-debugger.md 以及規劃方更新的 docs/design/specs/2026-12-23-workflow-v2.md §9 第 6 點。未覆蓋 Debugger 本地角色。
+- 刪除 _PREFIX 與去前綴處理。每筆報告提交的新增原文直接計數標題、涵蓋欄、結論欄三個固定字串，任何位置各只能出現一次。次數有誤時另列所在行數。同一行出現兩次、HTML 屬性帶大於號、行中引用或範例都會擋住。保留前三個非空行頂格與順序檢查，欄位擠在不足三行時列出原因。範本提醒正文使用欄位簡稱。
+- **驗收範圍依 Q96（Cody 選 A）**。只驗團隊 Debugger 正常可能寫出的報告，含忘了格式、重複、引用舊報告、貼範例。刻意用編碼或隱藏字元規避檢查不在範圍，不列阻擋缺陷。
+
+### 實際產出
+- 證據 /private/tmp/j1-q96-20261224.7kZpBncP/。baseline.log 兩個獨立檔的屬性與三欄原例修前 5 failed、2 passed。修後原封跑 test_fixed.py、test_html_fields.py 全部 8 passed（fixed.log），共 16 次應攔截的 ship 都 exit 1 且假遠端 SHA 不變。舊三份獨立腳本 prior.log 26 passed，27 次應擋的假遠端檢查無前進。新增八個回歸先紅後綠，加範本對照 9 passed。只用本機假遠端和假 Codex，以下為 fixed.log 與另建四筆交接演練 four.log 摘錄。
+
+    最後交接 0fada05a6：結論不明，報告 074173a1b 需要修改：報告標題應恰好出現一次，實得 2 行、共 2 次
+    最後交接 0fada05a6：結論不明，報告 4587c0c98 需要修改：涵蓋欄應恰好出現一次，實得 2 行、共 2 次
+    最後交接 0fada05a6：結論不明，報告 d3f78d2ed 需要修改：結論欄應恰好出現一次，實得 2 行、共 2 次
+    4/4 blocked, remote unchanged 76b2c144b
+    3/4 still blocked after partial review
+    4/4 covered, fake remote matches
+
+- 全套 pytest，基線 4a6b527ba 加本次四檔的乾淨副本 cleanfull.log 1793 passed、1 skipped、5 warnings，四檔與提交逐檔 cmp 一致。同時有其他任務在改檔，工作區 full.log 1794 passed、1 failed、1 skipped，唯一失敗 test_read_text_always_names_encoding 掃到被 Git 忽略的 logs/reviewer/checklayout.py、browser.py、verify.py 第 17 行。未改動這些檔案，其他任務的變更未納入本提交。Windows 專用探活未驗。
+
+### 請筆電 Debugger 獨立複驗
+- [ ] 依 Q96 重跑原 test_fixed、test_html_fields、前輪誤放行與 J1 工作流回歸。核對 hooks 開關、三個字串任一位置與同一行重複、前三非空行、部分複驗與全數解除。應擋時核對非零、識別報告與交接、假遠端 SHA 不變。
+- [ ] 本次合驗四筆，依新版 CLAUDE-debugger.md 一份一提交。涵蓋欄同一行列 f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6 和本交接單的完整 SHA。正文請用標題、涵蓋欄、結論欄簡稱，切勿貼原格式範例。結論依驗證結果填寫。
+- [ ] 真實 repo 的 dev_flow 限 status --offline。其他以隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人驗證，不真推送、不執行正式流程。只追加並提交 bug-reports.md，停止 Git 後回覆。L1 等規劃通知。
+
+## [2026-12-24] 合筆電 origin/laptop（族群主表與抽屜 H、族群劃分 K、工作流 J1）＋桌電 Windows 修正
+
+### 改了什麼
+- 合併：`git merge origin/laptop`（58eccf47），無衝突。筆電 H／H-R1、K（含 K-R1、K-R2、K-Y1、K-Y2）、J1（含 R1、R2、Q96）在 bug-reports.md 都有筆電 Debugger「通過」報告。
+- 審查盤點：沒動 `.env`；`data/` 只有三份分類表（stock_universe、sector_overrides、sector_secondary），git_guard 精確放行；`.claude/settings.json`（SessionStart 跑 `dev_flow.py status`）三個資料夾原本都沒有這個檔，不擋合併。docs/ 變動來自筆電合 origin/master，不是筆電自己改的。
+- 合完 `CLAUDE-developer.md` → dev `CLAUDE.md`、`CLAUDE-debugger.md` → debug `CLAUDE.md`。比對過本機沒有獨有內容（debug 唯一不同行是 16f56e6a 改掉的舊文字）。
+- **420ed1a5 桌電 Windows 相容**（合完全套 36 failed）：
+  - `dev_flow.worktree()`：`git worktree list -z` 要 git 2.36，桌電 2.35.1 → status／start／handoff 全失敗。改換行格式解析＋`test_worktree_lookup_works_without_z_flag`。
+  - `dev_flow._queue()`：Windows codex 是 `codex.cmd`，`subprocess.run(["codex",...])` 找不到（WinError 2）→ `shutil.which("codex")`。
+  - `write_text()` 沒給 encoding 12 處（test_heat_page 桌電 cp950 寫、UTF-8 讀失敗）補上；`test_source_hygiene.py::test_write_text_always_names_encoding`（AST，純 ASCII 字面值可省）擋以後再犯。
+- **e0a7d891 盤中主表 3～21 日整排「–」**（真資料重產才發現）：TWSE 日曆收盤後才公布當天，盤中 `calendar_status(今天)=None`，`confirmed_tail` 第一天就停，47 族群全部沒有 3～21 日、沒有排名、header 寫「前期資料不足」。筆電測試日曆都含今天沒測到。`confirmed_tail(..., end_open=)` 只放寬結束日本身；`calc_cumulative_meta` 報價日＝今天時用 `config.is_trading_day`（週末＋假日表）。其他日子照舊要日曆確認。量能、投信的結束日是前一收盤日，不受影響。測試先紅（2 failed）後綠。
+
+### 資料來源相關
+- 沒改抓取來源。重產頁面用的是 master data/ 的複本（見實際產出），沒寫 master DB。
+
+### 請 Debugger 驗證（Cody 指定，在 Windows 重驗）
+- [ ] `dev_flow.py` 的 status、start、handoff、receive、publish：status 可以在真工作區跑；start／handoff／receive／publish 請用隔離的暫存 repo／worktree／本機 bare remote 演練，**不要真的 push、不要真的 publish**。
+- [ ] `git_guard.py`（含三份分類表放行、其他 data/ 照擋、master 只收 docs/）。
+- [ ] 開新 Claude Code 對話時 SessionStart 會不會自動顯示開工狀態（`.claude/settings.json` 的 hook 用 `command -v`／`cd`，看 Windows 上實際有沒有跑出來）。
+- [ ] 用桌電真資料驗族群排名（21 日、名次變化、比較日）、量能（3／5／7 日，盤中不含今天）、搜尋（`_sectors.json`、副族群附註）、個股頁（`docs/stocks/*.json` 副族群連結），並重產頁面看結果。我產好的頁面在下面，可以直接看，也可以自己再產一次。
+- [ ] e0a7d891：盤中今天不在日曆時，只放寬今天這一天；颱風假這類假日表判今天休市時不採用。
+- [ ] 全套 pytest。
+
+### 特別注意
+- 加權指數 −3.61%：master 線上舊版首頁同樣是 −3.61%，不是這次造成的，另外查。
+- 生物辨識：config 的 META 清單拿掉了，但首頁還有「生物辨識 2 檔」（來自分類表），請看是不是 K 規格的預期。
+
+### 實際產出
+- 暫存 worktree `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\render`（dev e0a7d891 detached），data/ 是 11:40 從 master robocopy 的複本（排程沒在跑，複製前後都沒鎖，DB 最後寫入 11:34）。Telegram 環境變數清空，`python -B main.py --realtime --no-push`。
+- 第一次（420ed1a5）：summary `success`、即時 701/1041；run.log `交易日曆未確認 2026-12-24，跨日窗口不採用`；首頁 47 族群 3～21 日全「–」、# 全「–」。
+- 第二次（e0a7d891）：summary `success`、warnings []、即時 1015/1041，沒有日曆警告。首頁截圖 `C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\home_desktop.png`、`home_mobile.png`。主表摘錄：
+
+    1 資安 7/9 檔  持平  今日 +2.69%  5/9  3日 +9.45%  5日 +21.03%  21日 +73.64%  量3日 +1%  熱度 73
+    2 生物辨識 2 檔  持平  −5.68%  0/2  21日 +37.74%
+    3 網通設備 45 檔  ▲4  +0.36%  18/45  21日 +23.29%  熱度 97
+    …
+    47 測試介面 6/6 檔  ▼11  −1.71%  21日 −15.49%
+    進榜前 10：AI晶片 #9；掉出前 10：軟體 #6→#12（跟 12/17 比）；「漲幅 12/24・量能算到 12/23」
+- 全套 pytest：1798 passed, 1 skipped。
+
+## [2026-12-24] 合筆電複驗：SessionStart 輸出改 UTF-8（Debugger 🔴）
+
+### 改了什麼
+- 異動檔案：scripts/dev_flow.py、tests/test_dev_flow.py
+- `main()`：stdout／stderr 不是終端機（SessionStart hook、管線）時 `reconfigure(encoding="utf-8")`；直接開終端機保留系統編碼（cp950 主控台照樣看得懂）。沒改 `.claude/settings.json`，Mac 也不用設環境變數。
+- `test_piped_output_is_utf8_without_env`：拿掉 PYTHONIOENCODING／PYTHONUTF8，用 pipe 跑 `status --offline`，輸出要能 UTF-8 解碼且有中文。修前紅、修後綠。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 用 `claude -p` stream-json 開新對話，SessionStart hook 輸出是可讀中文
+- [ ] 直接在 PowerShell 跑 `python -B scripts/dev_flow.py status` 中文沒有變亂碼
+- [ ] 全套 pytest
+
+### 特別注意
+- 🟡1 已照做：重產預覽時把三份分類表還原成 dev 版，53 族群、生物辨識 0 檔，跟你的結果一致。
+
+### 實際產出
+- 暫存 render worktree 還原 data/stock_universe.csv、sector_overrides.csv、sector_secondary.csv 為 dev 版後重跑 `main.py --realtime --no-push`：summary success、warnings []、即時 939/1041，首頁「53 個族群」、「生物辨識」出現 0 次。主表摘錄：
+
+    1 資安 10 檔  持平  今日 +1.52%  7/10  21日 +75.86%  熱度 73
+    2 矽智財IP 4 檔  持平  +0.72%  21日 +44.58%  熱度 —
+    3 衛星通訊 9 檔  ▲4  −1.71%  21日 +27.72%
+    …
+    53 載板 4 檔  ▼2  +2.56%  21日 −17.14%
+    進榜前 10：AI晶片 #10；掉出前 10：記憶體 #10→#12（跟 12/17 比）
+
+- 新拆族群（矽智財IP、衛星通訊、重電、驅動IC、廠務工程、PCB設備耗材、導線架）熱度是「—」：熱度用 12/23 收盤資料（舊分類），收盤重產後才會有。
+- 全套 pytest：1799 passed, 1 skipped。
+
+## [2026-12-25] 合筆電 🟡1：SessionStart UTF-8 改由 hook 指定（Cody 選 A）
+
+### 改了什麼
+- 異動檔案：scripts/dev_flow.py、.claude/settings.json、tests/test_dev_flow.py
+- 邏輯說明：撤回 6ac04e05 的「輸出被導向就改 UTF-8」（害 PowerShell `| Select-Object`、`> 檔` 變亂碼）。
+  dev_flow 輸出回到跟系統編碼；SessionStart hook 指令改成 `PYTHONIOENCODING=utf-8 "$py" -B scripts/dev_flow.py status`。
+- 測試：`test_piped_output_is_utf8_without_env` 換成 `test_session_start_hook_output_is_utf8_without_env`：
+  用 sh 實際跑 settings.json 裡的 hook 指令（status 換 --offline、拿掉 PYTHONIOENCODING／PYTHONUTF8），輸出要能用 UTF-8 解碼。
+  紅綠：settings.json 沒加前綴時 UnicodeDecodeError，加了通過。全套 1799 passed, 1 skipped。
+
+### 資料來源相關
+- 無。
+
+### 請 Debugger 驗證
+- [ ] 開新對話（dev 或 debug）SessionStart 自動顯示的開工狀態是正常中文
+- [ ] 預設 cp950 PowerShell：`python -B scripts/dev_flow.py status | Select-Object -First 3`、`> 檔案` 不亂碼
+- [ ] 直接執行 status 正常
+- [ ] 其餘 dev_flow 子命令不受影響
+
+### 實際產出
+- cp950 主控台：`status --offline | Select-Object -First 2` → 「目前分支 dev，有未 commit 的變更」「Developer 分支，對應 debug」。
+
+### 特別注意
+- 這次通過就發佈整批合筆電（Cody 12-25 已說「發佈」）。

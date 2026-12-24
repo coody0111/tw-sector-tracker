@@ -17,6 +17,7 @@ export/momentum_generator.py::classify_sector_state() 都不共用計算依據�
 streak + 5日窗口加速度，不查法人資料，換取 41 個族群卡片能快速全部算完。
 """
 import json
+from math import isfinite
 from datetime import date, datetime
 from html import escape as _html_escape
 from pathlib import Path
@@ -24,8 +25,9 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from export.sector_secondary import load_secondary, related_stocks
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
-from export.heat_section import render_section as render_heat_section, returns_rows
+from export.heat_section import render_section as render_heat_section, returns_rows, drawer_rank_labels, table_dates
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -365,7 +367,7 @@ def vol_up_days(volumes) -> Optional[int]:
 
 
 def _trend_num(trend_map, sid, key) -> Optional[int]:
-    if trend_map is None or trend_map.empty or sid not in trend_map.index:
+    if trend_map is None or trend_map.empty or sid not in trend_map.index or key not in trend_map.columns:
         return None
     v = trend_map.loc[sid, key]
     return None if pd.isna(v) else int(v)
@@ -520,6 +522,8 @@ def build_stock_detail_data(
         if pd.isna(meta_name):
             continue
         has_price = sid in prices_map.index
+        raw_change = prices_map.loc[sid, "change_pct"] if has_price else None
+        change = float(raw_change) if pd.notna(raw_change) else None
         spark = sparklines.get(sid, {})
         roll = rolling.get(sid, {})
         c = chips_map.loc[sid] if sid in chips_map.index else None
@@ -573,7 +577,7 @@ def build_stock_detail_data(
             "stock_name": row["stock_name"],
             "no_data": not has_price,
             "close": close_price,
-            "change_pct": float(prices_map.loc[sid]["change_pct"]) if has_price else None,
+            "change_pct": change if change is not None and isfinite(change) else None,
             "pcts": spark.get("pcts", []),
             "dates": spark.get("dates", []),
             "iso_dates": spark.get("iso_dates", []),
@@ -590,6 +594,7 @@ def build_stock_detail_data(
             "vol_up_days": vol_up_days(spark.get("volumes", [])),
             "foreign_streak": _trend_num(trend_map, sid, "foreign_streak"),
             "trust_streak": _trend_num(trend_map, sid, "trust_streak"),
+            "trust_5d": _trend_num(trend_map, sid, "trust_5d"),
             "foreign_5d": _trend_num(trend_map, sid, "foreign_5d"),
             "margin_5d": _trend_num(trend_map, sid, "margin_5d"),
             "margin_date": (trend_map.loc[sid, "margin_date"] if "margin_date" in trend_map.columns
@@ -866,7 +871,20 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 /* 12/21 Cody「族群上面 K 棒跟數據排版調整」：長條、法人、近 5 週排名並排成一列等高（窄螢幕 2＋1、手機 1 欄） */
 .sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;margin:0 0 14px}.sector-drawer .detail-three-col .tc-box{display:flex;flex-direction:column;min-width:0}
 @media (max-width:1180px){.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}}
-.sector-drawer .stock-list-table{min-width:1120px}.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px 10px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{letter-spacing:0}.sector-drawer .watchlist-button{margin-right:6px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .stock-list-table caption{text-align:left;font-size:13px;color:var(--ink-3);padding:4px 0 10px}
+.related-stocks{margin-top:20px;border-top:1px solid var(--border);padding-top:12px}
+.related-stocks h4{font-size:1rem;margin:0 0 4px}
+.related-stocks small{color:var(--ink-2)}
+.related-stocks a{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;min-height:44px;gap:8px;border-bottom:1px solid var(--border);color:var(--ink);overflow-wrap:anywhere}
+.related-stocks a:hover,.related-stocks a:focus-visible{background:var(--panel-2)}
+.sector-drawer .overflow-wrap{scroll-padding-inline-start:10rem}
+.sector-drawer .stock-list-table{min-width:1120px;border-collapse:separate;border-spacing:0;--watch-space:4.5rem}
+.sector-drawer .stock-list-table tbody td:first-child{position:sticky;left:calc(-1 * var(--watch-space));background:var(--panel);box-shadow:1px 0 var(--border);z-index:1}
+.sector-drawer .stock-list-table thead th:first-child{position:sticky;left:calc(-1 * var(--watch-space));z-index:2;background:var(--panel)}
+.sector-drawer .stock-list-table th:first-child .sort-button{margin-left:var(--watch-space)}
+.sector-drawer .stock-list-table tr:hover td:first-child{background:var(--panel-2)}
+.sector-drawer .stock-item.no-data{opacity:1;color:var(--ink-3)}
+.sector-drawer .stock-item .si-name{display:inline-block;width:6em;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px 10px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{letter-spacing:0}.sector-drawer .watchlist-button{box-sizing:border-box;width:calc(var(--watch-space) - 8px);margin-right:8px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .table-dates{font-size:13px}
 .sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-bottom:10px}.sector-drawer .tc-title b{font-family:var(--mono);font-size:14px}
 .sector-drawer .meta-sparkline{margin-top:auto}.sector-drawer .spark-axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
 .sector-drawer .history-wrap{margin-top:0;display:flex;flex-direction:column;height:100%}.sector-drawer .history-summary{font-size:14px;padding:0 0 0 10px;margin-bottom:12px;background:none}.sector-drawer .history-weekline{gap:4px;margin-top:auto}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 2px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
@@ -1015,6 +1033,8 @@ def generate(
     update_error: Optional[str] = None,
     output_path: str = "docs/index.html",
     heat: Optional[Dict[str, Any]] = None,
+    volume_changes=None,
+    secondary_path=None,
 ) -> None:
     """
     產生 docs/index.html（族群總覽頁熱區格版面）。meta_perf 為空時不寫檔（比照舊
@@ -1054,20 +1074,26 @@ def generate(
     heat_date = (heat or {}).get("date") or ""
     for c in cards:
         c["heat_score"] = heat_scores.get(c["meta_name"])
-    quote_members = universe_df[universe_df["stock_id"].isin(prices_df["stock_id"])] if (
-        prices_df is not None and "stock_id" in prices_df and {"stock_id", "meta_sector"} <= set(universe_df.columns)
-    ) else None
-    member_counts = quote_members.groupby("meta_sector")["stock_id"].nunique().to_dict() if quote_members is not None else {}
+    member_counts = (universe_df.groupby("meta_sector").stock_id.nunique().to_dict()
+                     if {"stock_id", "meta_sector"} <= set(universe_df.columns) else {})
+    table_rows = returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts,
+                              volume_changes, {c["meta_name"]: c["up_count"] for c in cards})
+    volume_date = volume_changes.date if volume_changes else None
     stock_detail = build_stock_detail_data(
         universe_df, prices_df, stock_sparklines, rolling_returns, chips_df,
         total_shares_df, avg20_map, shareholder_df, fundamentals_df, chips_trend_df,
     )
-    if data_mode == "intraday":       # 盤中今天的量還沒收完，量增幾乎一定是 0，不顯示（Debugger 12/22 🟡3）
-        for rows_ in stock_detail.values():
-            for e_ in rows_:
-                e_["vol_up_days"] = None
+    for rows in stock_detail.values():
+        for stock in rows:
+            if is_intraday:
+                stock["vol_up_days"] = None
+            if volume_changes and not stock.get("no_data"):
+                stock["volume_changes"] = volume_changes.stocks.get(stock["stock_id"], {})
 
+    related = related_stocks(stock_detail, load_secondary(secondary_path, universe_df))
+    related_js = json.dumps(related, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     stock_detail_js = json.dumps(stock_detail, ensure_ascii=False).replace("</", "<\\/")
+    rank21_labels = drawer_rank_labels(table_rows)
     card_meta = {}
     for c in cards:
         meta_name = c["meta_name"]
@@ -1077,6 +1103,7 @@ def generate(
         card_meta[meta_name] = {
             "pct": c["pct"], "up_count": c["up_count"], "down_count": c["down_count"],
             "rank": c["rank"], "rank_delta": c["rank_delta"],
+            "rank21_label": rank21_labels.get(meta_name, "—"),
             "tier": c["tier"], "temp": c["temp"], "streak": c["streak"],
             "vol_ratio": c["vol_ratio"], "cum3": c["cum3"], "cum5": c["cum5"],
             "cum7": c["cum7"], "cum14": c["cum14"], "cum21": c["cum21"], "accel": c["accel"],
@@ -1132,7 +1159,7 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
-  {render_heat_section(heat, returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts), is_intraday, quote_date=date_str)}
+  {render_heat_section(heat, table_rows, is_intraday, quote_date=date_str, sector_names=list(member_counts))}
   <section class="market-section" aria-label="市場現況">
     {_market_regime_html(market_regime)}
   </section>
@@ -1191,6 +1218,7 @@ def generate(
   </dl>
 </dialog>
 <script>
+const RELATED = {related_js};
 const STOCKS = {stock_detail_js};
 const CARD_META = {card_meta_js};
 const DATA_MODE = '{"intraday" if is_intraday else "close"}';
@@ -1545,25 +1573,38 @@ function _lotsTd(v) {{
   return `<td class="num tabular" style="color:${{color}}">${{v > 0 ? '+' : ''}}${{v.toLocaleString()}}</td>`;
 }}
 
+function _dailyChange(v) {{
+  if (!Number.isFinite(v)) return {{color: 'var(--ink-3)', text: '—'}};
+  const arrow = v > 0 ? '▲' : v < 0 ? '▼' : '─';
+  return {{color: v >= 0 ? 'var(--up)' : 'var(--down)',
+          text: arrow + ' ' + (v >= 0 ? '+' : '') + v.toFixed(2) + '%'}};
+}}
+
+function _volumeChangeTd(v) {{
+  if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
+  const rounded = Math.sign(v) * Math.round(Math.abs(v));
+  const color = rounded > 0 ? 'var(--up)' : rounded < 0 ? 'var(--down)' : 'var(--ink-3)';
+  return `<td class="num tabular" style="color:${{color}}">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
+}}
+
 function renderStockListItem(s) {{
   const sid = escHtml(s.stock_id);
-  const watchButton = `<button type="button" class="watchlist-button" data-watchlist-id="${{escAttr(s.stock_id)}}" onclick="toggleWatchlist(this,event)">＋自選</button>`;
+  const watchButton = `<button type="button" class="watchlist-button" onfocus="this.closest('.overflow-wrap').scrollLeft=0" data-watchlist-id="${{escAttr(s.stock_id)}}" onclick="toggleWatchlist(this,event)">＋自選</button>`;
   if (s.no_data) {{
-    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="11">無行情</td></tr>`;
+    return `<tr class="stock-item no-data"><td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td><td colspan="18">無行情</td></tr>`;
   }}
-  const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
-  const sign = s.change_pct >= 0 ? '+' : '';
-  const arrow = s.change_pct > 0 ? '▲' : (s.change_pct < 0 ? '▼' : '─');
+  const {{color, text: changeText}} = _dailyChange(s.change_pct);
   return `<tr class="stock-item" tabindex="0" onclick="openStockCard('${{sid}}',this)" `
     + `onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){{event.preventDefault();openStockCard('${{sid}}',this)}}">`
     + `<td>${{watchButton}}<span class="si-id">${{sid}}</span><span class="si-name">${{escHtml(s.stock_name)}}</span></td>`
     + `<td class="num tabular">${{fmtPrice(s.close)}}</td>`
-    + `<td class="num tabular" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</td>`
-    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll20)}}`
+    + `<td class="num tabular" style="color:${{color}}">${{changeText}}</td>`
+    + `${{_rollTd(s.roll5)}}${{_rollTd(s.roll7)}}${{_rollTd(s.roll10)}}${{_rollTd(s.roll14)}}${{_rollTd(s.roll20)}}`
     + `${{_volTd(s.vol_ratio)}}`
     + `${{_countTd(s.vol_up_days, '天')}}`
+    + [3, 5, 7].map(n => _volumeChangeTd(s.volume_changes?.[n])).join('')
     + `${{_streakTd(s.foreign_streak)}}${{_streakTd(s.trust_streak)}}`
-    + `${{_lotsTd(s.foreign_5d)}}`
+    + `${{_lotsTd(s.foreign_5d)}}${{_lotsTd(s.trust_5d)}}`
     + `${{_holderChgTd(s.holder_week_chg)}}`
     + `${{_lotsTd(s.margin_5d)}}</tr>`;
 }}
@@ -1707,9 +1748,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
   if (!s || s.no_data) return;
   closeStockCard();
 
-  const color = s.change_pct >= 0 ? 'var(--up)' : 'var(--down)';
-  const sign = s.change_pct >= 0 ? '+' : '';
-  const arrow = s.change_pct > 0 ? '▲' : (s.change_pct < 0 ? '▼' : '─');
+  const {{color, text: changeText}} = _dailyChange(s.change_pct);
   const rollItems = [['5日', s.roll5], ['7日', s.roll7], ['10日', s.roll10], ['14日', s.roll14]]
     .filter(([, v]) => v !== null && v !== undefined)
     .map(([lbl, v]) => {{
@@ -1743,7 +1782,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
   backdrop.innerHTML = `<div class="stock-card-modal">
       <div class="sc-header"><span class="sc-id">${{escHtml(sid)}}</span><span class="sc-name">${{escHtml(s.stock_name)}}</span>
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
-      <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{arrow}} ${{sign}}${{s.change_pct.toFixed(2)}}%</span></div>
+      <div class="sc-body"><span class="sc-price">${{fmtPrice(s.close)}}</span><span class="sc-pct" style="color:${{color}}">${{changeText}}</span></div>
       <div class="sc-volume-row">${{volHtml}}${{volRatioHtml}}</div>
       ${{stockKChartHTML(s.stock_name)}}
       ${{rollHtml}}<div id="scChipsMini" class="sc-mini-loading">籌碼載入中…</div>${{_fundHtml(s.fundamentals)}}
@@ -1798,6 +1837,8 @@ function _sortValue(s, key) {{
   if (key === 'fstreak') return s.foreign_streak;
   if (key === 'tstreak') return s.trust_streak;
   if (key === 'f5') return s.foreign_5d;
+  if (key === 't5') return s.trust_5d;
+  if (key === 'v3' || key === 'v5' || key === 'v7') return s.volume_changes?.[key.slice(1)];
   if (key === 'm5') return s.margin_5d;
   return null;
 }}
@@ -1808,6 +1849,7 @@ function renderPanelStocks() {{
   const key = _panelSortKey, asc = _panelSortAsc;
   const sorted = [..._panelStocks].sort((a, b) => {{
     const av = _sortValue(a, key), bv = _sortValue(b, key);
+    if (av == null && bv == null) return 0;
     if (av === null || av === undefined) return 1;
     if (bv === null || bv === undefined) return -1;
     const cmp = key === 'id' ? String(av).localeCompare(String(bv)) : av - bv;
@@ -1878,13 +1920,12 @@ function selectGroup(name, toggle) {{
   const asofParts = [asofStock ? `集保資料：${{escHtml(asofStock.total_shares_asof)}}` : '',
                      marginDates.length ? `融資5日算到：${{escHtml(marginDates.join('／'))}}` : ''].filter(Boolean);
   const asofNote = asofParts.length ? `<div class="asof-note">${{asofParts.join('　・　')}}</div>` : '';
-  const rankDelta = meta.rank_delta === null || meta.rank_delta === undefined ? '' : ` (${{meta.rank_delta>=0?'↑':'↓'}}${{Math.abs(meta.rank_delta)}})`;
   const tierLabel = meta.tier ? escHtml(meta.tier.label) : '資料不足';
   const tempLabel = meta.temp ? escHtml(meta.temp.label) : '溫度持平';
   const cum5 = meta.cum5 === null || meta.cum5 === undefined ? '—' : `${{meta.cum5>=0?'+':''}}${{meta.cum5.toFixed(2)}}%`;
   const volRatio = meta.vol_ratio === null || meta.vol_ratio === undefined ? '—' : `${{meta.vol_ratio.toFixed(2)}}x`;
   const summary = `<div class="drawer-summary">
-      <span><b>排名</b><strong class="tabular">#${{meta.rank}}${{rankDelta}}</strong></span>
+      <span><b>21 日排名</b><strong class="tabular">${{escHtml(meta.rank21_label)}}</strong></span>
       <span><b>動能</b><strong>${{tierLabel}}</strong></span><span><b>溫度</b><strong>${{tempLabel}}</strong></span>
       <span><b>近 5 日</b><strong class="tabular">${{cum5}}</strong></span><span><b>量比</b><strong class="tabular">${{volRatio}}</strong></span>
     </div>`;
@@ -1911,23 +1952,44 @@ function selectGroup(name, toggle) {{
         <div class="tc-box">${{historyRecord}}</div>
       </div>
       ${{asofNote}}
-      <div class="overflow-wrap"><table class="stock-list-table"><caption>區間漲跌 · 原始價截至 {date_str}</caption>
+      <div class="table-dates" id="drawerTableDates">{table_dates(date_str, volume_date)}（原始價）</div>
+      <div class="overflow-wrap"><table class="stock-list-table" aria-describedby="drawerTableDates" aria-label="個股區間漲跌與籌碼">
         <thead><tr>
           <th aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'id')">股票</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'close')">收盤</button></th>
-          <th class="num" aria-sort="descending"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'pct')">漲跌%</button></th>
+          <th class="num" aria-sort="descending"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'pct')">今日</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'5')">5日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'7')">7日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'10')">10日</button></th>
+          <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'14')">14日</button></th>
           <th class="num" aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'20')">20日</button></th>
           <th class="num" aria-sort="none" title="今日量 ÷ 前 10 日均量"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'vol')">量比</button></th>
           <th class="num" aria-sort="none" title="連續幾天成交量比前一天大"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'volup')">量增</button></th>
+          <th class="num" aria-sort="none" title="近 3 日成交量 ÷ 前 3 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v3')">量 3 日</button></th>
+          <th class="num" aria-sort="none" title="近 5 日成交量 ÷ 前 5 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v5')">量 5 日</button></th>
+          <th class="num" aria-sort="none" title="近 7 日成交量 ÷ 前 7 日 − 1"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'v7')">量 7 日</button></th>
           <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'fstreak')">外資連買</button></th>
           <th class="num" aria-sort="none" title="正＝連買天數、負＝連賣天數"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'tstreak')">投信連買</button></th>
           <th class="num" aria-sort="none" title="近 5 個交易日外資買賣超合計（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'f5')">外資5日</button></th>
+          <th class="num" aria-sort="none" title="近 5 個交易日投信買賣超合計（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'t5')">投信5日</button></th>
           <th class="num" aria-sort="none" title="400 張以上大戶持股比例週變化"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'holderchg')">大戶週變</button></th>
           <th class="num" aria-sort="none" title="融資餘額近 5 個交易日增減（張）"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'m5')">融資5日</button></th>
         </tr></thead>
         <tbody id="panelStocksWrap"></tbody>
       </table></div>`;
+  }}
+
+  const related = RELATED[name];
+  if (Array.isArray(related) && related.length) {{
+    const links = related.map(s => {{
+      const pct = s.change_pct;
+      const label = Number.isFinite(pct) ? (pct > 0 ? '+' : '') + pct.toFixed(2) + '%' : '—';
+      return `<a href="chips.html#stock=${{encodeURIComponent(s.stock_id)}}">
+        <span>${{escHtml(s.stock_id)}} ${{escHtml(s.stock_name)}}</span><span>${{escHtml(s.primary)}}</span>
+        <span class="tabular">${{label}}</span></a>`;
+    }}).join('');
+    panel.insertAdjacentHTML('beforeend', `<section class="related-stocks"><h4>相關股票</h4>
+      <small>主族群與今日漲跌 · 不計入本族群漲幅</small>${{links}}</section>`);
   }}
 
   if (!drawer.classList.contains('open')) {{
@@ -1964,6 +2026,27 @@ function closeSectorDrawer() {{
   if (DATA_MODE !== 'intraday') sectorView.rankMode = 'live';
   syncSectorControls();
   applySectorView();
+  // Chrome 只要焦點露出一部分就可能不再捲動；固定名稱欄還會遮住左側。
+  document.addEventListener('focusin', event => {{
+    const el = event.target;
+    if (!el.matches(':focus-visible')) return;
+    const table = el.closest('.hx-table, .stock-list-table');
+    if (!table || !el.matches('thead button, .hx-score')) return;
+    const wrap = table.parentElement;
+    if (wrap.scrollWidth <= wrap.clientWidth) return;
+    const pinned = table.classList.contains('hx-table') ? 1 : 0;
+    if (el.closest('th')?.cellIndex <= pinned) {{
+      wrap.scrollLeft = 0;
+      return;
+    }}
+    const bounds = wrap.getBoundingClientRect();
+    const left = bounds.left + table.tHead.rows[0].cells[pinned].offsetWidth + 5;
+    const right = bounds.right - 5;
+    const rect = el.getBoundingClientRect();
+    // 熱度提示從分數右緣向左展開，留足提示寬度。
+    if (el.matches('.hx-score') || rect.right > right) wrap.scrollLeft += rect.right - right;
+    else if (rect.left < left) wrap.scrollLeft += rect.left - left;
+  }});
   document.addEventListener('keydown', event => {{
     if (event.defaultPrevented || event.key !== 'Escape' || document.getElementById('stockCardBackdrop')) return;
     if (document.getElementById('sectorDrawer').classList.contains('open')) closeSectorDrawer();

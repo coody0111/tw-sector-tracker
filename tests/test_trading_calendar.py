@@ -67,3 +67,30 @@ def test_update_calendar_skips_confirmed_months_and_stops_when_blocked(cal_path)
     assert calls == [date(2026, 9, 1), date(2026, 10, 1)]
     assert n == 1
     assert calendar_status(date(2026, 9, 1)) is True
+
+
+@pytest.mark.parametrize("flag", ["", " ", "NaN", "2", "unknown", "-1"])
+def test_only_explicit_calendar_values_confirm_days(cal_path, flag):
+    cal_path.write_text(
+        "date,is_trading\n2026-12-20,0\n2026-12-21," + flag +
+        "\n2026-12-22,1\n2026-12-23,1\n", encoding="utf-8")
+    days = [date(2026, 12, d) for d in (21, 22, 23)]
+    assert calendar_status(date(2026, 12, 20)) is False
+    assert calendar_status(days[0]) is None
+    assert tc.confirmed_tail(days, days[-1], 3) == 2
+
+
+def test_intraday_today_not_yet_in_calendar(cal_path):
+    """盤中官方日曆還沒有今天（收盤後才公布）：今天以外照嚴格核對，今天本身由呼叫端確認開市才採用
+    （2026-12-24 桌電真資料：主表 3～21 日漲幅整天「–」）。"""
+    cal_path.write_text("date,is_trading\n2026-12-20,0\n2026-12-21,1\n2026-12-22,1\n2026-12-23,1\n",
+                        encoding="utf-8")
+    days = [date(2026, 12, d) for d in (21, 22, 23, 24)]
+    assert tc.confirmed_tail(days, days[-1], 4) == 0
+    assert tc.confirmed_tail(days, days[-1], 4, end_open=True) == 4
+    # 只放寬結束日：中間未知日照樣停。
+    cal_path.write_text("date,is_trading\n2026-12-21,1\n2026-12-23,1\n", encoding="utf-8")
+    tc._load.cache_clear()
+    assert tc.confirmed_tail(days, days[-1], 4, end_open=True) == 2
+    # 呼叫端說今天沒開市（例如颱風假），行情卻有今天 → 不符，0。
+    assert tc.confirmed_tail(days, days[-1], 4, end_open=False) == 0

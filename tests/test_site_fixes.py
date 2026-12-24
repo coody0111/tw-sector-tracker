@@ -287,7 +287,8 @@ def test_dates_for_report_recommend_weekly_and_price_source(tmp_path):
         assert f"今天（{today}）沒有新訊號" in daily and opening[-7:] in daily
         assert day in BeautifulSoup(legacy_section(day),'html.parser').h2.text
     html = homepage.__wrapped__(tmp_path)
-    assert html.count("原始價截至") >= 2
+    assert "原始價截至" in html
+    assert 'id="drawerTableDates">漲幅 12/04・量能算到 —（原始價）' in html
 
 
 def test_heat_uses_quote_date_independent_of_heat_and_patch(tmp_path):
@@ -296,10 +297,10 @@ def test_heat_uses_quote_date_independent_of_heat_and_patch(tmp_path):
     path = tmp_path / 'index.html'
     for intraday in (False, True):
         html = hx.render_section(heat, is_intraday=intraday, quote_date=DAY.isoformat())
-        assert "今日（12/17）" in html and "熱度 12/16" in html
-    path.write_text('<title>族群總覽 2026-12-17</title>'+html, encoding='utf-8')
+        assert "漲幅 12/17・量能算到 —" in html and "熱度 12/16" in html
+    path.write_text('<title>族群總覽 2026-12-17</title>'+ "const DATA_MODE = 'intraday';" + html, encoding='utf-8')
     assert hx.patch_index(heat, str(path))
-    assert "今日（12/17）" in path.read_text(encoding='utf-8')
+    assert "漲幅 12/17・量能算到 —" in path.read_text(encoding='utf-8')
 
 
 def test_missing_or_older_quote_does_not_claim_current_price(tmp_path):

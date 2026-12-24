@@ -75,13 +75,46 @@ def _load(path_str: str) -> dict:
     path = Path(path_str)
     if not path.exists():
         return {}
-    df = pd.read_csv(path, dtype={"date": str})
-    return dict(zip(df["date"], df["is_trading"].astype(bool)))
+    df = pd.read_csv(path, dtype={"date": str, "is_trading": str})
+    # 空格、缺值與非 0/1 皆未確認，不能讓 NaN 或非空字串成為開市日。
+    flags = pd.to_numeric(df["is_trading"], errors="coerce")
+    return {day: bool(flag) for day, flag in zip(df["date"], flags) if flag in (0, 1)}
 
 
 def calendar_status(d: date, path: Path | None = None) -> bool | None:
     """行事曆裡這天是不是交易日；行事曆沒涵蓋這天回 None。"""
     return _load(str(path or CALENDAR_PATH)).get(d.isoformat())
+
+
+def confirmed_tail(dates, end: date, limit: int, end_open: bool | None = None) -> int:
+    """從指定日逐日驗證最新連續行情。遇到未知日或漏掉的開市日就停。
+    end_open：結束日（盤中的今天）官方日曆還沒公布時，由呼叫端給的開市判斷；只用在結束日本身，
+    其他日子照樣要日曆確認（2026-12-24 桌電：盤中主表 3～21 日漲幅整天「–」）。"""
+    day = end
+    count = 0
+    for observed in reversed(dates):
+        if count == limit:
+            break
+        while day >= observed:
+            try:
+                status = calendar_status(day)
+            except (OSError, ValueError, KeyError):
+                logger.warning("無法讀取交易日曆 %s", day, exc_info=True)
+                return count
+            if status is None and day == end and end_open is not None:
+                status = end_open
+            if status is None:
+                logger.warning("交易日曆未確認 %s，跨日窗口不採用", day)
+                return count
+            if status:
+                break
+            day -= timedelta(days=1)
+        if day != observed:
+            logger.warning("行情與交易日曆不符，預期 %s，行情 %s", day, observed)
+            break
+        count += 1
+        day -= timedelta(days=1)
+    return count
 
 
 def update_calendar(start_month: date, today: date = None, path: Path | None = None,

@@ -63,6 +63,7 @@ def test_publish_writes_stock_sector_and_meta(env):
     sectors = _read(out / "_sectors.json")
     assert sorted(r["stock_id"] for r in sectors["網通設備"]) == ["2345", "3596"]
     meta = _read(out / "_meta.json")
+    assert len(meta["key"].pop("classification_sha256")) == 64
     assert meta["key"] == {"price": "2026-11-27:2", "inst": "2026-11-27:2", "margin": "2026-11-27:2",
                            "foreign": "2026-11-27:2", "shareholder": "2026-11-27:2",
                            "branch": None} and meta["count"] == 2   # 沒有 branch_ranges 表
@@ -345,3 +346,24 @@ def test_publish_keeps_emerging_json_in_same_folder(env):
     assert scd.publish(**kw)
     assert (out / "4573.json").exists() and (out / "_emerging.json").exists()
     assert not (out / "1111.json").exists()
+
+
+def test_reclassify_same_day_refreshes_index_without_duplicating_peers(env):
+    _, uni, out, kw = env
+    assert scd.publish(**kw)
+    df = pd.read_csv(uni, dtype=str)
+    df.loc[0, "meta_sector"] = "衛星通訊"
+    df.to_csv(uni, index=False)
+    assert scd.publish(**kw)
+    peers = _read(out / "_sectors.json")
+    second = uni.with_name("sector_secondary.csv")
+    second.write_text("stock_id,meta_sector,reason\n2345,網通設備,網路產品\n", encoding="utf-8")
+    assert scd.publish(**kw)
+    assert not scd.publish(**kw)
+    p = _read(out / "2345.json")
+    assert p["sector"] == "衛星通訊" and p["secondary"] == ["網通設備"]
+    new = _read(out / "_sectors.json")
+    assert new["衛星通訊"][0].pop("secondary") == ["網通設備"]
+    assert peers == new and len(new["網通設備"]) == 1
+    second.unlink()
+    assert scd.publish(**kw) and "secondary" not in _read(out / "2345.json")

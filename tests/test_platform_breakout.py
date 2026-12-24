@@ -93,7 +93,7 @@ def test_load_asof_and_enrich_after_sort(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "EVENTS_PATH", str(path))
     history = tx.to_dict("records")
     assert today_ids({"ok"}, day, history) == set()
-    path.write_text("stock_id,date,pre_close,ref\nok," + str(tx.date[110].date()) + ",200,100\n")
+    path.write_text("stock_id,date,pre_close,ref\nok," + str(tx.date[110].date()) + ",200,100\n", encoding="utf-8")
     assert today_ids({"ok"}, day, history) == {"ok"}
     assert not today_ids({"ok"}, day, history[:120])
     cards = [{"stock_id":"thin", "alerts":[]}, {"stock_id":"ok", "alerts":["原有"]}]
@@ -129,7 +129,7 @@ def test_event_schema_errors_skip_badge_and_preserve_cards(tmp_path, caplog, mon
         caplog.clear()
         fields = ["stock_id","date","pre_close","ref"]
         fields.remove(missing)
-        path.write_text(",".join(fields)+"\n")
+        path.write_text(",".join(fields)+"\n", encoding="utf-8")
         cards = [{"stock_id":"ok","alerts":["原有"]}]
         mark_platform_cards([{"cards":cards}],tx.date[120],tx.to_dict("records"))
         assert cards == [{"stock_id":"ok","alerts":["原有"],"platform_breakout":False}]

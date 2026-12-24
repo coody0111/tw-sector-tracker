@@ -25,6 +25,8 @@ python research/chips_backtests/bt_bigholder.py
   或重跑 `fetch_*.py`（富邦每秒 1 次，576 檔×52 段約 8 小時，可續抓）。
 - 外資分點名單寫在 `bt_branch_b1b2.py` 的 `FOREIGN`（高盛、瑞銀、美林、摩根士丹利、摩根大通、野村、花旗、匯豐、麥格理、法興、法銀巴黎、大和國泰）。
 
+2026-12 起族群採新分類。熱度及剛轉強的既有回測採舊分類。若用現行題材回推過去，會帶入當時未知的資訊，不能據此認定新分類有效。
+
 桌電收進第一批小修時，在 `dev` 的 repo 根目錄執行下列 PowerShell 指令。將路徑換成桌電 `master` 工作樹的 `data`。
 
 ```powershell

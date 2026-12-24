@@ -446,3 +446,15 @@ await listeners.focus();
 await type('冠西'); assert.deepEqual(results.children.map(l=>l.textContent),['2466 冠西電']);
 await type('高明'); assert.equal(results.children.length,0);
 """ % (mode, mode))
+
+
+def test_header_secondary_search_is_linked_without_duplicating_stock():
+    _run_header_search("", """
+data.PCB[0].secondary=['機器人/自動化'];
+await type('機器人');
+assert.equal(results.children.length,1);
+assert.match(results.children[0].textContent,/6108 競國.*副族群.*機器人/);
+assert.equal(results.children[0].href,'chips.html#stock=6108');
+await type('6108');
+assert.match(results.children[0].textContent,/副族群.*機器人/);
+""")

@@ -7,3 +7,5 @@ P1／P2／P3／P5 預先登記,2027-01-04,先查 6108、6141 是否停牌，再�
 崩跌週大戶重跑,2026-12-21,"照 docs/design/plans/2026-12-22-desktop-research-runs.md 執行。加 3,000 萬成交值門檻重跑 bt_bigholder.py 崩跌週那組，照實更新等級常數，核對股本 ±0.3% 邊界。",docs/design/specs/2026-12-16-batch3-alerts.md,2026-12-22
 9105 漲停判定核對,2026-12-21,照 docs/design/plans/2026-12-22-desktop-research-runs.md 執行。用桌電 corporate_events.csv 查 9105 在 2026-05-25 的官方漲停價，確認是否一字鎖漲停，結果回報筆電 Claude Code。,docs/design/specs/2026-12-18-wall-backtest.md,2026-12-22
 形態掃描兩套規則正式回測,2026-12-22,照 docs/design/plans/2026-12-22-desktop-research-runs.md 執行。等 C2（含 C2-R1）驗過並推上 origin/laptop 收進桌電後，用 TW_DATA_DIR 跑 research/wall_backtests/bt_wall.py，報告 commit 進 research/；只跑一次，跑完不改參數。,research/wall_backtests/README.md,2026-12-23
+逆風大／Kell 樣本外重驗,2027-12-01,照 docs/design/specs/2026-12-23-wall-followups.md §4 執行。只計 2026-12-24 起的訊號，N0、K0 規則凍結不改參數，另存報告。,docs/design/specs/2026-12-23-wall-followups.md,
+族群分類首次季檢,2027-03-23,檢查新股、標籤變動及暫緩的 19 檔，核對主副族群。,docs/design/specs/2026-12-23-sector-reclassify-later.csv,

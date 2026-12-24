@@ -410,7 +410,7 @@ def test_weekly_db_path_is_asof_and_requires_event_table(tmp_path):
         result = _crash_data(con, names, day, ev)
         assert result["pool"] == 12 and len(result["rows"]) == 2
         ev.write_text("stock_id,date,pre_close,ref\n" + "".join(
-            f"{sid},{day.date()},100,95\n" for sid in names.stock_id))
+            f"{sid},{day.date()},100,95\n" for sid in names.stock_id), encoding="utf-8")
         assert _crash_data(con, names, day, ev) is None
 
 

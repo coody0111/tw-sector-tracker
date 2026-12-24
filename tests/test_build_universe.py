@@ -165,3 +165,23 @@ def test_build_unmatched_sub_sector_is_deterministic(tmp_path, monkeypatch):
     row = universe[universe["stock_id"] == "9999"].iloc[0]
     assert row["meta_sector"] == "其他電子"
     assert row["sub_sector"] == sorted(["電子零件元件", "其他電子零件"])[0]
+
+
+def test_rebuild_keeps_reviewed_members_and_reports_candidates(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path / "data/sectors/industry_sectors.csv",
+           "stock_id,stock_name,sector_name\n674191,APP*-KY,軟體業\n7770,君曜,LCD驅動IC\n")
+    target = tmp_path / "data/stock_universe.csv"
+    _write(target, "stock_id,stock_name,exchange,meta_sector,sub_sector,note\n"
+           "2049,上銀,TWSE,機器人/自動化,機器人,保留\n"
+           "7770,君曜,TPEx,PMIC,LCD驅動IC,未確認\n")
+    bu.build()
+    df = pd.read_csv(target, dtype=str).set_index("stock_id")
+    assert set(df.index) == {"2049", "7770"}
+    assert df.loc["2049", "exchange"] == "TWSE"
+    assert df.loc["7770", "meta_sector"] == "PMIC"
+    log = capsys.readouterr().out
+    assert all(s in log for s in ("2049", "674191", "7770", "驅動IC"))
+    before = target.read_bytes()
+    bu.build()
+    assert target.read_bytes() == before

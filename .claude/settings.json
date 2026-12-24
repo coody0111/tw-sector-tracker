@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python >/dev/null 2>&1; then py=python; else py=python3; fi; (cd \"${CLAUDE_PROJECT_DIR:-.}\" && PYTHONIOENCODING=utf-8 \"$py\" -B scripts/dev_flow.py status) || echo '警告：無法查詢開工狀態，請手動執行 status。'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

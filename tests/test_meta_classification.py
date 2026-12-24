@@ -62,3 +62,41 @@ def test_new_sub_sector_moves_in_meta_sectors():
 def test_priority_list_meta_names_unique():
     names = [m for m, _ in META_PRIORITY_LIST]
     assert len(names) == len(set(names))
+
+
+def test_k_approved_universe():
+    import csv
+    from pathlib import Path
+    from config import META_SECTORS
+    root = Path(__file__).resolve().parents[1]
+
+    def index(path):
+        with (root / path).open(encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        result = {r["stock_id"]: r for r in rows}
+        assert len(rows) == len(result)
+        return result
+
+    approved = index("docs/design/specs/2026-12-23-sector-reclassify-list.csv")
+    assert len(approved) == 155
+    overrides = index("data/sector_overrides.csv")
+    universe = index("data/stock_universe.csv")
+    for sid, spec in approved.items():
+        for table in (overrides, universe):
+            assert table[sid]["meta_sector"] == spec["new_meta"], sid
+            assert table[sid]["sub_sector"].strip(), sid
+        assert overrides[sid]["source_note"].strip()
+    assert "光通訊用磊晶" in overrides["4971"]["source_note"]
+    assert {"2049", "2237", "6741", "7689", "7835"} <= universe.keys()
+    assert "674191" not in universe
+    assert all(r["meta_sector"] != "生物辨識" for r in universe.values())
+    for labels in (dict(META_PRIORITY_LIST), META_SECTORS):
+        assert "生物辨識" not in labels
+        assert {"導線架", "廠務工程", "PCB設備耗材", "驅動IC", "矽智財IP", "重電", "衛星通訊"} <= labels.keys()
+
+
+def test_k_classification_rules():
+    for tag, group in [("導線架", "導線架"), ("廠務工程", "廠務工程"),
+                       ("PCB相關設備", "PCB設備耗材"), ("LCD驅動IC", "驅動IC")]:
+        assert get_meta_by_priority([tag]) == get_meta_sector(tag) == group
+    assert get_meta_by_priority(["網通設備", "衛星通訊設備"]) == "衛星通訊"

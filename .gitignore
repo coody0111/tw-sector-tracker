@@ -1,4 +1,9 @@
 data/
+!/data/
+/data/*
+!/data/stock_universe.csv
+!/data/sector_overrides.csv
+!/data/sector_secondary.csv
 logs/
 __pycache__/
 *.pyc
@@ -9,6 +14,7 @@ notes/
 .env
 .superpowers/
 .claude/*
+!.claude/settings.json
 !.claude/skills/
 .cursor/
 

@@ -12139,3 +12139,279 @@ master `data/screener.db` 和 `emerging_universe.csv` 都先複製到 scratchpad
 ### 結論
 - [ ] 需要修改後再確認
 - [x] 可以繼續下一個任務（兩套主設定「沒有證據」的結論數字可重現；🟡1 建議把 Kell 2024「可信」寫明是負的）
+
+## [2026-12-23] 筆電報告 - 任務 H 族群主表與抽屜（d695580e2）
+
+**🔴 需修後複驗。** 接手先確認 laptop-debug 在 d695580e2，未有 H 報告。依 debug-tasks.md:10020、2026-12-23-sector-table-volume.md §8 優先及同名 codex-review §1～3，驗 4fcf28a65 → 20554fc25 共 11 檔。以下股號、交易日與數字均為合成案例。
+
+### Standards（資料與錯誤處理）
+- 🔴 H-R1 今日欄帶入昨天。processors/performance.py:190–211 用 all_dates[-1] 算 up_count、cum1，export/heat_section.py:111–112 在沒有卡片時直接取用。12/23 部分族群有即時報價但 DB 整天缺檔（例如匯入失敗後仍產頁），族群13 只有一股，12/22 漲 1%、12/23 無行情。主表同列顯示「今日無行情」、今日 +1.00%、上漲 1／1，21 日及排名卻已正確遮罩。收盤、盤中整頁與 patch 都重現。違反鐵律 7、規格 §3。原 cum1 回填已有此風險，H 新增家數也受影響。請核對實際彙總日期，缺當日不得引用前日漲幅或家數，保留其他群真實今日卡片。見 gap-close.html、gap-intraday.html、check.log 的 STALE。
+- 🟡 H-Y1 既有來源以零代缺。scrapers/realtime.py:170–173 合成 v='-'、高低 11／9、收 10，_parse_batch 產出 volume=0。代入 1005 最後一天，個股及單股族群 3 日均顯 −31.67%（未取整），同列 NULL、負量則皆缺。TWSE／TPEx 也有 fillna(0) 及股數整除千股。請沿來源核對缺量標記與單位，保留真零，不把缺量當縮量。沒有證據推論正式 DB 發生頻率。
+- 🟡 H-Y2 processors/performance.py:170–171 讀取累積行情失敗仍靜默回 []，依 CLAUDE-debugger.md:65 建議記錄原因，方便區別 DB 失敗與前期不足。
+
+### Spec（§8 優先）
+- 🔴 H-R2 日曆空值誤判開市。合成官方格式 CSV 保留 2026-12-21 那列、is_trading 留空，scrapers/trading_calendar.py:79 既有 astype(bool) 將 NaN 轉 True，新 confirmed_tail 放行。12/23 的 5203 量 3／5／7 日仍有 +8.33／+15.15／+23.33%，投信 +15 張。移除該日整列才正確擋住。請只接受明確開休市值，未確認日遮罩跨日窗，保留不跨日窗。見 check.log 的 blank、unknown。
+- 🟡 H-Y3 鍵盤焦點裁切與提示遮擋。Chrome 從第一欄依序 Tab，停 700ms。390 主表量 5 日按鈕 x=359、寬 112，右界約 377，只見「量」。抽屜同欄 x=350、寬 117，也被裁切。1440 主表外資變化 x=1413、寬 56，抽屜投信連買 x=1396、寬 59，中心均在可視區外。390 再從第一列名稱 Tab 到熱度 50，提示左側被固定名稱格遮掉，門檻與檔數讀不全（export/heat_section.py:39–51 名稱 z-index 2、提示 1）。請讓聚焦欄頭完整捲入可視範圍並避開固定欄，提示也須完整可讀。見 focus-{390,1440}-{main-tab,drawer-tab}.png、focus-390-tooltip.png。
+- 🟡 H-Y4 同值取整不同。收盤族群03 單股 1003、六天定價 10，量 40×3 → 41×3，兩種變化都恰為 +2.5%。兩寬主表 +2%、抽屜 +3%（export/heat_section.py 的 _signed 與 export/index_generator.py:1564 的 toFixed）。§2 未指定半數捨入方向，建議統一並補正負半數案例。見 close-*.json 的 half。
+- 口徑界線。抽屜 7／10／14 日漲幅依 §4 沿用 get_rolling_returns，12/21 日曆整列未知仍回 +5.69／+8.33／+12.07%（舊 window_is_reliable 允許日曆跨度備援）。§8 引用的審查 §1 案例涵蓋量能及投信，未將個股漲幅另判為 H 退步，請規劃方確認是否也要嚴格遮罩。
+
+### ✅ 通過與範圍
+- 31 個合成交易日含確認休市，收盤／盤中 × 市場缺日／日曆缺列 × 距截止 0、4、5、6、9、10、13、14、20、21、25、26 共 48 例。量能 6／10／14 日各自擋缺，現期與前期不足不補日、不整榜新進。6910 缺一日只剩量 3 日，長窗族群兩段都排除它。分母零缺值、近期真零 −100%。兩市場法人分錨，5203 近五日 1～5 千股共 +15 張，6910 前一日為錨 −10 張，缺法人列、停牌、外資與連買控制通過。
+- 獨算 5203 收盤量前→近 1080→1170、1650→1900、2100→2590，生物辨識成交值 143300→157250、203050→243300、252280→329210。盤中截至 12/22，個股 +9／+16／+24%、族群 +10／+20／+31%。Decimal 獨算 14 群兩期，12/16→12/23 生物辨識 +35.47% 持平第 1、族群02 +18.21% 第 3→2。族群10、11 同為 0% 依名稱列第 10、11，族群10 進榜、族群13 掉出、族群12 新進。兩盤別今日 1.68、1.21 直接平均取兩位 +1.44%，cum1 多一次連乘為 +1.45%，兩版整頁與重寫均採 +1.44%、2／3。日期／模式衝突、缺快照或模式共 8 例均保留及警告，重複 patch 穩定。
+- 隔離 Chrome 兩盤別 × 390／1440，頁寬等於視窗。主表 18、抽屜 19 欄，無行情 colspan 18。名稱 Enter、點擊、Esc、自選焦點回捲、量能／家數／投信等雙向排序對列及缺值置末通過。橫捲後名稱及不透明底色保留，# 和自選捲走，狀態及融資 5 日可達。0 Runtime 例外、console error 或 HTTP 錯誤，封鎖外部資源。
+- 證據 /private/tmp/h-independent.mxGQ9fT2/ 的 check.py、check.log、err、rank.log、tests.log、close／intraday 對應 HTML、JSON 與 PNG。定向 pytest 122 過、1 排除、1 警告。共用 conftest 會載入 main 與排程，故隔離執行並排除 test_main_and_index_wiring，接線只靜態核對。未跑全套、main、正式流程、排程、Telegram、部署或 push。只用合成暫存。正式行情、日曆更新時序、真實頁面與上線前 Cody 預覽仍待桌電。
+
+## [2026-12-23] 筆電報告 - H＋H-R1 合併驗證（6e8d6f615）
+
+**✅ 筆電合驗通過，首驗兩紅及 H-Y2、H-Y3 已修正。** 依 debug-tasks.md:10038、:10020 與族群表規格 §8 末段，驗 4fcf28a65 → 20554fc25、6b80a3eae → 4c160772a。開始及提交前核對 laptop-debug 為 6e8d6f615，原報告 46cb8d2f0 已合入，無同次報告。以下均為合成資料。
+
+### Standards（資料與錯誤處理）
+- 缺今日。沿用首驗合成案例，12/23 報價但 DB 整日缺檔，族群13 昨日 +1.00%、1／1，今日兩格均為 —，同頁生物辨識仍 +1.44%、2／3。收盤、盤中整頁及晚間 patch 一致。累積行情讀取失敗會記 warning。
+- 日曆空值。12/21 空白時 calendar_status 為 None，5203 三窗及投信 5 日均缺。另以 0、1、1.0、空格、?、NaN、2、−1、True、false、休、0.5、inf 驗證。有效數值 0／1 分別休市／開市，無效值不確認，外資 5 日與投信連買仍各 5。兩市場不同錨日投信各 +15、−10 張。
+- 🟡 異常檔邊界。合成同一日期先寫 1、再追加空白，scrapers/trading_calendar.py:78–81 先排除異常列，仍採前列 True，三窗與投信有效。正常 merge_status:57 已依日期去重，未見正常流程產生此檔。若支援手編異常檔，建議衝突日告警並視為未知。
+
+### Spec（§8、Q69、Q70）
+- 48 組缺日／未知 × 兩盤別 × 12 個缺口位置重跑通過。個股 6910 缺日只剩量 3 日，族群較長窗兩段均排除該股。零分母、真零 −100%、盤中排除當天均正確。5203 收盤 3／5／7 日量變化 +8.33／+15.15／+23.33%，生物辨識成交值 +9.73／+19.82／+30.49%。今日 1.68、1.21 直接平均取兩位為 +1.44%，未誤用 cum1 的 +1.45%。日期或模式矛盾、缺模式或快照共 8 例均保留原頁並警告，重複 patch 穩定。
+- Q69。Chrome 11 頁 × 390／1440，主表 18 欄、抽屜 19 欄，日期各在表外一行。12/23 收盤量能截至 12/23、盤中截至 12/22，當日未知收盤量截止為 —。12/21 未確認但 12/23 已確認時仍標截止 12/23，跨缺口數值皆 —。整頁和晚間版一致。1440 主表 1386／1386 px 無橫捲；390 主表可視 364、正常收盤內容 1227 px。兩寬整頁無溢出。截圖第 2～4 列名稱、變化、今日分隔線 66 組像素同高同色。
+- Q70。Decimal 獨算 14 群兩期，12/16 → 12/23 族群02 第 3→2，族群10、11 同分依名稱排 10、11，族群10 進、族群13 出。22 組畫面各開 13 個可點族群，286 次主表與抽屜名次／變化一致，含新進、前期不足、無排名。另造族群01 今日第 1、21 日第 13，重寫前後抽屜均為「#13 持平」，原 rank 仍 1。首驗相同輸入 CARD_META 原欄位逐值相同。
+- H-Y3。兩盤別晚間版兩寬逐欄 148／148 焦點完整可見。390 熱度提示可讀門檻及檔數，未被名稱遮擋。Enter、點名稱、Esc、自選焦點回捲、雙向排序及缺值置末、固定名稱底色、# 與自選捲走、狀態與融資末欄可達皆通過。0 Runtime 例外、console error 或 HTTP 錯誤，封鎖外部資源。
+
+### 仍待規劃與驗證界線
+- H-Y1 上游缺量轉零與股／張單位未改。合成 v='-' 仍轉 0，案例量 3 日 −31.67%。
+- H-Y4 收盤單股定價、量 120→123，同為 +2.5%，主表 +2%、抽屜 +3%，半數取整方向待定。
+- 個股漲幅沿用原 get_rolling_returns，12/21 未知仍得 7／10／14 日 +5.69／+8.33／+12.07%。上述三項依交接分列，不算此次已修。
+- 證據 /private/tmp/h-combined.H9nZGvCa/ 的 tests.log、check.log、rank.log、extra.log、verify.log、close／intraday／full-*／mixed-* 對應 HTML、JSON、PNG。定向 pytest 141 過、1 排除、1 警告。隔離會載入 main 與排程的 conftest，排除 test_main_and_index_wiring，接線僅靜態核對。未跑全套、main、正式流程、排程、Telegram、部署或 push。正式 DB 與日曆時序待桌電，未測 Safari 或實機。未驗 J。
+
+## [2026-12-23] 筆電報告 - K 族群劃分修正（含 H-Y4，e9b9925e3）
+
+**🔴 需修後複驗。主名單 155 檔逐筆符合核准 CSV，正式副表仍只有欄名。** 依 debug-tasks.md:10059、2026-12-23-sector-reclassify.md 及同名審查、H 規格第 121 行，驗 7afb59724 → 9ef3b600d → 87f1ff274。行情與副群均為合成案例。
+
+### Standards（資料與產頁穩定性）
+- 🔴 K-R1 副群成員有報價列但漲跌幅缺值時整頁產生失敗。暫存 3653 主散熱、副導線架與機器人/自動化，保留有效 close，把 change_pct 設為 NaN，其他成員行情正常。未掛副群時可產頁，掛入後 export/index_generator.py:577、1090–1091 經 export/sector_secondary.py:34 把 NaN 放進 RELATED，json.dumps(..., allow_nan=False) 拋 ValueError（Out of range float values are not JSON compliant）。完全沒有該報價列反而正常顯示 —。目前空副表不觸發。建議非有限漲跌轉 null、前端顯示 —，保留嚴格 JSON 與主群統計，加「無列／有列缺值／真零」對照。見 page.py、page.log 的 absent、nan-empty、nan-active。
+- ✅ 守門先行，9ef3b600d 未改 data。forbidden_paths 只放行三個精確路徑，17 個巢狀、大小寫、尾綴、其他資料及機敏路徑拒絕，master 限制仍在，git check-ignore --no-index 核對例外。三張正式 CSV 前後 SHA-256 一致。
+
+### Spec（K、H-Y4）
+- 🔴 K-R2 半數離零仍有錯。單股族群固定收盤 10，前 3 日每天量 200、近 3 日每天 229 或 171，合計 600→687／513，精確為 +14.5%／−14.5%，應顯 +15%／−15%。processors/performance.py:147 先除再乘得到 ±14.499999999999998，export/heat_section.py:69 與 export/index_generator.py:1575 收到時已低於半數，整頁和 patch 主表、兩寬 Chrome 抽屜都顯 +14%／−14%。直接餵 ±2.5 無法抓到此例。建議由兩期原始合計驗算顯示值，補正負半數及略低於半數的端到端控制。±2.5、±0.5、±0.49、真零、零分母分別正確顯示 ±3%、±1%、0%、0%、—。見 round.py、round.log、ui-*.json 的 G0～G9。
+- 🟡 K-Y1 主表量能排序未用原值。export/heat_section.py:216 沒有 data-sort-value，export/ui_theme.py:99 讀取整後文字。兩寬點量 3 日升降冪，G4 −0.49%、G5 +0.49%、G6 0% 都顯 0%，兩方向皆維持 G4、G5、G6。原本主表已用文字，與審查第 28 行保留原值排序有落差。建議給三欄原始百分比排序鍵。
+- 🟡 K-Y2 過渡期同名舊熱度檔數易誤讀。12/23 載板 4 檔、3 漲，給 12/22 合成熱度 n=8、n_all=13，整頁與 patch 名稱旁仍有「8／13 檔」，同列上漲「3／4」。export/heat_section.py:201–209 取的是舊熱度樣本，提示有日期，並非主群重複計算。建議明示那是歷史熱度樣本或只在提示內保留，名稱旁用現表檔數。見 web/old.html、round.log。
+- ✅ 1,041 檔（TWSE 520、TPEx 521）代號集合、股名、交易所皆不變，155 檔新舊主群逐筆符合，人工表均有理由與子群，另 886 列逐欄未變，含暫緩 19 檔。4971 理由已改光通訊用磊晶。47→53 群，各群前後檔數符合交接。兩份規則與新七群一致，生物辨識已移除，生物辨識IC 為細項。2027-03-23 季檢含新股、標籤及暫緩 19 檔。首頁與研究 README 具分類時間及舊回測說明。
+- ✅ 用基線清單、目前校正表及交接暫存的 06/19 標籤副本重建兩次，均與提交版逐位元相同。2049、2237、6741、7689、7835 保留，僅標籤有的 3426、4987、6236、674191、8291 未加入。名單外 13 個規則差異有列出且未套用。
+- ✅ 暫存副表 0／1／2 群與同主、重複、第三群、未知群／股號、空理由、多欄控制符合。15 檔合成行情盤中、收盤對照空表，主表整段、STOCKS、CARD_META、今日彙總及熱度相同，漲幅、名次、家數、量能未重算副股。舊熱度的取消群未進整頁或 patch。推薦計算未改，副表只接展示路徑。同日換主群、加副群、清空、重加均更新，無變更則略過。移除 secondary 註記後 _sectors.json 與空表結果相等。
+- ✅ Chrome 390／1440 以 Enter 開導線架及相關股票，再由副群連結回抽屜。搜尋「導線架」以方向鍵、Enter 進 3653，主散熱、兩個副群及連結正確，2351 同群比較只含五檔主股，沒有 3653。無副群不列相關股，無報價列顯 —。兩寬無整頁橫溢。補合成 settlement.json 後無本機 HTTP 錯誤及 Runtime 例外，封鎖外部圖表下載造成 6 筆 console error，未驗外部 K 線。
+
+定向 pytest 193 過、1 排除、2 警告。隔離會載入 main、排程的 conftest，排除 test_main_and_index_wiring。證據 /private/tmp/k-independent.O575d2ua/ 的 audit.log、build0.log、build1.log、tests.log、page.log、round.log、ui-390.json、ui-1440.json、errors.json、related／search／chips 截圖。未跑全套、main、正式流程、排程、Telegram、部署或 push。僅寫暫存合成資料與此報告。正式排名、真實熱度、搜尋與個股 JSON 重產、全站頁首驗證留桌電。
+
+## [2026-12-24] 筆電報告 - K 族群劃分修正複驗（4551ba764）
+
+**首驗四個原例已修正。K-R1、K-R2、K-Y1 通過，🟡 K-Y2 在整群缺資料時仍需補驗。** 依 debug-tasks.md:10137 核對 b15c8cc14 → 4d606dba9 五檔，檔案雜湊符合交接。從首驗 /private/tmp/k-independent.O575d2ua/ 複製 page.py、round.py，cmp 相同，在全新暫存用合成資料重建。未改正式三表。
+
+### Spec（首驗四項）
+- ✅ K-R1。3653 有有效收盤、change_pct=NaN，主群 STOCKS、導線架與機器人/自動化兩份 RELATED 都為 null。390／1440 相關股票、主群抽屜與個股卡均顯 —，保留收盤，未再拋 ValueError。真零顯 0.00%，完全無列為「無行情」且不開卡。暫存副表有無對照，兩盤別的主表整段、STOCKS、CARD_META、今日彙總與熱度相同。副表驗證、同日換群、增刪副群、同群比較隔離控制通過。
+- ✅ K-R2。原量 600→687／513 已算出精確 ±14.5%，整頁、patch 和兩寬抽屜都是 +15%／−15%。±2.5、±0.5、±0.49、真零、零分母均符合。另用 10.11 定價、3／5／7 日 × 盤中／收盤 × 13 組，以整數分數獨算，含 ±14.4999%、±0.0000001%、−100%。盤中排除當日極大量，12/22 截止，收盤含 12/23。另驗多股異價、缺一天、量 NULL／負數、收盤零和全缺量，成交值三窗與手算一致。兩寬含原例共 176 次主表與抽屜顯示一致。
+- ✅ K-Y1。Chrome 以 Enter 切換主表量能欄，兩寬 28 次升降冪均依未取整數值排序，缺值置末。原 G4／G5／G6 都顯 0%，降冪為 +0.49、0、−0.49，升冪反向。極小值排序鍵無科學記號。
+- ✅ K-Y2 原例。現表載板 4 檔，有報價時整頁與 patch 都顯「載板 4 檔」、上漲 3／4，熱度 88 提示保留 8／13 檔（12/22）。同分母顯 2／4 檔，低流動性無分數或無熱度時顯 4 檔。六群頁 390 的鍵盤提示完整可讀；首驗只有一列的極小表在 390 提示上緣被容器裁切，title 內容完整，見 multi-390.png、tip-390.png。
+- 🟡 K-Y2 缺值分支仍取舊分母。用另一群保留有效報價，載板 4 檔全無列或漲跌幅皆 NaN，累積資料為空（合成 DB 僅一天即可），12/22 舊熱度 n=8、n_all=13。盤中與收盤整頁及 patch 的名稱旁回到「載板 8／13 檔」，按 Enter 不開抽屜。補入載板累積列即正確顯「載板 4 檔 今日無行情」。export/heat_section.py:112 僅由卡片與累積列建 returns，export/index_generator.py:1162 額外只傳名稱，故舊熱度單獨補列時 :201、:229 回退到歷史總數與可點狀態。建議快照為現表缺資料群保留 n_all 和 clickable=False，舊樣本只留提示。見 check.log 的 oldgap／oldhist、multi.log、oldgap-*.png。
+
+### Standards（資料邊界與範圍）
+- 🟡 既有主群彙總限制，與副表無關。額外注入 3653 漲跌幅正負無窮，個股與相關清單已正確為 —，但 processors/performance.py:75–83 只 dropna，主表今日仍顯 +inf%／−inf%，正無窮還將上漲 2／5 變成 3／5。有無副群均相同。建議另在彙總前排除非有限值，此項未判為 K-R1 產頁失敗復發。
+- 定向 pytest 201 過、1 排除、2 警告。隔離會載入 main 與排程的 conftest，排除 test_main_and_index_wiring。Chrome 無 Runtime 例外及本機 HTTP 錯誤，封鎖外部 K 線下載造成 8 筆 console error。證據 /private/tmp/k-reverify.v71H1tKF/ 的 page.log、round.log、check.log、edge.log、multi.log、verify.log、tests.log、check-{390,1440}.json、errors.json 及同目錄 PNG。正式三表 SHA-256 前後一致。未跑全套、main、正式流程、排程、Telegram、部署或推送。正式資料及全站重產留桌電。
+
+## [2026-12-24] 筆電報告 - K-Y2 整群缺報價與短表提示補驗（4ded1fe46）
+
+**🟢 K-Y2 通過，K 在本輪範圍可結案。** 依 debug-tasks.md:10155 驗 99e698ee2 → 409152e29。保留 K-R1、K-R2、K-Y1 前輪結論。主群 ±inf 彙總仍可重現，依交接另案追蹤。
+
+- 從 /private/tmp/k-reverify.v71H1tKF/ 複製 check.py、multi.py，cmp 相同。新暫存以相同合成資料及單日 DB 對照兩版。基線無累積列時，載板全無列或漲跌全 NaN 均重現有舊熱度顯可點「載板 8／13 檔」、無熱度則整列消失。缺價 24 個檢查點全紅。
+- 新版 48／48 通過。盤中、收盤各驗全無列、全 NaN、有報價及單列，以舊熱度或空熱度產頁，再切換熱度並切回。缺價群均保留「載板 4 檔」，下行「今日無行情」完整且不可點，今日、上漲家數均為 —。快照前後相同，n_all=4、clickable=false，漲跌、上漲家數和各期累積為 null。歷史 8／13 檔只出現在 12/22 熱度提示。有報價時今日 +0.75%、上漲 3／4，另驗同分母顯 2／4 檔。
+- Chrome 390／1440 單列用 Tab 聚焦，基線提示上緣均超出容器 36.25 px。新版兩寬共 18 組通過，單列與雙列提示在格內展開，六群沿用浮動提示。量測提示框及抽查截圖均完整，無整頁橫溢。點缺價名稱不開抽屜，Enter 仍能開散熱，載板有報價亦可開。無 Runtime 例外、console error 或本機 HTTP 錯誤。
+- tests/test_sector_table_volume.py 隔離 conftest 後 34 項通過。正式三表 SHA-256 前後相同。證據在 /private/tmp/k-y2-independent.5CtKWCWL/ 的 red.log、green.log、red-matrix.log、green-matrix.log、tests.log、browser.json、errors.json 和兩寬 PNG。未跑全套、正式流程、main、排程、Telegram 或推送。舊快照缺少現表檔數，正式首頁重產與實站驗收留桌電。
+
+## [2026-12-24] 筆電報告 - K 兩項缺值修正合驗（9551bb762）
+
+**🟢 整群缺價、主群正負無窮及四項 K 回歸均通過，本輪可結案。** 依 debug-tasks.md:10173 比較 f633cf62b → a93b98346，含 409152e29。前輪列為另案的 ±inf 已納入本輪。兩個實作及測試檔 SHA-256 前綴符合 93050e8a、66e67bb3。
+
+- 整群缺價。沿用上輪單日合成 DB，盤中及收盤驗全無列、全 NaN、正常雙列與單列，分別從舊熱度、無熱度產頁再切換兩次，48／48 通過。無累積時「載板 4 檔」下列「今日無行情」，不可點，今日與上漲均為 —。快照保留 n_all=4、clickable=false 及缺值，8／13 檔只在 12/22 提示。散熱仍可開啟。
+- 主群 ±inf。新增 5 案在基線全紅，新版含回歸定向 pytest 16 過。原 check.py 在有無暫存副群時都重現 +inf%（3／5）、−inf%（2／5）。新版 3653 正負無窮與 NaN 均得 +0.50%、上漲 2、下跌 1、持平 1，保留 5 個代號。真零得 +0.40%、持平 2。兩盤別整頁與 patch 一致。
+- 累積備援。26 個模擬交易日，7 檔含正負無窮、NaN、+4、−2、+1、0 時，今日及備援均 +0.75%、上漲 2／7。只剩兩筆真零時平均 0%、持平 2。全缺時無當日卡片，今日與累積皆缺。有歷史備援列的載板上漲顯 0／4，與 NaN 對照相同，無累積列則為 —。三組今日與累積結果均等於將 ±inf 換為缺值的對照，輸入行情與合成 DB 未遭改寫。
+- 正常資料。唯讀現表 1,041 檔、53 群，合成 26 日有限漲跌並固定產頁時間。基線與新版的今日、累積 JSON，以及盤中／收盤 × 有無暫存副群的 4 份整頁和 4 份熱度刷新 HTML，共 10 檔逐位元相同。
+- 四項回歸。Chrome 390／1440 驗 K-R1，3653 缺漲跌時主群保留收盤、相關股票顯 —，兩份副群資料均為 null。K-R2 的 ±14.5%、±2.5%、±0.5% 均遠離零取整，主表與抽屜量能 176 次一致。K-Y1 鍵盤排序 28 次通過，顯示 0% 的 ±0.49% 與真零依原值排序，缺值置末。K-Y2 有報價顯載板 4 檔、上漲 3／4，同分母顯 2／4 檔，Tab 可讀帶日期的歷史樣本。無 Runtime 例外、console error 或本機 HTTP 錯誤。
+
+證據在 /private/tmp/k-combined.K8osjYWf/ 的 red.log、green.log、pytest-red.log、pytest-green.log、matrix.log、finite.log、normal-base.log、normal-new.log、round.log、ui.log、check-{390,1440}.json 及截圖。正式三表 SHA-256 前後相同。僅驗交接範圍，未跑全套、正式流程、main、排程、Telegram 或推送。舊頁需桌電重產。
+
+## [2026-12-24] 筆電報告 - J1 兩台共用工作流與開工狀態
+
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb
+最終結論：需要修改
+
+依 debug-tasks.md:10190、工作流規格 §6～§9 驗 c5881294f → a86df82ae。兩個報告判讀問題會讓 ship 誤放行。以下三個失敗案例都在全新暫存 repo 重跑，啟用專案 pre-commit、pre-push 和 git_guard.py 後仍然重現。
+
+- 🔴 J1-R1　新的待修補驗被略過，沿用先前通過。先對交接 H 追加標準兩行通過，再追加一節有日期、標題未帶 SHA 的補驗，正文用「交接 commit：H」和「最終結論：需要修改」，H 為該筆完整 SHA。另一例用標準兩行但各加 Markdown 清單前綴「- 」。兩例 receive 均印出待修，status 卻仍顯示通過，ship 回傳 0 且假遠端 SHA 前進。scripts/dev_flow.py:350–375 僅從完整匹配的涵蓋欄與標題找對象，未識別的正文直接略過。建議對可辨識交接編號的舊欄名和清單格式，至少標為結論不明並列出編號，直到補上明確結論。對照組用標準待修或只在舊標題寫 SHA 均正確擋下。
+- 🔴 J1-R2　報告內的程式碼範例被當成正式驗收。新交接尚無通過報告，只追加一節註明尚未驗收，在 Markdown 圍欄內示範含完整 SHA 的兩行通過格式，圍欄外註明尚未完成驗證。status 顯示通過，ship 印出紅項卻回傳 0，假遠端由 ac4272464 前進至 f36b40ad6。scripts/dev_flow.py:346–383 直接去除反引號並掃描所有行，建議先排除範例區塊再解析標題、涵蓋與結論，沒有正文結論時應擋下。兩項修後均應確認 ship 非零且假遠端 SHA 不動。
+
+### 通過項目與證據
+- 真實 laptop-debug 的 dev_flow 僅跑 status --offline，0.45 秒，index SHA-256 前後相同。隔離 SessionStart 正常 0.30 秒，模擬本機 Git、遠端查詢各延遲 15 秒，分別 8.10、2.69 秒警告返回，末行有下一步，兩個工作區及假遠端檔案內容與修改時間未變。離線、錯誤目錄、到期清單和兩角色開工指示符合。
+- 非預設中文含空格目錄下，筆電先收 debug 報告再合 origin/master。衝突保留，人工解完重跑兩次 HEAD 與 debug 一致。桌電合 master，提示先審筆電，未自動合入。交接正文、指定檔、假 UUID 設定與覆寫、快轉失敗及入列不明重試、拒收非追加報告均通過。假 Codex 每筆只入列一次。
+- 標準兩筆流程中，缺報告、未收、待修、未提交均阻擋。第二筆通過未蓋掉第一筆待修。明列兩筆的複驗通過後列出黃項，核對假 origin/laptop 與本機同為 a5a02340c，重跑顯示已同步。另模擬遠端回傳錯誤 SHA，正確報錯。
+- /private/tmp/j1-independent.Emwv1s9q/ 的 real-status.log、builtin.log（原 tests/test_dev_flow.py 與 tests/test_workflow_j1.py 共 27 過）、extra.log（6 過、3 失敗）、hooks.log（3 過、相同 3 失敗），重現腳本在 suite/tests/test_extra.py、test_hooks.py。只用隔離 HOME、本機暫存 bare 遠端、假 Codex 和虛構收件人。未跑正式流程、main、排程、Telegram 或真推送。未啟動真實 Claude Code，Windows 端待桌電重驗。
+
+## [2026-12-24] 筆電報告 - J1-R1／R2 報告判讀與推送阻擋複驗
+
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289
+最終結論：需要修改
+
+依 debug-tasks.md:10246 驗 467c6b8ea → a661641bf。原三例已修正，但引用邊界仍有兩種誤放行。以下三個延伸案例分別在未啟用及啟用專案 pre-commit、pre-push、git_guard.py 的新暫存 repo 重現，六次 ship 都回傳 0 且假遠端前進。
+
+- 🔴 J1-R1 引用結束後的待修正文被略過。先對 H 正式通過，再追加有日期的複驗節，依序寫「> 前次紀錄」、單獨一行「>」、標準涵蓋 H 完整 SHA 及需要修改兩行。另一例在「> 前次紀錄」下一行直接用清單寫兩欄。markdown-it 的 CommonMark 輸出均顯示兩欄位於引用之外。receive 只印複驗標題，status 沿用通過，啟用 hooks 時假遠端分別由 bc5fdd620 → 7f016f4ed、81e08e9f1 → d96bdeb9f。scripts/dev_flow.py:358–379 將任何引文行設為 quoted，直到空白行或標題才解除。建議辨認引文段落結束及新清單，無法確定範圍時擋下並列出 H。改用真正空行分隔的對照正確攔下。
+- 🔴 J1-R2 巢狀 HTML 引用內的假報告可放行。未正式驗收，外層 blockquote 內先放一行完整的內層 blockquote，接著仍在外層內放假標題和兩行通過範例，外層結束後寫未驗。receive 印出假標題與通過，status 判通過，啟用 hooks 時假遠端由 2c61182c9 → b4eb81122。scripts/dev_flow.py:352–355、372–377 遇到內層結尾就停止排除。建議追蹤引用層級至最外層結束，未閉合要阻擋。單層對照正確攔下。
+
+### 原案例與回歸
+- 原 test_extra.py、test_hooks.py 複製後 cmp 相同。舊欄名、清單、程式碼圍欄三例含 hooks 在基線共六次誤放行。新版六次均列出交接編號、ship exit 1、假遠端 SHA 不變。receive 保留舊欄名與清單待修，排除圍欄內範例。status 前兩例列結論不明，圍欄例列缺報告。
+- 未閉合圍欄阻擋並列兩筆編號。補上結尾後，第二筆通過仍不能蓋掉首筆待修。追加明列兩筆的正式通過後，receive、status、ship 都列出黃項，排除引用內的紅項。假遠端與本機同為 553e1358b。
+- 證據 /private/tmp/j1-reverify.E6ShV2sW/ 的 red.log、repeat.log（原腳本 15 過）、targeted.log（J1 與桌電定向 34 過）、quotes.log（延伸 5 過、6 失敗）及 suite/tests/test_quotes.py。真實 repo 的 dev_flow 僅執行 status --offline，0.60 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 bare 遠端、假 Codex 與虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。
+## [2026-12-24] 筆電報告 - J1 固定格式驗收與推送阻擋複驗
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6
+最終結論：需要修改
+
+依 debug-tasks.md:10271 及工作流規格 §9 第 6 點驗 ab082e4f5 → 16f56e6a5。前兩輪誤放行原例均已修正，另有一項 HTML 行首重複計數漏判。
+
+- 🔴 J1 固定格式。單一提交先寫合格的三行通過報告，再在正文另起一行，用 span 包住第二個結論，內容為需要修改。span 的 title 屬性值為「A > B」，以雙引號括住。Python HTMLParser 確認去掉標籤後只剩重複欄位。receive 和 status 仍判通過，ship 回傳 0。未啟用 hooks 的假遠端由 ff9a928c7 前進至 c810be557，啟用專案 hooks 時由 515bdfdda 前進至 fc6298995。只把屬性值中的大於號改寫為 HTML 實體，兩組均正確回傳 1，列出交接、異常報告及重複原因，假遠端 SHA 未變。
+- 同一原因亦漏算重複標題及涵蓋欄。啟用 hooks 後以「量 > 1000」為屬性值，三種重複各自獨立驗證，均回傳 0 且假遠端前進。scripts/dev_flow.py:332、383–387 的行首規則在屬性引號內第一個大於號就停止，殘留文字使欄位不再位於行首。建議去除行首 HTML 標籤時辨識引號內的字元，無法確定時阻擋。修後應列出異常報告編號和原因，所有待推交接均須重新取得明確結論。
+
+### 原例與回歸
+- test_extra、test_hooks、test_quotes 三份首驗與複驗腳本逐位元相同，26 項全過。逐筆核對 15＋12 次阻擋均 exit 1、各假遠端 SHA 未變。原六種誤放行在 hooks 開關下均列出交接、異常報告編號與原因，receive、status、ship 一致。
+- J1 與桌電原測試共 43 過，含新範本、已推舊報告排除與標題前範例。另以三筆交接驗合併帶入、一提交多份、欄位順序、重複標題與欄位、無法對應的編號及結論多標點。八種不合格提交均擋三筆。只補第一、三筆仍擋第二筆，九次阻擋均 exit 1 且假遠端未變。補齊後列黃項並核對假遠端 8142c0da6，下一輪未重判舊報告。
+- 證據 /private/tmp/j1-fixed.LjTuz37W/ 的 replay.log、audit.log、regression.log、fixed.log（3 過、2 敗）、fields.log（同一問題 3 敗），重現用 suite/tests/test_fixed.py 與 test_html_fields.py。真實 repo 的 dev_flow 僅跑 status --offline，0.15 秒，index SHA-256 未變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 和虛構收件人。未跑全套、正式流程、main、排程、Telegram 或真推送。
+## [2026-12-24] 筆電報告 - J1 Q96 原文計數與四筆交接合驗
+涵蓋交接 commit：f277ffbe51de37608f471eccb341692a79af08bb、00409b7f453a650ce54527dfd58ef197c7c72289、4eddf86cb3f6d5668e031eb80fffc5cf606776e6、405b5e50e7b4e8535d259c03fc792368193eeaa1
+最終結論：通過
+
+依 debug-tasks.md:10298 及工作流規格 §9 第 6 點驗 4a6b527ba → 9c87d65d9。四筆交接在 Q96 選 A 的範圍內均通過，前三輪誤放行未再重現。舊報告保留原文。
+
+- 原五份獨立腳本複製後逐位元相同。基線重現 HTML 屬性含大於號的 5 個誤放行案例。新版 test_fixed、test_html_fields 共 8 過，test_extra、test_hooks、test_quotes 共 26 過。原報告判讀失敗案例在 hooks 開關下均能識別交接、異常報告及原因。兩組分別核對 16、27 次阻擋，ship 均回傳 1，假遠端 SHA 不變。
+- 另建四筆交接，以前三份報告的追加原文替換為合成編號。首份 467c6b8ea 的結論欄共出現兩次，後續兩份仍各自只覆蓋明列的交接。三個固定字串分別驗漏寫、行中引用及同一行重複，另驗欄位擠在同一行、標題前貼範例、順序錯誤、清單前綴及同一句引用兩次。14 種不合格追加都擋住四筆，次數與行數正確。只補第四筆仍擋前三筆，連同首份共核對 16 次回傳 1 且假遠端未動。明列四筆後才解除，黃項有列出，假遠端與本機同為 a0ca5d15d。
+- 新版 J1 與桌電定向回歸 51 過，含新範本、合併帶入及已推舊報告排除。加上五份原腳本與四筆合驗共 86 過，逐筆核對的 59 次阻擋均符合預期。證據在 /private/tmp/j1-q96-independent.SgJr9csz/ 的 red.log、fixed.log、replay.log、four.log、regression.log、audit.log、verify.log 及 suite/tests/test_four.py。
+- 真實工作區的 dev_flow 僅跑 status --offline，0.23 秒，index SHA-256 不變。其餘使用隔離 HOME、暫存 worktree、本機 bare 遠端、假 Codex 與虛構收件人。依 Q96 未測刻意規避，未跑全套、正式流程、main、排程、Telegram 或真推送。Windows 與實際 Claude Code 啟動留桌電驗證。
+
+## [2026-12-24] 報告 - 合筆電 origin/laptop（族群主表與抽屜 H、族群劃分 K、工作流 J1）＋桌電 Windows 修正（c645cdc2）
+
+### 🔴 數據問題（需立刻修）
+- 無。
+
+### 🔴 程式問題（需立刻修）
+- 問題：SessionStart 自動顯示開工狀態在 Windows 上是亂碼，等於沒有作用。
+  位置：`.claude/settings.json` 的 hook ＋ `scripts/dev_flow.py` main()（第 627～629 行只設 `errors="replace"`，沒設 encoding）
+  重現方式：
+  - 在 debug worktree 以 `claude -p ... --output-format stream-json --verbose` 開一個新對話，hook 有執行（exit 0，約 1.6 秒，10 秒逾時內）。
+  - 但 hook_response 的 stdout 是「�ثe���� debug�A�u�@�ϰ��b…」。原因：stdout 是 pipe 不是主控台，Python 用 cp950 輸出；`xxd` 看到 `a5d8 ab65`（「目前」的 cp950），Claude Code 以 UTF-8 解讀。
+  - 主控台手動跑 status 正常，所以 Codex 手動跑不受影響；壞的只有 Claude Code 自動帶入這條路。
+  建議：dev_flow main() 改 `stream.reconfigure(encoding="utf-8", errors="replace")`，或 hook 指令前加 `PYTHONIOENCODING=utf-8`／`python -X utf8`。修完用同樣方式開新對話，確認 hook_response 是可讀中文。
+
+### 🟡 建議改善
+1. **交接裡的真資料重產用了 master 的舊分類表，不代表 K 上線後的樣子。**
+   - Developer 暫存 render 的 `data/stock_universe.csv`、`sector_overrides.csv` 是 robocopy 從 master 蓋過去的（`git status` 顯示 M）。跟 dev 版差 310／158 行，就是 K 的 155 檔校正。
+   - 所以交接摘錄的「47 族群、資安 7/9 檔、生物辨識 2 檔」都是 K 之前的分類。
+   - 我改用 dev 的三份分類表加 12:05 master data 複本重產：53 族群，沒有生物辨識。資安 10 檔，排名、數值見下方 ✅。
+   - 「特別注意」第 2 點的答案：生物辨識那 2 檔是 5203 訊連、6910 德鴻，K 名單（`2026-12-23-sector-reclassify-list.csv`）都改成「軟體」，dev 分類表已經 0 檔。首頁出現「生物辨識 2 檔」只是用了舊表，符合 K 規格的預期。
+   - master 本來就追蹤 universe／overrides 兩檔、工作區乾淨，publish merge dev 會一起更新，不會擋；`sector_secondary.csv` 是新增檔，master 沒有同名未追蹤檔，也不會撞。
+   - 以後重產驗分類類改動，複製 master data 時請排除這三份表（或複製後 `git checkout -- data/`）。
+2. `publish --rebuild` 沒演練：會觸發真的 TW-Sector-DailyClose 排程，隔離 repo 也擋不住。程式碼跟上次驗過的版本相同。
+3. 加權指數 −3.61%（Developer 說線上舊版也一樣、另外查）這次沒驗。
+
+### ✅ 驗證通過
+- **全套 pytest**：1798 passed, 1 skipped（與交接一致）。
+- **dev_flow status（真工作區）**：主控台與 Git Bash 都能跑，`git worktree list` 沒用 `-z`，git 2.35.1 正常；debug 分支顯示「最後交接 c645cdc22」與最新報告摘要、遠端狀態。
+- **dev_flow 隔離演練**：
+  - 環境：scratchpad `fr2/`，本機 bare `origin.git`、master／dev／debug 三個 worktree、`core.hooksPath githooks`、autocrlf=true、另一個 clone 當排程。
+  - start：沒給檔名被擋；在 debug 執行被擋；dev 正常同步 master。
+  - handoff：以下情況都被擋：`../evil.py`、目錄、帶 bug-reports.md、交接沒有「實際產出」、已有其他 staged 檔、debug-tasks.md 插在最上面。正常交接會 commit（trailer 正確），debug 自動快轉，並印出 SendMessage 文字。
+  - receive：debug 夾帶程式檔被擋（「含非追加報告變更」）、debug 有未 commit 變更被擋；正常報告會 FF 合回 dev、debug 同步，並印報告摘要。
+  - publish：排程在 origin 先推一筆 docs → 正常 merge origin/master＋dev 後 push，`origin/master..master` 為空；master 有 staged 檔被擋；master 有未 commit 改動 → 回報「不是衝突」；真衝突 → 「衝突，已 abort」，沒留 MERGE_HEAD。
+  - 全程只 push 到暫存 bare repo，沒碰真的 origin；`--rebuild` 沒跑。
+- **git_guard（隔離 repo 實際 commit／push）**：
+  - 三份分類表單獨 commit 可過。
+  - `data/screener.db`、`data/other.csv`、`.env`、`.env.local` 被擋，`.env.example` 放行。
+  - master 資料夾 commit `scripts/` 被擋。
+  - bug-reports.md 改舊內容被擋。
+  - push dev、push debug、`debug:refs/heads/tmpx` 都被 pre-push 擋（`debug:master` 先被 non-fast-forward 擋下，git_guard 單元測試另有涵蓋）。
+- **e0a7d891 只放寬今天**：用假日曆直接測 `confirmed_tail`：
+  - 今天有報價、日曆沒今天、`end_open=True` → 22。
+  - `end_open=None`（舊行為）→ 0。
+  - `end_open=False`（假日表判休市，例如颱風假）→ 0，不採用。
+  - 中間 12/22 未知 → 只到 2，照樣停。
+  - 今天沒報價的情況跟舊行為一樣是 0，不是這次造成的。
+  - `_quote_day_open` 只在報價日＝今天時給值，用 `config.is_trading_day`（日曆→週末→假日表）。
+  - 我的重產沒有「交易日曆未確認」警告，3～21 日與排名都有值。
+- **桌電真資料重產**（dev c645cdc2 git archive＋dev 分類表＋12:05 master data 複本，排程鎖釋放後才複製；`main.py --realtime --no-push`，Telegram 變數清空、沒有 .env）：
+  - summary `success`、warnings []、即時 1017/1041。
+  - **族群主表 53 列逐格比對**：我用 DB 獨立重算（等權 change_pct 逐日連乘），名次、檔數、3／5／21 日、名次變化、上漲家數 53 族群 0 差異。
+    - 名次變化的比較日 12/17（往前第 6 個交易日），例如 AI晶片 #20→#10 ▲10、雲端/系統整合 #3→#6 ▼3。
+    - 「今日」有 3 族群差 0.01：成分股平均剛好是 −0.085 這種半分位，浮點捨入方向不同，不是錯。
+  - **量能 3／5／7 日**：獨立重算 12/04～12/23（盤中不含今天，同一批完整成員的成交值），所有族群 0 差異；頁面寫「漲幅 12/24・量能算到 12/23」。
+  - **搜尋與個股頁**（`stock_chips_data.publish(force=True)` 產 `docs/stocks/`）：
+    - `_sectors.json` 53 族群，成員和分類表逐筆一致（差集 0）。
+    - 1416 個個股 JSON 的 sector 都等於主族群。
+    - 分類表 hash 已納入 key，同日換群也會重產。
+  - **副族群**：正式 `sector_secondary.csv` 目前只有表頭，所以在暫存複本加一列「5203→雲端/系統整合」重產，用 headless Chrome 實測：
+    - 搜尋「雲端」：族群＋7747 昕奇雲端＋「5203 訊連（副族群：雲端/系統整合）」；搜「5203」「訊連」也都有附註。
+    - 個股頁 5203：「主族群 軟體 →」「副族群 雲端/系統整合 →」，連到 `index.html#meta=雲端%2F系統整合`。
+    - 雲端抽屜底部：「相關股票・主族群與今日漲跌・不計入本族群漲幅」列出 5203 訊連（軟體 −9.60%）。抽屜與主表仍是 42 檔、#6 ▼3，沒有被算進統計。
+    - 頁面沒有 JS 錯誤。
+
+### 結論
+- [x] 需要修改後再確認：🔴 SessionStart 輸出編碼（修完開新對話看 hook 輸出是否為可讀中文即可）。
+- 族群主表／量能／搜尋／個股頁／K 分類、dev_flow 與 git_guard 在 Windows 上都通過；🟡1 只是交接的實際產出用錯分類表，程式與發佈路徑沒問題。
+
+## [2026-12-24] 報告 - 合筆電複驗：SessionStart 輸出改 UTF-8（6ac04e05）
+
+### 🔴 數據問題（需立刻修）
+- 無。
+
+### 🔴 程式問題（需立刻修）
+- 無。上一份的 🔴（SessionStart 亂碼）已修好。
+
+### 🟡 建議改善
+1. **預設 cp950 的 PowerShell 視窗裡，把 status 輸出接管線會變亂碼（修前不會）。**
+   - 重現：用 `Start-Process powershell.exe` 開新的預設主控台（`[Console]::OutputEncoding`＝big5、chcp 950），跑 `python -B scripts/dev_flow.py status --offline | Select-Object -First 2`，得到「?桀?? debug嚗極雿?銋暹楊」。
+   - 原因：這次是 stdout 不是終端機就一律輸出 UTF-8，但 PowerShell 接原生程式輸出時，是用主控台編碼（cp950）解碼。修前輸出 cp950，剛好對得上。
+   - 影響：只有在預設 PowerShell 裡接 `| Select-String`、`| more`、`> 檔案` 時才會發生。Claude Code 的 hook、Git Bash、我這邊的 PowerShell 工具（OutputEncoding 已是 utf-8）都正常；Mac 本來就是 UTF-8。
+   - 建議（擇一）：
+     - 改成只有 hook 才用 UTF-8：`.claude/settings.json` 的 hook 指令前加 `PYTHONIOENCODING=utf-8`（sh 語法，Mac 也適用），main() 回到只設 `errors="replace"`。
+     - 或保留現況，在 CLAUDE 檔寫明「PowerShell 接管線前先 `[Console]::OutputEncoding=[Text.Encoding]::UTF8`」。
+   - 不擋這次發佈。
+
+### ✅ 驗證通過
+- **SessionStart hook 實測**：拿掉 PYTHONIOENCODING／PYTHONUTF8，以 `claude -p ... --output-format stream-json --verbose` 開新對話。
+  - dev_flow 的 hook_response 是 exit 0、success，輸出整段是可讀中文（「目前分支 debug，工作區乾淨」「最後交接 6ac04e05c，請核對桌電報告」、報告摘要、遠端狀態、下一步）。
+  - jsonl 以嚴格 UTF-8 解碼沒有錯誤。
+- **PowerShell 直接跑**（新開的預設 cp950 主控台，不接管線）：isatty True，中文全部正常。只有 🔴🟡 emoji 顯示成方塊，是 big5 主控台字型畫不出 emoji，修前修後一樣。
+- **程式**：改動只在 main() 的 reconfigure，終端機保留系統編碼、導向時改 UTF-8，跟交接描述一致。`test_piped_output_is_utf8_without_env` 涵蓋 pipe 情境。
+- **全套 pytest**：1799 passed, 1 skipped（與交接一致）。
+- 交接「特別注意」🟡1 已照做（還原 dev 分類表重產，53 族群、生物辨識 0 檔），跟我上一份的重產一致。
+
+### 結論
+- [x] 可以繼續下一個任務：上一份 🔴 已修好，合筆電（H／K／J1＋Windows 修正＋本次）可以發佈。🟡1 擇一處理即可，不擋發佈。
+
+## [2026-12-25] 報告 - 合筆電 🟡1：SessionStart UTF-8 改由 hook 指定（3739b887）
+
+### 🔴 數據問題（需立刻修）
+- 無（只改 dev_flow 輸出編碼與 hook 指令，不碰數據）。
+
+### 🔴 程式問題（需立刻修）
+- 無。
+
+### 🟡 建議改善
+- 資訊：SessionStart 顯示「origin/laptop 有 9 筆本分支尚未合入」（ef84f942 L2 工作紀錄、4ca6b80c／1c129673 L1 形態掃描、d59dcd64 版面優化等，12/24 16:34 推上）。那是這批合併之後筆電新推的，**不在這次發佈範圍**，下一批再合。不擋發佈。
+- 預設 PowerShell 存檔或管線時，🔴🟡 emoji 會變成「?」，因為 cp950 沒有 emoji，errors=replace 會換成問號。中文全部正常，可以接受。
+
+### ✅ 驗證通過
+- **新對話 SessionStart**：在 debug 拿掉 PYTHONIOENCODING／PYTHONUTF8 跑 `claude -p … --output-format stream-json --verbose`。dev_flow status 的 hook_response 是 exit 0、success，stdout 是完整可讀中文（「目前分支 debug，工作區乾淨」…「最後交接 3739b8878」），U+FFFD 0 個，整個 jsonl 用 strict UTF-8 可以解碼。
+- **預設 cp950 PowerShell**：Start-Process 新視窗，OutputEncoding=big5、chcp 950，用 transcript 記錄：
+  - 直接執行 `status --offline`：中文正常。
+  - `| Select-Object -First 3`：三行都是正常中文（上一版是「?桀??…」亂碼，已修好）。
+  - `> redir.txt`：整份中文正常，emoji 變成「?」。
+- **其餘子命令**：`start` 不帶參數，argparse 錯誤訊息正常、exit 2。這次的程式改動只把 reconfigure 回到 `errors="replace"`，跟 6ac04e05 之前一樣。test_dev_flow 全部通過。
+- **新測試** `test_session_start_hook_output_is_utf8_without_env`：直接讀 settings.json 的 hook 指令用 sh 跑，hook 前綴拿掉就會紅，寫法合理。
+- **全套 pytest**：1799 passed, 1 skipped。
+
+### 結論
+- [ ] 需要修改後再確認
+- [x] 可以繼續下一個任務：🟡1 已照 Cody 選的 A 處理好。合筆電整批（H／K／J1＋Windows 修正＋SessionStart UTF-8）可以發佈；origin/laptop 新的 9 筆不在這批。

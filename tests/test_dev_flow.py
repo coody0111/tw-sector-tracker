@@ -139,3 +139,38 @@ def test_run_returns_stdout_only_so_git_warnings_are_not_data(monkeypatch):
     P.returncode = 1
     with pytest.raises(df.FlowError, match="CRLF"):
         df.run(["git", "merge"])
+
+
+def test_worktree_lookup_works_without_z_flag(monkeypatch, tmp_path):
+    """git 2.35（桌電）沒有 `worktree list -z`：不准用，換行格式也要找得到（2026-12-24）。"""
+    seen = []
+    listing = (f"worktree {tmp_path / 'm'}\nHEAD abc\nbranch refs/heads/master\n\n"
+               f"worktree {tmp_path / 'd'}\nHEAD def\nbranch refs/heads/debug\n\n")
+    (tmp_path / "d").mkdir()
+    monkeypatch.setattr(df, "raw_git", lambda *a: seen.append(a) or listing)
+    monkeypatch.setattr(df, "git", lambda repo, *a, check=True: "debug")
+    assert df.worktree("debug") == tmp_path / "d"
+    assert all("-z" not in a for a in seen)
+
+
+def test_session_start_hook_output_is_utf8_without_env(tmp_path):
+    """SessionStart hook 指令本身要讓輸出是 UTF-8（桌電 cp950 收到亂碼，2026-12-24）。
+    dev_flow 自己跟系統編碼（PowerShell 管線才不亂碼），所以 UTF-8 由 hook 的 PYTHONIOENCODING 負責（2026-12-25 Cody 選 A）。"""
+    import json
+    import os
+    import shutil
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("沒有 sh")
+    hook, = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"][0]["hooks"]
+    cmd = hook["command"].replace("dev_flow.py status", "dev_flow.py status --offline")
+    assert cmd != hook["command"]
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(root / "scripts" / "dev_flow.py", tmp_path / "scripts")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    env["CLAUDE_PROJECT_DIR"] = str(tmp_path)
+    p = subprocess.run([sh, "-c", cmd], cwd=tmp_path, capture_output=True, env=env, timeout=60)
+    text = (p.stdout + p.stderr).decode("utf-8")  # cp950 輸出會在這裡 UnicodeDecodeError
+    assert any("一" <= ch <= "鿿" for ch in text), text

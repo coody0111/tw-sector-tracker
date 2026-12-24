@@ -2,7 +2,7 @@
 
 githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
 - pre-commit
-  1. 不能 commit .env（.env.example 可以）、data/ 底下的檔案。
+  1. 不能 commit .env（.env.example 可以）、data/ 底下除三份分類表以外的檔案。
   2. master 只收排程產出的 docs/（11/04：在 master 改程式，被排程一起推上網）。
      發佈用的 `git merge dev` 不經過 pre-commit，不受影響。
   3. debug-tasks.md、bug-reports.md 只能往最下面加（09/02：交接插到最上面，好幾天沒人驗）。
@@ -21,6 +21,7 @@ import sys
 from pathlib import PurePosixPath
 
 APPEND_ONLY = ("debug-tasks.md", "bug-reports.md")
+CLASSIFICATION_FILES = {"data/stock_universe.csv", "data/sector_overrides.csv", "data/sector_secondary.csv"}
 NO_PUSH_BRANCHES = {"dev", "debug", "laptop-debug"}
 BYPASS_HINT = "真的要破例：加 --no-verify，並告訴 Cody 為什麼。"
 
@@ -33,7 +34,7 @@ def forbidden_paths(paths: list[str]) -> list[str]:
     bad = []
     for p in paths:
         name = PurePosixPath(p).name
-        if p.startswith("data/") or (name.startswith(".env") and name != ".env.example"):
+        if (p.startswith("data/") and p not in CLASSIFICATION_FILES) or (name.startswith(".env") and name != ".env.example"):
             bad.append(p)
     return bad
 
@@ -92,7 +93,7 @@ def pre_commit() -> int:
     errors = []
     if bad := forbidden_paths(paths):
         errors.append("❌ 不能 commit 機敏檔或資料：" + "、".join(bad))
-        errors.append("   → `git restore --staged <檔案>` 拿掉；.env 跟 data/ 只留在本機。")
+        errors.append("   → `git restore --staged <檔案>` 拿掉；.env 跟 data/（三份分類表除外）只留在本機。")
     if bad := master_non_docs(branch, paths):
         errors.append("❌ master 資料夾只收排程產出的 docs/，這些不是：" + "、".join(bad))
         errors.append("   → 程式改在 ../tw-sector-tracker-dev（dev），Debugger ✅ 後照「發佈到 master」merge 進來。")

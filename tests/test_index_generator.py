@@ -1844,3 +1844,13 @@ def test_intraday_blanks_vol_up_days_and_note_shows_margin_date(tmp_path):
         html = out.read_text(encoding="utf-8")
         assert f'"vol_up_days": {json.dumps(want)}' in html
         assert '"margin_date": "2026-12-21"' in html and "融資5日算到" in html
+
+
+def test_drawer_sort_touch_targets_keep_stock_identity_sticky(tmp_path):
+    path = tmp_path / "index.html"
+    generate(date(2026, 9, 1), _sample_meta_perf(), _sample_universe_df(), {}, {},
+             _sample_prices_df(), {}, output_path=str(path))
+    html = path.read_text(encoding="utf-8")
+    assert ".sector-drawer .stock-list-table .sort-button{min-width:44px;min-height:44px" in html
+    for cell in ("thead th", "tbody td"):
+        assert f".sector-drawer .stock-list-table {cell}:first-child{{position:sticky;left:calc(-1 * var(--watch-space))" in html

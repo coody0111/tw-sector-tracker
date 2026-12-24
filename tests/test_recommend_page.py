@@ -160,3 +160,10 @@ def test_scorecard_compares_with_same_period_backtest():
     html = render(_payload(scorecard={"突破策略": {**sc, "backtest_same_period": same}}))
     assert "回測同期 −1.60R" in html or "回測同期 -1.60R" in html
     assert f"（全期 {BACKTEST_REF['pf']:.2f}）" in html
+
+
+def test_leader_tables_stack_on_tablet_without_changing_backtest_split():
+    html = render(_payload())
+    assert 'class="split lead-tables"' in html
+    assert '.lead-tables{grid-template-columns:minmax(490px,1fr) minmax(0,1.8fr)}' in html
+    assert '@media(max-width:1200px){.lead-tables{grid-template-columns:minmax(0,1fr)}}' in html

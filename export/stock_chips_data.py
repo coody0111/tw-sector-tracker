@@ -19,6 +19,7 @@ import pandas as pd
 from export.sector_secondary import load_secondary
 from processors.branch_exit import build_payload, find_swing
 from processors.kline_periods import period_bars
+from processors.kell_scan import add_stock, market_change
 from processors.kell_stages import build as kell_stages
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
@@ -170,7 +171,7 @@ def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4)
     return shown, warm
 
 
-def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None) -> dict:
+def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_context=None) -> dict:
     """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
@@ -181,7 +182,7 @@ def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None) -> dict:
     if stock_ids is not None and len(stock_ids) > 100:
         out = {}
         for i in range(0, len(stock_ids), 100):
-            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100]))
+            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100], scan_context))
         return out
     pool_filter = " AND stock_id IN (SELECT unnest(?))" if stock_ids is not None else ""
     rows = con.execute(
@@ -215,7 +216,12 @@ def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None) -> dict:
         by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days if day >= cutoff],
                          "wk": wk, "mo": mo, "wk_warm": wk_warm, "mo_warm": mo_warm}
         if events is not None and days[-1][0] == last:
-            by_stock[sid]["kell"] = kell_stages(days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk)
+            args = None
+            if scan_context:
+                calendar, refs, market = scan_context
+                args = calendar, refs.get(sid, {}), market
+            by_stock[sid]["kell"] = kell_stages(
+                days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk, scan_args=args)
         start = end
     return by_stock
 
@@ -239,7 +245,7 @@ def _is_emerging_json(path: Path) -> bool:
         return False
 
 
-def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False) -> bool:
+def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False, *, scan_day=None, index=None) -> bool:
     """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
     沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
     db_path = db_path or DB_PATH
@@ -262,13 +268,24 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         ).hexdigest()
         if raw:  # 同日補齊或修正事件表也要重產，不能沿用錯誤的價格口徑。
             key["events_sha256"] = hashlib.sha256(raw).hexdigest()
-        if not force and _old_key(out_dir / META_NAME) == key:
+        if not scan_day and not force and _old_key(out_dir / META_NAME) == key:
             return False
         dates = [date.fromisoformat(key[k].split(":")[0]) for k, _ in _KEY_TABLES if key.get(k)]
         price_day = key["price"][:10] if key["price"] else None
         events = _read_events(raw, price_day)
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
-        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist())
+        context = snapshot = None
+        if scan_day and price_day == scan_day.isoformat() and events is not None:
+            calendar = [r[0] for r in con.execute(
+                "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN ? AND ? ORDER BY date",
+                [date(scan_day.year-1, 1, 1), scan_day]).fetchall()]
+            refs = defaultdict(dict)
+            for event in events.itertuples(index=False):
+                refs[event.stock_id][event.date.date()] = event.ref
+            market = market_change(index, scan_day)
+            context = calendar, refs, market
+            snapshot = dict(version=2, date=price_day, market=market, rows=[])
+        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist(), context)
         markers = _markers_by_stock(events, price_day)
     finally:
         con.close()
@@ -288,6 +305,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         payload["v"] = SCHEMA_VERSION
         payload["holder_day"] = (key.get("shareholder") or "")[:10] or None
         payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
+        if snapshot and payload.get("kell"):
+            add_stock(snapshot, payload, payload["kell"].pop("scan"))
         payload["events"] = markers.get(sid, [])
         if events is None:
             payload["adj_missing"] = True
@@ -307,6 +326,18 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
     for f in out_dir.glob("*.json"):                # 已經不在股票池的股票（興櫃的 json 同資料夾，不是這裡管的，2026-12-18）
         if not f.name.startswith("_") and f.name not in written and not _is_emerging_json(f):
             f.unlink()
+    if snapshot:
+        _write(out_dir / "_kell.json", snapshot)
     _write(out_dir / META_NAME, {"v": SCHEMA_VERSION, "key": key, "count": len(written),
                                  "generated_at": datetime.now().isoformat(timespec="seconds")})
     return True
+
+def read_scan(day, intraday):
+    path = OUT_DIR / "_kell.json"
+    if path.exists():
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        if snapshot.get("version") != 2:
+            return None
+        if snapshot["date"] == day.isoformat() or (intraday and snapshot["date"] < day.isoformat()):
+            return snapshot
+    return None

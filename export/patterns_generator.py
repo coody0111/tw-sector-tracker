@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote as _q
 
+from export.kell_panel import panel as kell_panel
 from export.formatting import format_price
 from export.pattern_wall import WALL_CSS, WALL_JS, card, controls, number
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -211,11 +212,41 @@ tbody td{padding:5px 10px;border-bottom:1px solid var(--ui-border);vertical-alig
 _TAB_JS = """
 <script>
 // keepHash：開頁初始化時不改網址——改成 #tab-xxx 的話瀏覽器載完會捲到那個分頁，一進來就往下跳（2026-11-30）
+const sorts={wall:'change',kell:'volume'};
+const sortBar=document.querySelector('[data-control=sort]');
+const sortKey=()=>document.querySelector('#tab-kell.active')?'kell':'wall';
+sortBar.addEventListener('click',e=>{
+  if(e.target.matches('button'))sorts[sortKey()]=e.target.value;
+});
+function sortPanel(){
+  const near=sortKey()==='kell' && document.querySelector('#kell-layers:not([hidden]) [aria-pressed=true]')?.value==='settling';
+  sortBar.hidden=near;
+  if(near){
+    const grid=document.querySelector('#tab-kell .wall-grid');
+    grid.append(...Array.from(grid.children).sort((a,b)=>Number(a.dataset.distancePct)-Number(b.dataset.distancePct)));
+  }else{
+    sortBar.querySelector('button[value="'+sorts[sortKey()]+'"]').click();
+  }
+}
+const modeBar=document.querySelector('[data-control=mode]');
+let previousMode=null;
+function selectTabMode(id){
+  if(id==='tab-kell'){
+    if(previousMode)return;
+    previousMode=modeBar.querySelector('[aria-pressed=true]');
+    modeBar.querySelector('[value=kell]').click();
+  }else if(previousMode){
+    previousMode.click();
+    previousMode=null;
+  }
+}
 function switchTab(id, keepHash=false){
+  selectTabMode(id);
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
   document.querySelector('.tab-btn[data-tab="'+id+'"]').classList.add('active');
   document.getElementById(id).classList.add('active');
+  sortPanel();
   if(!keepHash)history.replaceState(null,'','#'+id);
 }
 const _tabs=Array.from(document.querySelectorAll('.tab-btn'),b=>b.dataset.tab);
@@ -233,9 +264,36 @@ function applyFilters(btn){
     btn.classList.add('active');
     _exch=btn.dataset.exch;
   }
+  const rule=document.querySelector('#kell-rules [aria-pressed=true]')?.value;
+  const layers=document.getElementById('kell-layers');
+  const group=rule==='0'?layers.querySelector('[aria-pressed=true]').value:rule;
+  if(layers){
+    layers.hidden=rule!=='0';
+    const descriptions={
+      quiet:'觸發後至少隔一天，今天出現縮量內縮 K 棒，收盤守住 20 日 EMA。',
+      settling:'10 週線上且未延伸，守住 20 日 EMA，距 10 日 EMA 在 ±5% 內，量縮且波幅不高於近 20 日均值。依距 10 週 EMA 由近到遠排列。',
+      all:'近 40 個交易日曾爆量或跳空，含今天剛觸發的股票。',
+      1:'成交量超過前 20 日均量 3 倍，並採用 Kell 提過的選配，只留上漲股。',
+      2:'開盤比前收高至少 3%，除權息、減資日改比參考價。',
+      3:'加權指數下跌，個股當日上漲。',
+      4:'還原收盤較去年最後交易日上漲超過 100%。',
+      5:'當日還原最高價達近 52 週新高。',
+      6:'同時符合至少兩套篩選。Kell 分開看各套名單。'
+    };
+    document.getElementById('kell-description').textContent=descriptions[group];
+  }
+  const weekly=document.querySelector('#kell-week')?.getAttribute('aria-pressed')==='true';
+  let count=0;
   document.querySelectorAll('[data-exchange]').forEach(row=>{
-    row.style.display=(!_exch||row.dataset.exchange===_exch)?'':'none';
+    let show=!_exch||row.dataset.exchange===_exch;
+    if(row.hasAttribute('data-groups')){
+      show=show&&row.dataset.groups.split(' ').includes(group)&&(!weekly||row.dataset.week==='1');
+      if(show)count++;
+    }
+    row.style.display=show?'':'none';
   });
+  const counter=document.getElementById('kell-count');
+  if(counter)counter.textContent=count?count+' 檔':group==='quiet'?'今天沒有':'沒有符合的股票';
   document.querySelectorAll('.meta-toggle').forEach(toggle=>{
     const panel=document.getElementById(toggle.getAttribute('aria-controls'));
     const n=Array.from(panel.querySelectorAll('tbody tr')).filter(row=>row.style.display!=='none').length;
@@ -244,6 +302,15 @@ function applyFilters(btn){
     if(!n && !panel.hidden) toggleMeta(toggle);
   });
 }
+document.getElementById('kell-filters')?.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  if(b.id==='kell-week')b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));
+  else b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  applyFilters();
+  sortPanel();
+});
+applyFilters();
 </script>
 """
 
@@ -342,6 +409,7 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
 <div class="tab-bar ui-sticky-tabs">
   <button class="tab-btn" data-tab="tab-overview" onclick="switchTab('tab-overview')">研究總覽</button>
   <button class="tab-btn" data-tab="tab-screener" onclick="switchTab('tab-screener')">做多候選</button>
+  <button class="tab-btn" data-tab="tab-kell" onclick="switchTab('tab-kell')">Kell 掃描</button>
   <button class="tab-btn" data-tab="tab-patterns" onclick="switchTab('tab-patterns')">形態分區</button>
   <button class="tab-btn" data-tab="tab-meta"     onclick="switchTab('tab-meta')">META 熱區</button>
   <button class="tab-btn" data-tab="tab-avoid"    onclick="switchTab('tab-avoid')">避開 / 觀察</button>
@@ -353,6 +421,9 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
 
 <div class="tab-panel" id="tab-screener">
   {tab1}
+</div>
+<div class="tab-panel" id="tab-kell">
+  {kell_panel((wall or {}).get("kell"))}
 </div>
 <div class="tab-panel" id="tab-patterns">
   {tab2}

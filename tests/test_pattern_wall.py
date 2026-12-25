@@ -41,7 +41,9 @@ def test_card_selection_controls_and_missing(tmp_path):
     assert doc.select_one('.pattern-card strong').text=='—'
     assert '沒有證據' in doc.text and '還沒回測' in doc.text
     assert 'IntersectionObserver' in html
-    assert len(doc.select('.tab-btn')) == 5
+    assert len(doc.select('.tab-btn')) == 6
+    assert doc.select_one('[data-tab="tab-kell"]').text == 'Kell 掃描'
+    assert '收盤資料 —' in doc.select_one('#tab-kell').text
 
 
 def test_inverse_shoulders_and_projection():

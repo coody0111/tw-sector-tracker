@@ -1,4 +1,5 @@
 """可重用的走勢卡、檢視控制與按需繪圖。資料只含訊號日的線段，K 線留在各股 JSON。"""
+from decimal import Decimal, ROUND_HALF_UP
 from html import escape
 from math import isfinite
 from urllib.parse import quote
@@ -30,7 +31,21 @@ def _days(name, n):
     return _direction(n, f"{name}{n:+}日")
 
 
-def card(r, extra=""):
+def volume_label(ratio):
+    if ratio is None:
+        return "—"
+    value = Decimal(str(ratio))
+    rounded = value.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    if rounded in (1, 3) and value != rounded:
+        rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{rounded}×"
+
+
+def card(r, extra="", *, groups=None):
+    filters = ""
+    if groups is not None:
+        filters = (f' data-groups="{escape(groups)}" data-week="{int(r["weekly_ok"])}"'
+                   f' data-distance-pct="{r.get("week_distance") or 0}"')
     sid = str(r["stock_id"])
     change = number(r.get("change_pct"))
     ratio = number(r.get("vol_ratio"))
@@ -48,20 +63,20 @@ def card(r, extra=""):
     warning = (f'<details class="shape-warning"><summary>形狀不標準</summary>{_text("、".join(reasons))}</details>'
                if reasons else "")
     fields = " ".join(_text(r.get(key)) for key in ("stock_id", "stock_name", "meta_sector"))
-    return f"""<article class="pattern-card" data-id="{escape(sid)}" data-search="{fields}"
+    return f"""<article class="pattern-card"{filters} data-id="{escape(sid)}" data-search="{fields}"
       data-exchange="{escape(r.get('exchange') or '')}" data-change="{change if change is not None else ''}"
       data-volume="{ratio if ratio is not None else ''}" data-lines="{escape(json.dumps(lines, allow_nan=False))}">
       <a class="wall-open" href="chips.html#stock={quote(sid, safe='')}">
         <div class="wall-name"><b>{_text(r.get('stock_name'))}</b> {_text(sid)}
         <strong>{price or '—'}</strong> {_direction(change, f'{change:+.2f}%' if change is not None else '')}</div>
+        <div class="wall-week"><span data-combined>—</span><span data-distance></span></div>
         <div class="wall-sector">{_text(r.get('meta_sector'))}<span data-asof></span></div>
         <div class="wall-plot">讀取走勢中…</div>
         <div class="wall-patterns">{' '.join(labels)}{extra}</div>
-        <div class="wall-data"><span>量比 <b>{f'{ratio:g}×' if ratio is not None else '—'}</b></span>
+        <div class="wall-data"><span>量比 <b>{volume_label(ratio)}</b></span>
           <span>{_days('外資', number(r.get('inst_streak_foreign')))}</span>
           <span>{_days('投信', number(r.get('inst_streak_trust')))}</span>
           <span>大戶週變化 <b data-holder>—</b></span></div>
-        <div class="wall-week"><span data-combined>—</span><span data-distance></span></div>
       </a>{warning}{platform_badge(r)}</article>"""
 
 
@@ -89,6 +104,16 @@ WALL_CSS = """
 .wall-head .ui-summary-note{font-size:12px}
 .wall-head .ui-summary-value{font-size:15px}
 .wall-grid{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#kell-filters div{flex-wrap:wrap}
+#kell-filters{gap:8px 12px}
+#kell-rules{flex-basis:100%}
+#kell-description{margin:8px 0 0}
+.kell-method summary{cursor:pointer;width:fit-content;padding:8px 0}
+.kell-method p{max-width:76ch;margin:5px 0}
+#kell-layers button[aria-pressed=true]{box-shadow:inset 0 -2px var(--ui-text)}
+#kell-week{border:1px solid var(--ui-border)}
+#kell-count{font:600 14px var(--ui-mono)}
+.kell-trigger{width:100%;font-size:13px;color:var(--ui-muted)}
 .wall-grid .ui-empty{grid-column:1/-1}
 .pattern-card{position:relative;min-width:0;overflow-wrap:anywhere;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:10px;transition:border-color .14s;font-variant-numeric:tabular-nums}
 .pattern-card:hover,.pattern-card:focus-within{border-color:var(--ui-muted)}
@@ -107,7 +132,7 @@ WALL_CSS = """
 .wall-patterns small{font-size:12px;color:var(--ui-muted);font-weight:500;margin-left:6px}
 .wall-data{display:grid;grid-template-columns:1fr 1.4fr;gap:4px;margin:8px 0}
 .wall-data b{color:var(--ui-text);font-weight:550}
-.wall-week{padding-top:9px;border-top:1px solid var(--ui-border)}
+.wall-week{margin:6px 0;line-height:1.5}
 .wall-week span:first-child{color:var(--ui-text)}
 .pattern-card details{margin:0 14px 10px;color:var(--ui-muted);font-size:13px}
 .shape-warning summary{width:fit-content;border:1px solid var(--ui-border-strong);border-radius:5px;cursor:pointer;padding:4px 9px}
@@ -267,7 +292,9 @@ function visibleShapeLine(line,dates,start,n) {
       card.querySelector('[data-asof]').textContent=parts.join(' · ');
       const holder=p.asof?.holder && (!p.holder_day || p.asof.holder===p.holder_day);
       metric(card.querySelector('[data-holder]'),holder?p.summary?.wk:null,' 百分點');
-      card.querySelector('[data-combined]').textContent=k?.summary || '—';
+      const week=k?.week;
+      const status=week && !week.below && !week.count ? '10 週線上、未延伸' : k?.summary;
+      card.querySelector('[data-combined]').textContent=(card.hasAttribute('data-groups')?status:k?.summary) || '—';
       card.querySelector('[data-distance]').textContent='距 10 週 EMA '+weekDistance(k?.week)+(k?.partial?' · 本週進行中':'');
       if (day<root.dataset.wallDay && root.dataset.intraday!=='1') {
         box.textContent='行情尚未更新 —';return;
@@ -303,7 +330,7 @@ function visibleShapeLine(line,dates,start,n) {
       }
       if(key==='sort'){
         const score=c=>c.dataset[state.sort]===''?-Infinity:Number(c.dataset[state.sort]);
-        for(const grid of document.querySelectorAll('.wall-grid')){
+        for(const grid of root.querySelectorAll('.tab-panel.active .wall-grid')){
           grid.append(...Array.from(grid.querySelectorAll('.pattern-card')).sort((a,b)=>score(b)-score(a)));
         }
       }

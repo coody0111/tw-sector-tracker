@@ -115,3 +115,11 @@ def test_previous_turnover_not_signal_day(v,liquid):
     result=ks.build(rows,[1]*21,0,[],[])
     assert result['liquid'] is liquid
     assert result['stages'][-1][1] == '反轉延伸'
+
+
+@pytest.mark.parametrize("day,partial", [("2026-12-23", True), ("2026-12-24", False),
+                                         ("2026-12-17", True), ("2026-12-18", False)])
+def test_week_close_uses_trading_calendar(day, partial):
+    rows = bars([100]*30)
+    rows[-1][0] = day
+    assert ks.build(rows, [1]*len(rows), 0, [], [])["partial"] is partial

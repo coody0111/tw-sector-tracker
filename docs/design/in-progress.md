@@ -25,3 +25,7 @@ tests/test_visual_rules.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md�
 processors/stock_chips.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
 tests/test_index_generator.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
 tests/test_emerging_chart.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
+processors/kell_scan.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
+export/kell_panel.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
+tests/test_kell_scan.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24
+tests/test_main.py｜docs/design/specs/2026-12-23-pattern-wall-kell.md｜2026-12-24

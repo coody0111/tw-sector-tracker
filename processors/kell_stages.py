@@ -1,11 +1,20 @@
 """形態掃描與個股共用的 Kell 顯示資料。K0 判斷在流動性與成交篩選之前取得。"""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import pandas as pd
 
+from config import is_trading_day
 from research.wall_backtests.engine import LIQUIDITY, TURNOVER_DAYS
 from research.wall_backtests.rules_kell import K0, first_after, indicators, stage_flags
+
+
+def week_in_progress(day):
+    """收盤後，本週是否還有其他交易日（含補交易日）。"""
+    return any(is_trading_day((day + timedelta(days=n)).isoformat())
+               for n in range(1, 7 - day.weekday()))
 
 
 def _pair(fast, slow, start=0):
@@ -28,7 +37,7 @@ def weekly(warm, bars):
         if extended and not previous:
             count += 1
         previous = extended
-    return dict(distance=round(float(distance.iloc[-1]*100), 3), below=bool(close.iloc[-1] < fast.iloc[-1]),
+    return dict(distance=float(distance.iloc[-1]*100), below=bool(close.iloc[-1] < fast.iloc[-1]),
                 count=count if previous else 0, ema=_pair(fast, slow, len(warm)))
 
 
@@ -85,7 +94,7 @@ def _stages(df, f):
     return marks, cycle
 
 
-def build(rows, factors, start, warm, weeks):
+def build(rows, factors, start, warm, weeks, *, scan_args=None):
     """rows 與 factors 為全部歷史。只在輸出時裁切，EMA 逐日除回當日還原乘數。"""
     if not rows or start >= len(rows):
         return None
@@ -105,8 +114,12 @@ def build(rows, factors, start, warm, weeks):
     recent = sorted((i, k) for k, flags in types.items() for i in np.flatnonzero(flags) if i >= start)
     week = weekly(warm, weeks)
     turn = (df.raw_close * df.volume * 1000).shift().rolling(TURNOVER_DAYS).mean().iloc[-1]
-    return dict(date=day(-1), partial=df.date.iloc[-1].weekday() < 4, ema=_pair(f["fast"].to_numpy()/adj, f["slow"].to_numpy()/adj, start),
+    result = dict(date=day(-1), partial=week_in_progress(df.date.iloc[-1].date()), ema=_pair(f["fast"].to_numpy()/adj, f["slow"].to_numpy()/adj, start),
                 stages=[[day(i), label] for i, label in marks if i >= start], cycle=day(cycle),
                 candles=[[day(i), label] for i, label in recent[-8:]], week=week,
                 summary=combined(week, marks[-1][1] if marks else "") if len(df) >= 20 else None,
                 liquid=bool(turn >= LIQUIDITY) if np.isfinite(turn) else None)
+    if scan_args:
+        from processors.kell_scan import scan
+        result["scan"] = scan(rows, df, f["fast"], f["slow"], types["內縮 K 棒"], week, *scan_args)
+    return result

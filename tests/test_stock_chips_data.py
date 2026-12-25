@@ -391,3 +391,30 @@ def test_kell_full_history_uses_base_missing_events_and_stale(env):
     expected[:390] *= 2
     assert [v[1] for v in p['kell']['ema']] == pytest.approx(expected[-len(p['ohlcv']):],abs=.000051)
     assert not any(d==str(days[390]) for d,label in p['kell']['stages'])
+
+
+def test_close_scan_snapshot(env):
+    db, _, out, kw = env
+    day = date(2026, 11, 27)
+    kw["events_path"].write_text("stock_id,date,pre_close,ref,base,src\n2345,2026-11-27,1600,1500,1550,除權息\n")
+    with duckdb.connect(str(db)) as con:
+        con.execute("UPDATE daily_prices SET volume=15001 WHERE date=?", [day])
+    assert scd.publish(**kw, scan_day=day, index=dict(date=day, change_pct=-1))
+    later = day + timedelta(days=3)
+    assert scd.read_scan(later, False) is None
+    snapshot = scd.read_scan(later, True)
+    row = next(r for r in snapshot["rows"] if r["stock_id"] == "2345")
+    assert row["patterns"] == ["爆量", "跳空", "強勢"]
+    assert row["notes"] == ["資料未滿 52 週"]
+    assert "scan" not in _read(out / "2345.json")["kell"]
+    with duckdb.connect(str(db)) as con:
+        con.execute("INSERT INTO daily_prices VALUES ('2345', ?, 10,10,10,10,500,0)", [later])
+        events = scd._read_events(kw["events_path"].read_bytes(), str(day))
+        calendar = [r[0] for r in con.execute(
+            "SELECT DISTINCT date FROM daily_prices WHERE date <= ? ORDER BY date", [day]).fetchall()]
+        context = calendar, {"2345": {day: 1500}}, -1
+        result = scd._ohlcv_by_stock(con, str(day), events, ["2345"], context)
+        kell = result["2345"]["kell"]
+        scan = kell.pop("scan")
+        assert scan == {k: row[k] for k in scan}
+        assert kell == _read(out / "2345.json")["kell"]

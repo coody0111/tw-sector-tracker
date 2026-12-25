@@ -1370,7 +1370,7 @@ def scan_and_track(
             valid_volume = len(grp) >= 21 and pd.notna(today.volume) and vol_ma20 > 0 and grp.volume.iloc[-21:-1].notna().all()
             wall["stocks"][sid] = dict(
                 signals=signals,
-                vol_ratio=vol_ratio if valid_volume else None,
+                vol_ratio=float(today.volume) / vol_ma20 if valid_volume else None,
                 inst_streak_foreign=streak("foreign_net", f_streak),
                 inst_streak_trust=streak("trust_net", t_streak))
 

@@ -10,6 +10,7 @@
 import json
 
 from export.formatting import PRICE_JS
+from export.kell_plan_view import KELL_PLAN_CSS, KELL_PLAN_JS
 from processors.stock_chips import SIGNAL_NAMES
 
 CHIPS_RENDER_JS = PRICE_JS + r"""
@@ -198,7 +199,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 @media(max-width:820px){
   .skv-timeline{padding-inline:10px;margin-bottom:0}
   .skv-timeline button{grid-template-columns:minmax(0,1fr);gap:2px}
-  .skv-week{grid-row:4}
+  .skv-week{grid-row:5}
 }
 @media(max-width:820px){.skv-pair{grid-template-columns:minmax(0,1fr)}.skv-week .tv-chart-controls:before{min-height:38px}.skv-pair .tv-chart-controls{min-height:0}}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
@@ -247,11 +248,11 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-backtest{margin:0;padding-left:1.3em;color:var(--ui-ink-2);font-size:.875rem;line-height:1.65}
 .skv-empty{padding:16px;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-ink-2);text-align:center}
 @media (max-width:540px){.skv-title h1{font-size:1.6rem}}
-"""
+""" + KELL_PLAN_CSS
 
 STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite"></section>'
 
-STOCK_VIEW_JS = "const SKV_NAMES = " + json.dumps(SIGNAL_NAMES, ensure_ascii=False) + ";\n" + r"""
+STOCK_VIEW_JS = "const SKV_NAMES = " + json.dumps(SIGNAL_NAMES, ensure_ascii=False) + ";\n" + KELL_PLAN_JS + r"""
 // chips.html#stock=代號：個股籌碼頁（2026-11-30）。資料點開才讀 stocks/<代號>.json＋stocks/_sectors.json。
 let _skvSectors = null, _skvSort = {key: 'inst_ratio', asc: false}, _skvPayload = null, _skvAllWeeks = false;
 let _skvRequest = 0;
@@ -309,6 +310,7 @@ async function showStockView(id) {
     _skvAllWeeks = false;
     v.innerHTML = _skvShell(renderStockView(payload, sectors[payload.sector] || []));
     _skvBindWatch(v);
+    _skvBindPlan(v, payload);
     const paired = payload.market !== 'emerging' && !!payload.wk?.length;
     renderStockKChart(paired ? v.querySelector('.skv-day') : v, {payload, paired, initialMonths:3, market: payload.market || ''});
     if (paired) renderStockKChart(v.querySelector('.skv-week'), {
@@ -597,6 +599,7 @@ function _skvEmergingView(p) {
         <span>漲跌＝成交均價對前一日均價</span></div>
     </div></div>
     ${stockKChartHTML(p.name)}
+    ${_skvEmergingPlan(p)}
     ${_skvHolder(p)}
     <section class="skv-card"><div class="skv-h2"><h2>其他籌碼</h2></div><div class="skv-stats">${missing}</div></section>`;
 }
@@ -607,7 +610,7 @@ function _skvSecondary(p) {
 }
 
 function _skvCharts(p) {
-  if (!p.wk?.length) return stockKChartHTML(p.name);
+  if (!p.wk?.length) return stockKChartHTML(p.name) + _skvPlan(p);
   const k=p.kell?.date===p.asof?.price ? p.kell : null;
   const {recent,extra}=kellMarks(k);
   const latest=recent.at(-1);
@@ -624,6 +627,7 @@ function _skvCharts(p) {
       <label><input type="checkbox" data-kell-all autocomplete="off">顯示全部標記</label></div>
     <div class="skv-day">${stockKChartHTML(p.name)}</div>
     <div class="skv-week">${stockKChartHTML(p.name,{ids:false})}</div>
+    ${_skvPlan(p)}
     <section class="skv-timeline" aria-label="Kell 階段時間表">
       <div class="skv-timeline-head"><strong>本輪時間表</strong><small>點選一列，標亮當天的日 K 棒</small></div>
       ${recent.map(row).join('')||'—'}

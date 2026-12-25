@@ -19,6 +19,7 @@ import pandas as pd
 from export.sector_secondary import load_secondary
 from processors.branch_exit import build_payload, find_swing
 from processors.kline_periods import period_bars
+from processors import kell_plan
 from processors.kell_scan import add_stock, market_change
 from processors.kell_stages import build as kell_stages
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
@@ -27,7 +28,7 @@ from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 5  # Kell 全歷史與日週合併判斷
+SCHEMA_VERSION = 6  # Kell 交易計畫（kell.plan）
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
@@ -176,7 +177,7 @@ def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4)
     return shown, warm
 
 
-def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_context=None) -> dict:
+def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_context=None, calendar=None) -> dict:
     """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
@@ -187,7 +188,7 @@ def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_con
     if stock_ids is not None and len(stock_ids) > 100:
         out = {}
         for i in range(0, len(stock_ids), 100):
-            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100], scan_context))
+            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100], scan_context, calendar))
         return out
     pool_filter = " AND stock_id IN (SELECT unnest(?))" if stock_ids is not None else ""
     rows = con.execute(
@@ -223,12 +224,45 @@ def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_con
         if events is not None and days[-1][0] == last:
             args = None
             if scan_context:
-                calendar, refs, market = scan_context
-                args = calendar, refs.get(sid, {}), market
+                days_open, refs, market = scan_context
+                args = days_open, refs.get(sid, {}), market
             by_stock[sid]["kell"] = kell_stages(
-                days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk, scan_args=args)
+                days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk, scan_args=args, calendar=calendar)
         start = end
     return by_stock
+
+
+def _latest_revenue(con, price_day: str | None) -> dict:
+    """最近公布的月營收年增：{代號: (月份, 年增 %)}。次月 10 日前公布，該有的月份還沒進來就不放，不拿更舊的頂替。"""
+    if not price_day:
+        return {}
+    day = date.fromisoformat(price_day)
+    due = pd.Period(day, "M") - (1 if day.day > 10 else 2)
+    try:
+        rows = con.execute(
+            "SELECT stock_id, revenue_month, reported_yoy_pct FROM monthly_revenue "
+            "WHERE revenue_month >= ? AND revenue_month < ? AND (report_date IS NULL OR report_date <= ?) "
+            "AND isfinite(reported_yoy_pct) ORDER BY revenue_month",
+            [due.start_time.date(), day.replace(day=1), day]).fetchall()
+    except duckdb.CatalogException:               # 舊 DB 還沒有這張表
+        return {}
+    return {sid: (str(month)[:7], yoy) for sid, month, yoy in rows}
+
+
+def add_plan_context(kells: dict, sectors: dict, market: dict | None, revenue: dict, calendar: list) -> None:
+    """補上要跨檔比較的大盤、領導股。kells＝{代號: kell}，sectors＝{代號: 主族群}。"""
+    returns = defaultdict(dict)
+    for sid, kell in kells.items():
+        if sectors.get(sid):
+            returns[sectors[sid]][sid] = kell["plan"]["ret20"]
+    market_ret = kell_plan.market_return(market, calendar)
+    for sid, kell in kells.items():
+        plan = kell["plan"]
+        peers = returns.get(sectors.get(sid)) or {sid: plan["ret20"]}
+        plan["items"] = [kell_plan.market_item(market),
+                         kell_plan.leader_item(peers, sid, market_ret, revenue.get(sid)), *plan["items"]]
+        plan["total_cap"] = market["cap"] if market else None
+        plan["market_ma30"] = market["ma30"] if market else None
 
 
 def _write(path: Path, obj) -> None:
@@ -250,8 +284,10 @@ def _is_emerging_json(path: Path) -> bool:
         return False
 
 
-def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False, *, scan_day=None, index=None) -> bool:
+def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False, *, scan_day=None, index=None,
+            market_history=None) -> bool:
     """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
+    market_history(day)：回傳到 day 為止至少一年的加權收盤，真的要寫檔時才呼叫；抓不到就讓下一輪再試（鐵律 7）。
     沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
     db_path = db_path or DB_PATH
     universe_path = universe_path or UNIVERSE_PATH
@@ -280,6 +316,14 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         events = _read_events(raw, price_day)
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
         context = snapshot = None
+        last_day = date.fromisoformat(price_day) if price_day else None
+        trading_days = [r[0] for r in con.execute(
+            "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN ? AND ? ORDER BY date",
+            [last_day - timedelta(days=120), last_day]).fetchall()] if last_day else []
+        market_info = kell_plan.market(market_history(last_day), last_day) if market_history and last_day else None
+        if market_history and market_info is None:
+            key["taiex"] = "missing"              # 寫進 _meta 後跟下一輪的 key 不同，會自動重試
+        revenue = _latest_revenue(con, price_day)
         if scan_day and price_day == scan_day.isoformat() and events is not None:
             calendar = [r[0] for r in con.execute(
                 "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN ? AND ? ORDER BY date",
@@ -290,11 +334,14 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
             market = market_change(index, scan_day)
             context = calendar, refs, market
             snapshot = dict(version=2, date=price_day, market=market, rows=[])
-        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist(), context)
+        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist(), context, trading_days)
         markers = _markers_by_stock(events, price_day)
     finally:
         con.close()
 
+    add_plan_context({sid: row["kell"] for sid, row in ohlcv.items() if row.get("kell")},
+                     {str(r.stock_id): r.meta_sector for r in uni.itertuples(index=False) if isinstance(r.meta_sector, str)},
+                     market_info, revenue, trading_days)
     empty = pd.DataFrame()
     out_dir.mkdir(parents=True, exist_ok=True)
     written, by_sector = set(), {}

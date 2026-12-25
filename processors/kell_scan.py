@@ -15,18 +15,22 @@ def market_change(index, day):
     return None
 
 
-def range_contracting(df):
-    """21 個還原真實波幅各除以自己的前收，基準不含今天。"""
+def range_average(df):
+    """(今天, 前 20 日平均) 還原真實波幅，各除以自己的前收，平均不含今天。資料不足或缺值回 None。"""
     bars = df.iloc[-22:]
     if len(bars) < 22:
-        return False
+        return None
     ranges = []
     for high, low, prev in zip(bars.high.iloc[1:], bars.low.iloc[1:], bars.close.iloc[:-1]):
         if not all(isfinite(v) for v in (high, low, prev)) or prev <= 0 or high < low:
-            return False
+            return None
         ranges.append((max(high, prev) - min(low, prev)) / prev)
-    mean = sum(ranges[:-1]) / 20
-    return ranges[-1] <= mean or isclose(ranges[-1], mean, rel_tol=1e-12)
+    return ranges[-1], sum(ranges[:-1]) / 20
+
+
+def range_contracting(df):
+    ranges = range_average(df)
+    return bool(ranges) and (ranges[0] <= ranges[1] or isclose(*ranges, rel_tol=1e-12))
 
 
 def scan(rows, df, fast, slow, inside, week, calendar, refs, market):

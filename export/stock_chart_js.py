@@ -361,7 +361,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
     const emaLines = paired ? [10,20].map(n=>chart.addSeries(LightweightCharts.LineSeries, {
       ...lineOpts, color: MA_COLORS[n], lineWidth: 2
     })) : [];
-    let kell = null, marks = null;
+    let kell = null, marks = null, planLines = null, padded = false;
     const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {
       priceLineVisible: false, lastValueVisible: false, priceFormat: {type: 'price', precision: 2, minMove: 0.01},
     }, 1);
@@ -439,6 +439,22 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
         redrawMarks();
         return false;
       }
+      // Kell 關鍵價（黃）與停損（紅）：從內縮 K 棒那天畫到右邊，文字寫在線旁
+      function drawPlanLines(svg,width){
+        if(!planLines) return;
+        const from=chartMarkX(scale.timeToCoordinate(planLines.from),width) ?? 0;
+        for(const [name,price,tone,dy] of [['關鍵價',planLines.key,'#f5b942',-7],['停損',planLines.stop,'#ff8f8f',18]]){
+          const y=candles.priceToCoordinate(price);
+          if(y==null) continue;
+          const line=document.createElementNS(svg.namespaceURI,'path');
+          for(const [k,v] of Object.entries({d:`M${from} ${y}H${width}`,stroke:tone,'stroke-width':1,'stroke-dasharray':'6 4','data-plan':name})) line.setAttribute(k,v);
+          const text=document.createElementNS(svg.namespaceURI,'text');
+          for(const [k,v] of Object.entries({x:width-4,y:y+dy,'text-anchor':'end',fill:tone,'font-size':14,'font-weight':700,
+            'paint-order':'stroke',stroke:'var(--ui-surface-2)','stroke-width':4,'stroke-linejoin':'round'})) text.setAttribute(k,v);
+          text.textContent=`${name} ${price}`;
+          svg.append(line,text);
+        }
+      }
       const panel=root.closest('.skv-pair');
       selectionNote=document.createElement('p');
       selectionNote.className='skv-selection';
@@ -501,6 +517,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
               overlay.append(rect);
             }
           }
+          drawPlanLines(overlay,width);
           chartLabels(overlay,labels.filter(p=>p.y!=null),chart.panes()[0].getHeight()*.78-5);
         });
       };
@@ -591,6 +608,12 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
       if (volumeNote) volumeNote.textContent = '最新量 ' + (Number.isFinite(last?.volume)
         ? last.volume.toLocaleString('zh-TW') + (emerging ? ' 股' : ' 張') : '—');
       priceGuide.applyOptions({price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last});
+      // 右邊留白給關鍵價、停損的文字，不壓到最後幾根 K 棒
+      if (planLines || padded) {
+        padded = !!planLines && daily;
+        chart.timeScale().applyOptions({rightOffset: padded
+          ? Math.ceil(visible.length * 100 / Math.max(container.clientWidth - 170, 100)) : 0});
+      }
       if (visible.length) chart.timeScale().fitContent();
       status.hidden = visible.length > 0;
       if (daily) {
@@ -691,6 +714,12 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
       if (paired && stock.kell?.date===history.at(-1)?.time) {
         kell=stock.kell;
         if (!weekly) marks=kellMarks(kell);
+      }
+      const pivot = marks && kell.plan?.pivot;
+      if (pivot && ['wait','broken'].includes(pivot.state)) {
+        // 除權息前後價位不同：線從最後一次事件日開始畫
+        const later = (stock.events || []).map(row => row[0]).filter(day => day > pivot.day && day <= kell.date);
+        planLines = {key:pivot.key, stop:pivot.stop, from:[pivot.day, ...later].sort().at(-1)};
       }
       macdReady = true;
       for (const row of stock.events || []) {

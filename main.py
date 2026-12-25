@@ -816,11 +816,11 @@ def _latest_heat() -> dict | None:
         return None
 
 
-def _taiex_history(day: date) -> list | None:
+def _taiex_history(day: date, months: int = 5, **options) -> list | None:
     """到 day 為止的加權收盤（由舊到新）；抓不到回 None。"""
     try:
         # months 是含當月的日曆月：4 個月在過年後的月初湊不滿 60 筆（2025-04-08 只有 59 筆），5 個月歷史最少 72 筆
-        return [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+        return [r for r in fetch_taiex_history(day, months=months, **options) if str(r["date"])[:10] <= day.isoformat()]
     except Exception as exc:
         logger.warning("加權指數抓取失敗：%s", exc)
         return None
@@ -1151,6 +1151,8 @@ def _publish_stock_chips(push: bool, push_failures: list | None = None, **publis
     import export.emerging_data as emerging_data
     import export.stock_chips_data as stock_chips_data
     written = False
+    # Kell 大盤紅燈要週線，至少一年；真的要重產時才抓，一個月停一下避免被 TWSE 擋
+    publish_options.setdefault("market_history", lambda day: _taiex_history(day, months=14, pause=1.5))
     try:
         written = stock_chips_data.publish(**publish_options)
     except Exception as exc:

@@ -95,7 +95,7 @@ def _stages(df, f):
     return marks, cycle
 
 
-def build(rows, factors, start, warm, weeks, *, scan_args=None):
+def build(rows, factors, start, warm, weeks, *, scan_args=None, calendar=None):
     """rows 與 factors 為全部歷史。只在輸出時裁切，EMA 逐日除回當日還原乘數。"""
     if not rows or start >= len(rows):
         return None
@@ -123,4 +123,8 @@ def build(rows, factors, start, warm, weeks, *, scan_args=None):
     if scan_args:
         from processors.kell_scan import scan
         result["scan"] = scan(rows, df, f["fast"], f["slow"], types["內縮 K 棒"], week, *scan_args)
+    if calendar:
+        from processors.kell_plan import plan
+        result["plan"] = plan(rows, df, f["fast"], types["內縮 K 棒"], marks, week,
+                              [*warm, *(b[4] for b in weeks)], calendar)
     return result

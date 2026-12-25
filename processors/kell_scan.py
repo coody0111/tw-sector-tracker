@@ -50,20 +50,21 @@ def scan(rows, df, fast, slow, inside, week, calendar, refs, market):
         if mean <= 500:
             continue
         prev = rows[i-1][4]
-        ref = refs.get(day, prev)
+        ref, basis = refs.get(day, (prev, prev))
         if day not in refs and prev and abs(opening / prev - 1) * 100 > OUTLIER_PCT:
-            ref = None
-        known = ref is not None and isfinite(ref) and ref > 0
-        up = known and close > ref
+            ref = basis = None
+        has_ref = ref is not None and isfinite(ref) and ref > 0
+        known = basis is not None and isfinite(basis) and basis > 0
+        up = known and close > basis
         ratio = volume / mean if volume is not None and isfinite(volume) else None
         burst = up and ratio is not None and ratio > 3
-        gap = known and opening + 1e-10 >= ref * 1.03
+        gap = has_ref and opening + 1e-10 >= ref * 1.03
         if burst or gap:
             trigger = [day.isoformat(), ages[day],
                        "、".join(label for label, flag in zip(RULES, (burst, gap)) if flag)]
         if day != today:
             continue
-        if not known:
+        if not has_ref:
             notes.append("跳空 —")
         if burst:
             hits.append("爆量")
@@ -87,7 +88,7 @@ def scan(rows, df, fast, slow, inside, week, calendar, refs, market):
         weekly_ok = bool(distance is not None and isfinite(distance)
                          and not week["below"] and not week["count"])
         c, ema10, ema20 = df.close.iloc[i], fast.iloc[i], slow.iloc[i]
-        ready = bool(trigger and trigger[1] > 0 and known and close > limit_down_price(ref)
+        ready = bool(trigger and trigger[1] > 0 and known and close > limit_down_price(basis)
                      and ratio is not None and ratio < 1
                      and isfinite(ema20) and isfinite(ema10) and ema10 > 0
                      and (c >= ema20 or isclose(c, ema20, rel_tol=1e-12)))
@@ -96,7 +97,7 @@ def scan(rows, df, fast, slow, inside, week, calendar, refs, market):
                         and range_contracting(df))
         return dict(patterns=hits, notes=notes, trigger=trigger, quiet=quiet,
                     settling=settling, weekly_ok=weekly_ok, week_distance=distance,
-                    close_price=close, change_pct=round((close/ref-1)*100, 2) if known else None,
+                    close_price=close, change_pct=round((close/basis-1)*100, 2) if known else None,
                     vol_ratio=ratio)
 
 

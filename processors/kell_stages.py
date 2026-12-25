@@ -32,7 +32,8 @@ def weekly(warm, bars):
     previous = False
     for value, below in zip(distance, close < slow):
         if below:
-            count = 0
+            # 重置一輪時也要清除前週狀態，當週若仍延伸即為新一輪第一次。
+            count, previous = 0, False
         extended = value >= .07 - 1e-12
         if extended and not previous:
             count += 1

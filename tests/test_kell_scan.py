@@ -48,9 +48,9 @@ def test_event_reference_and_market():
     rows = history()
     rows[-1] = [DAY, 51.5, 51.5, 51.5, 51.5, 500]
     assert run(rows) is None
-    assert run(rows, {DAY: 50})["patterns"] == ["跳空", "強勢"]
+    assert run(rows, {DAY: (50, 50)})["patterns"] == ["跳空", "強勢"]
     for market in (None, 0, 1):
-        assert run(rows, {DAY: 50}, market)["patterns"] == ["跳空"]
+        assert run(rows, {DAY: (50, 50)}, market)["patterns"] == ["跳空"]
     assert market_change({"date": DAY-timedelta(days=1), "change_pct": -1}, DAY) is None
     assert market_change(None, DAY) is None
 
@@ -151,7 +151,7 @@ def test_contraction_boundaries_and_missing():
     rows[-10][2] = float("nan")
     assert not run(rows, week=WEEK)["settling"]
     rows[-10][2] = 103
-    for kwargs in (dict(ema=100.01), dict(fast=float("nan")), dict(refs={DAY: None})):
+    for kwargs in (dict(ema=100.01), dict(fast=float("nan")), dict(refs={DAY: (None, None)})):
         r = run(rows, inside=True, week=WEEK, **kwargs)
         assert not r["quiet"] and not r["settling"]
     for volume in (501, None):
@@ -247,3 +247,52 @@ for(const original of ['shape','kell']){
   assert.equal(mode,original);
 }
 """, check=True, text=True)
+
+
+def test_3234_ref_is_only_for_gap_and_base_controls_direction():
+    rows = history()
+    rows[-1] = [DAY, 180, 181, 178, 180.5, 2000]
+    result = run(rows, {DAY: (173.9, 182.5)})
+    assert result["change_pct"] == -1.10
+    assert result["trigger"][2] == "跳空"
+    assert "強勢" not in result["patterns"] and "爆量" not in result["patterns"]
+    rows[-1][1] = 175
+    assert run(rows, {DAY: (173.9, 182.5)})["trigger"] is None
+    rows[-2][1:] = rows[-1][1:]
+    rows[-1][1:] = [180, 181, 178, 180.5, 600]
+    assert run(rows, {CAL[-2]: (173.9, 182.5)})["trigger"] is None
+    assert run(rows, {CAL[-2]: (173.9, 173.9)})["trigger"][1:] == [1, "爆量"]
+
+
+def test_event_limit_uses_base_even_when_ref_is_lower():
+    rows = [[day, 182.5, 200, 160, 182.5, 800] for day in CAL]
+    rows[-4][1] = 190
+    rows[-1][1:] = [164.5, 164.5, 164.5, 164.5, 300]
+    args = dict(week=WEEK, inside=True, ema=160, fast=165)
+    result = run(rows, {DAY: (173.9, 182.5)}, **args)
+    assert not result["quiet"] and not result["settling"]
+    rows[-1][1:5] = [165]*4
+    result = run(rows, {DAY: (173.9, 182.5)}, **args)
+    assert result["quiet"] and result["settling"]
+
+
+def test_continuous_extension_below_slow_ema():
+    from processors.kell_stages import weekly, combined
+    week = weekly([200]*30+[100]*10, [[0,0,0,0,c] for c in [130,131]])
+    assert week["distance"] == pytest.approx(9.9932, abs=.0001)
+    assert week["count"] == 1
+    assert combined(week, "").startswith("週線第 1 次延伸")
+    rows = history()
+    rows[-2][1] = 103
+    rows[-1][5] = 300
+    result = run(rows, week=week, inside=True)
+    assert result["quiet"] and not result["weekly_ok"] and not result["settling"]
+
+
+def test_rule_descriptions_follow_rule_when_reordered(monkeypatch):
+    from bs4 import BeautifulSoup
+    from export import kell_panel
+    monkeypatch.setattr(kell_panel, "RULES", tuple(reversed(kell_panel.RULES)))
+    doc = BeautifulSoup(kell_panel.panel(dict(date=str(DAY), market=-1, rows=[])), "html.parser")
+    button = doc.select('#kell-rules button')[1]
+    assert button.text == '52 週新高' and '52 週新高' in button["data-description"]

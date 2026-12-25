@@ -138,6 +138,12 @@ def _read_events(raw: bytes, price_day: str | None):
     return events.loc[events["date"] <= price_day].reset_index(drop=True)
 
 
+def _event_prices(row):
+    """跳空參考價與漲跌基準。舊表沒有 base 時依官方事件讀法回退 ref。"""
+    base = getattr(row, "base", None)
+    return row.ref, row.ref if pd.isna(base) else base
+
+
 def _markers_by_stock(events, price_day: str | None) -> dict:
     markers = defaultdict(list)
     if events is None or "src" not in events:
@@ -147,10 +153,9 @@ def _markers_by_stock(events, price_day: str | None) -> dict:
     for row in recent.sort_values("date").itertuples(index=False):
         mark = EVENT_MARKS.get(row.src)
         if mark:
-            base = getattr(row, "base", None)
             markers[row.stock_id].append([row.date.date().isoformat(), mark, row.src,
                                           None if pd.isna(row.pre_close) else row.pre_close,
-                                          row.ref, row.ref if pd.isna(base) else base])
+                                          *_event_prices(row)])
     return markers
 
 
@@ -281,7 +286,7 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
                 [date(scan_day.year-1, 1, 1), scan_day]).fetchall()]
             refs = defaultdict(dict)
             for event in events.itertuples(index=False):
-                refs[event.stock_id][event.date.date()] = event.ref
+                refs[event.stock_id][event.date.date()] = _event_prices(event)
             market = market_change(index, scan_day)
             context = calendar, refs, market
             snapshot = dict(version=2, date=price_day, market=market, rows=[])
@@ -336,7 +341,7 @@ def read_scan(day, intraday):
     path = OUT_DIR / "_kell.json"
     if path.exists():
         snapshot = json.loads(path.read_text(encoding="utf-8"))
-        if snapshot.get("version") != 2:
+        if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
             return None
         if snapshot["date"] == day.isoformat() or (intraday and snapshot["date"] < day.isoformat()):
             return snapshot

@@ -404,6 +404,7 @@ def test_close_scan_snapshot(env):
     assert scd.read_scan(later, False) is None
     snapshot = scd.read_scan(later, True)
     row = next(r for r in snapshot["rows"] if r["stock_id"] == "2345")
+    assert row["change_pct"] == 3.23
     assert row["patterns"] == ["爆量", "跳空", "強勢"]
     assert row["notes"] == ["資料未滿 52 週"]
     assert "scan" not in _read(out / "2345.json")["kell"]
@@ -412,9 +413,25 @@ def test_close_scan_snapshot(env):
         events = scd._read_events(kw["events_path"].read_bytes(), str(day))
         calendar = [r[0] for r in con.execute(
             "SELECT DISTINCT date FROM daily_prices WHERE date <= ? ORDER BY date", [day]).fetchall()]
-        context = calendar, {"2345": {day: 1500}}, -1
+        context = calendar, {"2345": {day: (1500, 1550)}}, -1
         result = scd._ohlcv_by_stock(con, str(day), events, ["2345"], context)
         kell = result["2345"]["kell"]
         scan = kell.pop("scan")
         assert scan == {k: row[k] for k in scan}
         assert kell == _read(out / "2345.json")["kell"]
+
+
+def test_scan_snapshot_null_is_unavailable(env, monkeypatch):
+    _, _, out, _ = env
+    monkeypatch.setattr(scd, "OUT_DIR", out)
+    out.mkdir(exist_ok=True)
+    (out / "_kell.json").write_text("null")
+    assert scd.read_scan(date(2026, 12, 23), True) is None
+
+@pytest.mark.parametrize("base", [None, float("nan"), 182.5])
+def test_event_basis_fallback(base):
+    from types import SimpleNamespace
+    event = SimpleNamespace(ref=173.9)
+    if base is not None:
+        event.base = base
+    assert scd._event_prices(event) == (173.9, 173.9 if pd.isna(base) else base)

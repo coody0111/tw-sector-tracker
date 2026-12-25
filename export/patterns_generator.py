@@ -264,7 +264,8 @@ function applyFilters(btn){
     btn.classList.add('active');
     _exch=btn.dataset.exch;
   }
-  const rule=document.querySelector('#kell-rules [aria-pressed=true]')?.value;
+  const selected=document.querySelector('#kell-rules [aria-pressed=true]');
+  const rule=selected?.value;
   const layers=document.getElementById('kell-layers');
   const group=rule==='0'?layers.querySelector('[aria-pressed=true]').value:rule;
   if(layers){
@@ -273,14 +274,8 @@ function applyFilters(btn){
       quiet:'觸發後至少隔一天，今天出現縮量內縮 K 棒，收盤守住 20 日 EMA。',
       settling:'10 週線上且未延伸，守住 20 日 EMA，距 10 日 EMA 在 ±5% 內，量縮且波幅不高於近 20 日均值。依距 10 週 EMA 由近到遠排列。',
       all:'近 40 個交易日曾爆量或跳空，含今天剛觸發的股票。',
-      1:'成交量超過前 20 日均量 3 倍，並採用 Kell 提過的選配，只留上漲股。',
-      2:'開盤比前收高至少 3%，除權息、減資日改比參考價。',
-      3:'加權指數下跌，個股當日上漲。',
-      4:'還原收盤較去年最後交易日上漲超過 100%。',
-      5:'當日還原最高價達近 52 週新高。',
-      6:'同時符合至少兩套篩選。Kell 分開看各套名單。'
     };
-    document.getElementById('kell-description').textContent=descriptions[group];
+    document.getElementById('kell-description').textContent=descriptions[group] ?? selected.dataset.description;
   }
   const weekly=document.querySelector('#kell-week')?.getAttribute('aria-pressed')==='true';
   let count=0;

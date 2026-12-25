@@ -5,6 +5,16 @@ from export.pattern_wall import card
 from processors.kell_scan import RULES
 
 
+RULE_DESCRIPTIONS = {
+    "爆量": "成交量超過前 20 日均量 3 倍，並採用 Kell 提過的選配，只留上漲股。",
+    "跳空": "開盤比前收高至少 3%，除權息、減資日改比參考價。",
+    "強勢": "加權指數下跌，個股當日上漲。",
+    "翻倍": "還原收盤較去年最後交易日上漲超過 100%。",
+    "52 週新高": "當日還原最高價達近 52 週新高。",
+    "符合 2 套以上（本專案加的）": "同時符合至少兩套篩選。Kell 分開看各套名單。",
+}
+
+
 def panel(snapshot):
     if not snapshot:
         return '<p class="wall-info">Kell 收盤資料 —</p>'
@@ -14,7 +24,8 @@ def panel(snapshot):
               "今天大盤平盤，不跑強勢篩選" if market == 0 else "加權指數下跌")
     date = escape(snapshot["date"][5:].replace("-", "/"))
     buttons = "".join(
-        f'<button value="{i}" aria-pressed="{str(i == 0).lower()}">{label}</button>'
+        f'<button value="{i}" data-description="{escape(RULE_DESCRIPTIONS[label]) if i else ""}" '
+        f'aria-pressed="{str(i == 0).lower()}">{label}</button>'
         for i, label in enumerate(("等整理", *RULES, "符合 2 套以上（本專案加的）")))
     cards = []
     for row in snapshot["rows"]:

@@ -35,6 +35,9 @@ button,input,select{font-family:inherit}
 /* 結算日細列（2026-12-16 Cody；JS 讀 settlement.json，讀不到整條隱藏） */
 .ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
 .ui-settle[hidden]{display:none}.ui-settle::-webkit-scrollbar{display:none}
+.ui-settle:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
+.ui-settle[tabindex] .ui-settle-h{position:sticky;left:0;background:var(--ui-bg);padding-right:6px}
+.ui-settle[tabindex] .ui-settle-h::after{content:" ↔";color:var(--ui-ink-2)}
 .ui-settle-h{color:var(--ui-ink-3);font-weight:700}.ui-settle-sep{color:var(--ui-ink-3)}
 .ui-settle-item.soon{color:var(--ui-accent);font-weight:700}.ui-settle-item.soon::before{content:"● "}
 .ui-brand{min-width:0;line-height:1.3}
@@ -262,6 +265,41 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
 .skv>*{min-width:0}
 .skv>.tv-chart-shell{margin:0}
+.skv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.skv-pair .tv-chart-shell{margin:4px 0}
+.skv-pair .tv-chart-ranges button{white-space:nowrap}
+@media(max-width:540px){
+  .skv-pair .tv-chart-controls .tv-chart-ranges{gap:4px}
+  .skv-pair .tv-chart-ranges button{padding-inline:4px;flex:1 0 auto}
+  .skv-pair .tv-chart-ranges[data-chart=ranges]{flex:1 0 auto}
+}
+.skv-pair .tv-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.skv-pair .tv-macd-params{margin-left:auto}
+.skv-week .tv-chart-controls .tv-chart-ranges,.skv-day [data-chart-period=wk]{display:none}
+.skv-week .tv-chart-controls:before{content:"週 K · 一年";display:flex;align-items:center;min-height:44px;font-weight:700}
+.skv-kell{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;color:var(--ui-muted);font-size:14px}
+.skv-kell strong{color:var(--ui-text);font-size:17px}
+.skv-selection:empty{display:none}
+.skv-selection{font-size:14px;color:var(--ui-text);border-left:3px solid #63cde4;padding-left:8px;margin:10px 0}
+.skv-now,.skv-timeline{grid-column:1/-1}
+.skv-now,.skv-timeline-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px}
+.skv-now{padding-top:10px;border-top:1px solid var(--ui-border);margin-top:12px}
+.skv-now strong{font-size:17px;line-height:1.6}
+.skv-now label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font-size:14px}
+.skv-now input{width:18px;height:18px;margin:0;accent-color:var(--ui-text)}
+.skv-timeline{border:1px solid var(--ui-border);border-radius:8px;padding:4px 16px 0;margin-bottom:12px}
+.skv-timeline-head{padding:10px 0}
+.skv-timeline small{font-size:13px;color:var(--ui-muted)}
+.skv-timeline button{display:grid;grid-template-columns:92px minmax(230px,1fr) 2fr;align-items:center;gap:4px 10px;width:100%;min-height:48px;padding:9px 0;background:transparent;border:0;border-top:1px solid var(--ui-border);color:var(--ui-text);text-align:left;font:inherit;font-size:14px;line-height:1.6;cursor:pointer}
+.skv-timeline time{font:13px var(--ui-mono);font-variant-numeric:tabular-nums}
+.skv-timeline button:hover,.skv-timeline button[aria-pressed=true]{background:var(--ui-surface-2)}
+.skv-timeline button[aria-pressed=true] time{font-weight:700;text-decoration:underline}
+.skv-timeline button:focus-visible,.skv-now input:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
+@media(max-width:820px){
+  .skv-timeline{padding-inline:10px;margin-bottom:0}
+  .skv-timeline button{grid-template-columns:minmax(0,1fr);gap:2px}
+  .skv-week{grid-row:5}
+}
+@media(max-width:820px){.skv-pair{grid-template-columns:minmax(0,1fr)}.skv-week .tv-chart-controls:before{min-height:38px}.skv-pair .tv-chart-controls{min-height:0}}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .skv a{color:var(--ui-ink);text-decoration:underline;text-underline-offset:3px}
 .skv-crumb{font-size:.76rem;color:var(--ui-ink-2)}
@@ -309,6 +347,30 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-empty{padding:16px;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-ink-2);text-align:center}
 @media (max-width:540px){.skv-title h1{font-size:1.6rem}}
 
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+.skv-pair .kp{grid-column:1/-1}
+.kp .skv-card{align-content:start}
+.kp-list{list-style:none;margin:0;padding:0}
+.kp-list li{display:grid;grid-template-columns:104px 60px minmax(0,1fr);gap:8px;padding:9px 0;border-top:1px solid var(--ui-border);font-size:.95rem;line-height:1.6}
+.kp-list li:first-child{border-top:0}
+.kp-list b{font-weight:600}
+.kp-list span{font-weight:600;color:var(--ui-text)}
+.kp-list .no{color:#f5b942}
+.kp-list .na{color:var(--ui-muted)}
+.kp-list em{font-style:normal;color:var(--ui-ink-2);overflow-wrap:anywhere}
+.kp-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 14px;align-items:end}
+.kp-fields label{display:block;margin-bottom:4px;color:var(--ui-ink-2);font-size:.875rem}
+.kp-fields input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-panel-2);color:var(--ui-text);font:inherit;font-variant-numeric:tabular-nums}
+.kp-fields input:focus-visible,.kp summary:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
+.kp-out{margin:0;font-size:1.25rem;line-height:1.5;font-weight:700;font-variant-numeric:tabular-nums}
+.kp-note{margin:0;color:var(--ui-ink-2);font-size:.875rem;line-height:1.65}
+.kp-note:empty{display:none}
+.kp details{font-size:.875rem;line-height:1.65;color:var(--ui-ink-2)}
+.kp summary{cursor:pointer;padding:11px 0;width:fit-content}
+.kp details p{margin:0 0 8px;max-width:76ch}
+@media(max-width:820px){.kp{grid-template-columns:minmax(0,1fr)}.kp-list li{grid-template-columns:100px 52px minmax(0,1fr)}}
+@media(max-width:540px){.kp .skv-card{padding:14px}.kp-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 .tv-chart-shell{min-width:0;position:relative;margin:14px 0 12px;padding:10px 10px 6px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-2)}
 .tv-chart-controls{display:grid;gap:8px;margin-bottom:8px}
 .tv-chart-ranges{display:flex;flex-wrap:wrap;gap:8px}
@@ -339,6 +401,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .tv-macd-error{flex-basis:100%;margin:0;color:var(--ink,var(--ui-text))}
 .tv-chart-ranges button:not(:disabled):hover{border-color:var(--ui-muted)}
 .tv-chart-caption{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-top:6px;font-size:.8rem;color:var(--ui-ink-2)}
+.tv-chart-caption [data-chart=volume]{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tv-chart-caption output{display:block;color:var(--ui-text);font-variant-numeric:tabular-nums;text-wrap:balance}
 .tv-chart-caption output:empty,.tv-chart-history-status:empty{display:none}
 @media(max-width:820px){.tv-chart{height:400px}.tv-chart-macd-legend{font-size:.66rem;max-width:calc(100% - 64px)}}
@@ -349,7 +412,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 <body>
   <a class="skip-link" href="#main-content">跳到籌碼內容</a>
   <div class="app-shell">
-  <header class="ui-topbar" data-ui="daea562990"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-24（週四）｜更新 12/25 08:40</span></div></div><div class="ui-settle" hidden data-src="settlement.json" aria-label="期貨選擇權結算日"></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+  <header class="ui-topbar" data-ui="4a8ff6ab80"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-24（週四）｜更新 12/26 21:34</span></div></div><div class="ui-settle" hidden data-src="settlement.json" aria-label="期貨選擇權結算日"></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
 (function(){
   const tools = document.querySelector('.ui-tools');
   if (!tools) return;
@@ -628,7 +691,17 @@ if(e.date===today){when='今天'+(TW[e.kind]?' 13:30':'');el.className+=' soon'}
 else if(e.prev_business_day===today){when=(plus1(today)===e.date?'明天 ':'下個交易日 ')+md(e.date);el.className+=' soon'}
 if(e.kind==='us_opex')el.title='美東日期；台灣時間是隔天清晨';
 if(e.kind==='msci'&&e.effective)el.title=e.effective+' 生效，台股在前一個交易日尾盤調整';
-el.textContent=e.label+' '+when;b.appendChild(el)});b.hidden=false}).catch(function(){})})();
+el.textContent=e.label+' '+when;b.appendChild(el)});
+b.hidden=false;
+function updateOverflow(){
+  // Measure without the hint so the hint itself cannot keep the strip overflowing.
+  b.removeAttribute('tabindex');
+  if(b.scrollWidth>b.clientWidth)b.tabIndex=0;
+}
+updateOverflow();
+if(window.ResizeObserver)new ResizeObserver(updateOverflow).observe(b);
+else window.addEventListener('resize',updateOverflow);
+}).catch(function(){})})();
 </script>
   <div class="workspace">
     <aside class="section-nav" aria-label="籌碼分析視角">
@@ -2945,7 +3018,109 @@ function computeMacd(closes, fast = 12, slow = 26, signal = 9) {
   const sig = macdEma(dif, signal);
   return dif.map((d, i) => sig[i] === null ? null : {dif: d, macd: sig[i], osc: d - sig[i]});
 }
+
+const MA_COLORS = {5:'#a5cabc',10:'#5f9fe0',20:'#ce9ddf',60:'#9f94ef'};
+const VOLUME_BLUE = '#4a87c6';
+function stockUp(open, close, previous) {
+  return open === close ? close >= (previous ?? open) : close > open;
+}
+function weekDistance(week) {
+  const n = week?.distance;
+  return Number.isFinite(n) ? (n > 0 ? '+' : '') + n.toFixed(2) + '%' : '—';
+}
+// 小格、個股大圖和時間表共用。輪次與同日順序沿用產生器，不重算訊號。
+function kellMarks(k) {
+  const names={
+    '反轉延伸':['跌太深','收盤比 10 日 EMA 低至少 10%。'],
+    '楔形突破':['站回均線','跌太深後 30 個交易日內，收盤首次同時站上 10 日和 20 日 EMA。'],
+    'EMA 回抽站回':['拉回再站穩','站回後 30 個交易日內，股價首次回到較高均線的上方 1% 以內或更低，收盤仍守住 20 日 EMA。'],
+    '底部突破':['整理後突破','前 10 個交易日都收在 20 日 EMA 上方，高低價差在 8% 內，當天收盤突破這段期間的最高價。'],
+    '衰竭延伸':['漲太遠','收盤比 10 日 EMA 高至少 10%。'],
+    '楔形回落':['跌破均線','漲太遠後 30 個交易日內，收盤首次同時跌破 10 日和 20 日 EMA。']
+  };
+  const recent=[], extra=[];
+  for (const [day,label] of k?.stages||[]) {
+    const base=label.startsWith('底部突破 ');
+    const key=base?'底部突破':label;
+    if (!Object.hasOwn(names,key)) continue;
+    const [plain,note]=names[key];
+    const count=base?' 第 '+label.slice(5)+' 次':'';
+    const text=plain+count+'（'+key+'）';
+    const above=key==='衰竭延伸'||key==='楔形回落';
+    (day>=k.cycle?recent:extra).push({day,text,plain,note,above});
+  }
+  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,above:true});
+  extra.sort((a,b)=>a.day.localeCompare(b.day));
+  return {recent,extra};
+}
+// 圖表以左端第一個像素畫出區間首棒，座標可能落在 -0.5 到 0 之間。
+function chartMarkX(x,width) {
+  if(x==null || x<-.5 || x>width+.5) return null;
+  return Math.min(width,Math.max(0,x));
+}
+// 相鄰的標記優先錯開高度。每排先從右邊預留寬度，再由左往右排，保留原始 K 棒座標。
+const LABEL_STEP=19;
+function layoutChartLabels(labels,width) {
+  const counts={top:0,bottom:0};
+  for(const above of [true,false]){
+    const items=labels.filter(p=>p.above===above).sort((a,b)=>a.x-b.x);
+    // 先估排數再分散同一日期附近的文字，避免大批標記擠到同一側。
+    for(const p of items) p.w=p.text.length*12+10;
+    const total=items.reduce((n,p)=>n+p.w,0);
+    const lanes=Math.ceil(total/Math.max(width-32,1));
+    const rows=[];
+    for(const p of items){
+      const available=rows.filter(r=>r.used+p.w<=width).sort((a,b)=>a.used-b.used);
+      let row=available[0];
+      const crowded=row && p.x-row.last.x<(p.w+row.last.w)/2;
+      if(!row || rows.length<lanes || (crowded && rows.length<2)){
+        row={items:[],used:0};
+        rows.push(row);
+      }
+      row.items.push(p);
+      row.used+=p.w;
+      row.last=p;
+    }
+    counts[above?'top':'bottom']=rows.length;
+    rows.forEach(({items},lane)=>{
+      let right=width;
+      for(let i=items.length-1;i>=0;i--){
+        const p=items[i];
+        p.tx=Math.min(p.x,right-p.w/2);
+        right=p.tx-p.w/2;
+      }
+      let left=0;
+      for(const p of items){
+        p.lane=lane;
+        p.tx=Math.max(p.tx,left+p.w/2);
+        left=p.tx+p.w/2;
+      }
+    });
+  }
+  return counts;
+}
+function chartLabels(svg,labels,bottom) {
+  const node = (name, attrs) => {
+    const el=document.createElementNS(svg.namespaceURI,name);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    svg.append(el);
+    return el;
+  };
+  // 引線先畫，文字用底色描邊，避免遠排引線穿過近排文字。
+  for(const p of labels){
+    p.ty=p.above?14+p.lane*LABEL_STEP:bottom-p.lane*LABEL_STEP;
+    if(p.line) node('path',{d:`M${p.tx} ${p.ty+(p.above?4:-12)}L${p.x} ${p.y}`,
+      stroke:p.focus?'#63cde4':'currentColor',opacity:p.focus?1:.62,'stroke-dasharray':'2 3'});
+  }
+  for(const p of labels){
+    const text=node('text',{x:p.tx,y:p.ty,'text-anchor':'middle',fill:p.focus?'#63cde4':'currentColor',
+      'font-size':12,'font-weight':p.focus?700:500,'paint-order':'stroke',stroke:'var(--ui-surface-2)',
+      'stroke-width':3,'stroke-linejoin':'round'});
+    text.textContent=p.text;
+  }
+}
 let _stockChart = null;
+let _weekChart = null;
 let _stockChartResizeObserver = null;
 
 function ensureLightweightCharts() {
@@ -2970,6 +3145,11 @@ function ensureLightweightCharts() {
 }
 
 function destroyStockChart() {
+  if (_weekChart) {
+    _weekChart.observer?.disconnect();
+    _weekChart.chart.remove();
+    _weekChart = null;
+  }
   if (_stockChartResizeObserver) {
     _stockChartResizeObserver.disconnect();
     _stockChartResizeObserver = null;
@@ -3056,6 +3236,7 @@ function stockKChartHTML(name, {ids = true} = {}) {
     <p${id('stockChartHistoryStatus')} data-chart="history" class="tv-chart-history-status" role="status">正在讀取較長日 K…</p>
     <div class="tv-chart-caption">
       <span${id('stockChartPeriodStatus')} data-chart="period" role="status"></span>
+      <span${id('stockChartVolume')} data-chart="volume"></span>
       <a class="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">圖表技術由 TradingView 提供</a>
       <output${id('stockChartEvent')} data-chart="event"></output>
     </div>
@@ -3073,13 +3254,14 @@ const MACD_PARAMS_EVENT = 'tw-macd-params';
 
 // keep(chart, observer)：一頁好幾張圖時由呼叫端收；沒給就是單張圖頁面，記在 _stockChart（destroyStockChart 收）
 // market：'emerging'＝興櫃，畫成交均價線＋高低區間（沒有開盤、收盤價，spec 2026-12-18-emerging-stocks.md §4）
-async function renderStockKChart(root, {s = {}, payload, keep, market = '', failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
+async function renderStockKChart(root, {s = {}, payload, keep, paired = false, weekly = false, initialMonths = 9, market = '', failText = 'K 線載入失敗，請重新開啟個股詳情。'}) {
   const emerging = market === 'emerging';
   const pick = (id, key) => root.querySelector('#' + id) || root.querySelector('[data-chart="' + key + '"]');
   const container = pick('stockTvChart', 'plot');
   const status = pick('stockTvChartStatus', 'status');
   const historyStatus = pick('stockChartHistoryStatus', 'history');
   const periodStatus = pick('stockChartPeriodStatus', 'period');
+  const volumeNote = pick('stockChartVolume', 'volume');
   const eventText = pick('stockChartEvent', 'event');
   const ranges = pick('stockChartRanges', 'ranges');
   const macdLegend = pick('stockMacdLegend', 'legend');
@@ -3108,7 +3290,8 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
         horzLines: {color: color('--ui-border')},
       },
       rightPriceScale: {borderColor: color('--ui-line')},
-      timeScale: {borderColor: color('--ui-line'), timeVisible: false},
+      timeScale: {borderColor: color('--ui-line'), timeVisible: false,
+        lockVisibleTimeRangeOnResize: paired && !weekly},
       crosshair: {mode: LightweightCharts.CrosshairMode.Normal},
     });
     const candles = emerging
@@ -3131,13 +3314,18 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
     });
 
     const volumes = chart.addSeries(LightweightCharts.HistogramSeries, {
-      priceFormat: {type: 'volume'}, priceScaleId: '',
+      // 疊在價格窗的量柱不能借用右側價格刻度。最新一根的量改列在圖下。
+      priceFormat: {type: 'volume'}, priceScaleId: '', lastValueVisible: false, priceLineVisible: false,
     });
     volumes.priceScale().applyOptions({scaleMargins: {top: 0.78, bottom: 0}});
-    const volumeColor = color('--ui-ink-2');
+    const volumeColor = VOLUME_BLUE;
     const upColor = color('--ui-up');
     // MACD 子圖（pane 1）：只畫線跟數字，不標交叉（spec 2026-12-16-macd.md）
     const lineOpts = {lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false};
+    const emaLines = paired ? [10,20].map(n=>chart.addSeries(LightweightCharts.LineSeries, {
+      ...lineOpts, color: MA_COLORS[n], lineWidth: 2
+    })) : [];
+    let kell = null, marks = null, planLines = null, padded = false;
     const oscSeries = chart.addSeries(LightweightCharts.HistogramSeries, {
       priceLineVisible: false, lastValueVisible: false, priceFormat: {type: 'price', precision: 2, minMove: 0.01},
     }, 1);
@@ -3173,10 +3361,137 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
     }
     const markers = LightweightCharts.createSeriesMarkers(candles, []);
     const events = new Map();
+    let focusedRow = null, selectionNote = null, revealCount = 0;
+    const visibleDays=()=>data.day.slice(-Math.max(STOCK_CHART_SESSIONS[selected],revealCount));
+    function selectRow(row) {
+      focusedRow?.setAttribute('aria-pressed','false');
+      focusedRow=row;
+      revealCount=0;
+      row?.setAttribute('aria-pressed','true');
+      if (selectionNote) selectionNote.textContent=row
+        ? '標亮 '+row.dataset.kellDay+' · '+row.dataset.kellName : '';
+    }
+    let redrawMarks = null;
+    if (paired && !weekly) {
+      const overlay = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      overlay.style.cssText='position:absolute;inset:0;z-index:1;pointer-events:none;width:100%;height:100%;color:var(--ui-text)';
+      overlay.setAttribute('aria-hidden','true');
+      container.after(overlay);
+      let frame, lastLayout;
+      const baseHeight=container.clientHeight;
+      const scale=chart.timeScale();
+      // 密集時增加價格窗高度，讓標籤留在 K 棒上下的空白區，不擠入成交量。
+      function reserveLabelSpace(rows) {
+        const extra=Math.max(0,rows.top+rows.bottom-5)*26;
+        const height=baseHeight+extra;
+        if(container.clientHeight!==height){
+          container.style.height=height+'px';
+          chart.resize(container.clientWidth,height,true);
+          macdPane?.setHeight(narrow?90:110);
+          // 圖表在下一幀才套用新高度，不能用舊窗高來算新排數的留白。
+          redrawMarks();
+          return false;
+        }
+        const pane=chart.panes()[0].getHeight();
+        const layout=[rows.top,rows.bottom,pane].join(',');
+        if(layout===lastLayout) return true;
+        lastLayout=layout;
+        placeMacdLegend();
+        const top=Math.max(.12,(rows.top*LABEL_STEP+10)/pane);
+        const bottom=Math.max(.32,.22+(rows.bottom*LABEL_STEP+10)/pane);
+        if(top+bottom<1) candles.priceScale().applyOptions({scaleMargins:{top,bottom}});
+        redrawMarks();
+        return false;
+      }
+      // Kell 關鍵價（黃）與停損（紅）：從內縮 K 棒那天畫到右邊，文字寫在線旁
+      function drawPlanLines(svg,width){
+        if(!planLines) return;
+        const from=chartMarkX(scale.timeToCoordinate(planLines.from),width) ?? 0;
+        for(const [name,price,tone,dy] of [['關鍵價',planLines.key,'#f5b942',-7],['停損',planLines.stop,'#ff8f8f',18]]){
+          const y=candles.priceToCoordinate(price);
+          if(y==null) continue;
+          const line=document.createElementNS(svg.namespaceURI,'path');
+          for(const [k,v] of Object.entries({d:`M${from} ${y}H${width}`,stroke:tone,'stroke-width':1,'stroke-dasharray':'6 4','data-plan':name})) line.setAttribute(k,v);
+          const text=document.createElementNS(svg.namespaceURI,'text');
+          for(const [k,v] of Object.entries({x:width-4,y:y+dy,'text-anchor':'end',fill:tone,'font-size':14,'font-weight':700,
+            'paint-order':'stroke',stroke:'var(--ui-surface-2)','stroke-width':4,'stroke-linejoin':'round'})) text.setAttribute(k,v);
+          text.textContent=`${name} ${price}`;
+          svg.append(line,text);
+        }
+      }
+      const panel=root.closest('.skv-pair');
+      selectionNote=document.createElement('p');
+      selectionNote.className='skv-selection';
+      selectionNote.setAttribute('role','status');
+      container.parentElement.before(selectionNote);
+      const toggle=panel.querySelector('[data-kell-all]');
+      const extraList=panel.querySelector('[data-kell-extra]');
+      toggle.addEventListener('change',()=>{
+        extraList.hidden=!toggle.checked;
+        if (!toggle.checked && focusedRow && extraList.contains(focusedRow)) selectRow(null);
+        if (period!=='day') {period='day';showRange();}
+        else redrawMarks();
+      });
+      panel.querySelector('.skv-timeline').addEventListener('click',e=>{
+        const row=e.target.closest('[data-kell-day]');
+        if (!row) return;
+        const i=data.day.findIndex(b=>b.time===row.dataset.kellDay);
+        if (i<0) return;
+        selectRow(row);
+        period='day';
+        const span=data.day.length-i;
+        revealCount=span;
+        if (span>STOCK_CHART_SESSIONS[selected])
+          selected=[6,9,12].find(m=>STOCK_CHART_SESSIONS[m]>=span)||12;
+        showRange();
+        container.scrollIntoView({block:'center',behavior:'instant'});
+      });
+      redrawMarks=()=>{
+        cancelAnimationFrame(frame);
+        frame=requestAnimationFrame(()=>{
+          overlay.replaceChildren();
+          if (!container.isConnected || !kell) return;
+          if (period!=='day') {reserveLabelSpace({top:0,bottom:0});return;}
+          const width=scale.width();
+          if(!width) return;
+          const {recent,extra}=marks;
+          const labels=[];
+          const bars=new Map(visibleDays().map(b=>[b.time,b]));
+          for(const mark of toggle.checked ? recent.concat(extra) : recent) {
+            const bar=bars.get(mark.day);
+            if (!bar) continue;
+            const x=chartMarkX(scale.timeToCoordinate(bar.time),width);
+            if(x==null) continue;
+            const above=mark.above && !events.has(bar.time);
+            const focus=mark.day===focusedRow?.dataset.kellDay && mark.plain===focusedRow.dataset.kellName;
+            labels.push({text:mark.plain,x,bar,above,line:true,focus});
+          }
+          if(!reserveLabelSpace(layoutChartLabels(labels,width))) return;
+          for(const label of labels){
+            const {bar,x,focus}=label;
+            const high=candles.priceToCoordinate(bar.high),low=candles.priceToCoordinate(bar.low);
+            if(high==null || low==null) continue;
+            label.y=label.above?high:low;
+            if(focus) {
+              const rect=document.createElementNS(overlay.namespaceURI,'rect');
+              const w=Math.max(9,scale.options().barSpacing+4);
+              for (const [key,v] of Object.entries({x:x-w/2,y:high-5,width:w,height:low-high+10,
+                rx:3,stroke:'#63cde4','stroke-width':2,fill:'#63cde4','fill-opacity':.18,'data-day':bar.time}))
+                rect.setAttribute(key,v);
+              overlay.append(rect);
+            }
+          }
+          drawPlanLines(overlay,width);
+          chartLabels(overlay,labels.filter(p=>p.y!=null),chart.panes()[0].getHeight()*.78-5);
+        });
+      };
+      scale.subscribeVisibleLogicalRangeChange(redrawMarks);
+      candles.priceScale().applyOptions({scaleMargins:{top:.12,bottom:.32}});
+    }
     const data = {day:mergeStockChartPoints(s, []), wk:[], mo:[]};
     // 週／月 K 只顯示 1 年，前幾年的還原收盤只給 MACD 暖機（12-18 Debugger 🔴、Cody 選多帶資料）
     const warm = {day:[], wk:[], mo:[]};
-    let period = 'day';
+    let period = weekly ? 'wk' : 'day';
     let selected = 3;
     let userSelected = false;
     let adjMissing = false;
@@ -3211,26 +3526,31 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
 
     function showRange() {
       const daily = period === 'day';
-      const visible = daily ? data.day.slice(-STOCK_CHART_SESSIONS[selected]) : data[period];
+      const visible = daily ? visibleDays() : data[period];
       ranges.hidden = !daily;
       periods.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chartPeriod === period)));
       buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.chartMonths) === selected)));
       const missing = adjMissing ? '還原資料缺，週／月 K 為原始價' : '';
-      const tail = `1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
+      const tail = paired && period==='wk' && kell?.partial===false ? '1 年' : `1 年 · 最後一根：本${period === 'wk' ? '週' : '月'}進行中`;
       periodStatus.textContent = emerging
         ? `成交均價（興櫃沒有開盤、收盤價）· 原始價${daily ? '' : ' · ' + tail}`
         : daily ? ['日 K 原始價', missing].filter(Boolean).join(' · ') : `${missing || '還原價'} · ${tail}`;
       eventText.textContent = '';
       markers.setMarkers([]);
-      candles.setData(visible.map(({time, open, high, low, close}) => ({
-        time, open, high, low, close, ...(!emerging && close === open ? {color: upColor, wickColor: upColor} : {})
+      const history = data[period];
+      const offset = history.length-visible.length;
+      candles.setData(visible.map(({time, open, high, low, close}, i) => {
+        const tone = stockUp(open,close,history[offset+i-1]?.close) ? upColor : color('--ui-down');
+        return {time, open, high, low, close, ...(!emerging && close===open ? {color:tone,wickColor:tone} : {})};
+      }));
+      const pairs = daily ? kell?.ema : period==='wk' ? kell?.week?.ema : null;
+      emaLines.forEach((line,j)=>line.setData(visible.map(({time},i)=>{
+        const value = pairs?.[offset+i]?.[j];
+        return Number.isFinite(value) ? {time,value} : {time};
       })));
       if (avgLine) avgLine.setData(visible.map(({time, close}) => ({time, value: close})));
-      volumes.setData(visible.map(point => ({
-        time: point.time,
-        value: Number.isFinite(Number(point.volume)) ? Number(point.volume) : 0,
-        color: volumeColor,
-      })));
+      volumes.setData(visible.map(({time,volume}) => Number.isFinite(volume)
+        ? {time, value:volume, color:volumeColor} : {time}));
       // MACD 用暖機收盤＋這個週期的全部資料算、再切顯示區間；算不出來的暖機段留空不畫
       // 柱子顏色要看前一根，所以用全部資料算好顏色再切（區間第一根也看得到前一根）
       const full = data[period];
@@ -3249,16 +3569,26 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       if (macdLegend) macdLegend.textContent = macdText(lastMacd);
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(placeMacdLegend);
       const last = visible[visible.length - 1];
+      if (volumeNote) volumeNote.textContent = '最新量 ' + (Number.isFinite(last?.volume)
+        ? last.volume.toLocaleString('zh-TW') + (emerging ? ' 股' : ' 張') : '—');
       priceGuide.applyOptions({price: last?.close ?? 0, lineVisible: !!last, axisLabelVisible: !!last});
+      // 右邊留白給關鍵價、停損的文字，不壓到最後幾根 K 棒
+      if (planLines || padded) {
+        padded = !!planLines && daily;
+        chart.timeScale().applyOptions({rightOffset: padded
+          ? Math.ceil(visible.length * 100 / Math.max(container.clientWidth - 170, 100)) : 0});
+      }
       if (visible.length) chart.timeScale().fitContent();
       status.hidden = visible.length > 0;
       if (daily) {
         markedBars = visible.filter(p => events.has(p.time));
-        markers.setMarkers(markedBars.map(p => ({
+        const points = markedBars.map(p => ({
           id:p.time, time:p.time, position:'aboveBar', shape:'circle', size:0,
           color:color('--ui-text'), text:events.get(p.time)[1],
-        })));
+        }));
+        markers.setMarkers(points);
       }
+      redrawMarks?.();
     }
 
     buttons.forEach(button => {
@@ -3266,6 +3596,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       button.addEventListener('click', () => {
         if (button.disabled) return;
         userSelected = true;
+        selectRow(null);
         selected = Number(button.dataset.chartMonths);
         showRange();
       });
@@ -3274,6 +3605,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       button.disabled = button.dataset.chartPeriod !== 'day';
       button.addEventListener('click', () => {
         if (button.disabled) return;
+        selectRow(null);
         period = button.dataset.chartPeriod;
         showRange();
       });
@@ -3324,6 +3656,7 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       observer = new ResizeObserver(entries => {
         const width = Math.floor(entries[0].contentRect.width);
         if (width > 0) chart.applyOptions({width});
+        redrawMarks?.();
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(placeMacdLegend);
       });
       observer.observe(container);
@@ -3342,6 +3675,16 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       warm.wk = warmCloses(stock.wk_warm);
       warm.mo = warmCloses(stock.mo_warm);
       adjMissing = !!stock.adj_missing;
+      if (paired && stock.kell?.date===history.at(-1)?.time) {
+        kell=stock.kell;
+        if (!weekly) marks=kellMarks(kell);
+      }
+      const pivot = marks && kell.plan?.pivot;
+      if (pivot && ['wait','broken'].includes(pivot.state)) {
+        // 除權息前後價位不同：線從最後一次事件日開始畫
+        const later = (stock.events || []).map(row => row[0]).filter(day => day > pivot.day && day <= kell.date);
+        planLines = {key:pivot.key, stop:pivot.stop, from:[pivot.day, ...later].sort().at(-1)};
+      }
       macdReady = true;
       for (const row of stock.events || []) {
         if (Array.isArray(row) && row.length === 6) events.set(row[0], row);
@@ -3349,13 +3692,14 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
       periods.forEach(b => { b.disabled = !data[b.dataset.chartPeriod].length; });
       buttons.forEach(b => { b.disabled = false; });
       historyStatus.textContent = '';
-      if (!userSelected) selected = 9;
+      if (!userSelected) selected = initialMonths;
     } else {
       historyStatus.textContent = stock == null && location.protocol === 'file:'
         ? SC_FILE_HISTORY_ERROR : '長期資料尚未產生';
     }
     showRange();
-    if (!data.day.length) status.textContent = '走勢資料不足';
+    if (weekly && !data.wk.length) status.textContent='週 K 資料不足 —';
+    else if (!data.day.length) status.textContent = '走勢資料不足';
   } catch (error) {
     if (!container.isConnected) return;
     status.hidden = false;
@@ -3365,6 +3709,154 @@ async function renderStockKChart(root, {s = {}, payload, keep, market = '', fail
   }
 }
 const SKV_NAMES = {"price_up_inst_sell": "10 日股價 vs 法人淨額", "price_up_holder_down": "10 日股價 vs 大戶占比", "margin_chase": "融資佔比百分位", "holder_accumulate": "4 週大戶占比變化"};
+
+const KP_CAPITAL_KEY = "tw-recommend-capital-v1", KP_CAPITAL = 1000000, KP_KEY = 'tw-kell-plan-v1';
+const KP_CHASE = 0.05, KP_TOO_WIDE = 0.08;   // 同 processors/kell_plan.py
+const KP_STOP_CAP = 3;       // 全部持股跌到停損的虧損上限，占總資金 %
+const KP_FIELDS = [
+  ['capital', '總資金'], ['risk', '看錯最多虧（%）'], ['price', '預計成交價'], ['cash', '可用現金'],
+  ['holdings', '現有持股市值'], ['stops', '現有持股都跌到停損的虧損'], ['same', '其中這檔的市值'],
+];
+const KP_NAMES = Object.fromEntries(KP_FIELDS);
+
+// 沒填 → null；填錯 → NaN。不把空白當 0
+function kpNumber(text) {
+  const s = String(text ?? '').replace(/[,\s]/g, '');
+  return s === '' ? null : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN;
+}
+
+// v：各欄數字。回傳 {shares, text, note}；shares 為 null 表示不試算
+function kellShares(plan, v) {
+  const none = text => ({shares: null, text, note: ''});
+  const money = n => Math.round(n).toLocaleString('zh-TW');
+  if (!plan) return none('試算 —：Kell 資料不足');
+  if (plan.block.length) return none('不試算：' + plan.block.join('、'));
+  if (!plan.total_cap) return none('試算 —：缺加權資料，總持股上限無法判定');
+  if (!plan.cap) return none('試算 —：波幅資料不足，單檔上限無法判定');
+  const names = keys => keys.map(k => KP_NAMES[k]).join('、');
+  const blank = KP_FIELDS.map(f => f[0]).filter(k => v[k] === null);
+  if (blank.length) return none(`試算 —：請先填${names(blank)}` + (blank.some(k => !['capital', 'risk', 'price'].includes(k)) ? '，沒有就填 0' : ''));
+  const wrong = KP_FIELDS.map(f => f[0]).filter(k => !Number.isFinite(v[k]) || v[k] < 0
+    || (['capital', 'risk', 'price'].includes(k) && v[k] === 0));
+  if (wrong.length) return none(`試算 —：請檢查${names(wrong)}`);
+  if (v.same > v.holdings) return none('試算 —：這檔的市值不能大於現有持股市值');
+  const stop = plan.pivot.stop, gap = v.price - stop;
+  if (gap <= 1e-9) return none(`試算 —：預計成交價要高於停損 ${stop}`);
+  // 使用者改價後要用新價重新檢查，不能沿用條件列的結果
+  const key = plan.pivot.key, wide = gap / v.price, chase = v.price / key - 1, pct = n => (n * 100).toFixed(1) + '%';
+  const again = [];
+  if (wide > KP_TOO_WIDE + 1e-9) again.push(`停損距離 ${pct(wide)}，超過 ${KP_TOO_WIDE * 100}%，太寬，先等`);
+  if (chase >= KP_CHASE - 1e-9) again.push(`預計成交價比關鍵價 ${key} 高 ${pct(chase)}，不追`);
+  if (again.length) return none('不試算：' + again.join('、'));
+  const spare = v.capital * KP_STOP_CAP / 100 - v.stops;
+  if (spare < 0) return none(`不試算：現有持股都跌到停損的虧損，已超過總資金 ${KP_STOP_CAP}%`);
+  const red = plan.total_cap < 100;
+  const limits = [
+    ['看錯最多虧的額度', v.capital * v.risk / 100 / gap],
+    [`全部停損合計上限 ${KP_STOP_CAP}%`, spare / gap],
+    [`單一股票上限 ${plan.cap}%`, (v.capital * plan.cap / 100 - v.same) / v.price],
+    [red ? `大盤紅燈，總持股上限 ${plan.total_cap}%` : '總持股上限 100%', (v.capital * plan.total_cap / 100 - v.holdings) / v.price],
+    ['可用現金', v.cash / v.price],
+  ].sort((a, b) => a[1] - b[1]);
+  const shares = Math.max(0, Math.floor(limits[0][1] + 1e-9));
+  const from = `限制來自：${limits[0][0]}。`;
+  return shares
+    ? {shares, text: `風險試算：${shares.toLocaleString('zh-TW')} 股，約 ${money(shares * v.price)} 元`,
+       note: `跌到停損約虧 ${money(shares * gap)} 元，跳空或跌停可能虧更多。${from}`}
+    : {shares, text: '試算 0 股：先不要增加持股', note: from};
+}
+
+function _kpRow([name, status, text], attr = '') {
+  const tone = status === '符合' ? 'ok' : status === '不符合' ? 'no' : 'na';
+  return `<li${attr}><b>${scEsc(name)}</b><span class="${tone}">${scEsc(status)}</span><em>${scEsc(text)}</em></li>`;
+}
+
+function _kpWeek30(plan) {
+  const say = (name, m) => m ? `${name}在 30 週均線${m[0] ? '上' : '下'}、均線${m[1] ? '往上' : '沒有往上'}` : `${name} —`;
+  return `補充（不影響核對）：${say('加權', plan?.market_ma30)}；${say('個股', plan?.ma30)}。`;
+}
+
+const _KP_SOURCES = `<details><summary>規則與來源</summary>
+  <p><b>Kell 的做法</b>　內縮 K 棒的高點當關鍵價、連續多根通常用最近一根（W3 01:43–01:45）。停損碰到就走，不等收盤（W4 00:13）；突破後移到突破當天低點（W4 00:14）。停損距離多半 1–3%，最多約 5%（W4 00:10）。部位大小是他的個人示例（W5 00:12–00:15）。他不看族群排名（W2 01:32）。</p>
+  <p><b>本專案定義</b>　關鍵價 5 個交易日有效；內縮棒與前一根的較低低點再往下一檔當停損，收盤後才上移；停損距離＝（預計成交價−停損）÷預計成交價，超過 8% 不試算；預計成交價未突破先填關鍵價、已突破先填最新收盤價；高於關鍵價 5% 不追；階段 30 個交易日內；日線離 10 日 EMA 10%、週線離 10 週 EMA 7% 算漲太遠；大盤紅燈公式；近 20 日勝過加權且族群內前 1/3；平均波幅 5% 以上單檔上限 7.5%，其餘 15%；全部停損合計 3%。</p>
+  <p>只認內縮 K 棒，會漏掉旗形、平台和缺口高點。</p></details>`;
+
+function _skvPlan(p) {
+  const plan = p.kell?.date === p.asof?.price ? p.kell?.plan : null;
+  const items = plan?.items || ['大盤', '領導股', '階段', '延伸', '型態與關鍵價', '停損距離'].map(n => [n, '—', '資料不足']);
+  const size = plan?.cap
+    ? `單檔最多 ${plan.cap}%（20 日平均波幅 ${(plan.range20 * 100).toFixed(1)}%）；總持股最多 ${plan.total_cap ? plan.total_cap + '%' : '—'}` : '資料不足';
+  const ready = plan && !plan.block.length && plan.total_cap && plan.cap;
+  const field = ([key, label]) => `<div><label for="kp-${key}">${label}</label><input id="kp-${key}" data-kp="${key}" type="text" inputmode="${['risk', 'price'].includes(key) ? 'decimal' : 'numeric'}" autocomplete="off"${['cash', 'holdings', 'stops', 'same'].includes(key) ? ' placeholder="沒有請填 0"' : ''}></div>`;
+  return `<div class="kp">
+    <section class="skv-card" aria-labelledby="kp-check-h">
+      <div class="skv-h2"><h2 id="kp-check-h">條件核對</h2><span class="skv-observe">還沒回測</span></div>
+      <ul class="kp-list">${items.map(i => _kpRow(i)).join('')}${_kpRow(['部位', '—', size], ' data-kp-size')}</ul>
+      <p class="kp-note">${_kpWeek30(plan)}</p>${_KP_SOURCES}
+    </section>
+    <section class="skv-card" aria-labelledby="kp-size-h">
+      <div class="skv-h2"><h2 id="kp-size-h">風險試算</h2><span class="skv-observe">還沒回測</span></div>
+      ${ready ? `<div class="kp-fields">${KP_FIELDS.map(field).join('')}</div>` : ''}
+      <p class="kp-out" data-kp-out aria-live="polite">${ready ? '' : scEsc(kellShares(plan, {}).text)}</p>
+      <p class="kp-note" data-kp-note></p>
+      ${ready ? '<p class="kp-note">填的數字只存在這台瀏覽器，不會上傳。持股有變動請記得更新。</p>' : ''}
+    </section></div>`;
+}
+
+function _skvBindPlan(root, p) {
+  const plan = p.kell?.plan, out = root?.querySelector?.('[data-kp-out]');
+  const inputs = out ? [...root.querySelectorAll('input[data-kp]')] : [];
+  if (!inputs.length) return;
+  const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value); } catch (_) {} };
+  let saved = {};
+  try { saved = JSON.parse(read(KP_KEY)) || {}; } catch (_) {}
+  const text = v => v.toLocaleString('zh-TW', {maximumFractionDigits: 2});
+  // 這檔的市值與成交價每檔不同，不跨檔保存
+  const start = {capital: read(KP_CAPITAL_KEY) || text(KP_CAPITAL), risk: saved.risk ?? '0.25', price: String(plan.pivot.price),
+    cash: saved.cash ?? '', holdings: saved.holdings ?? '', stops: saved.stops ?? '', same: ''};
+  const values = () => Object.fromEntries(inputs.map(i => [i.dataset.kp, kpNumber(i.value)]));
+  const size = root.querySelector('[data-kp-size] span');
+  const draw = () => {
+    const r = kellShares(plan, values());
+    out.textContent = r.text;
+    root.querySelector('[data-kp-note]').textContent = r.note;
+    size.textContent = r.shares === null ? '—' : r.shares ? '符合' : '不符合';
+    size.className = r.shares === null ? 'na' : r.shares ? 'ok' : 'no';
+  };
+  for (const input of inputs) {
+    const key = input.dataset.kp;
+    input.value = start[key];
+    input.addEventListener('input', () => {
+      draw();
+      const v = values();
+      if (key === 'capital') { if (v.capital > 0) write(KP_CAPITAL_KEY, text(v.capital)); }
+      else if (!['price', 'same'].includes(key) && !Number.isNaN(v[key])) {
+        saved[key] = v[key] === null ? '' : input.value;
+        write(KP_KEY, JSON.stringify(saved));
+      }
+    });
+  }
+  draw();
+}
+
+// 興櫃只有均價（規格 §5）：不判斷 K 棒與階段，只列均價位置、近期低點和提醒
+function _skvEmergingPlan(p) {
+  const rows = p.avg || [], closes = rows.map(r => r[3]);
+  const last = closes.at(-1);
+  const place = n => {
+    const e = macdEma(closes, n).at(-1);
+    return Number.isFinite(e) && Number.isFinite(last) ? `在 ${n} 日 EMA ${last >= e ? '上' : '下'} ${Math.abs((last / e - 1) * 100).toFixed(1)}%` : `${n} 日 EMA —`;
+  };
+  const lows = rows.slice(-20).map(r => r[2]).filter(Number.isFinite);
+  return `<section class="skv-card" aria-labelledby="kp-check-h">
+    <div class="skv-h2"><h2 id="kp-check-h">條件核對</h2><span class="skv-observe">還沒回測</span></div>
+    <ul class="kp-list">${_kpRow(['Kell 階段', '—', '興櫃只有均價，沒有開盤、收盤價，不判斷 K 棒與階段'])}
+      ${_kpRow(['風險試算', '—', '沒有關鍵價與停損，不試算股數'])}
+      ${_kpRow(['均價位置', '—', `${place(10)}；${place(20)}`])}
+      ${_kpRow(['近期低點', '—', lows.length === 20 ? `近 20 個交易日最低 ${Math.min(...lows)}（未還原除權息）` : '資料不足'])}</ul>
+    <p class="kp-note">興櫃沒有漲跌停限制、流動性較差，成交價可能遠差於停損價。</p></section>`;
+}
 
 // chips.html#stock=代號：個股籌碼頁（2026-11-30）。資料點開才讀 stocks/<代號>.json＋stocks/_sectors.json。
 let _skvSectors = null, _skvSort = {key: 'inst_ratio', asc: false}, _skvPayload = null, _skvAllWeeks = false;
@@ -3423,7 +3915,12 @@ async function showStockView(id) {
     _skvAllWeeks = false;
     v.innerHTML = _skvShell(renderStockView(payload, sectors[payload.sector] || []));
     _skvBindWatch(v);
-    renderStockKChart(v, {payload, market: payload.market || ''});
+    _skvBindPlan(v, payload);
+    const paired = payload.market !== 'emerging' && !!payload.wk?.length;
+    renderStockKChart(paired ? v.querySelector('.skv-day') : v, {payload, paired, initialMonths:3, market: payload.market || ''});
+    if (paired) renderStockKChart(v.querySelector('.skv-week'), {
+      payload, paired, weekly:true, keep:(chart,observer)=>{ _weekChart={chart,observer}; }
+    });
     window.scrollTo(0, 0);
   } catch (e) {
     if (request !== _skvRequest || _skvHashId() !== id) return;
@@ -3707,6 +4204,7 @@ function _skvEmergingView(p) {
         <span>漲跌＝成交均價對前一日均價</span></div>
     </div></div>
     ${stockKChartHTML(p.name)}
+    ${_skvEmergingPlan(p)}
     ${_skvHolder(p)}
     <section class="skv-card"><div class="skv-h2"><h2>其他籌碼</h2></div><div class="skv-stats">${missing}</div></section>`;
 }
@@ -3714,6 +4212,33 @@ function _skvEmergingView(p) {
 function _skvSecondary(p) {
   if (!Array.isArray(p.secondary)) return '';
   return p.secondary.map(name => `<span>副族群 <a href="index.html#meta=${encodeURIComponent(name)}">${scEsc(name)} →</a></span>`).join('');
+}
+
+function _skvCharts(p) {
+  if (!p.wk?.length) return stockKChartHTML(p.name) + _skvPlan(p);
+  const k=p.kell?.date===p.asof?.price ? p.kell : null;
+  const {recent,extra}=kellMarks(k);
+  const latest=recent.at(-1);
+  const row=m=>`<button type="button" data-kell-day="${scEsc(m.day)}" data-kell-name="${scEsc(m.plain)}" aria-pressed="false">
+    <time>${scEsc(m.day)}</time><b>${scEsc(m.text)}</b>
+    ${m.note?' <small>'+scEsc(m.note)+'</small>':''}</button>`;
+  return `<div class="skv-kell"><strong>${scEsc(k?.summary||'—')}</strong>
+    <span>距 10 週 EMA ${weekDistance(k?.week)}${k?.partial?' · 本週進行中':''}</span>
+    <span>Kell 算到 ${k?scEsc(k.date.slice(5).replace('-','/'))+' 收盤':'—'}</span>
+    ${k?.liquid===false?'<span>前 20 日均成交值不到 1 億元 · 不在回測範圍</span>':''}
+    <span>階段與門檻為本專案定義 · <b style="color:${MA_COLORS[10]}">EMA 10</b> ／ <b style="color:${MA_COLORS[20]}">EMA 20</b></span></div>
+    <div class="skv-pair">
+    <div class="skv-now"><strong>目前：${latest?scEsc(latest.plain+' · '+latest.day):'—'}</strong>
+      <label><input type="checkbox" data-kell-all autocomplete="off">顯示全部標記</label></div>
+    <div class="skv-day">${stockKChartHTML(p.name)}</div>
+    <div class="skv-week">${stockKChartHTML(p.name,{ids:false})}</div>
+    ${_skvPlan(p)}
+    <section class="skv-timeline" aria-label="Kell 階段時間表">
+      <div class="skv-timeline-head"><strong>本輪時間表</strong><small>點選一列，標亮當天的日 K 棒</small></div>
+      ${recent.map(row).join('')||'—'}
+      <div data-kell-extra hidden><div class="skv-timeline-head"><strong>歷次階段與最近的 K 棒型態</strong></div>
+      ${extra.map(row).join('')||'—'}</div>
+    </section></div>`;
 }
 
 function renderStockView(p, sectorRows) {
@@ -3729,7 +4254,7 @@ function renderStockView(p, sectorRows) {
         <span style="color:${scColor(pct)};font-weight:700">${arrow} ${scSigned(pct, 2)}%</span>${_skvWatchButton(p)}</div>
       <div class="skv-meta">${sector}${_skvSecondary(p)}<span>行情 ${scEsc(asof.price || '—')}</span><span>三大法人 ${scEsc(asof.inst || '—')}</span><span>融資 ${scEsc(asof.margin || '—')}</span><span>集保 ${scEsc(asof.holder || '—')}</span></div>
     </div></div>
-    ${stockKChartHTML(p.name)}
+    ${_skvCharts(p)}
     ${_skvSignals(p)}${_skvHolder(p)}${_skvMargin(p)}${_skvPeers(p, sectorRows)}${_skvInst(p)}${_skvBranch(p)}${_skvInsider(p)}`;
 }
 

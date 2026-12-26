@@ -396,7 +396,7 @@ def test_kell_full_history_uses_base_missing_events_and_stale(env):
 def test_close_scan_snapshot(env):
     db, _, out, kw = env
     day = date(2026, 11, 27)
-    kw["events_path"].write_text("stock_id,date,pre_close,ref,base,src\n2345,2026-11-27,1600,1500,1550,除權息\n")
+    kw["events_path"].write_text("stock_id,date,pre_close,ref,base,src\n2345,2026-11-27,1600,1500,1550,除權息\n", encoding="utf-8")
     with duckdb.connect(str(db)) as con:
         con.execute("UPDATE daily_prices SET volume=15001 WHERE date=?", [day])
     assert scd.publish(**kw, scan_day=day, index=dict(date=day, change_pct=-1))

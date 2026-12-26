@@ -60,7 +60,7 @@ events.click(); events['doc-click']({target:first}); assert.equal(menu.hidden,fa
 events['doc-click']({target:{}}); assert.equal(menu.hidden,true);
 events.click(); events.focusout({relatedTarget:{}}); assert.equal(menu.hidden,true);
 """
-    subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True)
+    subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True, encoding="utf-8")
 
 
 def test_every_page_has_header_search():
@@ -101,7 +101,7 @@ global.fetch=async url=>{requests.push(url); if(mode==='reject')throw Error('off
 function key(value){listeners.keydown({key:value,preventDefault(){}});}
 async function type(value){input.value=value; await listeners.input();}
 """ + script + "\n(async()=>{" + scenario + "\n})().catch(error=>{console.error(error);process.exitCode=1;});"
-    subprocess.run([node, "-e", harness, root], check=True, capture_output=True, text=True)
+    subprocess.run([node, "-e", harness, root], check=True, capture_output=True, text=True, encoding="utf-8")
 
 
 def test_search_matches_code_and_name():

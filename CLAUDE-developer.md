@@ -269,6 +269,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-18 | 興櫃測試 patch 了 `UNIVERSE_PATH`，但函式預設參數在定義時就綁死真路徑，測試寫進真的 `data/emerging_universe.csv`（在 master 跑會蓋掉興櫃清單）；上市櫃個股 json 清舊檔會把同資料夾的興櫃 json 刪光 | `tests/conftest.py` data/ 防護（測試改到 repo 的 data/ 整輪失敗，排程執行中只提醒）＋預設路徑改成呼叫時才讀；`test_publish_keeps_emerging_json_in_same_folder` |
 | 12-19 | 圖牆回測把持平 MA5 判成下彎，3R 等號漏記，盤中進場同棒觸雙線誤記未達 | `tests/test_wall_backtests.py`（均線換入移出價、開盤與最高價等號、同棒與隔夜持倉、CSV 未知值） |
 | 12-20 | 合筆電：筆電新測試 `read_text()` 沒給 encoding，Mac 過、桌電 cp950 讀中文 8 個失敗（12-18 合筆電也踩過同類） | `tests/test_source_hygiene.py::test_read_text_always_names_encoding`（全 repo `read_text()` 一律寫 encoding） |
+| 12-24 | 合筆電：`write_text()` 沒給 encoding，桌電用 cp950 寫、UTF-8 讀就炸 | `tests/test_source_hygiene.py::test_write_text_always_names_encoding` |
+| 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
 
 ---
 

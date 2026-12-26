@@ -246,7 +246,7 @@ for(const original of ['shape','kell']){
   selectTabMode('tab-patterns');
   assert.equal(mode,original);
 }
-""", check=True, text=True)
+""", check=True, text=True, encoding="utf-8")
 
 
 def test_3234_ref_is_only_for_gap_and_base_controls_direction():

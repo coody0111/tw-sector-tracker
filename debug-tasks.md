@@ -10528,3 +10528,32 @@ B2 第一次帶量創波段高            n=1274 +1.72%  t=2.69   ← 唯一 t�
 ### 特別注意
 - 筆電沒有月營收、日線只有一年、12/23 沒有成形後除權息的實例。這三項請列「筆電驗不到」，留桌電用正式 DB 驗。
 - 只追加並提交一份 `bug-reports.md`，不改程式、不 push。
+
+## [2026-12-26] 合筆電 origin/laptop（bb2459e53：L1 圖牆、L2 Kell 掃描、N1 Kell 交易計畫）＋桌電 Windows 測試修正
+
+### 改了什麼
+- 合併：dev `ca577ea50` 收 origin/laptop 到 `bb2459e53`（23 筆）。衝突只在 debug-tasks.md／bug-reports.md，兩段都留。N2 只有規格與樣稿，不用驗。
+- 審查：沒動 docs/*.html、.env、data/、排程；資料只從 DB 讀（上市櫃不混、沒 FinMind／yfinance）；加權 14 個月走 TWSE 官方 `fetch_taiex_history(pause=1.5)`。每一則「筆電：」交接都有筆電 Debugger 最終「通過」。
+- 桌電修正（只動測試）：`tests/test_pattern_wall.py`×4、`test_kell_scan.py`、`test_macd.py`×2、`test_ui_theme.py`×2 的 node subprocess 補 `encoding="utf-8"`；`test_stock_chips_data.py` 一個 write_text 補 encoding。
+  新增 `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding`（先紅：列出 10 處；修完綠）。CLAUDE-developer.md 強制對照表補 12-24、12-26 兩列。
+- 全套 pytest（Windows）：1972 passed, 1 skipped。
+
+### 資料來源相關
+- 上市／上櫃：個股 json 改讀 `daily_prices` 完整歷史（`date <= 價格日`，每 100 檔一批），週／月暖機長度不變；日線 Kell 用更早資料。
+- 加權：收盤那輪抓 14 個月 TWSE 官方收盤（抓不到 `_meta` 記 taiex=missing，下一輪重試）。
+
+### 請 Debugger 驗證（Cody 2026-12-26 指定，用桌電正式 DB）
+- [ ] 1. `docs/design/worklog/2026-12-25-N1-kell-trade-plan.md` 最下面「驗證後」：真實月營收、多年日線的階段與 EMA、加權 14 個月實際抓取、除權息換算後的圖。
+- [ ] 2. debug-tasks.md 裡 L1、L2、N1 交接寫明留桌電驗的項目：正式 DB 全歷史＋已生效官方事件重建個股 JSON、`_kell.json`、形態頁；核對暖機、五套、三層、盤中沿用、原訊號、綜合分。
+- [ ] 3. **只查不改**：DB 較早的收盤價是不是調整後價格（筆電 DB 2026-06 約 54% 不在跳動單位上），會不會跟還原因子重複還原。不准改 DB、不准跑回補，有問題寫進報告由 Cody 決定。
+- [ ] 收盤流程多讀完整歷史後的耗時與記憶體（排程上限內）。
+- [ ] Windows 測試修正沒有改變測試意義。
+
+### 實際產出
+- 暫存區 worktree（`ca577ea50`＋master data/ 複本，`main.py --no-push`，12/24 收盤）：warnings []；`docs/stocks/` 1041 檔 v6；`_kell.json` 日期 2026-12-24、加權 +2.06%、426 列；patterns.html 重產。
+- 3490：ohlcv 242 根、kell 有 stages／week／plan；plan.items 大盤「不符合（加權在 10 週 EMA 下…總持股最多 30%）」、領導股「符合（近 20 日 +13.2%，加權 −2.8%；族群第 2／62；11 月營收年增 23.9%）」、狀態「已跌破停損（12/24）」。
+- 整輪 1436 秒，含集保 376 檔外部抓取（寫在複本）；get_rolling_returns 222／162 個窗口被擋，12/24 正式收盤同數字，非本次造成。
+
+### 特別注意
+- 暫存區複本：`C:\Users\Cody\AppData\Local\Temp\claude\s\626285949556\scratchpad\render`（可直接看產出，別寫 master）。
+- 有 🔴 就停，Cody 要先知道。

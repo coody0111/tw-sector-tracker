@@ -91,12 +91,12 @@ chartLabels({append(){}},labels,160);
 
 for (const p of labels) assert(p.tx-p.w/2>=0 && p.tx+p.w/2<=340);
 assert(new Set(labels.map(p=>p.ty)).size>1);
-""",text=True)
+""",text=True, encoding="utf-8")
 
 def test_kell_timeline_uses_existing_cycle_and_plain_names():
     import subprocess
     from export.stock_chart_js import CHART_STYLE_JS
-    subprocess.run(["node", "-"], check=True, text=True, input=CHART_STYLE_JS + """
+    subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=CHART_STYLE_JS + """
 const assert = require("node:assert/strict");
 const k={cycle:'2026-12-02',stages:[
  ['2026-12-01','楔形回落'],['2026-12-02','反轉延伸'],['2026-12-03','楔形突破'],
@@ -148,7 +148,7 @@ const kell={date,cycle:'2026-12-15',
   candles:[[date,'內縮 K 棒']]};
 console.log(_skvCharts({name:'甲',asof:{price:date},wk:[[]],kell}));
 """
-    html = subprocess.run(["node", "-"], check=True, text=True, input=js, capture_output=True).stdout
+    html = subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=js, capture_output=True).stdout
     doc = BeautifulSoup(html, "html.parser")
     assert doc.select_one(".skv-now strong").text == "目前：站回均線 · 2026-12-17"
     assert "initialMonths:3" in STOCK_VIEW_JS
@@ -169,7 +169,7 @@ def test_shape_lines_clipped_by_trading_bar_without_moving_original_points():
     import subprocess
     from export.pattern_wall import WALL_JS
 
-    subprocess.run(["node", "-"], check=True, text=True, input=WALL_JS.split("(() => {")[0]+"""
+    subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=WALL_JS.split("(() => {")[0]+"""
 const assert = require("node:assert/strict");
 const dates = Array.from({length:61},(_,i)=>new Date(Date.UTC(2026,6,27+2*i)).toISOString().slice(0,10));
 const clip = (line,n=60,start=1)=>visibleShapeLine(line,dates,start,n);

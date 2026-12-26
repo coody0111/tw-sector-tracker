@@ -58,7 +58,7 @@ def test_browser_macd_matches_python_bar_by_bar():
         closes.append(round(p, 2))
     script = MACD_JS + "\nprocess.stdout.write(JSON.stringify(computeMacd(JSON.parse(process.argv[1]))));"
     js = json.loads(subprocess.run([node, "-e", script, json.dumps(closes)], check=True,
-                                   capture_output=True, text=True).stdout)
+                                   capture_output=True, text=True, encoding="utf-8").stdout)
     py = macd(closes)
     assert len(js) == len(py) == 242
     for a, b in zip(js, py):
@@ -74,7 +74,7 @@ def _node_eval(expr_js):
     if not node:
         pytest.skip("沒有 node")
     script = MACD_JS + "\nprocess.stdout.write(JSON.stringify(" + expr_js + "));"
-    return json.loads(subprocess.run([node, "-e", script], check=True, capture_output=True, text=True).stdout)
+    return json.loads(subprocess.run([node, "-e", script], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
 
 
 def test_parse_macd_params_rules():

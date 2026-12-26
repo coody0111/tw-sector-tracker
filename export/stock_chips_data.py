@@ -19,13 +19,16 @@ import pandas as pd
 from export.sector_secondary import load_secondary
 from processors.branch_exit import build_payload, find_swing
 from processors.kline_periods import period_bars
+from processors import kell_plan
+from processors.kell_scan import add_stock, market_change
+from processors.kell_stages import build as kell_stages
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 4                               # 4：週／月 K 加 MACD 暖機收盤（wk_warm／mo_warm）
+SCHEMA_VERSION = 6  # Kell 交易計畫（kell.plan）
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
@@ -136,6 +139,12 @@ def _read_events(raw: bytes, price_day: str | None):
     return events.loc[events["date"] <= price_day].reset_index(drop=True)
 
 
+def _event_prices(row):
+    """跳空參考價與漲跌基準。舊表沒有 base 時依官方事件讀法回退 ref。"""
+    base = getattr(row, "base", None)
+    return row.ref, row.ref if pd.isna(base) else base
+
+
 def _markers_by_stock(events, price_day: str | None) -> dict:
     markers = defaultdict(list)
     if events is None or "src" not in events:
@@ -145,10 +154,9 @@ def _markers_by_stock(events, price_day: str | None) -> dict:
     for row in recent.sort_values("date").itertuples(index=False):
         mark = EVENT_MARKS.get(row.src)
         if mark:
-            base = getattr(row, "base", None)
             markers[row.stock_id].append([row.date.date().isoformat(), mark, row.src,
                                           None if pd.isna(row.pre_close) else row.pre_close,
-                                          row.ref, row.ref if pd.isna(base) else base])
+                                          *_event_prices(row)])
     return markers
 
 
@@ -169,20 +177,27 @@ def _split_periods(bars: list, cutoff: date, period_start, value_index: int = 4)
     return shown, warm
 
 
-def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
+def _ohlcv_by_stock(con, price_day: str | None, events, stock_ids=None, scan_context=None, calendar=None) -> dict:
     """同一批有效日 K。日線保留原始行情（1 年），週月線先按日還原再彙總；週月另帶前幾年收盤給 MACD 暖機。"""
     if not price_day:
         return {}
     last = date.fromisoformat(price_day)
     cutoff = date(last.year - 1, last.month, last.day) if (last.month, last.day) != (2, 29) else date(last.year - 1, 2, 28)
     query_from, month1 = _warmup_start(last)
+    # 只輸出股票池。分批讀完整歷史，避免同時持有全市場的多年行情。
+    if stock_ids is not None and len(stock_ids) > 100:
+        out = {}
+        for i in range(0, len(stock_ids), 100):
+            out.update(_ohlcv_by_stock(con, price_day, events, stock_ids[i:i+100], scan_context, calendar))
+        return out
+    pool_filter = " AND stock_id IN (SELECT unnest(?))" if stock_ids is not None else ""
     rows = con.execute(
         """SELECT stock_id, date, open, high, low, close, volume
            FROM daily_prices
-           WHERE date >= CAST(? AS DATE)
+           WHERE date <= CAST(? AS DATE)
              AND isfinite(open) AND isfinite(high) AND isfinite(low) AND isfinite(close)
-           ORDER BY stock_id, date""",
-        [query_from],
+           """ + pool_filter + " ORDER BY stock_id, date",
+        [last, stock_ids] if stock_ids is not None else [last],
     ).fetchall()
     if not rows:
         return {}
@@ -197,14 +212,57 @@ def _ohlcv_by_stock(con, price_day: str | None, events) -> dict:
     for sid, group in groupby(rows, key=lambda row: row[0]):
         days = [row[1:] for row in group]
         end = start + len(days)
-        wk, mo = period_bars(days, factors[start:end])
+        adj = factors[start:end]
+        # 原有週月暖機長度保持不變，日線 Kell 讀更早的日資料。
+        first = next((i for i, row in enumerate(days) if row[0] >= query_from), len(days))
+        wk, mo = period_bars(days[first:], adj[first:])
         mo = [bar for bar in mo if bar[0] >= month1.isoformat()]          # 查詢起點前半個月不完整
         wk, wk_warm = _split_periods(wk, cutoff, lambda d: d - timedelta(days=d.weekday()))
         mo, mo_warm = _split_periods(mo, cutoff, lambda d: d.replace(day=1))
         by_stock[sid] = {"ohlcv": [[day.isoformat(), *values] for day, *values in days if day >= cutoff],
                          "wk": wk, "mo": mo, "wk_warm": wk_warm, "mo_warm": mo_warm}
+        if events is not None and days[-1][0] == last:
+            args = None
+            if scan_context:
+                days_open, refs, market = scan_context
+                args = days_open, refs.get(sid, {}), market
+            by_stock[sid]["kell"] = kell_stages(
+                days, adj, len(days)-len(by_stock[sid]["ohlcv"]), wk_warm, wk, scan_args=args, calendar=calendar)
         start = end
     return by_stock
+
+
+def _latest_revenue(con, price_day: str | None) -> dict:
+    """最近公布的月營收年增：{代號: (月份, 年增 %)}。次月 10 日前公布，該有的月份還沒進來就不放，不拿更舊的頂替。"""
+    if not price_day:
+        return {}
+    day = date.fromisoformat(price_day)
+    due = pd.Period(day, "M") - (1 if day.day > 10 else 2)
+    try:
+        rows = con.execute(
+            "SELECT stock_id, revenue_month, reported_yoy_pct FROM monthly_revenue "
+            "WHERE revenue_month >= ? AND revenue_month < ? AND (report_date IS NULL OR report_date <= ?) "
+            "AND isfinite(reported_yoy_pct) ORDER BY revenue_month",
+            [due.start_time.date(), day.replace(day=1), day]).fetchall()
+    except duckdb.CatalogException:               # 舊 DB 還沒有這張表
+        return {}
+    return {sid: (str(month)[:7], yoy) for sid, month, yoy in rows}
+
+
+def add_plan_context(kells: dict, sectors: dict, market: dict | None, revenue: dict, calendar: list) -> None:
+    """補上要跨檔比較的大盤、領導股。kells＝{代號: kell}，sectors＝{代號: 主族群}。"""
+    returns = defaultdict(dict)
+    for sid, kell in kells.items():
+        if sectors.get(sid):
+            returns[sectors[sid]][sid] = kell["plan"]["ret20"]
+    market_ret = kell_plan.market_return(market, calendar)
+    for sid, kell in kells.items():
+        plan = kell["plan"]
+        peers = returns.get(sectors.get(sid)) or {sid: plan["ret20"]}
+        plan["items"] = [kell_plan.market_item(market),
+                         kell_plan.leader_item(peers, sid, market_ret, revenue.get(sid)), *plan["items"]]
+        plan["total_cap"] = market["cap"] if market else None
+        plan["market_ma30"] = market["ma30"] if market else None
 
 
 def _write(path: Path, obj) -> None:
@@ -226,8 +284,10 @@ def _is_emerging_json(path: Path) -> bool:
         return False
 
 
-def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False) -> bool:
+def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, force: bool = False, *, scan_day=None, index=None,
+            market_history=None) -> bool:
     """產生 docs/stocks/。回傳這次有沒有寫檔（資料日期沒變就 False）。
+    market_history(day)：回傳到 day 為止至少一年的加權收盤，真的要寫檔時才呼叫；抓不到就讓下一輪再試（鐵律 7）。
     沒給的路徑在呼叫當下才取模組常數，測試（tests/conftest.py）才能整個導到 tmp，不碰真的 DB 與 docs/。"""
     db_path = db_path or DB_PATH
     universe_path = universe_path or UNIVERSE_PATH
@@ -249,17 +309,39 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         ).hexdigest()
         if raw:  # 同日補齊或修正事件表也要重產，不能沿用錯誤的價格口徑。
             key["events_sha256"] = hashlib.sha256(raw).hexdigest()
-        if not force and _old_key(out_dir / META_NAME) == key:
+        if not scan_day and not force and _old_key(out_dir / META_NAME) == key:
             return False
         dates = [date.fromisoformat(key[k].split(":")[0]) for k, _ in _KEY_TABLES if key.get(k)]
         price_day = key["price"][:10] if key["price"] else None
         events = _read_events(raw, price_day)
         tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
-        ohlcv = _ohlcv_by_stock(con, price_day, events)
+        context = snapshot = None
+        last_day = date.fromisoformat(price_day) if price_day else None
+        trading_days = [r[0] for r in con.execute(
+            "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN ? AND ? ORDER BY date",
+            [last_day - timedelta(days=120), last_day]).fetchall()] if last_day else []
+        market_info = kell_plan.market(market_history(last_day), last_day) if market_history and last_day else None
+        if market_history and market_info is None:
+            key["taiex"] = "missing"              # 寫進 _meta 後跟下一輪的 key 不同，會自動重試
+        revenue = _latest_revenue(con, price_day)
+        if scan_day and price_day == scan_day.isoformat() and events is not None:
+            calendar = [r[0] for r in con.execute(
+                "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN ? AND ? ORDER BY date",
+                [date(scan_day.year-1, 1, 1), scan_day]).fetchall()]
+            refs = defaultdict(dict)
+            for event in events.itertuples(index=False):
+                refs[event.stock_id][event.date.date()] = _event_prices(event)
+            market = market_change(index, scan_day)
+            context = calendar, refs, market
+            snapshot = dict(version=2, date=price_day, market=market, rows=[])
+        ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist(), context, trading_days)
         markers = _markers_by_stock(events, price_day)
     finally:
         con.close()
 
+    add_plan_context({sid: row["kell"] for sid, row in ohlcv.items() if row.get("kell")},
+                     {str(r.stock_id): r.meta_sector for r in uni.itertuples(index=False) if isinstance(r.meta_sector, str)},
+                     market_info, revenue, trading_days)
     empty = pd.DataFrame()
     out_dir.mkdir(parents=True, exist_ok=True)
     written, by_sector = set(), {}
@@ -273,7 +355,10 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         if sid in secondary:
             payload["secondary"] = secondary[sid]
         payload["v"] = SCHEMA_VERSION
+        payload["holder_day"] = (key.get("shareholder") or "")[:10] or None
         payload.update(ohlcv.get(sid, {"ohlcv": [], "wk": [], "mo": [], "wk_warm": [], "mo_warm": []}))
+        if snapshot and payload.get("kell"):
+            add_stock(snapshot, payload, payload["kell"].pop("scan"))
         payload["events"] = markers.get(sid, [])
         if events is None:
             payload["adj_missing"] = True
@@ -293,6 +378,18 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
     for f in out_dir.glob("*.json"):                # 已經不在股票池的股票（興櫃的 json 同資料夾，不是這裡管的，2026-12-18）
         if not f.name.startswith("_") and f.name not in written and not _is_emerging_json(f):
             f.unlink()
+    if snapshot:
+        _write(out_dir / "_kell.json", snapshot)
     _write(out_dir / META_NAME, {"v": SCHEMA_VERSION, "key": key, "count": len(written),
                                  "generated_at": datetime.now().isoformat(timespec="seconds")})
     return True
+
+def read_scan(day, intraday):
+    path = OUT_DIR / "_kell.json"
+    if path.exists():
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
+            return None
+        if snapshot["date"] == day.isoformat() or (intraday and snapshot["date"] < day.isoformat()):
+            return snapshot
+    return None

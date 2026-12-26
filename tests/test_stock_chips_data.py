@@ -112,7 +112,7 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
 
     assert scd.publish(**kw)
     payload = _read(stock_path)
-    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 4
+    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 6
     assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
     assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
     assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]
@@ -367,3 +367,125 @@ def test_reclassify_same_day_refreshes_index_without_duplicating_peers(env):
     assert peers == new and len(new["網通設備"]) == 1
     second.unlink()
     assert scd.publish(**kw) and "secondary" not in _read(out / "2345.json")
+
+
+def test_kell_full_history_uses_base_missing_events_and_stale(env):
+    db, _, out, kw = env
+    with duckdb.connect(str(db)) as con:
+        con.execute("DELETE FROM daily_prices")
+        days = pd.bdate_range(end="2026-11-27", periods=400).date
+        con.executemany("INSERT INTO daily_prices VALUES ('2345', ?, ?, ?, ?, ?, 900, 0)",
+                        [(d, x, x, x, x) for i,d in enumerate(days)
+                         for x in [140 if i<150 else 100 if i<390 else 50]])
+        con.execute("INSERT INTO daily_prices VALUES ('3596','2026-11-26',10,10,10,10,NULL,0)")
+    assert scd.publish(**kw)
+    assert not _read(out / '2345.json').get('kell')
+    kw['events_path'].write_text("stock_id,date,pre_close,ref,base,src\n"
+                                 f"2345,{days[390]},100,44,50,減資\n", encoding="utf-8")
+    assert scd.publish(**kw)
+    p = _read(out / '2345.json')
+    assert not _read(out / '3596.json').get('kell')
+    assert p['kell']['date'] == '2026-11-27'
+    adj = pd.Series([70.]*150+[50.]*250)
+    expected = adj.ewm(span=20,adjust=False).mean().to_numpy()
+    expected[:390] *= 2
+    assert [v[1] for v in p['kell']['ema']] == pytest.approx(expected[-len(p['ohlcv']):],abs=.000051)
+    assert not any(d==str(days[390]) for d,label in p['kell']['stages'])
+
+
+def test_close_scan_snapshot(env):
+    db, _, out, kw = env
+    day = date(2026, 11, 27)
+    kw["events_path"].write_text("stock_id,date,pre_close,ref,base,src\n2345,2026-11-27,1600,1500,1550,除權息\n", encoding="utf-8")
+    with duckdb.connect(str(db)) as con:
+        con.execute("UPDATE daily_prices SET volume=15001 WHERE date=?", [day])
+    assert scd.publish(**kw, scan_day=day, index=dict(date=day, change_pct=-1))
+    later = day + timedelta(days=3)
+    assert scd.read_scan(later, False) is None
+    snapshot = scd.read_scan(later, True)
+    row = next(r for r in snapshot["rows"] if r["stock_id"] == "2345")
+    assert row["change_pct"] == 3.23
+    assert row["patterns"] == ["爆量", "跳空", "強勢"]
+    assert row["notes"] == ["資料未滿 52 週"]
+    assert "scan" not in _read(out / "2345.json")["kell"]
+    with duckdb.connect(str(db)) as con:
+        con.execute("INSERT INTO daily_prices VALUES ('2345', ?, 10,10,10,10,500,0)", [later])
+        events = scd._read_events(kw["events_path"].read_bytes(), str(day))
+        calendar = [r[0] for r in con.execute(
+            "SELECT DISTINCT date FROM daily_prices WHERE date <= ? ORDER BY date", [day]).fetchall()]
+        context = calendar, {"2345": {day: (1500, 1550)}}, -1
+        result = scd._ohlcv_by_stock(con, str(day), events, ["2345"], context)
+        kell = result["2345"]["kell"]
+        scan = kell.pop("scan")
+        assert scan == {k: row[k] for k in scan}
+        written = _read(out / "2345.json")["kell"]
+        assert written.pop("plan")["items"]                  # 交易計畫另有測試
+        assert kell == written
+
+
+def test_scan_snapshot_null_is_unavailable(env, monkeypatch):
+    _, _, out, _ = env
+    monkeypatch.setattr(scd, "OUT_DIR", out)
+    out.mkdir(exist_ok=True)
+    (out / "_kell.json").write_text("null")
+    assert scd.read_scan(date(2026, 12, 23), True) is None
+
+@pytest.mark.parametrize("base", [None, float("nan"), 182.5])
+def test_event_basis_fallback(base):
+    from types import SimpleNamespace
+    event = SimpleNamespace(ref=173.9)
+    if base is not None:
+        event.base = base
+    assert scd._event_prices(event) == (173.9, 173.9 if pd.isna(base) else base)
+
+
+def _rows(day, n=300, start=30000.0):
+    return [{"date": d.date(), "close": start - i * 10} for i, d in enumerate(pd.bdate_range(end=day, periods=n))]
+
+
+def _plan_env(env, tmp_path):
+    db, uni, out, kw = env
+    db.unlink()
+    _seed(db, days=60)
+    events = tmp_path / "events.csv"
+    events.write_text("stock_id,date,pre_close,ref,src\n9999,2026-01-05,10,9,除權息\n", encoding="utf-8")
+    return db, out, dict(kw, events_path=events)
+
+
+def test_plan_items_follow_kell_order(env, tmp_path):
+    db, out, kw = _plan_env(env, tmp_path)
+    assert scd.publish(**kw, market_history=_rows)
+    plan = _read(out / "2345.json")["kell"]["plan"]
+    assert [i[0] for i in plan["items"]] == ["大盤", "領導股", "階段", "延伸", "型態與關鍵價", "停損距離"]
+    assert plan["items"][0][1] == "不符合" and plan["total_cap"] == 30
+    assert plan["items"][1][1] == "—" and "不到 3 檔" in plan["items"][1][2]
+    assert plan["pivot"] is None and plan["block"]
+
+
+def test_missing_taiex_shows_dash_and_retries_next_round(env, tmp_path):
+    db, out, kw = _plan_env(env, tmp_path)
+    assert scd.publish(**kw, market_history=lambda day: None)
+    plan = _read(out / "2345.json")["kell"]["plan"]
+    assert plan["items"][0] == ["大盤", "—", "加權資料不足"] and plan["total_cap"] is None
+    assert scd.publish(**kw, market_history=_rows) is True          # 資料日沒變也要重試
+    assert _read(out / "2345.json")["kell"]["plan"]["total_cap"] == 30
+    calls = []
+    assert scd.publish(**kw, market_history=calls.append) is False and calls == []
+
+
+def test_missing_events_has_no_plan(env):
+    db, uni, out, kw = env
+    assert scd.publish(**kw, market_history=_rows)
+    assert _read(out / "2345.json").get("kell") is None
+
+
+@pytest.mark.parametrize("day,month,report,want", [
+    ("2026-11-27", "2026-10-01", "2026-11-10", ("2026-10", 41.5)), ("2026-11-27", "2026-10-01", None, ("2026-10", 41.5)),
+    ("2026-11-27", "2026-09-01", None, None), ("2026-11-05", "2026-09-01", None, ("2026-09", 41.5)),
+    ("2026-11-05", "2026-10-01", "2026-11-09", None), ("2026-11-27", "2026-11-01", None, None)])
+def test_latest_revenue_only_expected_month(day, month, report, want):
+    con = duckdb.connect()
+    assert scd._latest_revenue(con, day) == {}
+    con.execute("CREATE TABLE monthly_revenue (stock_id VARCHAR, revenue_month DATE, reported_yoy_pct DOUBLE, report_date DATE)")
+    con.execute("INSERT INTO monthly_revenue VALUES ('2345', ?, 41.5, ?)", [month, report])
+    assert scd._latest_revenue(con, day).get("2345") == want

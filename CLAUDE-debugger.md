@@ -75,6 +75,9 @@ tw-sector-tracker-debug/
 
 ## 工作流程
 
+**交接鐵律（2026-12-25 Cody）**：開新對話，只讀 `docs/design/worklog/` 的該任務紀錄、它點名的規格段落、`debug-tasks.md` 最下面一則和這次的 diff。
+不讀舊對話或 session 紀錄檔，`bug-reports.md`、`debug-tasks.md` 不准整份讀。完整規定見 `CLAUDE-developer.md` 鐵律 10。
+
 ### 收到任務時
 1. `git merge --ff-only dev` 取得 Developer 最新的 code 和檔案（2026-11-05 起 Developer 在 `dev`，不是 master）
 2. 讀 `debug-tasks.md`（本資料夾內，跟 dev 同步追蹤）確認最新任務——

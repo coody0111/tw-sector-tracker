@@ -85,6 +85,7 @@ GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push lapt
 - 不要自己執行程式跑資料（Cody 會自己開 terminal 跑）
 - 不要用自己跑測試取代 Debugger 驗證（交接前自己先跑一次全套 pytest，見「完成任務後」第 0 步；驗證照樣交給 Debugger）
 - 一次只專注一個任務，不要同時大改多個模組
+- **不要重複造車**：動手前先找有沒有現成的（程式、頁面、文件、規格、腳本、技能），有就直接用或在原處補，沒有才新做（2026-12-24 Cody，Q97；12-25 擴大到所有東西）。例：Kell 規則一律用 `kell-cycle-strategy` 技能，專案怎麼採用寫在規格，不另寫一份
 - 不要動 `.env`（機敏資訊）
 
 ---
@@ -165,7 +166,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    - 全部 ✅ → 照下面「發佈到 master」→ 告訴 Cody 結果（改了什麼、驗了什麼）。
    - 🟡 裡需要 Cody 做決定的設計取捨 → **停下來問 Cody**，不要自己拍板。
      筆電的需求／設計取捨依「筆電工具分工」：交由 Claude Code 補定義或更新 spec／plan，再由 Cody 確認；一般執行授權仍直接詢問 Cody。桌電維持原流程。
-3. 同一個問題來回 3 輪還沒過 → 停下來找 Cody。
+3. 同一個問題第 2 次還沒過 → 先評估能不能刪掉或換簡單的做法，不要再補例外；核准的功能和檢查不能少（2026-12-24 Cody，Q97）。
+   來回 3 輪還沒過 → 停下來找 Cody。
 
 **發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；一般直接 `python scripts/dev_flow.py publish`（要重產頁面加 `--rebuild`），下面是它做的事；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
 1. `Test-Path $M/logs/scheduler.lock` 是 False（排程沒在跑）才繼續；是 True 就等它跑完（盤中一輪約 2.5 分鐘）。
@@ -208,6 +210,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
    補了什麼寫進下面的表。
 2. **修之前先盤點「同一個問題還會出現在哪」**：同類頁面、**已經產好不會重產的檔案（歷史存檔、每週才產的頁）**、
    另一個流程（盤中／收盤／推薦發布）、另一台電腦。交接單「改了什麼」要寫盤點結果。
+   查出所有用到的地方，在共用的源頭修一次，不要每個地方各補一次（2026-12-24 Cody，Q97）。
 3. **驗收看上線的實際產出，不是只看產生器輸出或單元測試**：master `docs/` 的實際檔案、真的 DB、`logs/run.log`。
    改頁面外觀時，對 master `docs/` 底下全部頁面（含 `reports/`、`weekly/` 存檔）跑 `python scripts/healthcheck.py`，
    「頁首版本」要 ✅；發佈後回報 Cody 前再看一次。
@@ -227,6 +230,12 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 9. **同一套操作重複到第 3 次就寫成腳本**（2026-12-22 Cody：「如果重複的執行操作三次請寫成腳本來減少 token 使用量」）。
    之後一行呼叫，不再手打一長串。已有：`scripts/dev_flow.py`（`handoff`＝commit＋同步 debug、`receive`＝收 Debugger 報告、
    `publish [--rebuild]`＝發佈到 master〔＋重跑收盤排程、看頁首版本〕），步驟跟下面「完成任務後」「發佈到 master」一樣，失敗就停。
+10. **交接一律靠工作紀錄檔，不准讀或搬整段對話**（2026-12-25 Cody）。
+   - 每個大任務一份 `docs/design/worklog/YYYY-MM-DD-<任務>.md`：開工摘要、沿用哪些現成程式、已知的坑、必測、進度。
+   - 接手的人（Claude Code、Codex、Debugger、換帳號、換電腦都一樣）開**新對話**，只讀：工作紀錄 → 它點名的規格段落 → 需要的程式行。
+     不讀舊對話、session 紀錄檔；`bug-reports.md`、`debug-tasks.md` 只讀最下面一則，不准整份讀。
+   - 每完成一步就在「進度」加一行（做了什麼｜結果｜下一步），隨時斷掉都能接。沒寫進紀錄的，等於沒交接。
+   - 紀錄寫不清楚就補紀錄，不要叫下一個人回頭翻對話。不寫個人持股、金額、帳號。
 
 **失敗 → 強制對照表**（新的一律 append）
 
@@ -260,6 +269,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-18 | 興櫃測試 patch 了 `UNIVERSE_PATH`，但函式預設參數在定義時就綁死真路徑，測試寫進真的 `data/emerging_universe.csv`（在 master 跑會蓋掉興櫃清單）；上市櫃個股 json 清舊檔會把同資料夾的興櫃 json 刪光 | `tests/conftest.py` data/ 防護（測試改到 repo 的 data/ 整輪失敗，排程執行中只提醒）＋預設路徑改成呼叫時才讀；`test_publish_keeps_emerging_json_in_same_folder` |
 | 12-19 | 圖牆回測把持平 MA5 判成下彎，3R 等號漏記，盤中進場同棒觸雙線誤記未達 | `tests/test_wall_backtests.py`（均線換入移出價、開盤與最高價等號、同棒與隔夜持倉、CSV 未知值） |
 | 12-20 | 合筆電：筆電新測試 `read_text()` 沒給 encoding，Mac 過、桌電 cp950 讀中文 8 個失敗（12-18 合筆電也踩過同類） | `tests/test_source_hygiene.py::test_read_text_always_names_encoding`（全 repo `read_text()` 一律寫 encoding） |
+| 12-24 | 合筆電：`write_text()` 沒給 encoding，桌電用 cp950 寫、UTF-8 讀就炸 | `tests/test_source_hygiene.py::test_write_text_always_names_encoding` |
+| 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
 
 ---
 
@@ -468,7 +479,7 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
    - **在 Codex**：用 `codex agents` 找既有對話，以 `codex queue --thread '<Debugger 對話 UUID>' --message '<交接內容>'` 通知，
      訊息附上 Developer 對話 UUID（`CODEX_THREAD_ID`）供回覆。實際送出才算「已交接」，失敗就明確回報「尚未通知」與原因；寫進文件不等於通知成功。
    - 收到回報：`git merge laptop-debug`（只有 `bug-reports.md`）→ `git -C ../tw-sector-tracker-debug merge --ff-only laptop`
-   - 🔴 → 在 laptop 修，再交一次；同一個問題 3 輪沒過就找 Cody。
+   - 🔴 → 在 laptop 修，再交一次；同一個問題第 2 次沒過先評估簡化，3 輪沒過就找 Cody。
 7. **全部 ✅ 才** `git push origin laptop`（`laptop-debug` 永遠不 push），告訴 Cody
    「筆電改完、筆電 Debugger 驗過，在 laptop 分支 `<hash>`」。
 

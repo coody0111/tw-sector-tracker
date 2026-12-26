@@ -53,3 +53,24 @@ def test_write_text_always_names_encoding():
                 continue
             bad.append(f"{p.relative_to(ROOT)}:{n.lineno}")
     assert not bad, bad
+
+
+def test_node_subprocess_text_names_encoding():
+    """subprocess 跑 node 又用 text=True 卻不給 encoding：Mac 送 UTF-8、桌電 Windows 送 cp950，
+    中文或「−」直接 UnicodeEncodeError（2026-12-26 合筆電 L1／L2，test_pattern_wall 3 個失敗）。"""
+    import ast
+    bad = []
+    for p in ROOT.rglob("*.py"):
+        if SKIP & set(p.relative_to(ROOT).parts):
+            continue
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        for n in ast.walk(tree):
+            if not (isinstance(n, ast.Call) and n.args and isinstance(n.args[0], (ast.List, ast.Tuple)) and n.args[0].elts):
+                continue
+            head = n.args[0].elts[0]
+            is_node = (isinstance(head, ast.Constant) and head.value == "node") or (isinstance(head, ast.Name) and head.id == "node")
+            kw = {k.arg: k.value for k in n.keywords}
+            text = isinstance(kw.get("text"), ast.Constant) and kw["text"].value is True
+            if is_node and text and "encoding" not in kw:
+                bad.append(f"{p.relative_to(ROOT)}:{n.lineno}")
+    assert not bad, bad

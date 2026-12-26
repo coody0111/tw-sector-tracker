@@ -816,11 +816,11 @@ def _latest_heat() -> dict | None:
         return None
 
 
-def _taiex_history(day: date) -> list | None:
+def _taiex_history(day: date, months: int = 5, **options) -> list | None:
     """到 day 為止的加權收盤（由舊到新）；抓不到回 None。"""
     try:
         # months 是含當月的日曆月：4 個月在過年後的月初湊不滿 60 筆（2025-04-08 只有 59 筆），5 個月歷史最少 72 筆
-        return [r for r in fetch_taiex_history(day, months=5) if str(r["date"])[:10] <= day.isoformat()]
+        return [r for r in fetch_taiex_history(day, months=months, **options) if str(r["date"])[:10] <= day.isoformat()]
     except Exception as exc:
         logger.warning("加權指數抓取失敗：%s", exc)
         return None
@@ -1144,15 +1144,17 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
     return out
 
 
-def _publish_stock_chips(push: bool, push_failures: list | None = None) -> bool:
+def _publish_stock_chips(push: bool, push_failures: list | None = None, **publish_options) -> bool:
     """個股籌碼 JSON（2026-11-30 Cody，規格 docs/design/specs/2026-11-27-stock-chips.md）：
     收盤那輪產一次（push 交給 run() 那次），推薦發布那幾輪等當晚籌碼到齊再產一次。
     資料日期沒變就跳過；失敗只記 log，不影響頁面與推薦。回傳這次有沒有寫檔。"""
     import export.emerging_data as emerging_data
     import export.stock_chips_data as stock_chips_data
     written = False
+    # Kell 大盤紅燈要週線，至少一年；真的要重產時才抓，一個月停一下避免被 TWSE 擋
+    publish_options.setdefault("market_history", lambda day: _taiex_history(day, months=14, pause=1.5))
     try:
-        written = stock_chips_data.publish()
+        written = stock_chips_data.publish(**publish_options)
     except Exception as exc:
         logger.error("個股籌碼 JSON 產生失敗（下次排程重試）：%s", exc)
     try:                                    # 興櫃（2026-12-18）：上市櫃失敗也照樣產
@@ -2082,10 +2084,22 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             data_mode="intraday" if realtime else "close",
         )
 
+        if not realtime:
+            _refresh_twse_events(trade_date - timedelta(days=40))
+            _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
+            _update_emerging_db(trade_date, _run_warnings)   # 興櫃 16:30 出、收盤排程 17:00 跑
+            _publish_stock_chips(push=False, scan_day=trade_date, index=taiex)     # 跟這次 push 一起帶上（盤中不產）
+
         try:
             from screener.patterns import scan_and_track
             from export.patterns_generator import generate as generate_patterns_html
-            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div)
+            from export.stock_chips_data import read_scan
+            wall = {}
+            try:
+                wall["kell"] = read_scan(trade_date, realtime)
+            except (OSError, ValueError, KeyError) as exc:
+                logger.warning("Kell 掃描快照讀取失敗：%s", exc)
+            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall)
             # Backfill composite_score into inst_results for stocks that appear in patterns
             comp_map = {r["stock_id"]: r.get("composite_score") for r in pattern_results if r.get("composite_score") is not None}
             for row in inst_results:
@@ -2095,7 +2109,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             platform = today_ids({r["stock_id"] for r in pattern_results}, trade_date, taiex_history)
             for row in pattern_results:
                 row["platform_breakout"] = row["stock_id"] in platform
-            generate_patterns_html(trade_date, pattern_results, "docs/patterns.html",
+            generate_patterns_html(trade_date, pattern_results, "docs/patterns.html", wall=wall,
                                    data_mode="intraday" if realtime else "close")
             logger.info("HTML generated → docs/patterns.html")
         except Exception as exc:
@@ -2153,9 +2167,6 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             logger.warning("docs/momentum.html 沒有更新（decision_table 為空，可能是當天無掃描命中或資料源失敗）")
 
         if not realtime:
-            _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
-            _update_emerging_db(trade_date, _run_warnings)   # 興櫃 16:30 出、收盤排程 17:00 跑
-            _publish_stock_chips(push=False)     # 跟這次 push 一起帶上（盤中不產）
             if summary_path:
                 exit_alerts = _close_exit_alerts(fresh_after, trade_date, universe_df)
             _publish_settlement_calendar()       # 頁首「結算」細列＋Telegram 提醒用（盤中不產）

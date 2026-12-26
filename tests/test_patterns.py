@@ -852,3 +852,64 @@ def test_print_accumulation_calibration_breaks_down_by_regime():
     out = buf.getvalue()
     assert "60-100分/多頭" in out
     assert "60-100分/空頭" in out
+
+
+def test_wall_is_separate_from_scan_and_signal_tracking(tmp_path, monkeypatch):
+    import shutil
+    import screener.patterns as patterns
+    pool = tmp_path / 'pool.csv'
+    pool.write_text("stock_id,stock_name,meta_sector,exchange\n9999,甲,電子,TWSE\n8888,乙,航運,TWSE\n",encoding="utf-8")
+    monkeypatch.setattr(patterns, "_UNIVERSE_PATH", str(pool))
+    a, b = tmp_path / "plain.db", tmp_path / "wall.db"
+    _seed_scan_and_track_db(a)
+    with duckdb.connect(str(a)) as con:
+        con.execute("INSERT INTO daily_prices SELECT '7777',date,open,high,low,close,volume,change_pct FROM daily_prices")
+        con.execute("INSERT INTO pattern_signals SELECT '7777',* EXCLUDE(stock_id) FROM pattern_signals")
+    shutil.copyfile(a,b)
+    wall = {}
+    before = scan_and_track("2026-07-03",str(a))
+    after = scan_and_track("2026-07-03",str(b),wall=wall)
+    assert before == after and len(after) == 2
+    with duckdb.connect(str(a),read_only=True) as left, duckdb.connect(str(b),read_only=True) as right:
+        sql = "SELECT * FROM pattern_signals ORDER BY stock_id"
+        assert left.execute(sql).fetchall() == right.execute(sql).fetchall()
+    assert wall["ids"] == {"9999"} and wall["lagging"] == 1
+    assert wall["stocks"]["9999"]["inst_streak_foreign"] is None
+    assert wall["stocks"]["9999"]["vol_ratio"] is None
+
+
+def test_signal_day_missing_volume_replays_same_lines_and_tracking(tmp_path, monkeypatch):
+    import shutil
+    from screener import patterns
+
+    pool = tmp_path / 'pool.csv'
+    pool.write_text("stock_id,stock_name,meta_sector\n3234,甲,電子\n", encoding='utf-8')
+    monkeypatch.setattr(patterns, '_UNIVERSE_PATH', str(pool))
+    baseline, replay = tmp_path / 'a.db', tmp_path / 'b.db'
+    _seed_scan_and_track_db(baseline)
+    closes = [110]*12+[97,92,90,92,94]+[98]*20+[96,92,91,93,94,95,96,99,99]
+    days = pd.bdate_range(end="2026-10-22", periods=len(closes)).strftime("%Y-%m-%d")
+    with duckdb.connect(str(baseline)) as con:
+        con.execute("DELETE FROM pattern_signals")
+        con.executemany("INSERT INTO daily_prices VALUES ('3234',?,?,?,?,?,?,0)",
+                        [(d,c,c+1,c-1,c,None if d=='2026-10-21' else 1000) for d,c in zip(days,closes)])
+    shutil.copyfile(baseline, replay)
+    for day in days[-2:]:
+        wall = {}
+        expected = scan_and_track(day, str(baseline))
+        actual = scan_and_track(day, str(replay), wall=wall)
+        assert len(actual) == len(expected) == 1
+        assert actual[0]['composite_score'] == expected[0]['composite_score']
+        pd.testing.assert_frame_equal(pd.DataFrame(actual), pd.DataFrame(expected))
+        with duckdb.connect(str(baseline), read_only=True) as a, duckdb.connect(str(replay), read_only=True) as b:
+            sql = 'SELECT * FROM pattern_signals ORDER BY stock_id,pattern,signal_date'
+            assert a.execute(sql).fetchall() == b.execute(sql).fetchall()
+        stock = wall['stocks']['3234']
+        assert stock['vol_ratio'] is None
+        drawing = next(s['drawing'] for s in stock['signals']
+                       if s['pattern']=='雙底' and s['date']=='2026-10-21')
+        if day == '2026-10-21':
+            original = drawing
+            assert original['lines']
+        else:
+            assert drawing == original

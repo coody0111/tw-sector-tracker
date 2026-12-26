@@ -309,7 +309,7 @@ def _leaders_section(lead: dict) -> str:
     sec_rows = "".join(_sector_row(i, r) for i, r in enumerate(sectors))
     stk_rows = "".join(_leader_stock_row(r) for r in stocks)
     return (
-        f'<section aria-labelledby="lead-h">{head}<div class="split">'
+        f'<section aria-labelledby="lead-h">{head}<div class="split lead-tables">'
         f'<div><h3>族群 前 {len(sectors)}</h3><div class="table-wrap"><table class="sectors"><thead><tr><th>#</th><th>族群</th>'
         '<th class="r">21 日</th><th class="r" title="今天收盤 ÷ 近 21 個交易日最高收盤 − 1（用收盤價）；0.0% ＝ 收在 21 日新高">離 21 日高</th><th class="r">5 日區間</th><th>狀態</th></tr></thead>'
         f'<tbody>{sec_rows}</tbody></table></div><p class="score-note">點族群名稱展開成員個股排行。</p></div>'
@@ -511,6 +511,8 @@ details.invalid table{color:var(--ui-ink-3)}
 .tile small{display:block;color:var(--ui-ink-3);font:.7rem var(--ui-mono)}.tile small.lag{color:var(--ui-ink)}
 .score-note{margin:8px 0 0;color:var(--ui-ink-3);font-size:.72rem}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;margin-top:14px}
+.lead-tables{grid-template-columns:minmax(490px,1fr) minmax(0,1.8fr)}
+@media(max-width:1200px){.lead-tables{grid-template-columns:minmax(0,1fr)}}
 .split h3,.detail-h{margin:0 0 6px;color:var(--ui-ink-2);font-size:.78rem;font-weight:700}.detail-h{margin-top:18px}
 .sec-toggle{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin-block:-6px;padding:0;border:0;background:none;color:var(--ui-ink);font:inherit;cursor:pointer;text-align:left}
 .sec-toggle::before{content:"▸";display:inline-block;color:var(--ui-ink-2);font-size:.85rem;line-height:1;transition:transform .15s}

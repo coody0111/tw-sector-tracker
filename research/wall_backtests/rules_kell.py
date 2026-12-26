@@ -47,12 +47,18 @@ def first_after(seed, condition, days):
     return np.r_[False, first & condition[1:]] if len(index) else np.zeros(0, bool)
 
 
-def signals(df, params, features=None):
+def stage_flags(df, params, features=None):
     f = features if features is not None else indicators(df, params)
     reversal = (df.close <= f["fast"] * (1 - params["reversal"])).to_numpy()
     wedge = first_after(reversal, f["above"], params["lookback"])
     retest = first_after(wedge, f["touch"], params["lookback"])
     base = (f["base"] & (f["width"] <= params["width"] + 1e-12)).to_numpy()
+    return reversal, wedge, retest, base
+
+
+def signals(df, params, features=None):
+    f = features if features is not None else indicators(df, params)
+    _, wedge, retest, base = stage_flags(df, params, f)
     paths = {"wedge": wedge, "retest": retest, "base": base}
     # 先找真正的第一次，再看當天流動性。不能把第二次收復升格為首次。
     ok = (wedge | retest | base) & f["liquid"].to_numpy() & f["stop"].notna().to_numpy()

@@ -1068,12 +1068,12 @@ const ranges = {querySelectorAll:()=>buttons};
 const periods = ['day','wk','mo'].map(chartPeriod => ({
   dataset:{chartPeriod}, setAttribute(k,v){this[k]=v}, addEventListener(_,fn){this.click=fn}
 }));
-const details = {}, periodNote = {};
+const details = {}, periodNote = {}, volumeNote = {};
 const container = {isConnected:true, clientWidth:500, clientHeight:360, setAttribute(k,v){this[k]=v}};
 const status = {setAttribute(){}};
 const document = {querySelector:key => ({
   '#stockTvChart':container, '#stockTvChartStatus':status, '#stockChartRanges':ranges,
-  '#stockChartHistoryStatus':note, '#stockChartPeriodStatus':periodNote, '#stockChartEvent':details,
+  '#stockChartHistoryStatus':note, '#stockChartPeriodStatus':periodNote, '#stockChartVolume':volumeNote, '#stockChartEvent':details,
   '#stockMacdLegend':legend, '#stockMacdParams':paramsBox
 })[key], querySelectorAll:()=>periods};
 const legend = {style:{}, textContent:''};
@@ -1170,6 +1170,9 @@ async function run() {
   window.matchMedia = () => ({matches:false});
   assert.equal(written.guide.price, 201);
   assert.equal(written.volume.at(-1).value, 6000);
+  assert.equal(written.volumeOptions.lastValueVisible, false);
+  assert.equal(written.volumeOptions.priceLineVisible, false);
+  assert.equal(volumeNote.textContent,'最新量 6,000 張');
   assert.equal(new Set(written.volume.map(point=>point.color)).size, 1);
   assert.equal(buttons[2]['aria-pressed'], 'true');
   for (const [index, count] of [60,120,180,240].entries()) {
@@ -1209,6 +1212,7 @@ async function run() {
     assert.equal(periods[0]['aria-pressed'],'false');
     assert.deepEqual(written.ohlc.map(p=>p.close),[close]);
     assert.equal(written.volume[0].value,volume);
+    assert.equal(volumeNote.textContent,'最新量 '+volume+' 張');
     assert.deepEqual(written.markers,[]);
     written.tap({time:dates[220]});
     assert.equal(details.textContent,'');
@@ -1216,6 +1220,10 @@ async function run() {
     // MACD 跟著週期算（2026-12-18 Cody）：週／月 K 只有 1 根 → 資料不足、不畫
     assert.match(legend.textContent, /資料不足$/);
     assert.ok(written.dif.every(p=>!('value' in p)));
+  }
+  for(const [v,label] of [[null,'—'],[0,'0 張']]) {
+    await renderStockKChart(document,{payload:{ohlcv:[[dates[0],31,35,29,32,v]]}});
+    assert.equal(volumeNote.textContent,'最新量 '+label);
   }
   // 週 K 夠長：MACD 用週 K 收盤算，跟 computeMacd(週收盤) 一模一樣
   {
@@ -1844,3 +1852,13 @@ def test_intraday_blanks_vol_up_days_and_note_shows_margin_date(tmp_path):
         html = out.read_text(encoding="utf-8")
         assert f'"vol_up_days": {json.dumps(want)}' in html
         assert '"margin_date": "2026-12-21"' in html and "融資5日算到" in html
+
+
+def test_drawer_sort_touch_targets_keep_stock_identity_sticky(tmp_path):
+    path = tmp_path / "index.html"
+    generate(date(2026, 9, 1), _sample_meta_perf(), _sample_universe_df(), {}, {},
+             _sample_prices_df(), {}, output_path=str(path))
+    html = path.read_text(encoding="utf-8")
+    assert ".sector-drawer .stock-list-table .sort-button{min-width:44px;min-height:44px" in html
+    for cell in ("thead th", "tbody td"):
+        assert f".sector-drawer .stock-list-table {cell}:first-child{{position:sticky;left:calc(-1 * var(--watch-space))" in html

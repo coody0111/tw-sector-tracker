@@ -394,6 +394,11 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var
 .sector-card{border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;background:var(--ui-surface);min-width:150px}
 .sector-card .rank{color:var(--ui-muted);font-weight:700;font-family:var(--ui-mono)}
 .sector-card .state{font-size:.72rem;color:var(--ui-muted)}
+@media(max-width:600px){
+  .sector-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  .sector-card{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;min-width:0;overflow-wrap:anywhere}
+  .sector-card .state{margin-left:auto;font-size:.75rem}
+}
 table.decision-table{width:100%;border-collapse:collapse;margin:0}
 .decision-table th,.decision-table td{padding:8px 10px;border-bottom:1px solid var(--ui-border);text-align:left;font-size:.875rem}
 .decision-table th:nth-child(3),.decision-table th:nth-child(4),.decision-table td:nth-child(3),.decision-table td:nth-child(4){text-align:right}

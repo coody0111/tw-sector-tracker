@@ -36,6 +36,9 @@ button,input,select{font-family:inherit}
 /* 結算日細列（2026-12-16 Cody；JS 讀 settlement.json，讀不到整條隱藏） */
 .ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
 .ui-settle[hidden]{display:none}.ui-settle::-webkit-scrollbar{display:none}
+.ui-settle:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
+.ui-settle[tabindex] .ui-settle-h{position:sticky;left:0;background:var(--ui-bg);padding-right:6px}
+.ui-settle[tabindex] .ui-settle-h::after{content:" ↔";color:var(--ui-ink-2)}
 .ui-settle-h{color:var(--ui-ink-3);font-weight:700}.ui-settle-sep{color:var(--ui-ink-3)}
 .ui-settle-item.soon{color:var(--ui-accent);font-weight:700}.ui-settle-item.soon::before{content:"● "}
 .ui-brand{min-width:0;line-height:1.3}
@@ -420,7 +423,17 @@ if(e.date===today){when='今天'+(TW[e.kind]?' 13:30':'');el.className+=' soon'}
 else if(e.prev_business_day===today){when=(plus1(today)===e.date?'明天 ':'下個交易日 ')+md(e.date);el.className+=' soon'}
 if(e.kind==='us_opex')el.title='美東日期；台灣時間是隔天清晨';
 if(e.kind==='msci'&&e.effective)el.title=e.effective+' 生效，台股在前一個交易日尾盤調整';
-el.textContent=e.label+' '+when;b.appendChild(el)});b.hidden=false}).catch(function(){})})();
+el.textContent=e.label+' '+when;b.appendChild(el)});
+b.hidden=false;
+function updateOverflow(){
+  // Measure without the hint so the hint itself cannot keep the strip overflowing.
+  b.removeAttribute('tabindex');
+  if(b.scrollWidth>b.clientWidth)b.tabIndex=0;
+}
+updateOverflow();
+if(window.ResizeObserver)new ResizeObserver(updateOverflow).observe(b);
+else window.addEventListener('resize',updateOverflow);
+}).catch(function(){})})();
 """
 
 # 每次推網頁前 page_shell.refresh_pages() 會換新，scripts/healthcheck.py 也會列出還沒換的頁

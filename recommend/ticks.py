@@ -23,3 +23,17 @@ def limit_down_price(ref: float) -> float:
     raw = ref * 0.90
     tick = tick_size(raw)
     return round(math.ceil(raw / tick - 1e-9) * tick, 2)
+
+
+def tick_down(price: float) -> float | None:
+    """往下一檔。剛好在級距交界時用下面那級的跳動單位（50 → 49.95）；不在檔位上就取下方最近一檔。"""
+    tick = tick_size(price - 1e-9)
+    out = round((math.ceil(price / tick - 1e-6) - 1) * tick, 2)
+    return out if out > 0 else None
+
+
+def round_tick(price: float, up: bool) -> float:
+    """取到跳動單位；換算除權息後的價位用。"""
+    tick = tick_size(price)
+    steps = price / tick
+    return round((math.ceil(steps - 1e-6) if up else math.floor(steps + 1e-6)) * tick, 2)

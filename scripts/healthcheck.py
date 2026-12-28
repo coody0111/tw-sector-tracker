@@ -5,6 +5,7 @@
 - 籌碼：三大法人／融資／外資持股，上市上櫃各自落後 > 1 個交易日（當天的晚上才公布）
 - 集保：落後 > 14 天；月營收：落後 > 2 個月，或 2 個月且已過 12 號
 - 董監持股：該到齊的月份（過 15 號是上個月）要有股票池 90% 以上
+- 頁面日期：收盤那輪產的頁面與 Kell 掃描，資料日期要跟得上行情（2026-12-28 行情已更新、頁面停在前一交易日）
 - 頁首版本：docs/ 底下（含 reports／weekly 歷史存檔）每一頁的共用頁首都是目前版本（2026-12-05）
 
 用法（dev 資料夾沒有 data/，用 --data-dir 指 master 的）：
@@ -14,6 +15,7 @@ exit code：0 全部正常、1 有 warn、2 有 fail、3 DB 正被排程寫入�
 """
 import argparse
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -38,6 +40,7 @@ OFFICIAL_BACKFILL_MAX_DAYS = 2  # 只缺一兩天優先官方來源（CLAUDE.md�
 # 某天行情 < 近期每日筆數中位數 × 95% 就算只抓到一部分（2026-12-01 Cody：11/30、12/01 各少 81 檔＝92%，80% 抓不到）。
 # 只用在這裡；main.py 盤中體檢會把今天寫到一半的行情算進去，維持 data_integrity.PARTIAL_RATIO（80%）免得每輪都警告。
 PRICE_PARTIAL_RATIO = 0.95
+CLOSE_PAGES = ("index.html", "watchlist.html", "patterns.html", "momentum.html", "chips.html")   # 收盤那輪一定會重產
 
 
 def _result(name: str, status: str, detail: str, next_step: str | None = None) -> dict:
@@ -121,6 +124,35 @@ def check_insider(con, today: date, universe_ids: set) -> dict:
     return _result("董監持股", "ok", f"{month:%Y-%m} 有 {len(have)} 檔")
 
 
+def _page_day(path: Path) -> date | None:
+    """頁首標的資料日期（Kell 掃描讀 date 欄）；讀不到回 None。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".json":
+            return date.fromisoformat(json.loads(text)["date"])
+        found = re.search(r'class="ui-date"><strong>[^<]*</strong><span>(\d{4}-\d{2}-\d{2})', text)
+        return date.fromisoformat(found.group(1)) if found else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def check_page_dates(con, now: datetime, docs: Path) -> dict:
+    """行情有更新、頁面卻停在前一交易日（2026-12-28）。18 點前收盤那輪還沒跑完，只要求到前一天。"""
+    if not Path(docs).exists():
+        return _result("頁面日期", "ok", f"找不到 {docs}，略過")
+    as_of = now.date() if now.hour >= PRICE_READY_HOUR else now.date() - timedelta(days=1)
+    expected = con.execute("SELECT max(date) FROM daily_prices WHERE date <= ?", [as_of]).fetchone()[0]
+    if expected is None:
+        return _result("頁面日期", "ok", "沒有行情可比對，略過")
+    expected = pd.Timestamp(expected).date()
+    days = {name: _page_day(Path(docs) / name) for name in (*CLOSE_PAGES, "stocks/_kell.json")}
+    behind = [f"{name}（{day or '讀不到日期'}）" for name, day in days.items() if day is None or day < expected]
+    if behind:
+        return _result("頁面日期", "fail", f"行情已到 {expected}，這些還沒跟上：" + "、".join(behind),
+                       "先看 logs/run.log 收盤那輪為什麼沒產，再重跑 python main.py（要 Cody 同意）")
+    return _result("頁面日期", "ok", f"收盤頁面都到 {expected}")
+
+
 def check_page_shell(docs: Path) -> dict:
     """已經上線的頁面頁首是不是最新版：12/01 修好頁首，每週籌碼頁跟歷史存檔不會重產，一直是舊的（2026-12-05 Cody）。
     驗收要看實際檔案，不是只看產生器測試。"""
@@ -153,6 +185,7 @@ def run(data_dir: Path, now: datetime, universe_path: Path = ROOT / "data" / "st
             check_monthly(con, today, "月營收", "monthly_revenue", "revenue_month",
                           "python main.py --update-fundamentals"),
             check_insider(con, today, set().union(*ids_by_market.values())),
+            check_page_dates(con, now, data_dir.parent / "docs"),
             check_page_shell(data_dir.parent / "docs"),
         ]
     finally:

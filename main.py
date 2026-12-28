@@ -82,8 +82,9 @@ def _carry_forward_quotes(prices_df: pd.DataFrame, saved_csv: Path) -> tuple[pd.
 
 
 def _quote_trade_date(prices_df) -> date | None:
-    """行情資料自己標的交易日（realtime 的 quote_date 欄，YYYYMMDD），取最多股票的那個日期。
-    沒有這欄（官方收盤 API）或解析不了就回 None，交給既有的 2330 探測防呆。"""
+    """行情資料自己標的交易日（quote_date 欄，YYYYMMDD；即時源與官方收盤都有），取最多股票的那個日期。
+    是不是今天的行情只看這個日期，不從股價推測：2330 平盤曾讓整輪收盤退回前一交易日
+    （2026-12-28、10/19、10/07）。沒有日期回 None，呼叫端不寫、等下一輪。"""
     if prices_df is None or prices_df.empty or "quote_date" not in prices_df.columns:
         return None
     parsed = pd.to_datetime(prices_df["quote_date"].astype(str), format="%Y%m%d", errors="coerce").dropna()
@@ -1730,14 +1731,14 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         return
 
     # 3. 寫入行情（盤前/非交易日不寫入重複資料）
-    # 這道防呆是為了偵測「TWSE 官方收盤資料還沒公布」（批次模式），只適用於盤後批次抓取。
-    # --realtime 抓的是當下即時快照，即使探測股價格剛好與前一天收盤相同（例如尚未成交、
-    # API 延遲），也仍是「今天」的合法資料，不應該把 trade_date 切回前一天。
     prices_are_new = True
     # 休市日保護（2026-10-22 bug-reports：07-10、09-25、09-28、10-09 被寫入前一交易日的整份複本）：
-    # 排程只排除週末，國定假日照跑；即時源在休市日仍回最近交易日的報價，--realtime 又不套用下面的
-    # 2330 探測防呆。改看報價自己標的交易日，跟本次 trade_date 不同就不寫入。
+    # 排程只排除週末，國定假日照跑；即時源在休市日仍回最近交易日的報價。
+    # 只看報價自己標的交易日，跟本次 trade_date 不同就不寫入。
     quote_day = _quote_trade_date(prices_df)
+    if quote_day is None and prices_df is not None and not prices_df.empty:
+        logger.error("🛑 行情沒有標日期，無法確認是哪一天的資料：中止本次流程，不寫入、不 push，等下一輪")
+        return
     if quote_day is not None and quote_day != trade_date:
         logger.warning("行情報價日期 %s ≠ 本次交易日 %s（休市或尚未開盤），不寫入行情", quote_day, trade_date)
         prices_are_new = False
@@ -1749,27 +1750,6 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if saved_csv.exists():
             prices_df = pd.read_csv(saved_csv, dtype={"stock_id": str})
             logger.info("改用已存的 %s 收盤行情（%d 檔）產頁", trade_date, len(prices_df))
-    if prices_are_new and not realtime and prices_df is not None and not prices_df.empty:
-        prev_day = _prev_trading_day(trade_date)
-        prev_csv = Path(f"data/daily_prices/{prev_day.isoformat()}.csv")
-        # 探測股固定用 2330（大型權值股，資料最穩定）。如果它不在這次抓到的資料裡
-        # （例如 TWSE 抓取失敗/被封鎖，只剩 TPEx 資料），代表這批資料本身就不完整，
-        # 不能拿任意一支替代股票來判斷「市場是否更新」——那支股票剛好跟昨天收盤
-        # 價格相同純屬巧合，會誤判成「市場沒更新」而錯誤地把整批今日資料當成前一天。
-        if prev_csv.exists() and "2330" in prices_df["stock_id"].values:
-            try:
-                prev_df = pd.read_csv(prev_csv, dtype={"stock_id": str})
-                new_close = prices_df[prices_df["stock_id"] == "2330"]["close"].values
-                old_close = prev_df[prev_df["stock_id"] == "2330"]["close"].values if "close" in prev_df.columns else []
-                if len(new_close) and len(old_close) and float(new_close[0]) == float(old_close[0]):
-                    logger.info("今日行情（%s）與前一交易日（%s）相同，市場尚未更新，切換基準日期", trade_date, prev_day)
-                    prices_are_new = False
-                    trade_date = prev_day
-            except Exception:
-                pass
-        elif prev_csv.exists():
-            logger.warning("探測股 2330 不在本次抓到的行情裡（可能 TWSE 抓取失敗或不完整），跳過『市場尚未更新』防呆檢查")
-
     stale_quotes: dict = {}
     if realtime and prices_are_new:
         prices_df, stale_quotes = _carry_forward_quotes(

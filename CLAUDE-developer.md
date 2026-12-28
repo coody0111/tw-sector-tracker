@@ -66,6 +66,10 @@ tw-sector-tracker/
 GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push laptop 時跑全套 pytest。
 下面三個問題測試抓不到（例如同一批 CSV 被回補覆蓋、欄位轉換），還是要自己判斷：
 
+**資料是哪一天的，只看資料自己標的日期**（2026-12-28 Cody：第一性原理，不要再犯）：
+- 不准從股價、漲跌、檔數、現在幾點推測「今天有沒有開盤、更新了沒」。2330 平盤（約 6% 的交易日）就曾讓整輪收盤退回前一天。
+- 來源有日期就一路帶到寫入前比對；沒有日期就不寫，等下一輪。新接的來源一定要保留日期欄。
+
 **開發時每次碰到資料相關的程式碼，先確認：**
 1. 這支股票是上市還是上櫃？走的是每日流程還是歷史回補？
 2. 有沒有混用資料來源（例如回補指令跟每日流程互相覆蓋同一批資料）？
@@ -271,6 +275,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-20 | 合筆電：筆電新測試 `read_text()` 沒給 encoding，Mac 過、桌電 cp950 讀中文 8 個失敗（12-18 合筆電也踩過同類） | `tests/test_source_hygiene.py::test_read_text_always_names_encoding`（全 repo `read_text()` 一律寫 encoding） |
 | 12-24 | 合筆電：`write_text()` 沒給 encoding，桌電用 cp950 寫、UTF-8 讀就炸 | `tests/test_source_hygiene.py::test_write_text_always_names_encoding` |
 | 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
+| 12-28 | 官方來源明明有日期卻被丟掉，改拿 2330 收盤價猜「市場更新了沒」；2330 平盤，整輪收盤退回前一交易日，首頁、形態、動能、Kell 都停在舊的一天，健檢還全 ✅ | 猜測邏輯已刪，只比 `quote_date`：`tests/test_main.py::test_run_decides_market_day_only_from_quote_date`、`tests/test_quote_date.py`；`healthcheck.py`「頁面日期」 |
 
 ---
 

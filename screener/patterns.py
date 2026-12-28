@@ -1272,7 +1272,7 @@ def scan_and_track(
 
     # ── 取得所有仍 active 的訊號 ──────────────────────────────────────────
     active_final = con.execute("""
-        SELECT stock_id, pattern, signal_date, anchor, stop, target, rr, days_held
+        SELECT stock_id, pattern, signal_date, anchor, stop, target, rr, days_held, consec_below
         FROM pattern_signals
         WHERE status = 'active'
         ORDER BY signal_date DESC, rr DESC
@@ -1369,7 +1369,8 @@ def scan_and_track(
                 drawing = drawings.get((sid, pattern, day))
                 if day != date_str and sid in history:
                     drawing = signal_drawing(history[sid], pattern, day)
-                signals.append(dict(pattern=pattern, date=day, days=int(sig["days_held"]), drawing=drawing))
+                signals.append(dict(pattern=pattern, date=day, days=int(sig["days_held"]), drawing=drawing,
+                                    adverse=int(sig["consec_below"]), bearish=pattern in _BEARISH_PATTERNS))
 
             def streak(col, value):
                 if stock_inst.empty or col not in stock_inst:

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from main import _missing_markets, _quote_trade_date
+from main import _incomplete_markets, _quote_trade_date
 from scrapers import daily_prices, tpex, twse
 
 DAY = date(2026, 12, 28)
@@ -48,8 +48,24 @@ def test_markets_on_different_days_are_not_mixed(monkeypatch, tmp_path):
     assert len(pd.read_csv(tmp_path / "names.csv")) == 2
 
 
-def test_half_market_is_reported_so_run_can_stop():
-    exchanges = {"2330": "TWSE", "6488": "TPEx"}
-    assert _missing_markets(pd.DataFrame({"stock_id": ["2330"]}), exchanges) == ["TPEx"]
-    assert _missing_markets(pd.DataFrame({"stock_id": ["2330", "6488"]}), exchanges) == []
-    assert _missing_markets(pd.DataFrame({"stock_id": ["2330"]}), None) == []
+def test_incomplete_market_is_reported_with_counts():
+    pool = {**{f"1{i:03d}": "TWSE" for i in range(10)}, **{f"6{i:03d}": "TPEx" for i in range(10)}}
+
+    def got(twse, tpex):
+        ids = [f"1{i:03d}" for i in range(twse)] + [f"6{i:03d}" for i in range(tpex)]
+        return _incomplete_markets(pd.DataFrame({"stock_id": ids}), pool)
+    assert got(10, 8) == []
+    assert got(10, 7) == ["TPEx 7/10 檔"]
+    assert got(0, 10) == ["TWSE 0/10 檔"]
+    assert _incomplete_markets(pd.DataFrame({"stock_id": ["1000"]}), None) == []
+
+
+def test_name_cache_kept_when_one_market_fails(monkeypatch, tmp_path):
+    cache = tmp_path / "names.csv"
+    cache.write_text("舊的完整清單", encoding="utf-8")
+    monkeypatch.setattr(daily_prices, "_NAME_CACHE", cache)
+    monkeypatch.setattr(daily_prices, "fetch_twse",
+                        lambda _: pd.DataFrame({"stock_id": ["2330"], "stock_name": ["台積電"], "quote_date": ["20261228"]}))
+    monkeypatch.setattr(daily_prices, "fetch_tpex", MagicMock(side_effect=RuntimeError("逾時")))
+    daily_prices.fetch_prices_for_stocks([], DAY)
+    assert cache.read_text(encoding="utf-8") == "舊的完整清單"

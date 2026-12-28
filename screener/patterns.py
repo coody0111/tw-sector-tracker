@@ -1121,17 +1121,25 @@ def signal_drawing(prices, pattern, day):
     return info.get("drawing") if info else None
 
 
+def _adverse_days(dates: pd.Series, closes: pd.Series, signal_date, anchor: float, is_bearish: bool) -> int:
+    """訊號日起，從最後一天往回數連續幾個交易日收在不利的一側。每次都從收盤價重算，不累加，重跑結果不變。"""
+    held = closes[dates >= signal_date]
+    adverse = held > anchor if is_bearish else held < anchor
+    return int(adverse[::-1].cumprod().sum())
+
+
 def scan_and_track(
     date_str: str,
     db_path: str = _DB_PATH,
     margin_divergence_data: dict = None,
-    *, wall: dict | None = None,
+    *, wall: dict | None = None, is_close: bool = True,
 ) -> list[dict]:
     """
     新訊號掃描 + 歷史訊號追蹤。wall 選填，接收顯示資料，不改回傳欄位與追蹤表。
 
     今日觸發的新訊號寫入 pattern_signals；
-    歷史 active 訊號依停損/目標/時間更新狀態；
+    歷史 active 訊號依停損/目標/時間更新狀態；連續 2 個交易日「收盤」不利才算失敗（2026-12-28 Cody），
+    盤中（is_close=False）今天還沒收盤，不列入、也不用這條判失敗；停損與目標盤中照樣判斷。
     回傳所有 active 訊號（同 scan_patterns 格式，加上 anchor/stop/target/rr/signal_date/days_held）。
 
     margin_divergence_data: processors/performance.py::get_margin_divergence() 的回傳值
@@ -1190,6 +1198,7 @@ def scan_and_track(
     _BEARISH_PATTERNS = {"雙頂", "三角跌破"}
 
     today_close_map: dict[str, tuple] = {}  # sid -> (close, volume)
+    close_history: dict[str, pd.DataFrame] = {}  # 已收盤的日子；盤中不含今天
 
     for sid, grp in price_df.groupby("stock_id"):
         grp = grp.sort_values("date").reset_index(drop=True)
@@ -1199,6 +1208,7 @@ def scan_and_track(
 
         today_row = today_rows.iloc[0]
         today_close_map[str(sid)] = (float(today_row["close"]), float(today_row["volume"]))
+        close_history[str(sid)] = grp if is_close else grp[grp["date"] < target_date]
 
         for pattern_name, detector in detectors.items():
             info = detector(grp)
@@ -1216,7 +1226,7 @@ def scan_and_track(
 
     # ── 更新所有 active 訊號狀態 ──────────────────────────────────────────
     active_df = con.execute("""
-        SELECT stock_id, pattern, signal_date, anchor, stop, target, days_held, consec_below
+        SELECT stock_id, pattern, signal_date, anchor, stop, target
         FROM pattern_signals WHERE status = 'active'
     """).df()
 
@@ -1231,8 +1241,8 @@ def scan_and_track(
         is_bearish = sig["pattern"] in _BEARISH_PATTERNS
 
         anchor = float(sig["anchor"])
-        is_adverse = today_close > anchor if is_bearish else today_close < anchor
-        consec_below = int(sig["consec_below"]) + 1 if is_adverse else 0
+        done = close_history[sid]
+        consec_below = _adverse_days(done["date"], done["close"], signal_date, anchor, is_bearish)
 
         stop   = float(sig["stop"])
         target = float(sig["target"])
@@ -1244,7 +1254,7 @@ def scan_and_track(
             hard_fail  = today_close < stop
             hit_target = today_close >= target
 
-        if hard_fail or consec_below >= 2:
+        if hard_fail or (is_close and consec_below >= 2):
             new_status = "failed"
         elif hit_target:
             new_status = "hit_target"

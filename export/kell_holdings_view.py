@@ -24,7 +24,7 @@ function khParse(text) {
   const day = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d), maybe = d => d == null || day(d);
   const plus = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   if (!s || s.v !== KH_VERSION || typeof s.cash !== 'string' || !Array.isArray(s.rows) || !Array.isArray(s.sold)) return null;
-  const good = r => r && /^[0-9A-Z]{4,6}$/.test(r.id) && plus(r.cost) && plus(r.shares) && Number.isInteger(r.shares) && day(r.asof)
+  const good = r => r && typeof r.id === 'string' && /^[0-9A-Z]{4,6}$/.test(r.id) && plus(r.cost) && plus(r.shares) && Number.isInteger(r.shares) && day(r.asof)
     && (r.stop == null || plus(r.stop) && day(r.stopDay)) && maybe(r.hit) && maybe(r.handled) && (r.price == null || plus(r.price) && day(r.priceDay));
   if (!s.rows.every(good) || new Set(s.rows.map(r => r.id)).size !== s.rows.length) return null;
   if (!s.sold.every(x => x && day(x.d) && Number.isFinite(x.pnl))) return null;
@@ -44,9 +44,12 @@ const khStreak = s => s.sold.length >= KH_STREAK && s.sold.slice(-KH_STREAK).eve
 // 一檔持股對上個股 json。why 不是空字串＝這檔不能算，金額都是 null
 function khEval(r, p, latest) {
   const esb = p?.market === 'emerging', due = esb ? latest.esb : latest.tw;
-  const o = {id: r.id, name: p?.name || '', shares: r.shares, cost: r.cost, stop: r.stop, emerging: esb, manual: false, due, day: null, price: null,
+  const o = {id: r.id, name: p?.name || '', shares: r.shares, cost: r.cost, stop: r.stop, emerging: esb, missing: !p, manual: false, due, day: null, price: null,
     value: null, distance: null, risk: null, result: null, hit: r.hit || null, under: false, pending: false, suggest: null, why: '', cap: null, totalCap: null, ema: null, ext: null};
   const fill = () => {
+    // 現價還在停損下就一直算已碰停損，手填價、按過「已處理」也一樣；否則風險會被當成 0
+    o.under = !!r.stop && o.price <= r.stop + KH_EPS;
+    if (o.under) o.hit ||= o.day;
     o.value = o.price * r.shares;
     if (r.stop) { o.distance = (o.price - r.stop) / o.price; o.risk = Math.max(0, (o.price - r.stop) * r.shares); o.result = (r.stop - r.cost) * r.shares; }
   };
@@ -94,9 +97,6 @@ function khEval(r, p, latest) {
     o.why = `${next.map(e => `${e[0]} ${e[2]}`).join('、')}之後還沒確認停損、成本、股數`;
     return o;
   }
-  // 現價還在停損下就一直算已碰停損，按過「已處理」也一樣；否則風險會被當成 0
-  o.under = !!r.stop && o.price <= r.stop + KH_EPS;
-  if (o.under) o.hit ||= day;
   fill();
   return o;
 }
@@ -144,7 +144,7 @@ function khFlags(e, total) {
     out.push(['太重', `占 ${khPct(e.value / total)}，這檔上限 ${e.cap}%。降到上限約要減 ${khMoney(Math.ceil(e.shares - total * e.cap / 100 / e.price - KH_EPS))} 股（只是算術）`, 'warn']);
   if (e.ext?.[1] === '不符合') out.push(['漲太遠', e.ext[2], 'warn']);
   if (e.emerging) out.push(['興櫃', '沒有漲跌停限制、流動性較差，成交價可能遠差於停損價。用均價當現價；沒有均線、單檔上限和除權息資料，除權息後請自己核對停損', 'm']);
-  else if (e.manual) out.push(['手填', `現價是 ${e.day} 手填的，不判斷碰停損、均線和單檔上限`, 'm']);
+  else if (e.manual) out.push(['手填', `現價是 ${e.day} 手填的，只用這個價格判斷碰停損，看不到盤中最低價；均線和單檔上限沒有判斷`, 'm']);
   else {
     const lack = [e.ema?.every(Number.isFinite) ? '' : '均線', e.cap ? '' : '單檔上限', e.ext && e.ext[1] !== '—' ? '' : '延伸'].filter(Boolean);
     if (lack.length) out.push(['資料不足', `${lack.join('、')}沒有判斷`, 'm']);
@@ -158,7 +158,7 @@ function khRefs(e) {
   const low = n => { const b = e.bars.slice(-n).map(x => e.convert(x[1], x[0], e.day, true)); return b.length < n || b.includes(null) ? null : Math.min(...b); };
   return [['10 日 EMA', e.ema?.[0]], ['20 日 EMA', e.ema?.[1]], ['近 5 日低點', low(5)], ['近 20 日低點', low(20)]]
     .map(([name, v]) => ({name, stop: Number.isFinite(v) && v > 0 ? khTickDown(v) : null})).filter(x => x.stop && x.stop < e.price)
-    .map(x => ({...x, distance: (e.price - x.stop) / e.price, risk: (e.price - x.stop) * e.shares, near: (e.price - x.stop) / e.price < KH_NEAR}));
+    .map(x => ({...x, distance: (e.price - x.stop) / e.price, risk: (e.price - x.stop) * e.shares, near: (e.price - x.stop) / e.price < KH_NEAR - KH_EPS}));
 }
 """.replace("%TICKS%", json.dumps(_TICKS)).replace("%TOP_TICK%", json.dumps(tick_size(1e9)))
 
@@ -287,7 +287,7 @@ HOLDINGS_PAGE_JS = r"""
   function actions(e) {
     const b = (act, text) => `<button class="kh-btn" type="button" data-kh-act="${act}" data-id="${scEsc(e.id)}">${text}</button>`;
     const ask = (act, label, text) => `<form data-kh-ask="${act}" data-id="${scEsc(e.id)}" novalidate><input name="price" inputmode="decimal" autocomplete="off" placeholder="${label}" aria-label="${scEsc(e.id)} ${label}"><button class="kh-btn">${text}</button></form>`;
-    return `<div class="kh-row">${e.pending ? b('edit', '核對並確認') : b('edit', '修改')}${e.hit && !e.under ? b('handled', '已處理') : ''}${!e.day || e.manual ? ask('manual', '手填現價', '更新現價') : ''}${e.pending ? '' : ask('sold', '賣價', '已賣出')}${b('remove', '移除')}</div>`;
+    return `<div class="kh-row">${e.pending ? b('edit', '核對並確認') : b('edit', '修改')}${e.hit && !e.under ? b('handled', '已處理') : ''}${e.missing ? ask('manual', '手填現價', '更新現價') : ''}${e.pending ? '' : ask('sold', '賣價', '已賣出')}${b('remove', '移除')}</div>`;
   }
   function rowHTML(e, total) {
     const dash = '—', td = (label, text, sort, cls = '') => `<td data-label="${label}" data-sort-value="${sort ?? ''}"${cls ? ` class="${cls}"` : ''}>${text}</td>`;

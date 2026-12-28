@@ -174,8 +174,15 @@ function _skvBindPlan(root, p) {
     });
   }
   draw();
+  // 別的分頁改了持股：這頁帶入的合計已經過期，不再給股數
+  let stale = false;
+  globalThis.addEventListener?.('storage', event => {
+    if (!out.isConnected || event.key !== KH_KEY && event.key !== null) return;
+    stale = true; block = '試算 —：持股檢查剛有變動，請重新整理這頁'; draw();
+  });
   if (!linked || held.bad) return;
   return khLoad(held.state, {[p.stock_id]: p}).then(({items, totals: t}) => {
+    if (stale) return;
     block = t.block;
     const mine = items.find(e => e.id === p.stock_id), from = {capital: t.total, cash: t.cash, holdings: t.value, stops: t.risk, same: mine ? mine.value : 0};
     for (const input of inputs) {

@@ -173,9 +173,17 @@ def test_touched_position_counts_zero_and_blocks():
     assert t["risk"] == 0 and t["hits"] == ["9001"] and "先處理手上的持股" in t["block"]
 
 
-def test_manual_price_never_judges_stop_and_expires():
-    e = ev(row(price=90, priceDay=DAYS[-1]), None)
-    assert e["manual"] and e["value"] == 9000 and e["hit"] is None and e["risk"] == 0
+def test_manual_price_at_or_under_stop_is_a_touch_and_expires():
+    for price, touched in ((90, True), (95, True), (95.1, False)):                   # Cody 2026-12-28：手填價也比照 R1
+        for handled in (None, DAYS[-1]):
+            e = ev(row(price=price, priceDay=DAYS[-1], handled=handled), None)
+            assert e["manual"] and e["value"] == price * 100 and (e["under"], e["hit"]) == (touched, DAYS[-1] if touched else None)
+    assert ev(row(price=99, priceDay=DAYS[-1], hit=DAYS[4]), None)["hit"] == DAYS[4]  # 漲回仍保留，等「已處理」
+    assert ev(row(stop=None, price=90, priceDay=DAYS[-1]), None)["hit"] is None
+    got = flags(row(price=90, priceDay=DAYS[-1]), None)
+    assert [f[0] for f in got] == ["已碰停損", "手填"] and "看不到盤中最低價" in got[1][1]
+    r = n1([row(id="0050", cost=100, shares=1000, price=90, priceDay=DAYS[-1])], cash="7,654,321")
+    assert "0050 已碰停損" in r["out"] and "風險試算" not in r["out"]
     assert ev(row(price=90, priceDay=DAYS[-2]), None)["value"] is None
     assert ev(row(price=90, priceDay=DAYS[-1]), stock())["price"] == 100             # 有資料就不用手填
 
@@ -281,3 +289,37 @@ def test_page_text():
         assert word not in HOLDINGS_HTML + HOLDINGS_PAGE_JS + KELL_PLAN_JS
     for api in ("XMLHttpRequest", "sendBeacon", "console.", "location.href", "history."):
         assert api not in HOLDINGS_PAGE_JS
+
+
+# --- Debugger 2026-12-28 🟡1～3、5 ---
+def test_manual_price_only_offered_when_stock_has_no_data():
+    old, none = stock(asof={"price": DAYS[-2]}), None
+    assert [ev(row(), p)["missing"] for p in (old, stock(adj_missing=True), stock(), none)] == [False, False, False, True]
+    assert ev(row(price=99, priceDay=DAYS[-1]), None)["missing"]                      # 手填過仍可更新
+    assert "e.missing ? ask('manual'" in HOLDINGS_PAGE_JS
+
+
+def test_backup_with_numeric_code_is_rejected():
+    ok = {"v": 1, "cash": "", "sold": []}
+    got = run("return a[0].map(x=>khParse(JSON.stringify(x)))", [{**ok, "rows": [row(id=9001)]}, {**ok, "rows": [row(), row(id=9001)]}])
+    assert got == [None, None]
+
+
+def test_reference_exactly_one_percent_is_not_near():
+    refs = run("return khRefs(khEval(a[0],a[1],a[2]),a[1])", row(stop=None), stock(close=70., ema=(69.4, 60)), LATEST)
+    assert refs[0]["stop"] == 69.3 and not refs[0]["near"]
+
+
+@pytest.mark.parametrize("before", [[], [row()]])
+def test_n1_stops_when_holdings_change_in_another_tab(before):
+    listen = "globalThis.addEventListener=(n,f)=>{if(n==='storage')globalThis.fire=f};"
+    mem = {"tw-kell-holdings-v1": json.dumps({"v": 1, "cash": "100000", "rows": before, "sold": []})}
+    page = stock()
+    page["kell"]["plan"] = PLAN
+    body = listen + FORM + ("out.isConnected=true;await done;const ok=out.textContent;fire({key:'other'});const same=out.textContent;"
+                            "fire({key:KH_KEY});type('price','99');return [ok,same,out.textContent]")
+    ok, same, after = run(body, mem, {"_meta": {"key": {"price": DAYS[-1] + ":3"}}}, page)
+    assert ok == same and "重新整理" in after and "風險試算" not in after
+    early = run(listen + FORM + "out.isConnected=true;fire({key:KH_KEY});await done;return out.textContent",
+                mem, {"_meta": {"key": {"price": DAYS[-1] + ":3"}}}, page)
+    assert "重新整理" in early                                                         # 載入中就變動，晚到的結果不能蓋掉

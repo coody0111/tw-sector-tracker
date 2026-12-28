@@ -173,6 +173,12 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 3. 同一個問題第 2 次還沒過 → 先評估能不能刪掉或換簡單的做法，不要再補例外；核准的功能和檢查不能少（2026-12-24 Cody，Q97）。
    來回 3 輪還沒過 → 停下來找 Cody。
 
+**自己查清楚，不要讓 Cody 猜**（2026-12-28 Cody：「重點是自動」）：
+- 查資料就能判斷的事（數量合不合理、是不是誤判、會不會影響別的頁）不問 Cody。自動開一個全新的驗證者（subagent，只讀），
+  只給問題和資料位置、不給我方答案，查完直接給 Cody 結論。它開在本對話裡，Cody 不用多開視窗。
+- 驗證者說有問題 → 自己修、再送驗。跟 Debugger 結論不同 → 自己查出差在哪，不要把兩份數字丟給 Cody 選。
+- 只有這些才問：規則定義與範圍、動正式資料庫或跑回補、發佈（Cody 已說「通過就發佈」的那一批不用再問一次）。
+
 **發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；一般直接 `python scripts/dev_flow.py publish`（要重產頁面加 `--rebuild`），下面是它做的事；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
 1. `Test-Path $M/logs/scheduler.lock` 是 False（排程沒在跑）才繼續；是 True 就等它跑完（盤中一輪約 2.5 分鐘）。
 2. `git -C $M status -sb` 沒有非預期的 staged 變更。

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from main import _quote_trade_date
+from main import _missing_markets, _quote_trade_date
 from scrapers import daily_prices, tpex, twse
 
 DAY = date(2026, 12, 28)
@@ -39,8 +39,17 @@ def test_bad_or_missing_source_date_is_unknown_not_guessed():
 
 def test_markets_on_different_days_are_not_mixed(monkeypatch, tmp_path):
     def market(sid, day):
-        return lambda _: pd.DataFrame({"stock_id": [sid], "quote_date": [day]})
+        return lambda _: pd.DataFrame({"stock_id": [sid], "stock_name": [sid], "quote_date": [day]})
     monkeypatch.setattr(daily_prices, "_NAME_CACHE", tmp_path / "names.csv")
     monkeypatch.setattr(daily_prices, "fetch_twse", market("2330", "20261228"))
     monkeypatch.setattr(daily_prices, "fetch_tpex", market("6488", "20261224"))
     assert daily_prices.fetch_prices_for_stocks([], DAY)["stock_id"].tolist() == ["2330"]
+    # 名稱快取兩個市場都要留
+    assert len(pd.read_csv(tmp_path / "names.csv")) == 2
+
+
+def test_half_market_is_reported_so_run_can_stop():
+    exchanges = {"2330": "TWSE", "6488": "TPEx"}
+    assert _missing_markets(pd.DataFrame({"stock_id": ["2330"]}), exchanges) == ["TPEx"]
+    assert _missing_markets(pd.DataFrame({"stock_id": ["2330", "6488"]}), exchanges) == []
+    assert _missing_markets(pd.DataFrame({"stock_id": ["2330"]}), None) == []

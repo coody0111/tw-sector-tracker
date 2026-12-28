@@ -913,3 +913,62 @@ def test_signal_day_missing_volume_replays_same_lines_and_tracking(tmp_path, mon
             assert original['lines']
         else:
             assert drawing == original
+
+
+def _track_adverse(tmp_path, closes, pattern="雙底", anchor=95.0, stop=80.0, target=120.0):
+    """20 根歷史＋指定的最後幾天收盤；訊號日是 closes 的第一天。回傳 (db 路徑, 那幾天)。"""
+    db_path = tmp_path / "track.db"
+    _seed_scan_and_track_db(db_path)
+    days = [d.strftime("%Y-%m-%d") for d in pd.bdate_range(end="2026-07-03", periods=25 + len(closes))]
+    con = duckdb.connect(str(db_path))
+    con.execute("DELETE FROM daily_prices")
+    con.execute("DELETE FROM pattern_signals")
+    for day, close in zip(days, [100.0] * 25 + closes):
+        con.execute("INSERT INTO daily_prices VALUES ('9999', ?, ?, ?, ?, ?, 1000, 0)", [day, close, close, close, close])
+    days = days[25:]
+    con.execute("INSERT INTO pattern_signals VALUES ('9999', ?, ?, ?, ?, ?, 3.0, 'active', NULL, 0, 0)",
+                [pattern, days[0], anchor, stop, target])
+    con.close()
+    return str(db_path), days
+
+
+def _tracked(db_path):
+    with duckdb.connect(db_path) as con:
+        return con.execute("SELECT status, consec_below FROM pattern_signals WHERE stock_id='9999' AND anchor IN (95.0, 105.0)").fetchone()
+
+
+def test_same_day_rescans_never_count_as_two_days(tmp_path):
+    """2026-12-28：盤中每 10 分鐘掃一次就加 1，128 筆在訊號當天被判失敗。Cody：連續 2 個交易日收盤不利才算。"""
+    db_path, days = _track_adverse(tmp_path, [94.0])
+    for _ in range(3):
+        scan_and_track(days[0], db_path, is_close=False)
+    assert _tracked(db_path) == ("active", 0)
+    for _ in range(3):
+        scan_and_track(days[0], db_path)
+    assert _tracked(db_path) == ("active", 1)
+
+
+def test_two_adverse_closes_fail_only_after_close(tmp_path):
+    db_path, days = _track_adverse(tmp_path, [94.0, 93.0])
+    scan_and_track(days[0], db_path)
+    scan_and_track(days[1], db_path, is_close=False)
+    assert _tracked(db_path) == ("active", 1)
+    scan_and_track(days[1], db_path)
+    assert _tracked(db_path) == ("failed", 2)
+
+
+def test_recovered_close_restarts_count_and_bearish_is_mirrored(tmp_path):
+    db_path, days = _track_adverse(tmp_path, [94.0, 96.0, 94.0])
+    for day in days:
+        scan_and_track(day, db_path)
+    assert _tracked(db_path) == ("active", 1)
+    (tmp_path / "bear").mkdir()
+    db_path, days = _track_adverse(tmp_path / "bear", [106.0, 107.0], pattern="雙頂", anchor=105.0, stop=120.0, target=80.0)
+    scan_and_track(days[1], db_path)
+    assert _tracked(db_path) == ("failed", 2)
+
+
+def test_intraday_stop_still_fails_immediately(tmp_path):
+    db_path, days = _track_adverse(tmp_path, [79.0])
+    scan_and_track(days[0], db_path, is_close=False)
+    assert _tracked(db_path)[0] == "failed"

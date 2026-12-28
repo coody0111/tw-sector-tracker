@@ -276,6 +276,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-24 | 合筆電：`write_text()` 沒給 encoding，桌電用 cp950 寫、UTF-8 讀就炸 | `tests/test_source_hygiene.py::test_write_text_always_names_encoding` |
 | 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
 | 12-28 | 官方來源明明有日期卻被丟掉，改拿 2330 收盤價猜「市場更新了沒」；2330 平盤，整輪收盤退回前一交易日，首頁、形態、動能、Kell 都停在舊的一天，健檢還全 ✅ | 猜測邏輯已刪，只比 `quote_date`：`tests/test_main.py::test_run_decides_market_day_only_from_quote_date`、`tests/test_quote_date.py`；`healthcheck.py`「頁面日期」 |
+| 12-28 | 形態訊號「連續 2 次不利」照掃描次數累加，盤中 20 分鐘就判失敗，128 筆在訊號當天被判掉 | 改從每日收盤重算、盤中不判：`tests/test_patterns.py::test_same_day_rescans_never_count_as_two_days`。**會跨日累計的數字一律從每日資料重算，不准每跑一次加 1** |
 
 ---
 
@@ -508,7 +509,11 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
 5. 發佈後筆電下次開工的第 1 步（`git merge origin/master`）會把桌電的版本合回 laptop。
 
 ### 原則
-- 同一時間只有一台在改程式。
+- 兩台可以同時做**不同任務**；一個任務從頭到尾只在一台做，不拆開（2026-12-28 Cody，取代「同一時間只有一台在改程式」）：
+  - 桌電 Claude Code：抓資料、資料庫、排程、計算、Telegram、發佈。
+  - 筆電 Codex：頁面、互動、文字、工具腳本。
+  - 兩邊都碰到的任務整件給桌電。
+- 筆電每驗過一個任務就推 `laptop`，桌電收到就合，不累積。開工前先看對方正在改哪些檔，避免撞同一個檔；自動互擋是 J2，排在 N2 之後由筆電做。
 - 筆電的程式沒經過 Debugger 驗證，不會推上 laptop、不會進 master、不會上網站。
 
 ### 筆電第一次設定（照跑）

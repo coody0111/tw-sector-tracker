@@ -93,6 +93,14 @@ def _quote_trade_date(prices_df) -> date | None:
     return parsed.mode().iloc[0].date()
 
 
+def _missing_markets(prices_df, exchanges: dict | None) -> list[str]:
+    """股票池有、這次行情卻一檔都沒有的市場（官方備援時上櫃落後或抓取失敗，只剩上市）。"""
+    if not exchanges:
+        return []
+    got = {exchanges.get(sid) for sid in prices_df["stock_id"]}
+    return sorted(ex for ex in set(exchanges.values()) if isinstance(ex, str) and ex not in got)
+
+
 def _retry_fetch(fn, *args, retries: int = 3, backoff: tuple = (1.0, 3.0), retry_on=(Exception,), **kwargs):
     """通用重試小幫手：對 retry_on 型別的例外重試 retries 次，每次退避在 backoff 秒數範圍內
     隨機（比照 scrapers/shareholder.py 既有的 TDCC 抓取重試模式，已驗證穩定）。
@@ -1730,6 +1738,13 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         )
         return
 
+    if not realtime and prices_df is not None and not prices_df.empty:
+        missing_markets = _missing_markets(prices_df, exch)
+        if missing_markets:
+            logger.error("🛑 完整性檢查失敗：%s 這次一檔都沒抓到，中止本次流程，不覆蓋已存的完整行情，等下一輪",
+                         "、".join(missing_markets))
+            return
+
     # 3. 寫入行情（盤前/非交易日不寫入重複資料）
     prices_are_new = True
     # 休市日保護（2026-10-22 bug-reports：07-10、09-25、09-28、10-09 被寫入前一交易日的整份複本）：
@@ -2079,7 +2094,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                 wall["kell"] = read_scan(trade_date, realtime)
             except (OSError, ValueError, KeyError) as exc:
                 logger.warning("Kell 掃描快照讀取失敗：%s", exc)
-            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall)
+            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall,
+                                             is_close=not realtime)
             # Backfill composite_score into inst_results for stocks that appear in patterns
             comp_map = {r["stock_id"]: r.get("composite_score") for r in pattern_results if r.get("composite_score") is not None}
             for row in inst_results:

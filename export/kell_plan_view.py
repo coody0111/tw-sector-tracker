@@ -5,6 +5,7 @@
 """
 import json
 
+from export.kell_holdings_view import HOLDINGS_CORE_JS
 from export.recommend_generator import CAPITAL_KEY, DEFAULT_CAPITAL
 from processors.kell_plan import CHASE, TOO_WIDE
 
@@ -42,12 +43,13 @@ const KP_FIELDS = [
   ['capital', '總資金'], ['risk', '看錯最多虧（%）'], ['price', '預計成交價'], ['cash', '可用現金'],
   ['holdings', '現有持股市值'], ['stops', '現有持股都跌到停損的虧損'], ['same', '其中這檔的市值'],
 ];
+const KP_HELD = ['capital', 'cash', 'holdings', 'stops', 'same'];      // 有填持股檢查時自動帶入
 const KP_NAMES = Object.fromEntries(KP_FIELDS);
 
 // 沒填 → null；填錯 → NaN。不把空白當 0
 function kpNumber(text) {
-  const s = String(text ?? '').replace(/[,\s]/g, '');
-  return s === '' ? null : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN;
+  const s = String(text ?? '').trim();        // 逗號只接受正確的千分位，「0,25」不可變成 25
+  return s === '' ? null : /^(\d+|\d{1,3}(,\d{3})+)(\.\d*)?$|^\.\d+$/.test(s) ? Number(s.replace(/,/g, '')) : NaN;
 }
 
 // v：各欄數字。回傳 {shares, text, note}；shares 為 null 表示不試算
@@ -63,7 +65,7 @@ function kellShares(plan, v) {
   if (blank.length) return none(`試算 —：請先填${names(blank)}` + (blank.some(k => !['capital', 'risk', 'price'].includes(k)) ? '，沒有就填 0' : ''));
   const wrong = KP_FIELDS.map(f => f[0]).filter(k => !Number.isFinite(v[k]) || v[k] < 0
     || (['capital', 'risk', 'price'].includes(k) && v[k] === 0));
-  if (wrong.length) return none(`試算 —：請檢查${names(wrong)}`);
+  if (wrong.length) return none(`試算 —：請檢查${names(wrong)}` + (wrong.some(k => Number.isNaN(v[k])) ? '，格式不對，例如 1,000,000 或 0.25' : ''));
   if (v.same > v.holdings) return none('試算 —：這檔的市值不能大於現有持股市值');
   const stop = plan.pivot.stop, gap = v.price - stop;
   if (gap <= 1e-9) return none(`試算 —：預計成交價要高於停損 ${stop}`);
@@ -87,7 +89,7 @@ function kellShares(plan, v) {
   const from = `限制來自：${limits[0][0]}。`;
   return shares
     ? {shares, text: `風險試算：${shares.toLocaleString('zh-TW')} 股，約 ${money(shares * v.price)} 元`,
-       note: `跌到停損約虧 ${money(shares * gap)} 元，跳空或跌停可能虧更多。${from}`}
+       note: `跌到停損約虧 ${money(shares * gap)} 元（未含手續費與交易稅），跳空或跌停可能虧更多。${from}`}
     : {shares, text: '試算 0 股：先不要增加持股', note: from};
 }
 
@@ -112,7 +114,7 @@ function _skvPlan(p) {
   const size = plan?.cap
     ? `單檔最多 ${plan.cap}%（20 日平均波幅 ${(plan.range20 * 100).toFixed(1)}%）；總持股最多 ${plan.total_cap ? plan.total_cap + '%' : '—'}` : '資料不足';
   const ready = plan && !plan.block.length && plan.total_cap && plan.cap;
-  const field = ([key, label]) => `<div><label for="kp-${key}">${label}</label><input id="kp-${key}" data-kp="${key}" type="text" inputmode="${['risk', 'price'].includes(key) ? 'decimal' : 'numeric'}" autocomplete="off"${['cash', 'holdings', 'stops', 'same'].includes(key) ? ' placeholder="沒有請填 0"' : ''}></div>`;
+  const field = ([key, label]) => `<div><label for="kp-${key}">${label}${KP_HELD.includes(key) ? `<small data-kp-from="${key}" hidden>　來自持股檢查</small>` : ''}</label><input id="kp-${key}" data-kp="${key}" type="text" inputmode="${['risk', 'price'].includes(key) ? 'decimal' : 'numeric'}" autocomplete="off"${['cash', 'holdings', 'stops', 'same'].includes(key) ? ' placeholder="沒有請填 0"' : ''}></div>`;
   return `<div class="kp">
     <section class="skv-card" aria-labelledby="kp-check-h">
       <div class="skv-h2"><h2 id="kp-check-h">條件核對</h2><span class="skv-observe">還沒回測</span></div>
@@ -142,8 +144,12 @@ function _skvBindPlan(root, p) {
     cash: saved.cash ?? '', holdings: saved.holdings ?? '', stops: saved.stops ?? '', same: ''};
   const values = () => Object.fromEntries(inputs.map(i => [i.dataset.kp, kpNumber(i.value)]));
   const size = root.querySelector('[data-kp-size] span');
+  // 持股檢查（我的研究頁）有資料就帶入同一份合計；載入前、合計缺資料、有持股已碰停損都不給股數
+  const held = khRead(), linked = held.bad || held.state.rows.length > 0, touched = new Set();
+  let block = held.bad ? '不試算：先處理手上的持股（持股檢查的資料讀不懂）' : linked ? '試算 —：讀取持股檢查中' : '';
   const draw = () => {
-    const r = kellShares(plan, values());
+    const r = block ? {shares: null, text: block, note: ''} : kellShares(plan, values());
+    if (khStreak(held.state)) r.note = [r.note, `連續 ${KH_STREAK} 筆虧損，先停手檢討。`].filter(Boolean).join(' ');
     out.textContent = r.text;
     root.querySelector('[data-kp-note]').textContent = r.note;
     size.textContent = r.shares === null ? '—' : r.shares ? '符合' : '不符合';
@@ -153,6 +159,11 @@ function _skvBindPlan(root, p) {
     const key = input.dataset.kp;
     input.value = start[key];
     input.addEventListener('input', () => {
+      if (linked && KP_HELD.includes(key)) {      // 手動改的只在這次開頁有效，不存檔，免得下次拿到舊金額
+        touched.add(key);
+        root.querySelector(`[data-kp-from="${key}"]`).hidden = true;
+        return draw();
+      }
       draw();
       const v = values();
       if (key === 'capital') { if (v.capital > 0) write(KP_CAPITAL_KEY, text(v.capital)); }
@@ -163,6 +174,18 @@ function _skvBindPlan(root, p) {
     });
   }
   draw();
+  if (!linked || held.bad) return;
+  return khLoad(held.state, {[p.stock_id]: p}).then(({items, totals: t}) => {
+    block = t.block;
+    const mine = items.find(e => e.id === p.stock_id), from = {capital: t.total, cash: t.cash, holdings: t.value, stops: t.risk, same: mine ? mine.value : 0};
+    for (const input of inputs) {
+      const key = input.dataset.kp;
+      if (!KP_HELD.includes(key) || touched.has(key)) continue;
+      input.value = from[key] === null ? '' : text(from[key]);
+      root.querySelector(`[data-kp-from="${key}"]`).hidden = from[key] === null;
+    }
+    draw();
+  });
 }
 
 // 興櫃只有均價（規格 §5）：不判斷 K 棒與階段，只列均價位置、近期低點和提醒
@@ -184,5 +207,5 @@ function _skvEmergingPlan(p) {
 }
 """
 
-KELL_PLAN_JS = _JS.replace("%CAPITAL_KEY%", json.dumps(CAPITAL_KEY)).replace("%CAPITAL%", str(DEFAULT_CAPITAL)).replace(
+KELL_PLAN_JS = HOLDINGS_CORE_JS + _JS.replace("%CAPITAL_KEY%", json.dumps(CAPITAL_KEY)).replace("%CAPITAL%", str(DEFAULT_CAPITAL)).replace(
     "%CHASE%", str(CHASE)).replace("%TOO_WIDE%", str(TOO_WIDE))

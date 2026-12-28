@@ -8,6 +8,8 @@ from typing import Any, Iterable, Optional
 
 import pandas as pd
 
+from export.kell_holdings_view import HOLDINGS_CSS, HOLDINGS_HTML, HOLDINGS_PAGE_JS
+from export.kell_plan_view import KELL_PLAN_JS
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -196,7 +198,7 @@ def generate(
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>我的自選股 {escape(generated)}</title>
-<style>{SHARED_CSS}{STOCK_CHART_CSS}{STOCK_CARD_CSS}
+<style>{SHARED_CSS}{STOCK_CHART_CSS}{STOCK_CARD_CSS}{HOLDINGS_CSS}
 .button{{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-surface-2);color:var(--ui-ink);text-decoration:none;font-size:.78rem;cursor:pointer}}
 main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}}
 .intro h2{{margin:5px 0;font-size:1.125rem;font-weight:800}}.intro p{{margin:0;color:var(--ui-muted);font-size:.78125rem}}.count{{color:var(--ui-muted);font:700 .75rem monospace}}
@@ -214,11 +216,12 @@ main{{max-width:1400px;margin:0 auto;padding:24px}}.intro{{display:flex;align-it
 @media(max-width:600px){{main{{padding:14px}}.metrics{{grid-template-columns:repeat(2,1fr)}}.market-context{{grid-template-columns:1fr}}}}
 </style></head><body>
 {render_topbar("自選股", "watchlist.html", trade_date, data_mode)}
-<main><div class="intro"><div><h2>只看你挑選的股票</h2><p>週線看背景，日線看週期；資料不足時保留不確定性。</p></div><span class="count" id="count"></span></div>
+<main>{HOLDINGS_HTML}
+<div class="intro"><div><h2>只看你挑選的股票</h2><p>週線看背景，日線看週期；資料不足時保留不確定性。</p></div><span class="count" id="count"></span></div>
 <section id="market-context" class="market-context" aria-label="大盤週線 Market Context"></section>
 <section id="watchlist" class="grid" aria-live="polite"></section></main>
 <script>
-{CHIPS_RENDER_JS}{STOCK_CARD_JS}{STOCK_CHART_JS}
+{CHIPS_RENDER_JS}{STOCK_CARD_JS}{STOCK_CHART_JS}{KELL_PLAN_JS}
 const WATCHLIST_KEY = {json.dumps(WATCHLIST_KEY)};
 const STOCK_CATALOG = {catalog_js};
 const MARKET_DATA = {market_js};
@@ -269,6 +272,6 @@ function render() {{
 }}
 function removeStock(id) {{ writeList(readList().filter(x=>x!==String(id))); render(); }}
 window.addEventListener('storage', render); renderMarketContext(); render();
-</script></body></html>"""
+{HOLDINGS_PAGE_JS}</script></body></html>"""
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     Path(output_path).write_text(html, encoding="utf-8")

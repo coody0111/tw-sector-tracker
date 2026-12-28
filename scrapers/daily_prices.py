@@ -40,6 +40,11 @@ def fetch_prices_for_stocks(stock_ids: list, trade_date: date) -> pd.DataFrame:
 
     all_prices = pd.concat(frames, ignore_index=True)
     all_prices = all_prices.drop_duplicates(subset=["stock_id"])
+    # 兩個市場公布時間不同：日期不一樣時只留較新的那天，不把舊的混進去
+    newest = all_prices["quote_date"].max()
+    if (all_prices["quote_date"] != newest).any():
+        logger.warning("上市、上櫃行情日期不同，只用 %s 的資料", newest)
+        all_prices = all_prices[all_prices["quote_date"] == newest]
 
     # 每日更新完整股票名稱快取（涵蓋所有上市/上櫃股票）
     if "stock_name" in all_prices.columns:

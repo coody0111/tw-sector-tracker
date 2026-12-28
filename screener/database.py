@@ -530,7 +530,7 @@ def _incremental_csv_files(con) -> Optional[List[str]]:
 
       1. CSV 有、但 daily_prices 沒有的日期（不限多久以前）→ 保留自我修復
       2. 最新兩個日期 → 盤中 --realtime 寫的是即時價，收盤後要被收盤價覆蓋；
-         取兩天是因為 main.py「市場尚未更新」防呆會把 trade_date 切回前一交易日
+         取兩天是因為休市日、半夜重跑時 trade_date 會改用報價標的前一交易日
 
     比對成本約 40 毫秒（403 個檔名 vs 一次 DISTINCT date）。
     """

@@ -19,6 +19,13 @@ _HEADERS = {
 }
 
 
+def roc_to_ymd(days: pd.Series) -> pd.Series:
+    """民國日期 1151228 → 20261228；格式不對給空字串（呼叫端當成沒有日期）。"""
+    text = days.astype(str).str.strip()
+    ok = text.str.fullmatch(r"[0-9]{7}")
+    return (pd.to_numeric(text.where(ok, "0")) + 19110000).astype(str).where(ok, "")
+
+
 def fetch_daily_prices(trade_date: date) -> pd.DataFrame:
     date_str = trade_date.strftime("%Y%m%d")
     resp = requests.get(
@@ -81,6 +88,8 @@ def _parse_csv(text: str) -> pd.DataFrame:
         "open": _ohlc_col("開盤價"),
         "high": _ohlc_col("最高價"),
         "low": _ohlc_col("最低價"),
+        # 這支 API 不理會 date 參數、一律回最新一天，日期以回應為準
+        "quote_date": roc_to_ymd(df["日期"]) if "日期" in df.columns else "",
     })
     return result.dropna(subset=["close"]).reset_index(drop=True)
 
@@ -135,5 +144,6 @@ def _parse_json(data: dict) -> pd.DataFrame:
         "open": open_,
         "high": high,
         "low": low,
+        "quote_date": str(data.get("date", "")),
     })
     return result.dropna(subset=["close"]).reset_index(drop=True)

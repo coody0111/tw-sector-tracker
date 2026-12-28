@@ -31,7 +31,7 @@ def test_fetch_daily_prices_returns_dataframe():
         df = fetch_daily_prices(date(2026, 5, 29))
 
     assert isinstance(df, pd.DataFrame)
-    assert list(df.columns) == ["stock_id", "stock_name", "close", "change", "change_pct", "volume", "open", "high", "low"]
+    assert list(df.columns) == ["stock_id", "stock_name", "close", "change", "change_pct", "volume", "open", "high", "low", "quote_date"]
     assert len(df) == 2
 
 def test_fetch_daily_prices_parses_values():

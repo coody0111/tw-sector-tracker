@@ -192,3 +192,36 @@ def test_main_precheck_keeps_loose_ratio(con):
     _prices(con, days, n=100, skip={date(2026, 11, 26)})
     _prices(con, [date(2026, 11, 26)], n=92)
     assert check_price_continuity(con, today=date(2026, 11, 26), is_trading=_weekday)["partial"] == []
+
+
+def _pages(docs, day, stale=()):
+    from export.ui_theme import render_topbar
+    (docs / "stocks").mkdir(parents=True, exist_ok=True)
+    for name in hc.CLOSE_PAGES:
+        d = date(2026, 11, 25) if name in stale else day
+        (docs / name).write_text(render_topbar("x", name, d), encoding="utf-8")
+    d = date(2026, 11, 25) if "_kell" in stale else day
+    (docs / "stocks" / "_kell.json").write_text(f'{{"date": "{d}"}}', encoding="utf-8")
+
+
+def test_page_dates_catch_pages_left_on_previous_day(con, tmp_path):
+    """2026-12-28：行情已是 12/28，首頁／形態／動能停在 12/24，healthcheck 卻全部 ✅。"""
+    _prices(con, _days(date(2026, 11, 26), 5))
+    _pages(tmp_path, date(2026, 11, 26))
+    assert hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path)["status"] == "ok"
+    _pages(tmp_path, date(2026, 11, 26), stale=("patterns.html", "_kell"))
+    r = hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path)
+    assert r["status"] == "fail" and r["next_step"]
+    assert "patterns.html" in r["detail"] and "_kell.json" in r["detail"] and "index.html" not in r["detail"]
+    # 收盤那輪還沒跑：昨天的頁面是正常的
+    assert hc.check_page_dates(con, THU_MORNING, tmp_path)["status"] == "ok"
+
+
+def test_page_dates_unreadable_page_is_fail_and_no_docs_is_skipped(con, tmp_path):
+    _prices(con, _days(date(2026, 11, 26), 5))
+    _pages(tmp_path, date(2026, 11, 26))
+    (tmp_path / "momentum.html").write_text("壞掉", encoding="utf-8")
+    (tmp_path / "stocks" / "_kell.json").write_text("{", encoding="utf-8")
+    r = hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path)
+    assert r["status"] == "fail" and "momentum.html" in r["detail"] and "_kell.json" in r["detail"]
+    assert hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path / "none")["status"] == "ok"

@@ -185,13 +185,15 @@ _TIMEOUTS = {"intraday": _INTRADAY_TIMEOUT_SEC, "close": _CLOSE_TIMEOUT_SEC, "pr
 
 
 def run_main_py(mode: str, summary_path: str, timeout: int = _INTRADAY_TIMEOUT_SEC) -> dict:
-    """呼叫 `python main.py`。intraday 模式帶 --realtime --no-push，close 模式不帶。
+    """呼叫 `python main.py`。intraday 模式帶 --realtime，close 模式帶 --require-today。
     兩種模式都帶 --summary-json。回傳 {returncode, stdout, stderr}。"""
     cmd = [sys.executable, str(_PROJECT_ROOT / "main.py")]
     if mode == "intraday":
         cmd += ["--realtime"]  # 2026-11-04 Cody：盤中每輪都推上網站（原本 --no-push，網站整個盤中都是舊的）
     elif mode == "preopen":
         cmd += ["--publish-recommend"]
+    elif mode == "close":
+        cmd += ["--require-today"]  # main() 已確認今天是交易日：行情還是前一天的＝來源沒更新，要重試
     cmd += ["--summary-json", summary_path]
 
     # run_tree：逾時時連 main.py 底下的 git 等孫程序一起結束，不然它們拿著 pipe，這裡會一直卡住、鎖不放
@@ -200,6 +202,22 @@ def run_main_py(mode: str, summary_path: str, timeout: int = _INTRADAY_TIMEOUT_S
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     return {"returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+
+
+EXIT_PRICES_NOT_READY = 75    # 同 main.EXIT_PRICES_NOT_READY（不 import main：太重，測試會核對兩邊一致）
+_CLOSE_ATTEMPTS = 3           # 收盤行情沒到齊：一天只排一輪，自己重試（2026-12-28）
+_CLOSE_RETRY_WAIT_SEC = 600
+
+
+def run_with_retry(mode: str, summary_path: str, timeout: int, sleep=time.sleep) -> dict:
+    """跑 main.py；收盤那輪行情還沒到齊就等一下重試，其他失敗不重試。"""
+    attempts = _CLOSE_ATTEMPTS if mode == "close" else 1
+    for attempt in range(1, attempts + 1):
+        result = run_main_py(mode, summary_path, timeout=timeout)
+        if result["returncode"] != EXIT_PRICES_NOT_READY or attempt == attempts:
+            return result
+        logger.warning("收盤行情還沒到齊（第 %d/%d 次），%d 分鐘後重試", attempt, attempts, _CLOSE_RETRY_WAIT_SEC // 60)
+        sleep(_CLOSE_RETRY_WAIT_SEC)
 
 
 _STATE_PATH = _PROJECT_ROOT / "data" / "notification_state.json"
@@ -606,7 +624,7 @@ def main() -> int:
             # 收盤模式在頁面 push 之後還要跑集保回補（新週 20-35 分）＋董監持股（38 分起跳），
             # 900 秒必砍、資料永遠存不進去，所以收盤放寬到 90 分鐘；盤中維持 15 分鐘。
             timeout = _TIMEOUTS[mode]
-            result = run_main_py(mode, str(_SUMMARY_PATH), timeout=timeout)
+            result = run_with_retry(mode, str(_SUMMARY_PATH), timeout)
         except subprocess.TimeoutExpired as exc:
             duration = (datetime.now() - started).total_seconds()
             logger.error("main.py 執行逾時（超過 %s 秒）：%s", exc.timeout, exc)

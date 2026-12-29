@@ -66,6 +66,10 @@ tw-sector-tracker/
 GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push laptop 時跑全套 pytest。
 下面三個問題測試抓不到（例如同一批 CSV 被回補覆蓋、欄位轉換），還是要自己判斷：
 
+**資料是哪一天的，只看資料自己標的日期**（2026-12-28 Cody：第一性原理，不要再犯）：
+- 不准從股價、漲跌、檔數、現在幾點推測「今天有沒有開盤、更新了沒」。2330 平盤（約 6% 的交易日）就曾讓整輪收盤退回前一天。
+- 來源有日期就一路帶到寫入前比對；沒有日期就不寫，等下一輪。新接的來源一定要保留日期欄。
+
 **開發時每次碰到資料相關的程式碼，先確認：**
 1. 這支股票是上市還是上櫃？走的是每日流程還是歷史回補？
 2. 有沒有混用資料來源（例如回補指令跟每日流程互相覆蓋同一批資料）？
@@ -169,6 +173,12 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 3. 同一個問題第 2 次還沒過 → 先評估能不能刪掉或換簡單的做法，不要再補例外；核准的功能和檢查不能少（2026-12-24 Cody，Q97）。
    來回 3 輪還沒過 → 停下來找 Cody。
 
+**自己查清楚，不要讓 Cody 猜**（2026-12-28 Cody：「重點是自動」）：
+- 查資料就能判斷的事（數量合不合理、是不是誤判、會不會影響別的頁）不問 Cody。自動開一個全新的驗證者（subagent，只讀），
+  只給問題和資料位置、不給我方答案，查完直接給 Cody 結論。它開在本對話裡，Cody 不用多開視窗。
+- 驗證者說有問題 → 自己修、再送驗。跟 Debugger 結論不同 → 自己查出差在哪，不要把兩份數字丟給 Cody 選。
+- 只有這些才問：規則定義與範圍、動正式資料庫或跑回補、發佈（Cody 已說「通過就發佈」的那一批不用再問一次）。
+
 **發佈到 master**（全部 ✅ 之後，在 dev 資料夾跑；一般直接 `python scripts/dev_flow.py publish`（要重產頁面加 `--rebuild`），下面是它做的事；先設 `$M = 'C:\Users\Cody\Desktop\tw-sector-tracker'`，PowerShell 寫法，`M=...` 是 bash）：
 1. `Test-Path $M/logs/scheduler.lock` 是 False（排程沒在跑）才繼續；是 True 就等它跑完（盤中一輪約 2.5 分鐘）。
 2. `git -C $M status -sb` 沒有非預期的 staged 變更。
@@ -271,6 +281,10 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-20 | 合筆電：筆電新測試 `read_text()` 沒給 encoding，Mac 過、桌電 cp950 讀中文 8 個失敗（12-18 合筆電也踩過同類） | `tests/test_source_hygiene.py::test_read_text_always_names_encoding`（全 repo `read_text()` 一律寫 encoding） |
 | 12-24 | 合筆電：`write_text()` 沒給 encoding，桌電用 cp950 寫、UTF-8 讀就炸 | `tests/test_source_hygiene.py::test_write_text_always_names_encoding` |
 | 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
+| 12-28 | 官方來源明明有日期卻被丟掉，改拿 2330 收盤價猜「市場更新了沒」；2330 平盤，整輪收盤退回前一交易日，首頁、形態、動能、Kell 都停在舊的一天，健檢還全 ✅ | 猜測邏輯已刪，只比 `quote_date`：`tests/test_main.py::test_run_decides_market_day_only_from_quote_date`、`tests/test_quote_date.py`；`healthcheck.py`「頁面日期」 |
+| 12-28 | 形態訊號「連續 2 次不利」照掃描次數累加，盤中 20 分鐘就判失敗，128 筆在訊號當天被判掉 | 改從每日收盤重算、盤中不判：`tests/test_patterns.py::test_same_day_rescans_never_count_as_two_days`。**會跨日累計的數字一律從每日資料重算，不准每跑一次加 1** |
+| 12-29 | 收盤排程已知今天是交易日，來源卻還給前一天的行情時，`main.py` 當成休市：不重試、結束碼 0、發前一天的摘要（Debugger 找到，還沒真的發生過） | 收盤排程帶 `--require-today`，不是今天的報價一律不算數、回 75 重試：`tests/test_quote_date.py::test_scheduled_close_waits_*` |
+| 12-29 | 晚上只更新首頁主表的熱度，Top 10 方塊停在前一天：38 個族群有 36 個跟主表不同，排名也錯 | 整頁產生與 `patch_index` 共用 `heat_section.apply_tile_heat`；`tests/test_heat_page.py::test_patch_updates_top10_same_as_full_regeneration` 比對兩條路的整頁內容必須一模一樣。**同一個數字在頁面出現兩處，更新時要一起換** |
 
 ---
 
@@ -503,7 +517,11 @@ codex CLI session）另外開發功能。它跟 master worktree **共用同一�
 5. 發佈後筆電下次開工的第 1 步（`git merge origin/master`）會把桌電的版本合回 laptop。
 
 ### 原則
-- 同一時間只有一台在改程式。
+- 兩台可以同時做**不同任務**；一個任務從頭到尾只在一台做，不拆開（2026-12-28 Cody，取代「同一時間只有一台在改程式」）：
+  - 桌電 Claude Code：抓資料、資料庫、排程、計算、Telegram、發佈。
+  - 筆電 Codex：頁面、互動、文字、工具腳本。
+  - 兩邊都碰到的任務整件給桌電。
+- 筆電每驗過一個任務就推 `laptop`，桌電收到就合，不累積。開工前先看對方正在改哪些檔，避免撞同一個檔；自動互擋是 J2，排在 N2 之後由筆電做。
 - 筆電的程式沒經過 Debugger 驗證，不會推上 laptop、不會進 master、不會上網站。
 
 ### 筆電第一次設定（照跑）

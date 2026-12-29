@@ -197,6 +197,10 @@ def test_run_main_py_close_mode_excludes_realtime_and_no_push_flags(monkeypatch,
 
     assert "--realtime" not in captured["cmd"]
     assert "--no-push" not in captured["cmd"]
+    assert "--require-today" in captured["cmd"]      # 收盤排程已知今天是交易日，行情必須是今天的
+    for mode in ("intraday", "preopen"):
+        run_main_py(mode, str(tmp_path / "summary.json"))
+        assert "--require-today" not in captured["cmd"]
 
 
 def test_load_summary_reads_json_file(tmp_path):
@@ -668,3 +672,32 @@ def test_main_intraday_resets_state_when_warnings_clear(monkeypatch, tmp_path):
     assert sr.main() == 0
     assert sent == []
     assert sr.should_notify_intraday(warned, sr.load_notification_state(str(state_path))) is True
+
+
+def _retry_results(monkeypatch, codes):
+    import scripts.run_scheduled as sr
+    left, waits = list(codes), []
+    monkeypatch.setattr(sr, "run_main_py", lambda *a, **k: {"returncode": left.pop(0), "stdout": "", "stderr": ""})
+
+    def go(mode):
+        return sr.run_with_retry(mode, "s.json", 1, sleep=waits.append)["returncode"], len(waits), len(left)
+    return go
+
+
+def test_close_retries_until_prices_are_ready(monkeypatch):
+    assert _retry_results(monkeypatch, [75, 0, 0])("close") == (0, 1, 1)
+
+
+def test_close_gives_up_after_three_attempts(monkeypatch):
+    assert _retry_results(monkeypatch, [75, 75, 75, 0])("close") == (75, 2, 1)
+
+
+def test_other_failures_and_modes_are_not_retried(monkeypatch):
+    assert _retry_results(monkeypatch, [1, 0])("close") == (1, 0, 1)
+    assert _retry_results(monkeypatch, [75, 0])("intraday") == (75, 0, 1)
+
+
+def test_exit_code_matches_main():
+    import main
+    import scripts.run_scheduled as sr
+    assert sr.EXIT_PRICES_NOT_READY == main.EXIT_PRICES_NOT_READY

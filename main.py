@@ -82,14 +82,34 @@ def _carry_forward_quotes(prices_df: pd.DataFrame, saved_csv: Path) -> tuple[pd.
 
 
 def _quote_trade_date(prices_df) -> date | None:
-    """行情資料自己標的交易日（realtime 的 quote_date 欄，YYYYMMDD），取最多股票的那個日期。
-    沒有這欄（官方收盤 API）或解析不了就回 None，交給既有的 2330 探測防呆。"""
+    """行情資料自己標的交易日（quote_date 欄，YYYYMMDD；即時源與官方收盤都有），取最多股票的那個日期。
+    是不是今天的行情只看這個日期，不從股價推測：2330 平盤曾讓整輪收盤退回前一交易日
+    （2026-12-28、10/19、10/07）。沒有日期回 None，呼叫端不寫、等下一輪。"""
     if prices_df is None or prices_df.empty or "quote_date" not in prices_df.columns:
         return None
     parsed = pd.to_datetime(prices_df["quote_date"].astype(str), format="%Y%m%d", errors="coerce").dropna()
     if parsed.empty:
         return None
     return parsed.mode().iloc[0].date()
+
+
+class PricesNotReadyError(RuntimeError):
+    """收盤行情還沒到齊或無法確認日期：這輪不寫、不 push。訊息會直接出現在 Telegram 失敗通知。"""
+
+
+EXIT_PRICES_NOT_READY = 75   # scripts/run_scheduled.py 看到這個結束碼會等一下再重試收盤
+MIN_MARKET_RATIO = 0.8       # 每個市場至少要抓到股票池的這個比例（正常 98% 以上）
+
+
+def _incomplete_markets(prices_df, exchanges: dict | None) -> list[str]:
+    """抓到的檔數低於股票池 MIN_MARKET_RATIO 的市場，例如「TPEx 5/521 檔」。"""
+    got = set(prices_df["stock_id"])
+    pools: dict[str, list] = {}
+    for sid, market in (exchanges or {}).items():
+        if isinstance(market, str):
+            pools.setdefault(market, []).append(sid)
+    counts = {market: (len(got.intersection(ids)), len(ids)) for market, ids in sorted(pools.items())}
+    return [f"{market} {n}/{total} 檔" for market, (n, total) in counts.items() if n < total * MIN_MARKET_RATIO]
 
 
 def _retry_fetch(fn, *args, retries: int = 3, backoff: tuple = (1.0, 3.0), retry_on=(Exception,), **kwargs):
@@ -1630,8 +1650,10 @@ def update_sectors(limit: int = None) -> None:
     logger.info("=== Done ===")
 
 
-def run(trade_date: date = None, realtime: bool = False, push: bool = True, summary_path: str = None) -> None:
-    """每日執行：讀取已存族群 → 抓 TWSE+TPEx 行情 → 計算績效 → 更新網站（約 10 秒）"""
+def run(trade_date: date = None, realtime: bool = False, push: bool = True, summary_path: str = None,
+        require_today: bool = False) -> None:
+    """每日執行：讀取已存族群 → 抓 TWSE+TPEx 行情 → 計算績效 → 更新網站（約 10 秒）
+    require_today：收盤排程用（已確認今天是交易日），行情不是今天的就中止等重試，不當成休市。"""
     from datetime import datetime as _datetime
     _started_at = _datetime.now()
     _run_warnings: list = []
@@ -1716,28 +1738,23 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                 _run_warnings.append("TWSE/TPEx 收盤價抓取失敗")
                 prices_df = None
 
-    # 完整性保險絲：batch 模式下，探測股 2330（最大權值股，一定在）不在本次結果，
-    # 代表 TWSE 抓取失敗/不完整（例如只剩 TPEx 的 518 支）。此時絕不可用殘缺資料覆蓋
-    # 原本完整的檔案 + DuckDB + 推上 GitHub Pages——直接中止本次流程，保留既有完整資料，
-    # 等 TWSE 恢復後重跑即可。（realtime 走另一條即時來源，不套用這個 batch 保險絲。）
-    if not realtime and prices_df is not None and not prices_df.empty \
-            and "2330" not in prices_df["stock_id"].values:
-        logger.error(
-            "🛑 完整性檢查失敗：探測股 2330 不在本次行情（TWSE 抓取失敗/不完整，只有 %d 支）。"
-            "中止本次流程——不覆蓋完整檔案、不寫 DuckDB、不 push。請待 TWSE 恢復後重跑 python main.py。",
-            len(prices_df),
-        )
-        return
+    if not realtime and (prices_df is None or prices_df.empty):
+        raise PricesNotReadyError("收盤行情一檔都沒抓到")
 
     # 3. 寫入行情（盤前/非交易日不寫入重複資料）
-    # 這道防呆是為了偵測「TWSE 官方收盤資料還沒公布」（批次模式），只適用於盤後批次抓取。
-    # --realtime 抓的是當下即時快照，即使探測股價格剛好與前一天收盤相同（例如尚未成交、
-    # API 延遲），也仍是「今天」的合法資料，不應該把 trade_date 切回前一天。
     prices_are_new = True
     # 休市日保護（2026-10-22 bug-reports：07-10、09-25、09-28、10-09 被寫入前一交易日的整份複本）：
-    # 排程只排除週末，國定假日照跑；即時源在休市日仍回最近交易日的報價，--realtime 又不套用下面的
-    # 2330 探測防呆。改看報價自己標的交易日，跟本次 trade_date 不同就不寫入。
+    # 排程只排除週末，國定假日照跑；即時源在休市日仍回最近交易日的報價。
+    # 只看報價自己標的交易日，跟本次 trade_date 不同就不寫入。
     quote_day = _quote_trade_date(prices_df)
+    if quote_day is None and prices_df is not None and not prices_df.empty:
+        raise PricesNotReadyError("行情沒有標日期，無法確認是哪一天的資料")
+    if require_today:
+        # 只留今天的報價：整批都是前一天，或只有一個市場還停在前一天（下面的完整性檢查會抓到），都不能寫成今天
+        todays = prices_df[prices_df["quote_date"].astype(str) == trade_date.strftime("%Y%m%d")]
+        if todays.empty:
+            raise PricesNotReadyError(f"來源的行情還停在 {quote_day}，不是今天 {trade_date}（今天臨時停市的話可忽略）")
+        prices_df, quote_day = todays, trade_date
     if quote_day is not None and quote_day != trade_date:
         logger.warning("行情報價日期 %s ≠ 本次交易日 %s（休市或尚未開盤），不寫入行情", quote_day, trade_date)
         prices_are_new = False
@@ -1749,26 +1766,12 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if saved_csv.exists():
             prices_df = pd.read_csv(saved_csv, dtype={"stock_id": str})
             logger.info("改用已存的 %s 收盤行情（%d 檔）產頁", trade_date, len(prices_df))
-    if prices_are_new and not realtime and prices_df is not None and not prices_df.empty:
-        prev_day = _prev_trading_day(trade_date)
-        prev_csv = Path(f"data/daily_prices/{prev_day.isoformat()}.csv")
-        # 探測股固定用 2330（大型權值股，資料最穩定）。如果它不在這次抓到的資料裡
-        # （例如 TWSE 抓取失敗/被封鎖，只剩 TPEx 資料），代表這批資料本身就不完整，
-        # 不能拿任意一支替代股票來判斷「市場是否更新」——那支股票剛好跟昨天收盤
-        # 價格相同純屬巧合，會誤判成「市場沒更新」而錯誤地把整批今日資料當成前一天。
-        if prev_csv.exists() and "2330" in prices_df["stock_id"].values:
-            try:
-                prev_df = pd.read_csv(prev_csv, dtype={"stock_id": str})
-                new_close = prices_df[prices_df["stock_id"] == "2330"]["close"].values
-                old_close = prev_df[prev_df["stock_id"] == "2330"]["close"].values if "close" in prev_df.columns else []
-                if len(new_close) and len(old_close) and float(new_close[0]) == float(old_close[0]):
-                    logger.info("今日行情（%s）與前一交易日（%s）相同，市場尚未更新，切換基準日期", trade_date, prev_day)
-                    prices_are_new = False
-                    trade_date = prev_day
-            except Exception:
-                pass
-        elif prev_csv.exists():
-            logger.warning("探測股 2330 不在本次抓到的行情裡（可能 TWSE 抓取失敗或不完整），跳過『市場尚未更新』防呆檢查")
+    # 完整性保險絲：殘缺的收盤行情不可覆蓋已存的完整檔案、DB 與網站，等下一次重試。
+    # 盤中另有沿用前一輪報價的做法，不套用。
+    if not realtime and prices_are_new:
+        incomplete = _incomplete_markets(prices_df, exch)
+        if incomplete:
+            raise PricesNotReadyError("收盤行情沒抓齊：" + "、".join(incomplete))
 
     stale_quotes: dict = {}
     if realtime and prices_are_new:
@@ -2099,7 +2102,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                 wall["kell"] = read_scan(trade_date, realtime)
             except (OSError, ValueError, KeyError) as exc:
                 logger.warning("Kell 掃描快照讀取失敗：%s", exc)
-            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall)
+            pattern_results = scan_and_track(trade_date.isoformat(), margin_divergence_data=margin_div, wall=wall,
+                                             is_close=not realtime)
             # Backfill composite_score into inst_results for stocks that appear in patterns
             comp_map = {r["stock_id"]: r.get("composite_score") for r in pattern_results if r.get("composite_score") is not None}
             for row in inst_results:
@@ -2218,6 +2222,8 @@ if __name__ == "__main__":
                         help="Re-scrape MoneyDJ sectors (~15 min). Run weekly.")
     parser.add_argument("--no-push", action="store_true",
                         help="產生結果但不執行 Git commit/push（排程盤中模式用）")
+    parser.add_argument("--require-today", action="store_true",
+                        help="行情不是今天的就中止（收盤排程用；手動在休市日或半夜重跑不要加）")
     parser.add_argument("--summary-json", type=str, default=None, metavar="PATH",
                         help="將本次執行摘要輸出為 JSON（排程系統讀取用）")
     parser.add_argument("--limit", type=int, default=None,
@@ -2354,4 +2360,10 @@ if __name__ == "__main__":
     elif args.publish_recommend:
         publish_recommend(push=not args.no_push, summary_path=args.summary_json)
     else:
-        run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json)
+        try:
+            run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json,
+                require_today=args.require_today)
+        except PricesNotReadyError as exc:
+            logger.error("中止本次流程，不寫入、不 push：%s", exc)
+            print(exc, file=sys.stderr)      # 最後一行 stderr＝失敗通知的原因
+            sys.exit(EXIT_PRICES_NOT_READY)

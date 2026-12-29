@@ -498,12 +498,19 @@ def test_quote_trade_date_takes_most_common_quote_date():
 
 
 def test_quote_trade_date_none_when_no_usable_date():
-    """官方收盤 API 沒有 quote_date 欄、或欄位是空字串時回 None，交給既有 2330 探測防呆。"""
+    """沒有 quote_date 欄、或欄位是空字串時回 None：呼叫端不寫入。"""
     import pandas as pd
     from main import _quote_trade_date
     assert _quote_trade_date(None) is None
     assert _quote_trade_date(pd.DataFrame({"stock_id": ["2330"], "close": [1.0]})) is None
     assert _quote_trade_date(pd.DataFrame({"stock_id": ["2330"], "quote_date": [""]})) is None
+
+
+def test_run_decides_market_day_only_from_quote_date():
+    """2026-12-28 17:00：2330 平盤（2120），整輪收盤被退回 12/24。是不是今天的行情只看日期，不從股價推測。"""
+    source = inspect.getsource(run)
+    assert "new_close" not in source and "old_close" not in source and "prev_csv" not in source
+    assert "if quote_day is None and prices_df is not None and not prices_df.empty:" in source
 
 
 def test_run_skips_price_write_when_quote_date_differs():
@@ -734,7 +741,7 @@ def test_rerun_of_past_trading_day_uses_saved_close_csv_for_pages():
     報價日期 ≠ 今天時改讀當天已存的完整收盤檔產頁。"""
     source = inspect.getsource(run)
     guard = source[source.index("_quote_trade_date(prices_df)"):]
-    block = guard[:guard.index("if prices_are_new and not realtime")]
+    block = guard[:guard.index("stale_quotes: dict = {}")]
     assert 'saved_csv = Path(f"data/daily_prices/{trade_date.isoformat()}.csv")' in block
     assert "prices_df = pd.read_csv(saved_csv" in block
 

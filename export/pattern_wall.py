@@ -41,6 +41,12 @@ def volume_label(ratio):
     return f"{rounded}×"
 
 
+def _adverse_note(signal):
+    """只寫事實（2026-12-28 Cody 選 A：找新標的用，小灰字、不改排序不隱藏）。"""
+    days = signal.get("adverse") or 0
+    return f' · 已 {days} 天{"站上" if signal.get("bearish") else "跌破"}關鍵價' if days else ""
+
+
 def card(r, extra="", *, groups=None):
     filters = ""
     if groups is not None:
@@ -57,7 +63,7 @@ def card(r, extra="", *, groups=None):
         lines.extend(drawing.get("lines", []))
         if drawing.get("warning"):
             reasons.append(drawing["warning"])
-        labels.append(f'<span>{_text(signal["pattern"])} <small>{_text(signal["date"])[5:].replace("-", "/")} D+{int(signal["days"])}</small></span>')
+        labels.append(f'<span>{_text(signal["pattern"])} <small>{_text(signal["date"])[5:].replace("-", "/")} D+{int(signal["days"])}{_adverse_note(signal)}</small></span>')
     if not labels:
         labels = [f"<span>{_text(p)}</span>" for p in r.get("patterns", [])]
     warning = (f'<details class="shape-warning"><summary>形狀不標準</summary>{_text("、".join(reasons))}</details>'

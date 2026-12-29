@@ -2,6 +2,8 @@ import requests
 import pandas as pd
 from datetime import date
 
+from scrapers.twse import roc_to_ymd
+
 TPEX_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes"
 
 
@@ -15,7 +17,7 @@ def fetch_daily_prices(trade_date: date) -> pd.DataFrame:
 
     df = pd.DataFrame(data)
 
-    # TPEx API 只回傳當日資料，直接使用（不做日期過濾）
+    # TPEx API 不收日期參數，只回最新一天：日期帶在每列的 Date（民國 1151228），由呼叫端比對
     if df.empty:
         raise ValueError("TPEx: empty DataFrame")
 
@@ -38,6 +40,7 @@ def fetch_daily_prices(trade_date: date) -> pd.DataFrame:
         "open": pd.to_numeric(df["Open"].str.replace(",", ""), errors="coerce"),
         "high": pd.to_numeric(df["High"].str.replace(",", ""), errors="coerce"),
         "low": pd.to_numeric(df["Low"].str.replace(",", ""), errors="coerce"),
+        "quote_date": roc_to_ymd(df["Date"]) if "Date" in df.columns else "",
     })
 
     return result.dropna(subset=["close"]).reset_index(drop=True)

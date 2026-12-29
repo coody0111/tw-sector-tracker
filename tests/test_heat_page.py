@@ -202,3 +202,32 @@ def test_heat_table_drops_useless_columns():
     n_head = head.count("<th")
     for row in re.findall(r"<tr>(.*?)</tr>", re.search(r"<tbody>(.*?)</tbody>", html).group(1)):
         assert row.count("<td") == n_head
+
+
+def test_patch_updates_top10_same_as_full_regeneration(tmp_path):
+    """2026-12-29：晚上只更新表格，Top 10 方塊的熱度、排序值與日期停在前一天。更新後要跟整頁重產一模一樣。"""
+    from datetime import date, datetime
+
+    import pandas as pd
+    from export.index_generator import generate as generate_index
+    from processors.performance import calc_universe_performance
+
+    names, ids = ["甲", "乙&丙", "丁"], ["1001", "1002", "1003"]
+    uni = pd.DataFrame(dict(stock_id=ids, stock_name=names, meta_sector=names, sub_sector=names))
+    px = pd.DataFrame(dict(stock_id=ids, change_pct=[-2, 0, 4], close=[10, 11, 12]))
+    old = {"date": "2026-12-28", "sectors": [{"sector": "甲", "score": 92.4}, {"sector": "丁", "score": 10}]}
+    new = {"date": "2026-12-29", "sectors": [{"sector": "甲", "score": 75}, {"sector": "乙&丙", "score": 93.2}]}
+
+    def page(heat, name):
+        path = tmp_path / name
+        generate_index(date(2026, 12, 29), calc_universe_performance(uni, px), uni, {}, {}, px, {}, heat=heat,
+                       stale_quotes={"1001": "10:10"}, generated_at=datetime(2026, 12, 29, 17), output_path=str(path))
+        return path
+
+    for before in (old, None):
+        for after in (new, {}):
+            patched = page(before, "patched.html")
+            assert patch_index(after, str(patched))
+            assert patched.read_text(encoding="utf-8") == page(after, "full.html").read_text(encoding="utf-8")
+    html = page(new, "new.html").read_text(encoding="utf-8")
+    assert 'data-heat="93.2"' in html and '<option value="heat">熱度（12/29）</option>' in html

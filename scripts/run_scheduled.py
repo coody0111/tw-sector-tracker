@@ -185,13 +185,15 @@ _TIMEOUTS = {"intraday": _INTRADAY_TIMEOUT_SEC, "close": _CLOSE_TIMEOUT_SEC, "pr
 
 
 def run_main_py(mode: str, summary_path: str, timeout: int = _INTRADAY_TIMEOUT_SEC) -> dict:
-    """呼叫 `python main.py`。intraday 模式帶 --realtime --no-push，close 模式不帶。
+    """呼叫 `python main.py`。intraday 模式帶 --realtime，close 模式帶 --require-today。
     兩種模式都帶 --summary-json。回傳 {returncode, stdout, stderr}。"""
     cmd = [sys.executable, str(_PROJECT_ROOT / "main.py")]
     if mode == "intraday":
         cmd += ["--realtime"]  # 2026-11-04 Cody：盤中每輪都推上網站（原本 --no-push，網站整個盤中都是舊的）
     elif mode == "preopen":
         cmd += ["--publish-recommend"]
+    elif mode == "close":
+        cmd += ["--require-today"]  # main() 已確認今天是交易日：行情還是前一天的＝來源沒更新，要重試
     cmd += ["--summary-json", summary_path]
 
     # run_tree：逾時時連 main.py 底下的 git 等孫程序一起結束，不然它們拿著 pipe，這裡會一直卡住、鎖不放

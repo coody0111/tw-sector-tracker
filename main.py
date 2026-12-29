@@ -1650,8 +1650,10 @@ def update_sectors(limit: int = None) -> None:
     logger.info("=== Done ===")
 
 
-def run(trade_date: date = None, realtime: bool = False, push: bool = True, summary_path: str = None) -> None:
-    """每日執行：讀取已存族群 → 抓 TWSE+TPEx 行情 → 計算績效 → 更新網站（約 10 秒）"""
+def run(trade_date: date = None, realtime: bool = False, push: bool = True, summary_path: str = None,
+        require_today: bool = False) -> None:
+    """每日執行：讀取已存族群 → 抓 TWSE+TPEx 行情 → 計算績效 → 更新網站（約 10 秒）
+    require_today：收盤排程用（已確認今天是交易日），行情不是今天的就中止等重試，不當成休市。"""
     from datetime import datetime as _datetime
     _started_at = _datetime.now()
     _run_warnings: list = []
@@ -1747,6 +1749,12 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     quote_day = _quote_trade_date(prices_df)
     if quote_day is None and prices_df is not None and not prices_df.empty:
         raise PricesNotReadyError("行情沒有標日期，無法確認是哪一天的資料")
+    if require_today:
+        # 只留今天的報價：整批都是前一天，或只有一個市場還停在前一天（下面的完整性檢查會抓到），都不能寫成今天
+        todays = prices_df[prices_df["quote_date"].astype(str) == trade_date.strftime("%Y%m%d")]
+        if todays.empty:
+            raise PricesNotReadyError(f"來源的行情還停在 {quote_day}，不是今天 {trade_date}（今天臨時停市的話可忽略）")
+        prices_df, quote_day = todays, trade_date
     if quote_day is not None and quote_day != trade_date:
         logger.warning("行情報價日期 %s ≠ 本次交易日 %s（休市或尚未開盤），不寫入行情", quote_day, trade_date)
         prices_are_new = False
@@ -2214,6 +2222,8 @@ if __name__ == "__main__":
                         help="Re-scrape MoneyDJ sectors (~15 min). Run weekly.")
     parser.add_argument("--no-push", action="store_true",
                         help="產生結果但不執行 Git commit/push（排程盤中模式用）")
+    parser.add_argument("--require-today", action="store_true",
+                        help="行情不是今天的就中止（收盤排程用；手動在休市日或半夜重跑不要加）")
     parser.add_argument("--summary-json", type=str, default=None, metavar="PATH",
                         help="將本次執行摘要輸出為 JSON（排程系統讀取用）")
     parser.add_argument("--limit", type=int, default=None,
@@ -2351,8 +2361,9 @@ if __name__ == "__main__":
         publish_recommend(push=not args.no_push, summary_path=args.summary_json)
     else:
         try:
-            run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json)
+            run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json,
+                require_today=args.require_today)
         except PricesNotReadyError as exc:
-            logger.error("🛑 中止本次流程，不寫入、不 push：%s", exc)
+            logger.error("中止本次流程，不寫入、不 push：%s", exc)
             print(exc, file=sys.stderr)      # 最後一行 stderr＝失敗通知的原因
             sys.exit(EXIT_PRICES_NOT_READY)

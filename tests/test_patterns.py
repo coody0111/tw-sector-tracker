@@ -972,3 +972,17 @@ def test_intraday_stop_still_fails_immediately(tmp_path):
     db_path, days = _track_adverse(tmp_path, [79.0])
     scan_and_track(days[0], db_path, is_close=False)
     assert _tracked(db_path)[0] == "failed"
+
+
+def test_wall_signal_carries_adverse_days(tmp_path, monkeypatch):
+    import screener.patterns as patterns
+    pool = tmp_path / "pool.csv"
+    pool.write_text("""stock_id,stock_name,meta_sector,exchange
+9999,甲,電子,TWSE
+""", encoding="utf-8")
+    monkeypatch.setattr(patterns, "_UNIVERSE_PATH", str(pool))
+    db_path, days = _track_adverse(tmp_path, [96.0, 94.0])
+    wall = {}
+    scan_and_track(days[1], db_path, wall=wall)
+    signal = next(iter(wall["stocks"]["9999"]["signals"]))
+    assert (signal["adverse"], signal["bearish"]) == (1, False)

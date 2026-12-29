@@ -41,7 +41,7 @@ def fetch_prices_for_stocks(stock_ids: list, trade_date: date) -> pd.DataFrame:
     all_prices = pd.concat(frames, ignore_index=True)
     all_prices = all_prices.drop_duplicates(subset=["stock_id"])
     # 每日更新完整股票名稱快取（涵蓋所有上市/上櫃股票）
-    if "stock_name" in all_prices.columns:
+    if len(frames) == 2 and "stock_name" in all_prices.columns:   # 只抓到一個市場就保留舊的
         try:
             all_prices[["stock_id", "stock_name"]].dropna().to_csv(_NAME_CACHE, index=False)
         except Exception:

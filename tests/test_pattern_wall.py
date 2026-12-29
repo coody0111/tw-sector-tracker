@@ -186,3 +186,13 @@ assert.deepEqual(clip([[dates[0],10],[dates[3],16],[dates[6],10]]),[[0,12],[2,16
 assert.deepEqual(clip([[dates[0],10],[dates[1],20]]),[]);
 assert.deepEqual(clip([[dates[0],10],[dates[2],20]],58,3),[]);
 """)
+
+
+def test_card_notes_adverse_closes_as_plain_fact():
+    from export.pattern_wall import card
+
+    def html(**extra):
+        return card({"stock_id": "9999", "signals": [{"pattern": "雙底", "date": "2026-12-28", "days": 2, **extra}]})
+    assert "D+2 · 已 1 天跌破關鍵價</small>" in html(adverse=1, bearish=False)
+    assert "D+2 · 已 1 天站上關鍵價</small>" in html(adverse=1, bearish=True)
+    assert "關鍵價" not in html(adverse=0, bearish=False) and "關鍵價" not in html()

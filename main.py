@@ -93,12 +93,23 @@ def _quote_trade_date(prices_df) -> date | None:
     return parsed.mode().iloc[0].date()
 
 
-def _missing_markets(prices_df, exchanges: dict | None) -> list[str]:
-    """股票池有、這次行情卻一檔都沒有的市場（官方備援時上櫃落後或抓取失敗，只剩上市）。"""
-    if not exchanges:
-        return []
-    got = {exchanges.get(sid) for sid in prices_df["stock_id"]}
-    return sorted(ex for ex in set(exchanges.values()) if isinstance(ex, str) and ex not in got)
+class PricesNotReadyError(RuntimeError):
+    """收盤行情還沒到齊或無法確認日期：這輪不寫、不 push。訊息會直接出現在 Telegram 失敗通知。"""
+
+
+EXIT_PRICES_NOT_READY = 75   # scripts/run_scheduled.py 看到這個結束碼會等一下再重試收盤
+MIN_MARKET_RATIO = 0.8       # 每個市場至少要抓到股票池的這個比例（正常 98% 以上）
+
+
+def _incomplete_markets(prices_df, exchanges: dict | None) -> list[str]:
+    """抓到的檔數低於股票池 MIN_MARKET_RATIO 的市場，例如「TPEx 5/521 檔」。"""
+    got = set(prices_df["stock_id"])
+    pools: dict[str, list] = {}
+    for sid, market in (exchanges or {}).items():
+        if isinstance(market, str):
+            pools.setdefault(market, []).append(sid)
+    counts = {market: (len(got.intersection(ids)), len(ids)) for market, ids in sorted(pools.items())}
+    return [f"{market} {n}/{total} 檔" for market, (n, total) in counts.items() if n < total * MIN_MARKET_RATIO]
 
 
 def _retry_fetch(fn, *args, retries: int = 3, backoff: tuple = (1.0, 3.0), retry_on=(Exception,), **kwargs):
@@ -1725,25 +1736,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
                 _run_warnings.append("TWSE/TPEx 收盤價抓取失敗")
                 prices_df = None
 
-    # 完整性保險絲：batch 模式下，探測股 2330（最大權值股，一定在）不在本次結果，
-    # 代表 TWSE 抓取失敗/不完整（例如只剩 TPEx 的 518 支）。此時絕不可用殘缺資料覆蓋
-    # 原本完整的檔案 + DuckDB + 推上 GitHub Pages——直接中止本次流程，保留既有完整資料，
-    # 等 TWSE 恢復後重跑即可。（realtime 走另一條即時來源，不套用這個 batch 保險絲。）
-    if not realtime and prices_df is not None and not prices_df.empty \
-            and "2330" not in prices_df["stock_id"].values:
-        logger.error(
-            "🛑 完整性檢查失敗：探測股 2330 不在本次行情（TWSE 抓取失敗/不完整，只有 %d 支）。"
-            "中止本次流程——不覆蓋完整檔案、不寫 DuckDB、不 push。請待 TWSE 恢復後重跑 python main.py。",
-            len(prices_df),
-        )
-        return
-
-    if not realtime and prices_df is not None and not prices_df.empty:
-        missing_markets = _missing_markets(prices_df, exch)
-        if missing_markets:
-            logger.error("🛑 完整性檢查失敗：%s 這次一檔都沒抓到，中止本次流程，不覆蓋已存的完整行情，等下一輪",
-                         "、".join(missing_markets))
-            return
+    if not realtime and (prices_df is None or prices_df.empty):
+        raise PricesNotReadyError("收盤行情一檔都沒抓到")
 
     # 3. 寫入行情（盤前/非交易日不寫入重複資料）
     prices_are_new = True
@@ -1752,8 +1746,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     # 只看報價自己標的交易日，跟本次 trade_date 不同就不寫入。
     quote_day = _quote_trade_date(prices_df)
     if quote_day is None and prices_df is not None and not prices_df.empty:
-        logger.error("🛑 行情沒有標日期，無法確認是哪一天的資料：中止本次流程，不寫入、不 push，等下一輪")
-        return
+        raise PricesNotReadyError("行情沒有標日期，無法確認是哪一天的資料")
     if quote_day is not None and quote_day != trade_date:
         logger.warning("行情報價日期 %s ≠ 本次交易日 %s（休市或尚未開盤），不寫入行情", quote_day, trade_date)
         prices_are_new = False
@@ -1765,6 +1758,13 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if saved_csv.exists():
             prices_df = pd.read_csv(saved_csv, dtype={"stock_id": str})
             logger.info("改用已存的 %s 收盤行情（%d 檔）產頁", trade_date, len(prices_df))
+    # 完整性保險絲：殘缺的收盤行情不可覆蓋已存的完整檔案、DB 與網站，等下一次重試。
+    # 盤中另有沿用前一輪報價的做法，不套用。
+    if not realtime and prices_are_new:
+        incomplete = _incomplete_markets(prices_df, exch)
+        if incomplete:
+            raise PricesNotReadyError("收盤行情沒抓齊：" + "、".join(incomplete))
+
     stale_quotes: dict = {}
     if realtime and prices_are_new:
         prices_df, stale_quotes = _carry_forward_quotes(
@@ -2350,4 +2350,9 @@ if __name__ == "__main__":
     elif args.publish_recommend:
         publish_recommend(push=not args.no_push, summary_path=args.summary_json)
     else:
-        run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json)
+        try:
+            run(realtime=args.realtime, push=not args.no_push, summary_path=args.summary_json)
+        except PricesNotReadyError as exc:
+            logger.error("🛑 中止本次流程，不寫入、不 push：%s", exc)
+            print(exc, file=sys.stderr)      # 最後一行 stderr＝失敗通知的原因
+            sys.exit(EXIT_PRICES_NOT_READY)

@@ -683,6 +683,9 @@ def backfill_official_cli(start: date, end: date | None = None, refetch: bool = 
     _refresh_twse_events(start)
     stats = backfill_official_prices(universe_df["stock_id"].tolist(), start, end, event_refs=load_event_refs(),
                                      refetch=refetch)
+    if refetch and not stats["written"]:
+        logger.error("%s 沒有重抓成功，收盤檔沒有變", start)
+        sys.exit(1)
     if stats["written"] or stats["holidays"]:
         init_db()
         logger.info("DuckDB 重新匯入：共 %d 筆", reimport_db())

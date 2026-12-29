@@ -14,20 +14,36 @@ from scrapers.official_prices import fetch_tpex_day, fetch_twse_day
 
 logger = logging.getLogger(__name__)
 
-FIELDS = ("open", "high", "low", "close", "volume")
+FIELDS = {"close": "收盤", "open": "開盤", "high": "最高", "low": "最低", "volume": "成交量"}
+CHANGE_TOLERANCE = 0.005     # 漲跌：事件表的參考價沒進位，跟官方差在 0.5% 內算同一個
+PCT_TOLERANCE = 0.02         # 漲跌幅存到小數兩位
 BASE_JUMP = 0.05
+BASE_JUMP_AFTER_GAP = 0.10   # 前一天沒成交的股票，上櫃參考價本來就會漂移，跳得更大才提醒
 SHOW = 5      # 通知最多列幾檔
+
+
+def _first_difference(row: dict) -> str | None:
+    """一檔的已存值 vs 官方，回第一個不同的欄位；都一樣回 None。官方沒給漲跌（除權息日）就不比漲跌。"""
+    for field, label in FIELDS.items():
+        ours, theirs = row[field], row[f"{field}_official"]
+        if pd.isna(ours) != pd.isna(theirs) or abs(ours - theirs) > 1e-6:
+            return f"{row['stock_id']} {label} {ours:g}／官方 {theirs:g}"
+    ours, theirs = row["change"], row["change_official"]
+    if pd.notna(theirs) and not abs(ours - theirs) <= row["close"] * CHANGE_TOLERANCE:
+        return f"{row['stock_id']} 漲跌 {ours:g}／官方 {theirs:g}"
+    expected = ours / (row["close"] - ours) * 100
+    if not abs(row["change_pct"] - expected) <= PCT_TOLERANCE:
+        return f"{row['stock_id']} 漲跌幅 {row['change_pct']:g}%／應為 {expected:.2f}%"
+    return None
 
 
 def compare_close(saved: pd.DataFrame, official: pd.DataFrame, universe: set) -> list[str]:
     """已存的收盤檔 vs 官方：回傳問題說明，沒有問題回空 list。"""
-    both = saved.merge(official, on="stock_id", suffixes=("", "_official"))
-    off = pd.concat([(both[f] - both[f"{f}_official"]).abs() > 1e-6 for f in FIELDS]
-                    + [both[f].isna() != both[f"{f}_official"].isna() for f in FIELDS], axis=1).any(axis=1)
+    both = saved.merge(official, on="stock_id", suffixes=("", "_official")).to_dict("records")
+    diffs = [text for text in map(_first_difference, both) if text]
     problems = []
-    if off.any():
-        shown = "、".join(f"{r.stock_id} 收盤 {r.close:g}／官方 {r.close_official:g}" for r in both[off].head(SHOW).itertuples())
-        problems.append(f"{int(off.sum())} 檔跟官方不同（{shown}）")
+    if diffs:
+        problems.append(f"{len(diffs)} 檔跟官方不同（{'、'.join(diffs[:SHOW])}）")
     have, want = set(saved["stock_id"]), set(official["stock_id"]) & universe
     for label, ids in (("少了", want - have), ("多了官方沒有的", have - set(official["stock_id"]))):
         if ids:
@@ -44,12 +60,12 @@ def recheck_previous_close(day: date, universe: set, prices_dir: Path = Path("da
     previous = date.fromisoformat(path.stem)
     try:
         markets = [fetch_twse_day(previous), fetch_tpex_day(previous)]
-    except Exception as exc:       # 核對失敗不能擋收盤流程，但要讓人知道今天沒核對
+        if not all(markets):
+            return f"{previous} 收盤沒核對成（官方沒給資料）"
+        problems = compare_close(pd.read_csv(path, dtype={"stock_id": str}), pd.DataFrame(markets[0] + markets[1]), universe)
+    except Exception as exc:       # 核對失敗（被擋、收盤檔壞掉）不能擋收盤流程，但要讓人知道沒核對
         logger.warning("收盤核對 %s 失敗：%s: %s", previous, type(exc).__name__, exc)
-        return f"{previous} 收盤沒核對成（官方抓不到）"
-    if not all(markets):
-        return f"{previous} 收盤沒核對成（官方沒給資料）"
-    problems = compare_close(pd.read_csv(path, dtype={"stock_id": str}), pd.DataFrame(markets[0] + markets[1]), universe)
+        return f"{previous} 收盤沒核對成（{type(exc).__name__}）"
     if not problems:
         logger.info("收盤核對：%s 跟官方完全一致", previous)
         return None
@@ -57,15 +73,16 @@ def recheck_previous_close(day: date, universe: set, prices_dir: Path = Path("da
 
 
 def unexplained_base_jumps(con, day: date, event_refs: dict) -> str | None:
-    """day 有成交的股票：漲跌基準（close − change）跟前一筆收盤差超過 5%，而前一筆收盤之後到今天都沒有事件
+    """day 有成交的股票：漲跌基準（close − change）跟前一筆收盤差超過 5%（前一個交易日沒成交的要超過 10%），而前一筆收盤之後到今天都沒有事件
     （遇颱風假順延，事件表寫的是原定日期：2026-07-10 → 07-13）。"""
     rows = con.execute("""
         SELECT t.stock_id, t.close - t.change AS base, p.close AS prev, CAST(p.last AS VARCHAR)
         FROM daily_prices t
         JOIN (SELECT stock_id, arg_max(close, date) AS close, max(date) AS last FROM daily_prices WHERE date < ? GROUP BY stock_id) p USING (stock_id)
         WHERE t.date = ? AND p.close > 0 AND t.change IS NOT NULL
-          AND abs((t.close - t.change) / p.close - 1) > ?
-        ORDER BY t.stock_id""", [day, day, BASE_JUMP]).fetchall()
+          AND abs((t.close - t.change) / p.close - 1) >
+              CASE WHEN p.last = (SELECT max(date) FROM daily_prices WHERE date < ?) THEN ? ELSE ? END
+        ORDER BY t.stock_id""", [day, day, day, BASE_JUMP, BASE_JUMP_AFTER_GAP]).fetchall()
     event_days: dict = {}
     for when, sid in event_refs:
         event_days.setdefault(sid, []).append(when)

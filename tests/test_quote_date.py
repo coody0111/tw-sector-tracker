@@ -190,6 +190,8 @@ def test_close_run_does_not_trust_fallback_change_on_ex_dividend_day(monkeypatch
     """即時來源全失敗：備援 API 除權息日漲跌是 0，不能當參考價（6230 會寫成 0%，應為 +1.18%）。沒基準就不寫。"""
     import main
     frames = []
+    from scrapers import twse_events
+    monkeypatch.setattr(twse_events, "fetch_outlier_bases", lambda targets, sleep_sec: [])      # 證交所也查不到
     with pytest.raises(main.PricesNotReadyError, match="TWSE 1/2"):      # 兩檔缺一檔，不到 80%
         _run_close(monkeypatch, tmp_path, ["20261229"] * 4, frames=frames, fallback=True,
                    twse=[_official("2330", change=None), _official("2317")])

@@ -16,7 +16,10 @@ def _row(sid, close=100.0, volume=5, change=0.0):
 
 
 def _save(folder, day, rows):
-    pd.DataFrame(rows).assign(source="official").to_csv(folder / f"{day}.csv", index=False)
+    frame = pd.DataFrame(rows).assign(source="official")
+    if "change_pct" not in frame:
+        frame["change_pct"] = (frame["change"] / (frame["close"] - frame["change"]) * 100).round(2)
+    frame.to_csv(folder / f"{day}.csv", index=False)
 
 
 def _markets(monkeypatch, twse, tpex):
@@ -105,7 +108,7 @@ def test_margin_divergence_skips_stock_whose_share_count_changed(split_db):
 def _backfill(monkeypatch, folder, twse, tpex, start, end, **kw):
     monkeypatch.setattr(official_prices, "fetch_twse_day", lambda d: twse[d.isoformat()])
     monkeypatch.setattr(official_prices, "fetch_tpex_day", lambda d: tpex)
-    return official_prices.backfill_official_prices(["8101", "6488"], start, end, output_dir=str(folder), sleep_sec=0, **kw)
+    return official_prices.backfill_official_prices(["8101", "6488", *map(str, range(1000, 1010))], start, end, output_dir=str(folder), sleep_sec=0, **kw)
 
 
 def test_refetch_replaces_official_file_and_keeps_original(monkeypatch, tmp_path):
@@ -119,6 +122,61 @@ def test_refetch_replaces_official_file_and_keeps_original(monkeypatch, tmp_path
     assert 9.87 in pd.read_csv(folder / "2026-12-29.csv")["close"].tolist()
     kept = list((tmp_path / "daily_prices_replaced").iterdir())
     assert len(kept) == 1 and pd.read_csv(kept[0])["close"].tolist() == [9.06]
+
+
+def test_refetch_asks_exchange_for_base_instead_of_writing_zero(monkeypatch, tmp_path):
+    """官方沒給漲跌、原檔又缺這檔：查證交所開盤競價基準；查不到就不寫，不能寫 0%（6230 應 +1.18%）。"""
+    from scrapers import twse_events
+    folder = tmp_path / "daily_prices"
+    folder.mkdir()
+    day = date(2026, 12, 29)
+    _save(folder, day, [_row("6488")])
+    fresh = {"2026-12-29": [_row("8101", 77.4, change=None)]}
+    monkeypatch.setattr(twse_events, "fetch_outlier_bases", lambda targets, sleep_sec: [{"stock_id": "8101", "base": 76.5}])
+    _backfill(monkeypatch, folder, fresh, [_row("6488")], day, day, refetch=True)
+    saved = pd.read_csv(folder / f"{day}.csv", dtype={"stock_id": str}).set_index("stock_id")
+    assert saved.loc["8101", "change_pct"] == 1.18
+    _save(folder, day, [_row("6488")])
+    monkeypatch.setattr(twse_events, "fetch_outlier_bases", lambda targets, sleep_sec: [])
+    _backfill(monkeypatch, folder, fresh, [_row("6488")], day, day, refetch=True)
+    assert "8101" not in pd.read_csv(folder / f"{day}.csv", dtype={"stock_id": str})["stock_id"].tolist()
+
+
+def test_refetch_does_not_shrink_existing_file(monkeypatch, tmp_path):
+    """重抓只跑一天：官方上櫃只回一部分，不能把 1,025 檔的收盤檔寫成 676 檔。"""
+    folder = tmp_path / "daily_prices"
+    folder.mkdir()
+    day = date(2026, 12, 29)
+    _save(folder, day, [_row("8101"), _row("6488")])
+    stats = _backfill(monkeypatch, folder, {"2026-12-29": [_row("8101")]}, [_row("9999")], day, day, refetch=True)
+    assert stats["written"] == 0 and len(pd.read_csv(folder / f"{day}.csv")) == 2
+
+
+def test_tpex_official_change_wins_over_event_reference():
+    """6870 12/28：官方 −13.5（基準 133），事件表參考價 132.75，要跟官方顯示的一樣。"""
+    row = {**_row("6870", 119.5, change=-13.5), "next_ref": 119.5}
+    out = official_prices.finalize_rows([row], {}, {"6870"}, {"6870": 132.75})
+    assert out[0]["change"] == -13.5 and out[0]["change_pct"] == -10.15
+
+
+def test_recheck_names_the_field_and_checks_change(monkeypatch, tmp_path):
+    _save(tmp_path, "2026-12-29", [_row("8101", change=0.0), _row("6488")])
+    _markets(monkeypatch, [_row("8101", change=3.0)], [{**_row("6488"), "open": 98.0}])
+    msg = close_check.recheck_previous_close(DAY, {"8101", "6488"}, tmp_path)
+    assert "8101 漲跌 0／官方 3" in msg and "6488 開盤 100／官方 98" in msg
+
+
+def test_recheck_reports_wrong_change_pct(monkeypatch, tmp_path):
+    _save(tmp_path, "2026-12-29", [{**_row("8101"), "change_pct": 99.0}, {**_row("6488"), "change_pct": 0.0}])
+    _markets(monkeypatch, [_row("8101")], [_row("6488")])
+    msg = close_check.recheck_previous_close(DAY, {"8101", "6488"}, tmp_path)
+    assert "1 檔跟官方不同（8101 漲跌幅 99%／應為 0.00%）" in msg
+
+
+def test_recheck_broken_file_does_not_raise(monkeypatch, tmp_path):
+    (tmp_path / "2026-12-29.csv").write_text("", encoding="utf-8")
+    _markets(monkeypatch, [_row("8101")], [_row("6488")])
+    assert "沒核對成" in close_check.recheck_previous_close(DAY, {"8101"}, tmp_path)
 
 
 def test_backfill_does_not_write_when_official_returns_part_of_market(monkeypatch, tmp_path):

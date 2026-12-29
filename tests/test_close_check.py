@@ -173,6 +173,35 @@ def test_recheck_reports_wrong_change_pct(monkeypatch, tmp_path):
     assert "1 檔跟官方不同（8101 漲跌幅 99%／應為 0.00%）" in msg
 
 
+def test_recheck_catches_half_the_real_change(monkeypatch, tmp_path):
+    """2330 +20 寫成 +10：差收盤價的 0.47%，也要報（2026-12-30 Debugger 第 2 輪）。"""
+    _save(tmp_path, "2026-12-29", [_row("2330", 2120.0, change=10.0), _row("6488")])
+    _markets(monkeypatch, [_row("2330", 2120.0, change=20.0)], [_row("6488")])
+    assert "2330 漲跌 10／官方 20" in close_check.recheck_previous_close(DAY, {"2330", "6488"}, tmp_path)
+
+
+def test_partial_threshold_is_three_percent(tmp_path):
+    path = tmp_path / "2026-12-29.csv"
+    ids = [str(i) for i in range(1000, 2000)]
+    pd.DataFrame({"stock_id": ids}).to_csv(path, index=False)
+    assert not official_prices._is_partial(set(ids[20:]), path, set(ids))      # 少 2%：正常
+    assert official_prices._is_partial(set(ids[40:]), path, set(ids))          # 少 4%：官方只回一部分
+
+
+def test_refetch_stops_cleanly_when_base_table_changes_format(monkeypatch, tmp_path):
+    from scrapers import twse_events
+    folder = tmp_path / "daily_prices"
+    folder.mkdir()
+    day = date(2026, 12, 29)
+    _save(folder, day, [_row("6488")])
+
+    def changed(targets, sleep_sec):
+        raise KeyError("data")
+    monkeypatch.setattr(twse_events, "fetch_outlier_bases", changed)
+    stats = _backfill(monkeypatch, folder, {"2026-12-29": [_row("8101", change=None)]}, [_row("6488")], day, day, refetch=True)
+    assert stats["written"] == 0 and stats["stopped"] == "2026-12-29"
+
+
 def test_recheck_broken_file_does_not_raise(monkeypatch, tmp_path):
     (tmp_path / "2026-12-29.csv").write_text("", encoding="utf-8")
     _markets(monkeypatch, [_row("8101")], [_row("6488")])

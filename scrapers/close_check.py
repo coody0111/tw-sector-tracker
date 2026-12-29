@@ -15,7 +15,7 @@ from scrapers.official_prices import fetch_tpex_day, fetch_twse_day
 logger = logging.getLogger(__name__)
 
 FIELDS = {"close": "收盤", "open": "開盤", "high": "最高", "low": "最低", "volume": "成交量"}
-CHANGE_TOLERANCE = 0.005     # 漲跌：事件表的參考價沒進位，跟官方差在 0.5% 內算同一個
+CHANGE_TOLERANCE = 0.0101    # 漲跌差超過 0.01 元就算不同（只留四捨五入的誤差）
 PCT_TOLERANCE = 0.02         # 漲跌幅存到小數兩位
 BASE_JUMP = 0.05
 BASE_JUMP_AFTER_GAP = 0.10   # 前一天沒成交的股票，上櫃參考價本來就會漂移，跳得更大才提醒
@@ -29,7 +29,7 @@ def _first_difference(row: dict) -> str | None:
         if pd.isna(ours) != pd.isna(theirs) or abs(ours - theirs) > 1e-6:
             return f"{row['stock_id']} {label} {ours:g}／官方 {theirs:g}"
     ours, theirs = row["change"], row["change_official"]
-    if pd.notna(theirs) and not abs(ours - theirs) <= row["close"] * CHANGE_TOLERANCE:
+    if pd.notna(theirs) and not abs(ours - theirs) <= CHANGE_TOLERANCE:
         return f"{row['stock_id']} 漲跌 {ours:g}／官方 {theirs:g}"
     expected = ours / (row["close"] - ours) * 100
     if not abs(row["change_pct"] - expected) <= PCT_TOLERANCE:
@@ -73,7 +73,8 @@ def recheck_previous_close(day: date, universe: set, prices_dir: Path = Path("da
 
 
 def unexplained_base_jumps(con, day: date, event_refs: dict) -> str | None:
-    """day 有成交的股票：漲跌基準（close − change）跟前一筆收盤差超過 5%（前一個交易日沒成交的要超過 10%），而前一筆收盤之後到今天都沒有事件
+    """day 有成交的股票：漲跌基準（close − change）跟前一筆收盤差超過 5%（前一個交易日沒成交的要超過 10%），
+    而前一筆收盤之後到今天都沒有事件
     （遇颱風假順延，事件表寫的是原定日期：2026-07-10 → 07-13）。"""
     rows = con.execute("""
         SELECT t.stock_id, t.close - t.change AS base, p.close AS prev, CAST(p.last AS VARCHAR)

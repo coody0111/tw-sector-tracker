@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 TWSE_MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 TPEX_DAILY_QUOTES_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
 SOURCE_TAG = "official"
-MAX_MISSING = 0.05     # 平常每天沒成交的約 1%
+MAX_MISSING = 0.03     # 平常每天沒成交的約 1%；2020 年以來最多 1.52%（2020-04-06）
 
 
 def _num(val) -> float | None:
@@ -231,7 +231,10 @@ def _auction_bases(day: date, rows: list, known) -> dict:
     targets = [(day.isoformat(), r["stock_id"]) for r in rows if r["change"] is None and r["stock_id"] not in known]
     if not targets:
         return {}
-    return {r["stock_id"]: r["base"] for r in fetch_outlier_bases(targets, sleep_sec=0)}
+    try:
+        return {r["stock_id"]: r["base"] for r in fetch_outlier_bases(targets, sleep_sec=0)}
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:      # 官方改格式：當成查不到，由呼叫端決定停或略過
+        raise ValueError(f"開盤競價基準格式不對：{type(exc).__name__}: {exc}") from exc
 
 
 def _is_partial(ids: set, reference: Path | None, universe: set) -> bool:
@@ -337,7 +340,7 @@ def backfill_official_prices(
     refetch: bool = False,
 ) -> dict:
     """refetch：已是官方的收盤檔也重抓（隔天核對發現官方更正、或缺股票時用）。
-    覆寫前會把原檔留一份在 <output_dir>_replaced/。比原檔（沒有就前一個收盤檔）少 5% 以上的股票＝官方只回一部分，這天不寫。
+    覆寫前會把原檔留一份在 <output_dir>_replaced/。比原檔（沒有就前一個收盤檔）少 3% 以上的股票＝官方只回一部分，這天不寫。
     由 start 到 end 逐日抓官方全市場行情寫 CSV。event_refs＝上市事件參考價（scrapers.twse_events.load_event_refs）。
     回傳 {"written", "skipped", "holidays", "partial", "stopped"}。"""
     from config import is_trading_day

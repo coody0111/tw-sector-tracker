@@ -813,9 +813,15 @@ def test_run_only_publishes_stock_chips_outside_realtime():
     import re
     src = inspect.getsource(run)
     # 2026-12-07：同一個 if 裡先補強勢股分點（_update_branch_ranges），個股籌碼 JSON 才帶得到
-    assert re.search(r"if not realtime:\s*_refresh_twse_events\(trade_date - timedelta\(days=40\)\)\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n"
+    assert re.search(r"if not realtime:\s*if prices_are_new:\s*_check_close_quality\(trade_date, set\(unique_ids\), _run_warnings\)\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n"
                      r"\s*_update_emerging_db\(trade_date, _run_warnings\)[^\n]*\n\s*_publish_stock_chips\(push=False, scan_day=trade_date, index=taiex\)",
                      src)
+
+
+def test_close_run_refreshes_events_before_rolling_returns():
+    """今天生效的減資、分割要先進事件表，近 N 日漲跌才不會當成大跌（2026-12-30）。"""
+    src = inspect.getsource(run)
+    assert 0 < src.index("_refresh_twse_events(") < src.index("get_rolling_returns(")
 
 
 def _stock_chips_calls(monkeypatch, m):

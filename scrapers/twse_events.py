@@ -41,8 +41,9 @@ COLUMNS = ["stock_id", "date", "pre_close", "ref", "limit_up", "open_base", "bas
 
 
 def _roc_date(s: str) -> str | None:
-    """'115年09月02日'、'110/10/08' → ISO 日期；認不得回 None。"""
-    m = re.match(r"\s*(\d{2,3})\D+(\d{1,2})\D+(\d{1,2})", str(s))
+    """'115年09月02日'、'110/10/08'、'1151228' → ISO 日期；認不得回 None。"""
+    m = (re.match(r"\s*(\d{2,3})\D+(\d{1,2})\D+(\d{1,2})", str(s))
+         or re.fullmatch(r"\s*(\d{3})(\d{2})(\d{2})\s*", str(s)))
     if not m:
         return None
     y, mo, d = (int(x) for x in m.groups())
@@ -89,34 +90,46 @@ def _half_years(start: date, end: date):
 
 # 上櫃除權除息計算結果表（2026-10-27 加，給還原價用）：欄位同上市 TWT49U 的前 5 欄；
 # 第 9 欄漲停價、第 11 欄開始交易基準價（漲停用）。日期「110/07/01」，半年一查（實測 2025 上半年 507 筆）。
-TPEX_EX_URL = "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ"
-TPEX_SRC, TPEX_I_LIMIT, TPEX_I_OPEN = "上櫃除權息", 9, 11
+# 減資、變更面額（2026-12-30 加）：第 5 欄漲停價、7 欄開始交易基準價，日期「1151228」。
+# 之前漏了這兩張，6870 騰雲 12/28 變更面額（531 → 參考價 132.75）被當成 20 天跌 75%。
+TPEX_URL = "https://www.tpex.org.tw/www/zh-tw/{path}"
+TPEX_SOURCES = (
+    ("bulletin/exDailyQ", "上櫃除權息", 9, 11),
+    ("bulletin/revivt", "上櫃減資", 5, 7),
+    ("bulletin/pvChgRslt", "上櫃變更面額", 5, 7),
+)
 
 
-def parse_tpex_events(data: dict) -> list:
+def is_share_count_event(src) -> bool:
+    """減資、變更面額：股數整批換過，前後的張數（融資餘額等）不能直接比。"""
+    return "減資" in str(src) or "變更面額" in str(src)
+
+
+def parse_tpex_events(data: dict, src: str = "上櫃除權息", i_limit: int = 9, i_open: int = 11) -> list:
     if str(data.get("stat", "")).lower() != "ok" or not data.get("tables"):
         return []
-    return parse_events({"stat": "OK", "data": data["tables"][0].get("data") or []}, TPEX_SRC, TPEX_I_LIMIT, TPEX_I_OPEN)
+    return parse_events({"stat": "OK", "data": data["tables"][0].get("data") or []}, src, i_limit, i_open)
 
 
-def _fetch_tpex_events(a: date, b: date) -> list:
+def _fetch_tpex_events(a: date, b: date, path: str, src: str, i_limit: int, i_open: int) -> list:
     from scrapers.official_prices import _get_with_retry
 
-    resp = _get_with_retry(TPEX_EX_URL, {"startDate": a.strftime("%Y/%m/%d"), "endDate": b.strftime("%Y/%m/%d"),
+    resp = _get_with_retry(TPEX_URL.format(path=path), {"startDate": a.strftime("%Y/%m/%d"), "endDate": b.strftime("%Y/%m/%d"),
                                          "response": "json"}, _HEADERS_TPEX)
     if resp.status_code != 200 or "json" not in resp.headers.get("Content-Type", "").lower():
-        raise TPExBlockedError(f"TPEx 除權息表疑似封鎖（status={resp.status_code}）")
-    return parse_tpex_events(resp.json())
+        raise TPExBlockedError(f"TPEx {src}表疑似封鎖（status={resp.status_code}）")
+    return parse_tpex_events(resp.json(), src, i_limit, i_open)
 
 
 def fetch_events(start: date, end: date, sleep_sec: float = 4.0) -> list:
-    """start～end：上市三張表＋上櫃除權息表；被擋或網路錯誤直接拋出（呼叫端決定要不要停）。"""
+    """start～end：上市、上櫃各三張表（除權息、減資、變更面額）；被擋或網路錯誤直接拋出（呼叫端決定要不要停）。"""
     from scrapers.official_prices import _get_with_retry
 
     rows = []
     for a, b in _half_years(start, end):
-        rows += _fetch_tpex_events(a, b)
-        time.sleep(sleep_sec)
+        for source in TPEX_SOURCES:
+            rows += _fetch_tpex_events(a, b, *source)
+            time.sleep(sleep_sec)
     for path, src, i_limit, i_open in EVENT_SOURCES:
         for a, b in _half_years(start, end):
             resp = _get_with_retry(_URL.format(path=path), {"startDate": a.strftime("%Y%m%d"),

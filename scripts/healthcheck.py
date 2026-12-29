@@ -139,8 +139,8 @@ def check_close_source(con, now: datetime, data_dir: Path) -> dict:
     for p in files:
         saved = pd.read_csv(p, dtype={"stock_id": str}, usecols=["stock_id", "close"])
         db = con.execute("SELECT stock_id, close AS db_close FROM daily_prices WHERE date = ?", [p.stem]).df()
-        both = saved.merge(db, on="stock_id")
-        n = int(((both["close"] - both["db_close"]).abs() > 1e-6).sum())
+        both = saved.merge(db, on="stock_id", how="outer")      # 只有一邊有的也算不同（盤中殘留、漏匯）
+        n = int((~((both["close"] - both["db_close"]).abs() <= 1e-6)).sum())
         if n:
             differs.append(f"{p.stem}（{n} 檔）")
     parts = []

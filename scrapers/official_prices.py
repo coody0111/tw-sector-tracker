@@ -20,6 +20,7 @@
 """
 import logging
 import re
+import shutil
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 TWSE_MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 TPEX_DAILY_QUOTES_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
 SOURCE_TAG = "official"
+COMPLETE_RATIO = 0.8
 
 
 def _num(val) -> float | None:
@@ -215,8 +217,9 @@ def finalize_rows(rows: list, prev_base: dict, universe: set, day_refs: dict | N
 
 
 def live_refs(quotes: pd.DataFrame) -> dict:
-    """即時報價自帶的參考價 {股號: close − change}。只認即時來源（有 time 欄），其他來源的漲跌不可靠，回空的。"""
-    if "time" not in quotes.columns:
+    """報價自帶的參考價 {股號: close − change}。只認即時來源（有 time 欄）與已存的官方收盤檔（有 source 欄），
+    其他來源的漲跌不可靠，回空的。"""
+    if not {"time", "source"} & set(quotes.columns):
         return {}
     known = quotes.dropna(subset=["close", "change"])
     return dict(zip(known["stock_id"], (known["close"] - known["change"]).round(4)))
@@ -285,6 +288,14 @@ def repair_event_changes(event_refs: dict, output_dir: str = "data/daily_prices"
     return stats
 
 
+def _keep_replaced(path: Path) -> None:
+    """覆寫前把原檔留底。已有官方檔時 backup_price_csvs 不會再整份備份（2026-12-30 補正前才發現）。"""
+    if path.exists():
+        kept = path.parent.with_name(path.parent.name + "_replaced")
+        kept.mkdir(exist_ok=True)
+        shutil.copy2(path, kept / f"{path.stem}.{time.strftime('%Y%m%d%H%M%S')}.csv")
+
+
 def backfill_official_prices(
     stock_ids: list,
     start: date,
@@ -292,8 +303,11 @@ def backfill_official_prices(
     output_dir: str = "data/daily_prices",
     sleep_sec: float = 4.0,
     event_refs: dict | None = None,
+    refetch: bool = False,
 ) -> dict:
-    """由 start 到 end 逐日抓官方全市場行情寫 CSV。event_refs＝上市事件參考價（scrapers.twse_events.load_event_refs）。
+    """refetch：已是官方的收盤檔也重抓（隔天核對發現官方更正、或缺股票時用）。
+    覆寫前會把原檔留一份在 <output_dir>_replaced/。任一市場檔數比上一個寫入日少兩成以上＝官方只回一部分，這天不寫。
+    由 start 到 end 逐日抓官方全市場行情寫 CSV。event_refs＝上市事件參考價（scrapers.twse_events.load_event_refs）。
     回傳 {"written", "skipped", "holidays", "partial", "stopped"}。"""
     from config import is_trading_day
     from scrapers.backfill import backup_price_csvs
@@ -308,6 +322,7 @@ def backfill_official_prices(
     if not any(is_official_csv(p) for p in out_dir.glob("*.csv")):
         backup_price_csvs(out_dir)
     prev_close = _prev_bases(out_dir, start)
+    last_counts = (0, 0)
     stats = {"written": 0, "skipped": 0, "holidays": 0, "partial": 0, "stopped": None}
 
     d = start
@@ -316,7 +331,7 @@ def backfill_official_prices(
         if d.weekday() >= 5:
             d += timedelta(days=1)
             continue
-        if is_official_csv(path):
+        if is_official_csv(path) and not refetch:
             prev_close.update(_base_from_csv(path))
             stats["skipped"] += 1
             d += timedelta(days=1)
@@ -345,11 +360,16 @@ def backfill_official_prices(
             logger.warning("%s 只有%s有資料，這天先不寫，重跑時再抓", d.isoformat(), "上櫃" if twse is None else "上市")
             prev_close.update(_bases_from_rows(twse or tpex))
             stats["partial"] += 1
+        elif any(len(rows) < n * COMPLETE_RATIO for rows, n in zip((twse, tpex), last_counts)):
+            logger.warning("%s 官方只回一部分（上市 %d、上櫃 %d，上一天 %s），這天先不寫", d.isoformat(), len(twse), len(tpex), last_counts)
+            stats["partial"] += 1
         else:
             # 原檔是即時報價時，用它當天的參考價當基準，比前一筆收盤準（6230 2026-12-29：+1.18%，用前收會變 +2.38%）
             day_refs = live_refs(pd.read_csv(path, dtype={"stock_id": str})) if path.exists() else {}
             rows = finalize_rows(twse + tpex, {**prev_close, **day_refs}, universe, refs_by_day.get(d.isoformat()))
+            _keep_replaced(path)
             pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8-sig")
+            last_counts = (len(twse), len(tpex))
             prev_close.update(_bases_from_rows(rows))
             stats["written"] += 1
             if stats["written"] % 5 == 0:  # 一天約 10 秒，每 5 天回報一次，免得看起來像卡住

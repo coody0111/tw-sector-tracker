@@ -58,7 +58,7 @@ def test_fetch_events_queries_three_tables_per_half_year():
     with patch("scrapers.official_prices._get_with_retry", return_value=resp) as get, \
          patch("scrapers.twse_events._check_twse_response"), patch("scrapers.twse_events.time.sleep"):
         rows = fetch_events(date(2021, 1, 1), date(2021, 12, 31))
-    assert get.call_count == 3 * 2 + 2                      # 上市三張表＋上櫃除權息表，各兩個半年
+    assert get.call_count == (3 + 3) * 2                    # 上市、上櫃各三張表，各兩個半年
     assert {r["src"] for r in rows} == {"除權息", "減資", "變更面額"}
     assert pd.DataFrame(rows)["stock_id"].eq("2364").all()
 
@@ -105,3 +105,13 @@ def test_parse_tpex_events_uses_reference_and_start_base():
     assert out == [{"stock_id": "8097", "date": "2021-07-01", "pre_close": 34.4, "ref": 30.8, "limit_up": 37.8,
                     "open_base": 34.4, "base": 34.4, "src": "上櫃除權息"}]
     assert parse_tpex_events({"stat": "error"}) == []
+
+
+def test_tpex_share_count_tables_are_parsed():
+    """6870 騰雲 2026-12-28 變更面額：櫃買 bulletin/pvChgRslt 實際回應，日期是 1151228。"""
+    from scrapers.twse_events import TPEX_SOURCES, is_share_count_event, parse_tpex_events
+    row = ["1151228", "6870", "騰雲*           ", "531.00", "132.75", "146.00", "119.50", "133.00", "<table></table>"]
+    source = next(x for x in TPEX_SOURCES if x[1] == "上櫃變更面額")
+    out = parse_tpex_events({"stat": "ok", "tables": [{"data": [row]}]}, *source[1:])
+    assert (out[0]["date"], out[0]["pre_close"], out[0]["base"]) == ("2026-12-28", 531.0, 132.75)
+    assert is_share_count_event(out[0]["src"]) and not is_share_count_event("上櫃除權息")

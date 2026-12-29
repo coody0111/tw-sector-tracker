@@ -892,7 +892,7 @@ def get_shareholder_trend(weeks: int = 5) -> dict:
 
 
 def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
-    """各股「近 N 交易日累積漲跌幅」，用**收盤價比值法**（非複利 change_pct，避免逐日四捨五入
+    """各股「近 N 交易日累積漲跌幅」，用**還原收盤**的比值法（2026-12-30 起；除權息、減資、分割不算漲跌）（非複利 change_pct，避免逐日四捨五入
     連乘的捨入漂移）：`近N日% = (最新交易日收盤 / N 個交易日前收盤 − 1) × 100`。
     定義：最新交易日 = rn1，N 交易日前 = rn(N+1)。資料不足／NULL(→nan)／除零一律回 None。
     回傳各期漲跌幅與 last_price_date（該股最新有效收盤日期）。
@@ -918,6 +918,8 @@ def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
         ) WHERE rn <= {max_rn}
     """).df()
     con.close()
+    from recommend.data import adjusted_close
+    df = df.assign(adj=adjusted_close(df))
 
     def _ret(c0, cn):
         if c0 is None or cn is None or pd.isna(c0) or pd.isna(cn) or cn == 0:
@@ -934,7 +936,7 @@ def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
     blocked = 0
     for sid, g in df.groupby("stock_id"):
         rn = g["rn"].astype(int)
-        rn_close = dict(zip(rn, g["close"]))
+        rn_close = dict(zip(rn, g["adj"]))
         rn_date = dict(zip(rn, g["date"]))
         c0 = rn_close.get(1)
         d0 = _as_date(rn_date.get(1))

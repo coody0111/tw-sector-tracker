@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP = {".git", "__pycache__", "data", "docs", ".venv", "venv", "node_modules", "output"}
+SKIP = {".git", "__pycache__", "data", "docs", ".venv", "venv", "node_modules", "output", "logs"}
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 

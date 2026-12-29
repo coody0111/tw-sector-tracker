@@ -104,6 +104,16 @@ def test_blank_is_not_zero_and_bad_text_is_rejected():
     assert run("[Number.isNaN(kpNumber('12a')),kpNumber('')===null]") == [True, True]
 
 
+def test_comma_must_be_real_thousands():
+    got = run("['0,25','49,5','1,23,456',',5','1 000','1,000,000','1,234.5','.5'].map(x=>String(kpNumber(x)))")
+    assert got == ["NaN"] * 5 + ["1000000", "1234.5", "0.5"]
+    assert "格式" in run("kellShares(a[0],{...a[1],risk:NaN})", PLAN, FORM)["text"]
+
+
+def test_loss_says_fees_are_not_included():
+    assert "未含手續費與交易稅" in shares()["note"]
+
+
 def page(plan, date="2026-12-23"):
     return run("_skvPlan(a[0])", {"asof": {"price": "2026-12-23"}, "kell": {"date": date, "plan": plan}})
 

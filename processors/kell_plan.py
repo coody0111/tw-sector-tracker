@@ -161,12 +161,15 @@ def plan(rows, df, fast, inside, marks, week, week_closes, calendar):
 
 
 def market(history, day):
-    """加權紅燈（規格 §3）。history＝由舊到新的 {"date", "close"}；沒有 day 當天或不足 35 個完整週回 None。
+    """加權紅燈（規格 §3）。history＝由舊到新的 {"date", "close"}；沒有 day 當天、中間缺月或不足 35 個完整週回 None。
     週線含進行中的那週，跟個股週線一致；當週只看得到 day 為止的收盤。"""
     rows = [(r["date"] if isinstance(r["date"], date) else date.fromisoformat(str(r["date"])[:10]), float(r["close"]))
             for r in history or []]
     rows = [r for r in rows if r[0] <= day]
     if not rows or rows[-1][0] != day:
+        return None
+    first, months = rows[0][0], {(d.year, d.month) for d, _ in rows}
+    if len(months) != (day.year - first.year) * 12 + day.month - first.month + 1:      # 中間缺整個月：週線會接錯，當缺資料
         return None
     from processors.kell_stages import week_in_progress          # kell_stages 會載入本檔，避免循環
     weeks = {}

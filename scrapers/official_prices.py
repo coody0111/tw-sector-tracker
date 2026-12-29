@@ -161,7 +161,7 @@ def fetch_tpex_day(trade_date: date) -> list | None:
     return parse_tpex_daily_quotes(resp.json(), trade_date)
 
 
-def _is_official_csv(path: Path) -> bool:
+def is_official_csv(path: Path) -> bool:
     if not path.exists():
         return False
     try:
@@ -212,6 +212,29 @@ def finalize_rows(rows: list, prev_base: dict, universe: set, day_refs: dict | N
             "source": SOURCE_TAG,
         })
     return out
+
+
+def fetch_official_close(trade_date: date, quotes: pd.DataFrame, universe: set,
+                         day_refs: dict | None = None) -> pd.DataFrame | None:
+    """收盤那輪寫進收盤檔的行情：上市＋上櫃官方每日收盤。任何一邊還沒公布這天的資料就回 None（呼叫端等下一輪）。
+    quotes＝同一輪的即時報價，只拿它的參考價（close − change）當除權息日的漲跌基準；官方平常日自己有漲跌。
+    即時報價不能當收盤：最後一盤沒成交時沒有成交價，只剩買賣掛單（2026-12-29：78 檔收盤跟官方不同）。"""
+    markets = [fetch_twse_day(trade_date), fetch_tpex_day(trade_date)]
+    if not all(markets):
+        return None
+    refs = dict(zip(quotes["stock_id"], (quotes["close"] - quotes["change"]).round(4)))
+    known = refs.keys() | (day_refs or {}).keys()
+    rows = [r for market in markets for r in market if r["stock_id"] in universe]
+    unknown = [r["stock_id"] for r in rows if r["change"] is None and r["stock_id"] not in known]
+    if unknown:
+        logger.warning("除權息日沒有參考價，算不出漲跌，這輪不寫：%s", "、".join(unknown))
+    out = pd.DataFrame(finalize_rows([r for r in rows if r["stock_id"] not in unknown], refs, universe, day_refs))
+    if out.empty:
+        return None
+    live = out["stock_id"].map(dict(zip(quotes["stock_id"], quotes["close"])))
+    logger.info("官方收盤：%d 檔；即時報價跟官方收盤不同的 %d 檔，已用官方",
+                len(out), int(((live - out["close"]).abs() > 1e-6).sum()))
+    return out.assign(quote_date=trade_date.strftime("%Y%m%d"))
 
 
 def _refs_by_day(event_refs: dict) -> dict:
@@ -270,7 +293,7 @@ def backfill_official_prices(
     refs_by_day = _refs_by_day(event_refs or {})
     # 會逐日覆寫既有 CSV，先整份複製一份；已經有官方 CSV 代表是續跑，不再備份
     # （每次都備份會把「開跑前的原始狀態」輪替掉，備份只留最近幾份）
-    if not any(_is_official_csv(p) for p in out_dir.glob("*.csv")):
+    if not any(is_official_csv(p) for p in out_dir.glob("*.csv")):
         backup_price_csvs(out_dir)
     prev_close = _prev_bases(out_dir, start)
     stats = {"written": 0, "skipped": 0, "holidays": 0, "partial": 0, "stopped": None}
@@ -281,7 +304,7 @@ def backfill_official_prices(
         if d.weekday() >= 5:
             d += timedelta(days=1)
             continue
-        if _is_official_csv(path):
+        if is_official_csv(path):
             prev_close.update(_base_from_csv(path))
             stats["skipped"] += 1
             d += timedelta(days=1)

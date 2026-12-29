@@ -225,3 +225,26 @@ def test_page_dates_unreadable_page_is_fail_and_no_docs_is_skipped(con, tmp_path
     r = hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path)
     assert r["status"] == "fail" and "momentum.html" in r["detail"] and "_kell.json" in r["detail"]
     assert hc.check_page_dates(con, THU_AFTER_CLOSE, tmp_path / "none")["status"] == "ok"
+
+
+def _close_csv(data_dir, day, close=1.0, **extra):
+    folder = data_dir / "daily_prices"
+    folder.mkdir(exist_ok=True)
+    pd.DataFrame([{"stock_id": "0000", "close": close, **extra}]).to_csv(folder / f"{day}.csv", index=False)
+
+
+def test_close_source_catches_realtime_quotes_saved_as_close(con, tmp_path):
+    """12/29：收盤檔存的是即時報價（沒成交時是買價），健檢全 ✅。"""
+    _prices(con, [date(2026, 11, 25), date(2026, 11, 26)], n=1)
+    _close_csv(tmp_path, "2026-11-25", source="official")
+    _close_csv(tmp_path, "2026-11-26", quote_date="20261126")
+    r = hc.check_close_source(con, THU_AFTER_CLOSE, tmp_path)
+    assert r["status"] == "fail" and "2026-11-26" in r["detail"] and "2026-11-25" not in r["detail"]
+    assert hc.check_close_source(con, THU_MORNING, tmp_path)["status"] == "ok"     # 盤中本來就是即時報價
+
+
+def test_close_source_catches_db_different_from_official_file(con, tmp_path):
+    _prices(con, [date(2026, 11, 26)], n=1)
+    _close_csv(tmp_path, "2026-11-26", close=2.0, source="official")
+    r = hc.check_close_source(con, THU_AFTER_CLOSE, tmp_path)
+    assert r["status"] == "fail" and "資料庫" in r["detail"]

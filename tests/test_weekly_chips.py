@@ -279,6 +279,7 @@ def test_publish_reruns_for_missing_weekly_until_deadline(monkeypatch, tmp_path)
     monkeypatch.setattr(m, "RECOMMEND_PAYLOAD_PATH", path)
     for name in ("_update_chips_db", "_backfill_shareholder", "_refresh_twse_events", "_save_futures_snapshot"):
         monkeypatch.setattr(m, name, lambda *a, **k: None)
+    monkeypatch.setattr(m, "_ensure_official_close", lambda day: True)
     monkeypatch.setattr(m, "_sync_weekly", lambda push, failures=None: None)
     monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: False)
     monkeypatch.setattr(m, "_run_and_publish", lambda day, prev, push, missing=None, hist=None: runs.append(day) or {"updated": True})

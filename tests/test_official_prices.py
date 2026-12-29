@@ -236,3 +236,18 @@ def test_backfill_official_passes_event_refs_to_that_day(tmp_path):
                                  event_refs={("2021-10-08", "2364"): 24.01})
     df = pd.read_csv(out / "2021-10-08.csv", dtype={"stock_id": str}).set_index("stock_id")
     assert df.loc["2364", "change_pct"] == -9.83
+
+
+def test_backfill_uses_live_reference_already_in_the_file(tmp_path):
+    """補正即時報價存成的收盤檔：官方沒給漲跌時用原檔當天的參考價，不用前一筆收盤（6230 2026-12-29）。"""
+    pd.DataFrame([{"stock_id": "6230", "close": 75.6}]).to_csv(tmp_path / "2026-10-21.csv", index=False)
+    pd.DataFrame([{"stock_id": "6230", "close": 77.0, "change": 0.5, "time": "13:30:00"}]).to_csv(
+        tmp_path / "2026-10-22.csv", index=False)
+    row = {"stock_id": "6230", "stock_name": "x", "open": 77.0, "high": 78.0, "low": 76.0, "close": 77.4,
+           "change": None, "volume": 6, "next_ref": None}
+    with patch("scrapers.official_prices.fetch_twse_day", return_value=[row]), \
+            patch("scrapers.official_prices.fetch_tpex_day", return_value=[{**row, "stock_id": "6488", "change": 0.0}]), \
+            patch("scrapers.backfill.backup_price_csvs"):
+        backfill_official_prices(["6230", "6488"], D, D, output_dir=str(tmp_path), sleep_sec=0)
+    saved = pd.read_csv(tmp_path / "2026-10-22.csv", dtype={"stock_id": str}).set_index("stock_id")
+    assert saved.loc["6230", "change"] == 0.9 and saved.loc["6230", "change_pct"] == 1.18

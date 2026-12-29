@@ -161,7 +161,7 @@ def fetch_tpex_day(trade_date: date) -> list | None:
     return parse_tpex_daily_quotes(resp.json(), trade_date)
 
 
-def _is_official_csv(path: Path) -> bool:
+def is_official_csv(path: Path) -> bool:
     if not path.exists():
         return False
     try:
@@ -211,6 +211,41 @@ def finalize_rows(rows: list, prev_base: dict, universe: set, day_refs: dict | N
             "change_pct": round(change / base * 100, 2) if base else 0.0,
             "source": SOURCE_TAG,
         })
+    return out
+
+
+def live_refs(quotes: pd.DataFrame) -> dict:
+    """即時報價自帶的參考價 {股號: close − change}。只認即時來源（有 time 欄），其他來源的漲跌不可靠，回空的。"""
+    if "time" not in quotes.columns:
+        return {}
+    known = quotes.dropna(subset=["close", "change"])
+    return dict(zip(known["stock_id"], (known["close"] - known["change"]).round(4)))
+
+
+def fetch_official_close(trade_date: date, quotes: pd.DataFrame, universe: set,
+                         day_refs: dict | None = None) -> pd.DataFrame | None:
+    """收盤那輪寫進收盤檔的行情：上市＋上櫃官方每日收盤。任何一邊還沒公布這天的資料就回 None（呼叫端等下一輪）。
+    quotes＝這天的即時報價，只拿它的參考價（close − change）當除權息日的漲跌基準；官方平常日自己有漲跌。
+    不是即時來源的報價不能當基準（備援 API 除權息日把漲跌補成 0），見 live_refs。
+    缺基準而沒寫的股票放在回傳表的 attrs["no_ref"]，呼叫端要發警告。
+    即時報價不能當收盤：最後一盤沒成交時沒有成交價，只剩買賣掛單（2026-12-29：78 檔收盤跟官方不同）。"""
+    markets = [fetch_twse_day(trade_date), fetch_tpex_day(trade_date)]
+    if not all(markets):
+        return None
+    refs = live_refs(quotes)
+    known = refs.keys() | (day_refs or {}).keys()
+    rows = [r for market in markets for r in market if r["stock_id"] in universe]
+    unknown = [r["stock_id"] for r in rows if r["change"] is None and r["stock_id"] not in known]
+    if unknown:
+        logger.warning("除權息日沒有參考價，算不出漲跌，這輪不寫：%s", "、".join(unknown))
+    out = pd.DataFrame(finalize_rows([r for r in rows if r["stock_id"] not in unknown], refs, universe, day_refs))
+    if out.empty:
+        return None
+    live = out["stock_id"].map(dict(zip(quotes["stock_id"], quotes["close"])))
+    logger.info("官方收盤：%d 檔；即時報價跟官方收盤不同的 %d 檔，已用官方",
+                len(out), int(((live - out["close"]).abs() > 1e-6).sum()))
+    out = out.assign(quote_date=trade_date.strftime("%Y%m%d"))
+    out.attrs["no_ref"] = unknown
     return out
 
 
@@ -270,7 +305,7 @@ def backfill_official_prices(
     refs_by_day = _refs_by_day(event_refs or {})
     # 會逐日覆寫既有 CSV，先整份複製一份；已經有官方 CSV 代表是續跑，不再備份
     # （每次都備份會把「開跑前的原始狀態」輪替掉，備份只留最近幾份）
-    if not any(_is_official_csv(p) for p in out_dir.glob("*.csv")):
+    if not any(is_official_csv(p) for p in out_dir.glob("*.csv")):
         backup_price_csvs(out_dir)
     prev_close = _prev_bases(out_dir, start)
     stats = {"written": 0, "skipped": 0, "holidays": 0, "partial": 0, "stopped": None}
@@ -281,7 +316,7 @@ def backfill_official_prices(
         if d.weekday() >= 5:
             d += timedelta(days=1)
             continue
-        if _is_official_csv(path):
+        if is_official_csv(path):
             prev_close.update(_base_from_csv(path))
             stats["skipped"] += 1
             d += timedelta(days=1)
@@ -311,7 +346,9 @@ def backfill_official_prices(
             prev_close.update(_bases_from_rows(twse or tpex))
             stats["partial"] += 1
         else:
-            rows = finalize_rows(twse + tpex, prev_close, universe, refs_by_day.get(d.isoformat()))
+            # 原檔是即時報價時，用它當天的參考價當基準，比前一筆收盤準（6230 2026-12-29：+1.18%，用前收會變 +2.38%）
+            day_refs = live_refs(pd.read_csv(path, dtype={"stock_id": str})) if path.exists() else {}
+            rows = finalize_rows(twse + tpex, {**prev_close, **day_refs}, universe, refs_by_day.get(d.isoformat()))
             pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8-sig")
             prev_close.update(_bases_from_rows(rows))
             stats["written"] += 1

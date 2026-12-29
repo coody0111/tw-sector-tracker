@@ -635,8 +635,12 @@ def import_csv_prices(filter_stale: bool = False, incremental: bool = False) -> 
     if filter_stale:
         raw = _filter_stale(raw)
 
-    # Upsert：先刪同一 (stock_id, date)，再插入
-    con.execute("DELETE FROM daily_prices WHERE (stock_id, date) IN (SELECT stock_id, date FROM raw)")
+    # 整天換掉：收盤檔沒有的股票，盤中寫過的那筆也要刪（2026-12-30；原本只刪同一檔同一天，會留下盤中報價）。
+    # filter_stale 會故意少匯幾檔，只刪有匯入的。
+    if filter_stale:
+        con.execute("DELETE FROM daily_prices WHERE (stock_id, date) IN (SELECT stock_id, date FROM raw)")
+    else:
+        con.execute("DELETE FROM daily_prices WHERE date IN (SELECT DISTINCT date FROM raw)")
     con.execute("INSERT INTO daily_prices SELECT * FROM raw")
     count = len(raw)
     con.close()

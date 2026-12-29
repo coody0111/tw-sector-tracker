@@ -2,6 +2,7 @@
 
 只讀 DB（read_only），不抓資料、不寫檔。每項回 ok／warn／fail，有問題時附上「下一步跑什麼」。
 - 行情：缺交易日、只抓到一部分的日子、最新一天落後（18 點前今天的行情還不算該有）
+- 收盤來源：近 60 個收盤檔都要是官方收盤，資料庫跟收盤檔一致（2026-12-29：即時報價的買價被當成收盤）
 - 籌碼：三大法人／融資／外資持股，上市上櫃各自落後 > 1 個交易日（當天的晚上才公布）
 - 集保：落後 > 14 天；月營收：落後 > 2 個月，或 2 個月且已過 12 號
 - 董監持股：該到齊的月份（過 15 號是上個月）要有股票池 90% 以上
@@ -29,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from scrapers.insider_holdings import COMPLETE_RATIO, is_complete, target_month  # noqa: E402
 from scrapers.trading_calendar import calendar_status  # noqa: E402
+from scrapers.official_prices import is_official_csv  # noqa: E402
 from screener.data_integrity import check_price_continuity, chips_freshness  # noqa: E402
 from storage.duck import _is_lock_error  # noqa: E402
 
@@ -40,6 +42,7 @@ OFFICIAL_BACKFILL_MAX_DAYS = 2  # 只缺一兩天優先官方來源（CLAUDE.md�
 # 某天行情 < 近期每日筆數中位數 × 95% 就算只抓到一部分（2026-12-01 Cody：11/30、12/01 各少 81 檔＝92%，80% 抓不到）。
 # 只用在這裡；main.py 盤中體檢會把今天寫到一半的行情算進去，維持 data_integrity.PARTIAL_RATIO（80%）免得每輪都警告。
 PRICE_PARTIAL_RATIO = 0.95
+CLOSE_SOURCE_DAYS = 60         # 收盤來源往回看幾個收盤檔
 CLOSE_PAGES = ("index.html", "watchlist.html", "patterns.html", "momentum.html", "chips.html")   # 收盤那輪一定會重產
 
 
@@ -124,6 +127,35 @@ def check_insider(con, today: date, universe_ids: set) -> dict:
     return _result("董監持股", "ok", f"{month:%Y-%m} 有 {len(have)} 檔")
 
 
+def check_close_source(con, now: datetime, data_dir: Path) -> dict:
+    """收盤檔是不是官方收盤、資料庫有沒有跟收盤檔不同。今天 18 點前還是盤中報價，不算。"""
+    as_of = now.date() if now.hour >= PRICE_READY_HOUR else now.date() - timedelta(days=1)
+    files = sorted(p for p in (Path(data_dir) / "daily_prices").glob("????-??-??.csv")
+                   if p.stem <= as_of.isoformat())[-CLOSE_SOURCE_DAYS:]
+    if not files:
+        return _result("收盤來源", "ok", "沒有收盤檔可比對，略過")
+    unofficial = [p.stem for p in files if not is_official_csv(p)]
+    differs = []
+    for p in files:
+        saved = pd.read_csv(p, dtype={"stock_id": str}, usecols=["stock_id", "close"])
+        db = con.execute("SELECT stock_id, close AS db_close FROM daily_prices WHERE date = ?", [p.stem]).df()
+        both = saved.merge(db, on="stock_id")
+        n = int(((both["close"] - both["db_close"]).abs() > 1e-6).sum())
+        if n:
+            differs.append(f"{p.stem}（{n} 檔）")
+    parts = []
+    if unofficial:
+        parts.append(f"{len(unofficial)} 天存的不是官方收盤：" + "、".join(unofficial[:3]) + ("…" if len(unofficial) > 3 else "")
+                     + f"（最近 {unofficial[-1]}）")
+    if differs:
+        parts.append("資料庫跟收盤檔不同：" + "、".join(differs[:5]))
+    if parts:
+        step = (f"python main.py --backfill-official {unofficial[0]}（改正式資料，要 Cody 同意）" if unofficial
+                else "python main.py --reimport（要 Cody 同意）")
+        return _result("收盤來源", "fail", "；".join(parts), step)
+    return _result("收盤來源", "ok", f"近 {len(files)} 個收盤檔都是官方收盤，資料庫一致")
+
+
 def _page_day(path: Path) -> date | None:
     """頁首標的資料日期（Kell 掃描讀 date 欄）；讀不到回 None。"""
     try:
@@ -180,6 +212,7 @@ def run(data_dir: Path, now: datetime, universe_path: Path = ROOT / "data" / "st
         ids_by_market = load_ids_by_market(universe_path)
         return [
             check_prices(con, now, is_trading),
+            check_close_source(con, now, data_dir),
             check_chips(con, now, ids_by_market, is_trading),
             check_shareholder(con, today),
             check_monthly(con, today, "月營收", "monthly_revenue", "revenue_month",

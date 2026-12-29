@@ -28,6 +28,7 @@ import pandas as pd
 from export.sector_secondary import load_secondary, related_stocks
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows, drawer_rank_labels, table_dates
+from export.heat_section import TILE_HEAT_SLOT, apply_tile_heat
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -926,7 +927,7 @@ def _filter_attrs(card: Dict[str, Any]) -> str:
         previous_rank = card["rank"] + card["rank_delta"]
     values = {
         "pct": card.get("pct"),
-        "heat": card.get("heat_score"),
+        "heat": None,  # apply_tile_heat 填
         "cum5": card.get("cum5"),
         "rank_delta": card.get("rank_delta"),
         "vol_ratio": card.get("vol_ratio"),
@@ -981,9 +982,7 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
         temp_html = ""
         if temp:
             temp_html = f'<span class="signal-chip temp {temp["key"]}">{_esc(temp["label"])}</span>'
-        if card.get("heat_score") is not None:
-            temp_html += (f'<span class="signal-chip heat" title="族群熱度：近 21 日漲幅＋法人買超占比的百分位平均（0～100）">'
-                          f'熱度 <span class="hx-score">{card["heat_score"]:.0f}</span></span>')
+        temp_html += TILE_HEAT_SLOT
 
         safe_name = _esc(card["meta_name"])
         pct_color = "var(--up)" if card["pct"] > 0 else "var(--down)" if card["pct"] < 0 else "var(--ink)"
@@ -1069,11 +1068,6 @@ def generate(
 
     cards = build_heatgrid_cards(meta_perf, meta_signals, meta_chips, heatgrid_windows, cum_data)
     _mark_stale_cards(cards, universe_df, stale_quotes)
-    # 族群熱度（recommend/sector_heat.py，最近一次 20:00 資料到齊時算的）：預設依熱度排序（2026-10-27 Cody）
-    heat_scores = {s["sector"]: s["score"] for s in (heat or {}).get("sectors") or []}
-    heat_date = (heat or {}).get("date") or ""
-    for c in cards:
-        c["heat_score"] = heat_scores.get(c["meta_name"])
     member_counts = (universe_df.groupby("meta_sector").stock_id.nunique().to_dict()
                      if {"stock_id", "meta_sector"} <= set(universe_df.columns) else {})
     table_rows = returns_rows({c["meta_name"]: c["pct"] for c in cards}, cum_data, member_counts,
@@ -1173,7 +1167,7 @@ def generate(
       {ranking_mode_html}
       <label class="control-field compact"><span>排序</span>
         <select id="sectorSort" onchange="applySectorView()">
-          <option value="heat">熱度{f"（{heat_date[5:7]}/{heat_date[8:10]}）" if heat_date else ""}</option><option value="pct">今日（{trade_date:%m/%d}）漲跌</option><option value="cum5">近 5 日報酬</option>
+          <option value="heat">熱度</option><option value="pct">今日（{trade_date:%m/%d}）漲跌</option><option value="cum5">近 5 日報酬</option>
           <option value="rankDelta">排名變化</option><option value="volRatio">量比</option>
         </select>
       </label>
@@ -2062,4 +2056,4 @@ function closeSectorDrawer() {{
 </body></html>"""
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    Path(output_path).write_text(html, encoding="utf-8")
+    Path(output_path).write_text(apply_tile_heat(html, heat), encoding="utf-8")

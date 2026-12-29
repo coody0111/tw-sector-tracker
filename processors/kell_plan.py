@@ -20,7 +20,7 @@ MIN_WEEKS = 35
 REVENUE_LIKE = 40
 EPS = 1e-9
 # 白話名稱同 export/stock_chart_js.py::kellMarks（測試會對）
-PLAIN = {"反轉延伸": "跌太深", "楔形突破": "站回均線", "EMA 回抽站回": "拉回再站穩",
+PLAIN = {"反轉延伸": "跌太深", "楔形突破": "整理後站回", "站回均線": "只是站回", "EMA 回抽站回": "拉回再站穩",
          "底部突破": "整理後突破", "衰竭延伸": "漲太遠", "楔形回落": "跌破均線"}
 READY = ("楔形突破", "EMA 回抽站回", "底部突破 1")
 
@@ -69,21 +69,24 @@ def pivot(rows, adj, inside, calendar):
                 distance=(price - now_stop) / price)
 
 
-def checks(close, stage, daily, week, pivot):
-    """階段 → 延伸 → 型態與關鍵價 → 停損距離。回傳 (列, 不試算的原因)。任一列不是「符合」就不試算。"""
+def checks(close, stage, daily, week, pivot, limit, under):
+    """階段 → 延伸 → 型態與關鍵價 → 停損距離。回傳 (列, 不試算的原因)。
+    stage＝(階段, 日, 幾個交易日前, 只是站回的原因)；limit＝離 10 日 EMA 多遠算漲太遠；under＝收在兩條 EMA 之下。
+    任一列不是「符合」就不試算。"""
     if stage is None:
         rows = [["階段", NO, "還沒有可用的階段"]]
     else:
-        label, day, age = stage
+        label, day, age, why = stage
         text = f"{_plain(label)}（{_md(day)}）"
         ready = label in READY
-        rows = [["階段", OK if ready and age <= STAGE_DAYS else NO,
-                 text + (f"，階段已久（{age} 個交易日前）" if ready and age > STAGE_DAYS else "")]]
+        rows = [["階段", OK if ready and age <= STAGE_DAYS and not under else NO,
+                 text + (f"，階段已久（{age} 個交易日前）" if ready and age > STAGE_DAYS else "")
+                 + (f"，{why}" if why else "") + ("，目前收在兩條均線下" if ready and under else "")]]
 
-    if daily is None or not week:
+    if daily is None or limit is None or not week:
         rows.append(["延伸", NA, "日線或週線資料不足"])
     else:
-        far = [text for flag, text in ((daily >= .1 - 1e-12, f"離 10 日 EMA {daily:+.1%}，漲太遠"),
+        far = [text for flag, text in ((daily >= limit - 1e-12, f"離 10 日 EMA {daily:+.1%}，漲太遠（這檔 {limit:.1%} 起算）"),
                                        (week["count"], f"離 10 週 EMA {week['distance']:+.1f}%，週線第 {week['count']} 次延伸")) if flag]
         under = f"；但還在 10 週 EMA 下 {abs(week['distance']):.1f}%" if week["below"] else ""
         rows.append(["延伸", NO if far else OK, "；".join(far) if far else "沒有漲太遠" + under])
@@ -143,17 +146,18 @@ def return20(rows, adj, calendar):
     return rows[-1][4] * adj[-1] / (rows[base][4] * adj[base]) - 1
 
 
-def plan(rows, df, fast, inside, marks, week, week_closes, calendar):
+def plan(rows, df, fast, slow, limit, inside, marks, week, week_closes, calendar):
     """個股自己算得出來的部分；大盤與領導股要跨檔，由 export/stock_chips_data.py 補上。"""
     adj = (df.close / df.raw_close).tolist()
     stage = None
     if marks:
-        i, label = marks[-1]
-        stage = label, rows[i][0], sum(rows[i][0] < day <= rows[-1][0] for day in calendar)
+        i, label, why = marks[-1]
+        stage = label, rows[i][0], sum(rows[i][0] < day <= rows[-1][0] for day in calendar), why
     ema = fast.iloc[-1]
     daily = float(df.close.iloc[-1] / ema - 1) if pd.notna(ema) else None
     p = pivot(rows, adj, list(inside), calendar)
-    items, block = checks(rows[-1][4], stage, daily, week, p)
+    items, block = checks(rows[-1][4], stage, daily, week, p, float(limit) if pd.notna(limit) else None,
+                          bool(rows and df.close.iloc[-1] < min(ema, slow.iloc[-1])))
     ranges = range_average(df)
     average = ranges[1] if ranges else None
     return dict(items=items, block=block, pivot=p, range20=average, cap=single_cap(average),

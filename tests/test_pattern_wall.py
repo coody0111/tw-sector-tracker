@@ -104,9 +104,9 @@ const k={cycle:'2026-12-02',stages:[
  ['2026-12-07','衰竭延伸'],['2026-12-08','楔形回落']],candles:[['2026-12-04','內縮 K 棒']]};
 const before=JSON.stringify(k);
 const {recent,extra}=kellMarks(k);
-assert.deepEqual(recent.map(m=>m.text),['跌太深（反轉延伸）','站回均線（楔形突破）',
+assert.deepEqual(recent.map(m=>m.text),['跌太深（反轉延伸）','整理後站回（楔形突破）',
  '拉回再站穩（EMA 回抽站回）','整理後突破 第 2 次（底部突破）','漲太遠（衰竭延伸）','跌破均線（楔形回落）']);
-assert.deepEqual(recent.map(m=>m.plain),['跌太深','站回均線','拉回再站穩','整理後突破','漲太遠','跌破均線']);
+assert.deepEqual(recent.map(m=>m.plain),['跌太深','整理後站回','拉回再站穩','整理後突破','漲太遠','跌破均線']);
 assert(recent.every(m=>m.note));
 assert(!recent[1].note.includes("前高"));
 assert.deepEqual(extra.map(m=>m.text),['跌破均線（楔形回落）','內縮 K 棒']);
@@ -150,14 +150,14 @@ console.log(_skvCharts({name:'甲',asof:{price:date},wk:[[]],kell}));
 """
     html = subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=js, capture_output=True).stdout
     doc = BeautifulSoup(html, "html.parser")
-    assert doc.select_one(".skv-now strong").text == "目前：站回均線 · 2026-12-17"
+    assert doc.select_one(".skv-now strong").text == "目前：整理後站回 · 2026-12-17"
     assert "initialMonths:3" in STOCK_VIEW_JS
     assert "lockVisibleTimeRangeOnResize: paired && !weekly" in STOCK_CHART_JS
     assert [b["data-chart-months"] for b in doc.select(".skv-day [data-chart-months]")] == ["3","6","9","12"]
     assert "checked" not in doc.select_one("[data-kell-all]").attrs
     rows = doc.select(".skv-timeline > button")
     assert [r["data-kell-day"] for r in rows] == ["2026-12-15", "2026-12-17"]
-    assert [r.b.text for r in rows] == ["跌太深（反轉延伸）", "站回均線（楔形突破）"]
+    assert [r.b.text for r in rows] == ["跌太深（反轉延伸）", "整理後站回（楔形突破）"]
     assert not doc.select("[data-kell-number], .skv-timeline button span")
     assert "①" not in doc.text
     assert all(r.small.text and r["aria-pressed"] == "false" for r in rows)

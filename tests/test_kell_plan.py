@@ -97,9 +97,29 @@ def check(items, name):
 
 
 def items_for(p, close=29.5, **kw):
-    base = dict(close=close, stage=("EMA 回抽站回", DAYS[8], 3), daily=0.01,
+    base = dict(close=close, stage=("EMA 回抽站回", DAYS[8], 3), daily=0.01, limit=.1, under=False,
                 week=dict(distance=-5.7, below=True, count=0), pivot=p)
-    return kp.checks(**{**base, **kw})
+    base.update(kw)
+    if base["stage"] and len(base["stage"]) == 3:
+        base["stage"] = (*base["stage"], "")
+    return kp.checks(**base)
+
+
+def test_stage_row_fails_once_price_is_under_both_averages():
+    """2026-12-28：403 檔顯示符合，236 檔收盤已在兩條 EMA 下。"""
+    assert check(items_for(pivot())[0], "階段")[1] == "符合"
+    row = check(items_for(pivot(), under=True)[0], "階段")
+    assert row[1] == "不符合" and row[2].endswith("目前收在兩條均線下")
+
+
+def test_plain_reclaim_is_not_ready_and_says_why():
+    row = check(items_for(pivot(), stage=("站回均線", DAYS[8], 3, "沒有先窄幅整理"))[0], "階段")
+    assert row[1] == "不符合" and row[2].startswith("只是站回（") and row[2].endswith("，沒有先窄幅整理")
+
+
+@pytest.mark.parametrize("daily,limit,want", [(.05, .05, "不符合"), (.0499, .05, "符合"), (.08, .09, "符合"), (.01, None, "—")])
+def test_daily_extension_uses_each_stocks_limit(daily, limit, want):
+    assert check(items_for(pivot(), daily=daily, limit=limit)[0], "延伸")[1] == want
 
 
 def with_distance(d):

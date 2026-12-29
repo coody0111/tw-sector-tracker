@@ -289,6 +289,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-29 | 收盤排程已知今天是交易日，來源卻還給前一天的行情時，`main.py` 當成休市：不重試、結束碼 0、發前一天的摘要（Debugger 找到，還沒真的發生過） | 收盤排程帶 `--require-today`，不是今天的報價一律不算數、回 75 重試：`tests/test_quote_date.py::test_scheduled_close_waits_*` |
 | 12-29 | 晚上只更新首頁主表的熱度，Top 10 方塊停在前一天：38 個族群有 36 個跟主表不同，排名也錯 | 整頁產生與 `patch_index` 共用 `heat_section.apply_tile_heat`；`tests/test_heat_page.py::test_patch_updates_top10_same_as_full_regeneration` 比對兩條路的整頁內容必須一模一樣。**同一個數字在頁面出現兩處，更新時要一起換** |
 | 12-29 | 10/27 起 42 天的收盤檔存的是即時報價，沒有最後成交價的股票存成買價（12/29 有 78 檔跟官方不同）。8/31 只夾回高低價之間，錯價變得更難發現；12/28 Debugger 抓到上市部分只列建議，沒有往上報 | 收盤那輪只寫官方收盤，沒公布就重試；盤中不能蓋掉官方收盤：`tests/test_quote_date.py::test_close_run_*`、`test_realtime_run_never_overwrites_official_close`；`healthcheck.py`「收盤來源」。**看到官方數字對不上，一律當數據問題處理，不列建議** |
+| 12-30 | 收盤那輪沒跑成時，晚上推薦照用 14:59 的盤中報價（11/30、12/01 發生過） | 發布前 `main._ensure_official_close`：不是官方收盤就補抓，補不到連期限過了也不發；`tests/test_main.py::test_publish_never_uses_intraday_prices_even_after_deadline` |
+| 12-30 | 備援 API 除權息日把漲跌補成 0，被當成有參考價；補正指令拿前一筆收盤猜除權息基準（6230 +1.18% 變 +2.38%） | 只認即時來源自帶的參考價 `official_prices.live_refs`，沒有就不寫並警告；`test_close_run_does_not_trust_fallback_change_on_ex_dividend_day`、`test_backfill_uses_live_reference_already_in_the_file`。**改正式資料前，先在複本完整試跑並比對** |
 
 ---
 

@@ -81,7 +81,7 @@ def _official(sid, close=100.0, change=0.0):
             "change": change, "volume": 5, "next_ref": None}
 
 
-def _run_close(monkeypatch, tmp_path, dates, twse=None, tpex=None, frames=None, **kwargs):
+def _run_close(monkeypatch, tmp_path, dates, twse=None, tpex=None, frames=None, fallback=False, **kwargs):
     """收盤那輪跑 run()：四檔（上市、上櫃各兩檔）的報價日期由 dates 指定；twse／tpex 是官方收盤檔的內容。
     回傳寫進收盤檔的股票（frames 給 list 就連整份 DataFrame 一起留）。"""
     import main
@@ -96,9 +96,12 @@ def _run_close(monkeypatch, tmp_path, dates, twse=None, tpex=None, frames=None, 
     pd.DataFrame({"stock_id": ids, "stock_name": ids, "sub_sector": "x",
                   "exchange": ["TWSE", "TWSE", "TPEx", "TPEx"]}).to_csv(universe, index=False, encoding="utf-8-sig")
     quotes = pd.DataFrame({"stock_id": ids, "close": 100.0, "change": 0.0, "change_pct": 0.0,
-                           "volume": 1, "quote_date": dates})
+                           "volume": 1, "time": "13:30:00", "quote_date": dates})
+    if fallback:      # 即時來源全失敗，改走備援 API：沒有 time 欄，除權息日的漲跌被補成 0
+        quotes = quotes.drop(columns="time")
     monkeypatch.setattr(main, "UNIVERSE_PATH", universe)
-    monkeypatch.setattr(main, "fetch_realtime_prices", lambda *a, **k: quotes.copy())
+    monkeypatch.setattr(main, "fetch_realtime_prices", lambda *a, **k: pd.DataFrame({"stock_id": []}) if fallback else quotes.copy())
+    monkeypatch.setattr(main, "fetch_prices_for_stocks", lambda *a, **k: quotes.copy())
     written = []
     monkeypatch.setattr(main.CsvWriter, "write_daily_prices", lambda self, df, day: (
         written.extend(df["stock_id"]), frames is not None and frames.append(df)))
@@ -181,3 +184,48 @@ def test_realtime_run_never_overwrites_official_close(monkeypatch, tmp_path):
     saved.parent.mkdir(parents=True)
     pd.DataFrame([{**_official("2330"), "change_pct": 0.0, "source": "official"}]).to_csv(saved, index=False)
     assert _run_close(monkeypatch, tmp_path, ["20261229"] * 4, realtime=True) == []
+
+
+def test_close_run_does_not_trust_fallback_change_on_ex_dividend_day(monkeypatch, tmp_path):
+    """即時來源全失敗：備援 API 除權息日漲跌是 0，不能當參考價（6230 會寫成 0%，應為 +1.18%）。沒基準就不寫。"""
+    import main
+    frames = []
+    with pytest.raises(main.PricesNotReadyError, match="TWSE 1/2"):      # 兩檔缺一檔，不到 80%
+        _run_close(monkeypatch, tmp_path, ["20261229"] * 4, frames=frames, fallback=True,
+                   twse=[_official("2330", change=None), _official("2317")])
+    assert frames == []
+
+
+def _saved_close(monkeypatch, tmp_path, twse, **extra):
+    import main
+    from scrapers import official_prices
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "data" / "daily_prices"
+    folder.mkdir(parents=True)
+    path = folder / "2026-12-29.csv"
+    pd.DataFrame([{"stock_id": "2330", "close": 95.0, "change": 1.0, **extra}]).to_csv(path, index=False)
+    universe = tmp_path / "universe.csv"
+    pd.DataFrame({"stock_id": ["2330", "6488"], "exchange": ["TWSE", "TPEx"]}).to_csv(universe, index=False)
+    monkeypatch.setattr(main, "UNIVERSE_PATH", universe)
+    monkeypatch.setattr(official_prices, "fetch_twse_day", lambda _: twse)
+    monkeypatch.setattr(official_prices, "fetch_tpex_day", lambda _: [_official("6488")])
+    imported = []
+    monkeypatch.setattr(main, "import_csv_prices", lambda **k: imported.append(k))
+    return main._ensure_official_close(date(2026, 12, 29)), pd.read_csv(path, dtype={"stock_id": str}), imported
+
+
+def test_publish_repairs_intraday_leftover_with_official_close(monkeypatch, tmp_path):
+    ok, saved, imported = _saved_close(monkeypatch, tmp_path, [_official("2330", close=98.0, change=None)], time="14:59:00")
+    assert ok and imported == [{"incremental": True}]
+    row = saved.set_index("stock_id").loc["2330"]
+    assert (row["close"], row["change"]) == (98.0, 4.0)      # 基準 95 − 1 = 94
+
+
+def test_publish_waits_when_official_close_still_missing(monkeypatch, tmp_path):
+    ok, saved, imported = _saved_close(monkeypatch, tmp_path, None, time="14:59:00")
+    assert not ok and imported == [] and saved["close"].tolist() == [95.0]
+
+
+def test_publish_does_not_refetch_when_close_is_official(monkeypatch, tmp_path):
+    ok, saved, imported = _saved_close(monkeypatch, tmp_path, None, source="official")
+    assert ok and imported == []

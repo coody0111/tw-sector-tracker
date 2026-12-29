@@ -604,3 +604,18 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
     unknown = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
     assert pd.isna(unknown.loc["AAAA", "trust_5d"])
     assert unknown.loc["AAAA", "foreign_5d"] == 20 and unknown.loc["AAAA", "trust_streak"] == -4
+
+
+def test_import_replaces_whole_day_so_intraday_only_rows_disappear(tmp_path, monkeypatch):
+    """盤中寫過、官方收盤檔沒有的股票，不能把盤中報價留在 DB（2026-12-30）。"""
+    db_mod, db_path, csv_dir = _setup_incremental_db(tmp_path, monkeypatch)
+    _write_price_csv(csv_dir, "2026-08-28")
+    db_mod.import_csv_prices()
+    con = duckdb.connect(db_path)
+    con.execute("INSERT INTO daily_prices (stock_id, date, close) VALUES ('9998', DATE '2026-08-28', 9.06)")
+    con.close()
+    db_mod.import_csv_prices(incremental=True)
+    con = duckdb.connect(db_path)
+    left = con.execute("SELECT count(*) FROM daily_prices WHERE stock_id = '9998'").fetchone()[0]
+    con.close()
+    assert left == 0

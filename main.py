@@ -127,6 +127,30 @@ def _official_close(trade_date: date, quotes: pd.DataFrame, universe: set) -> pd
     return official
 
 
+def _ensure_official_close(day: date) -> bool:
+    """推薦發布前：訊號日的收盤檔必須是官方收盤。收盤那輪沒跑成時（11/30、12/01 就用了 14:59 的報價）在這裡補抓、
+    匯入 DB；補不到回 False，這輪不發，等下一次排程。"""
+    path = Path(f"data/daily_prices/{day.isoformat()}.csv")
+    if is_official_csv(path):
+        return True
+    if not path.exists():
+        logger.warning("找不到 %s 的收盤檔，推薦先不發", day)
+        return False
+    universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
+    try:
+        official = _official_close(day, pd.read_csv(path, dtype={"stock_id": str}), set(universe_df["stock_id"]))
+        incomplete = _incomplete_markets(official, dict(zip(universe_df["stock_id"], universe_df["exchange"])))
+        if incomplete:
+            raise PricesNotReadyError("收盤行情沒抓齊：" + "、".join(incomplete))
+    except PricesNotReadyError as exc:
+        logger.warning("%s 還沒有官方收盤，推薦先不發：%s", day, exc)
+        return False
+    CsvWriter(base_dir="data").write_daily_prices(official, day)
+    import_csv_prices(incremental=True)
+    logger.info("%s 的收盤已補成官方收盤（%d 檔）", day, len(official))
+    return True
+
+
 def _retry_fetch(fn, *args, retries: int = 3, backoff: tuple = (1.0, 3.0), retry_on=(Exception,), **kwargs):
     """通用重試小幫手：對 retry_on 型別的例外重試 retries 次，每次退避在 backoff 秒數範圍內
     隨機（比照 scrapers/shareholder.py 既有的 TDCC 抓取重試模式，已驗證穩定）。
@@ -916,7 +940,10 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         waiting = missing_inputs(day, is_trading_day)
         stock_chips_ready = not waiting or past_deadline(datetime.now(), day, is_trading_day)
         chips_day = day
-        if waiting and not past_deadline(datetime.now(), day, is_trading_day):
+        if not _ensure_official_close(day):     # 過了發布期限也等，不用盤中報價發推薦（鐵律 7）
+            out["waiting"] = [*waiting, "官方收盤"]
+            stock_chips_ready = False
+        elif waiting and not past_deadline(datetime.now(), day, is_trading_day):
             logger.info("個股推薦 %s 還在等資料：%s（下次排程再試）", day, "、".join(waiting))
             out["waiting"] = waiting
         elif waiting and same_day and prev.get("missing") == waiting:
@@ -1780,6 +1807,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
     saved_today = Path(f"data/daily_prices/{trade_date.isoformat()}.csv")
     if not realtime and prices_are_new:
         prices_df = _official_close(trade_date, prices_df, set(unique_ids))
+        if prices_df.attrs["no_ref"]:
+            _run_warnings.append("除權息缺參考價，今天沒寫入：" + "、".join(prices_df.attrs["no_ref"]))
     elif realtime and prices_are_new and is_official_csv(saved_today):
         logger.info("今天的官方收盤已經存好，這輪即時報價不覆蓋")
         prices_df, prices_are_new = pd.read_csv(saved_today, dtype={"stock_id": str}), False

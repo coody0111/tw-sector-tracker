@@ -589,6 +589,7 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_update_chips_db", lambda d, ids, warnings=None: calls.append("chips"))
     monkeypatch.setattr(m, "_backfill_shareholder", lambda weeks=4: calls.append("shareholder"))
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
+    monkeypatch.setattr(m, "_ensure_official_close", lambda day: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
     monkeypatch.setattr(m, "generate_report_html", lambda r: None)   # 不能寫真的 docs/report.html（2026-12-09 Debugger 🔴）
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
@@ -662,6 +663,17 @@ def test_publish_waits_until_inputs_complete(monkeypatch, tmp_path):
     assert out["updated"] is False and out["waiting"] == ["上市三大法人", "集保"]
     assert calls == ["chips", "shareholder"] and not path.exists()
     assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["mode"] == "publish"
+
+
+def test_publish_never_uses_intraday_prices_even_after_deadline(monkeypatch, tmp_path):
+    """收盤那輪沒跑成、官方收盤也補不到：過了發布期限一樣不發（11/30、12/01 用了 14:59 的報價）。"""
+    m, path, calls = _publish_env(monkeypatch, tmp_path, None)
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: True)
+    monkeypatch.setattr(m, "_ensure_official_close", lambda day: False)
+    monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: calls.append("stock_chips"))
+    out = m.publish_recommend()
+    assert out["updated"] is False and out["waiting"] == ["官方收盤"]
+    assert calls == ["chips", "shareholder"] and not path.exists()
 
 
 def test_publish_first_time_for_new_signal_day(monkeypatch, tmp_path):

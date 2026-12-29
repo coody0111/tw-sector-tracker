@@ -21,13 +21,18 @@ function weekDistance(week) {
 // 小格、個股大圖和時間表共用。輪次與同日順序沿用產生器，不重算訊號。
 function kellMarks(k) {
   const names={
-    '反轉延伸':['跌太深','收盤離 10 日 EMA 太遠：低至少 5%，波動大的股票用平常單日振幅的 2 倍。'],
+    '反轉延伸':['跌太深','收盤離 10 日 EMA 太遠：低至少 5%，波動大的股票用平常單日振幅的 2 倍。只看距離，沒有看爆量和週線支撐。'],
     '楔形突破':['整理後站回','回檔後先窄幅整理 5 天，收盤再站上 10 日和 20 日 EMA，並突破這 5 天的最高價。'],
     '站回均線':['只是站回','收盤站上兩條 EMA，但前面沒有符合 Kell 的整理，不算進場階段。'],
     'EMA 回抽站回':['拉回再站穩','整理後站回、離開均線之後，第一次回到均線附近（1% 內），收盤仍守住 20 日 EMA。'],
     '底部突破':['整理後突破','在均線附近整理 10 個交易日、高低價差在 8% 內，當天收盤突破這段期間的最高價。跌破均線就重新數。'],
     '衰竭延伸':['漲太遠','收盤離 10 日 EMA 太遠：高至少 5%，波動大的股票用平常單日振幅的 2 倍。'],
     '楔形回落':['跌破均線','收盤同時低於 10 日和 20 日 EMA，也低於前 5 日最低價。次數重新數。']
+  };
+  const candles={
+    '內縮 K 棒':'上升趨勢中靠近均線，整根落在前一根的高低範圍內，量比前一天少。',
+    '外側反轉':'上升趨勢中回檔 2–5 天到均線附近，盤中跌破前一天低點，收盤又回到那個低點上面。',
+    '突破缺口':'帶量跳空、當天沒回補，開盤高過前 60 個交易日最高價，而且 60 天內第一次。'
   };
   const recent=[], extra=[];
   for (const [day,label,why] of k?.stages||[]) {
@@ -40,7 +45,7 @@ function kellMarks(k) {
     const above=key==='衰竭延伸'||key==='楔形回落';
     (day>=k.cycle?recent:extra).push({day,text,plain,note,above});
   }
-  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,above:true});
+  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,note:candles[text]||'',above:true});
   extra.sort((a,b)=>a.day.localeCompare(b.day));
   return {recent,extra};
 }

@@ -259,12 +259,17 @@ def test_weekly_first_second_reset_and_priority():
         assert ks.weekly([100]*60,bars([price+delta]))["count"] == n
     w = ks.weekly([100]*60,bars([115,118,107,130]))
     assert w["count"] == 2
-    assert ks.combined(w, "衰竭延伸") == "週線第 2 次延伸，日線突破較容易失敗"
+    assert ks.combined(w, "衰竭延伸", False, True) == "週線第 2 次延伸，日線突破較容易失敗"
     assert ks.weekly([100]*60,bars([115,118,107,130,80,140]))["count"] == 1
-    assert ks.combined(dict(count=0,below=True),"底部突破 2") == "日線轉強，週線還在 10 週線下"
-    assert ks.combined(dict(count=0,below=False),"楔形突破") == "日線、週線同向"
-    assert ks.combined(dict(count=0,below=False),"衰竭延伸") == "日線已延伸，週線還沒"
-    assert ks.combined(dict(count=0,below=False),"") == "週線在 10 週線上，日線還沒轉強"
+    assert ks.combined(dict(count=0,below=True),"底部突破 2", False, False) == "日線轉強，週線還在 10 週線下"
+    assert ks.combined(dict(count=0,below=False),"楔形突破", False, False) == "日線、週線同向"
+    assert ks.combined(dict(count=0,below=False),"衰竭延伸", False, True) == "日線已延伸，週線還沒"
+    assert ks.combined(dict(count=0,below=False),"", False, False) == "週線在 10 週線上，日線還沒轉強"
+    # 看今天的收盤，不看最後標記：已在兩條均線下不能說轉強，沒有漲太遠不能說已延伸
+    assert ks.combined(dict(count=0,below=True),"EMA 回抽站回", True, False) == "週線在 10 週線下"
+    assert ks.combined(dict(count=0,below=False),"楔形突破", True, False) == "週線在 10 週線上，日線還沒轉強"
+    assert ks.combined(dict(count=0,below=False),"衰竭延伸", False, False) == "週線在 10 週線上，日線漲多後拉回"
+    assert ks.combined(dict(count=0,below=False),"衰竭延伸", True, False) == "週線在 10 週線上，日線還沒轉強"
 
 
 @pytest.mark.parametrize("v,liquid",[(1000,True),(999,False),(None,None)])

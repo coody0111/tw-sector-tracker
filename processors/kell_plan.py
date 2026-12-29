@@ -74,7 +74,7 @@ def checks(close, stage, daily, week, pivot, limit, under):
     stage＝(階段, 日, 幾個交易日前, 只是站回的原因)；limit＝離 10 日 EMA 多遠算漲太遠；under＝收在兩條 EMA 之下。
     任一列不是「符合」就不試算。"""
     if stage is None:
-        rows = [["階段", NO, "還沒有可用的階段"]]
+        rows = [["階段", NO, "還沒有可用的階段"] if limit is not None else ["階段", NA, "日線資料不足"]]
     else:
         label, day, age, why = stage
         text = f"{_plain(label)}（{_md(day)}）"
@@ -146,7 +146,7 @@ def return20(rows, adj, calendar):
     return rows[-1][4] * adj[-1] / (rows[base][4] * adj[base]) - 1
 
 
-def plan(rows, df, fast, slow, limit, inside, marks, week, week_closes, calendar):
+def plan(rows, df, fast, limit, under, inside, marks, week, week_closes, calendar):
     """個股自己算得出來的部分；大盤與領導股要跨檔，由 export/stock_chips_data.py 補上。"""
     adj = (df.close / df.raw_close).tolist()
     stage = None
@@ -157,7 +157,7 @@ def plan(rows, df, fast, slow, limit, inside, marks, week, week_closes, calendar
     daily = float(df.close.iloc[-1] / ema - 1) if pd.notna(ema) else None
     p = pivot(rows, adj, list(inside), calendar)
     items, block = checks(rows[-1][4], stage, daily, week, p, float(limit) if pd.notna(limit) else None,
-                          bool(rows and df.close.iloc[-1] < min(ema, slow.iloc[-1])))
+                          under)
     ranges = range_average(df)
     average = ranges[1] if ranges else None
     return dict(items=items, block=block, pivot=p, range20=average, cap=single_cap(average),

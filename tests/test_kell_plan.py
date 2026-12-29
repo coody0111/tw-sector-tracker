@@ -112,6 +112,12 @@ def test_stage_row_fails_once_price_is_under_both_averages():
     assert row[1] == "不符合" and row[2].endswith("目前收在兩條均線下")
 
 
+def test_short_history_shows_a_dash_not_a_fail():
+    items, block = items_for(pivot(), stage=None, daily=None, limit=None)
+    assert check(items, "階段")[1:] == ["—", "日線資料不足"] and "階段資料不足" in block
+    assert check(items_for(pivot(), stage=None)[0], "階段")[1] == "不符合"        # 資料夠、只是還沒走到任何階段
+
+
 def test_plain_reclaim_is_not_ready_and_says_why():
     row = check(items_for(pivot(), stage=("站回均線", DAYS[8], 3, "沒有先窄幅整理"))[0], "階段")
     assert row[1] == "不符合" and row[2].startswith("只是站回（") and row[2].endswith("，沒有先窄幅整理")

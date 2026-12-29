@@ -112,7 +112,7 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
 
     assert scd.publish(**kw)
     payload = _read(stock_path)
-    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 6
+    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 7
     assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
     assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
     assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]

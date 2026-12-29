@@ -47,17 +47,20 @@ def weekly(warm, bars):
                 count=count if previous else 0, ema=_pair(fast, slow, len(warm)))
 
 
-def combined(week, stage):
+def combined(week, stage, under, far):
+    """頁面最上面那句。under＝目前收在兩條 EMA 下，far＝目前日線漲太遠；都看今天，不看最後標記。"""
     if not week:
         return None
     n = week["count"]
-    strong = stage.startswith(("楔形突破", "EMA 回抽站回", "底部突破"))
+    strong = not under and stage.startswith(("楔形突破", "EMA 回抽站回", "底部突破"))
     if n:
         return f"週線第 {n} 次延伸，" + ("日線突破較容易失敗" if n >= 2 else "離均線遠")
     if week["below"]:
         return "日線轉強，週線還在 10 週線下" if strong else "週線在 10 週線下"
-    if stage == "衰竭延伸":
+    if far:
         return "日線已延伸，週線還沒"
+    if stage == "衰竭延伸" and not under:
+        return "週線在 10 週線上，日線漲多後拉回"
     return "日線、週線同向" if strong else "週線在 10 週線上，日線還沒轉強"
 
 
@@ -168,6 +171,8 @@ def build(rows, factors, start, warm, weeks, *, scan_args=None, calendar=None):
         df[key] = df[key] * adj
     fast, slow = averages(df)
     marks, cycle = _stages(df, fast, slow)
+    limit, close = far_limit(df).iloc[-1], df.close.iloc[-1]
+    under, far = bool(close < min(fast.iloc[-1], slow.iloc[-1])), bool(close / fast.iloc[-1] - 1 >= limit - 1e-12)
     def day(i):
         return str(rows[i][0])[:10]
 
@@ -178,13 +183,13 @@ def build(rows, factors, start, warm, weeks, *, scan_args=None, calendar=None):
     result = dict(date=day(-1), partial=week_in_progress(df.date.iloc[-1].date()), ema=_pair(fast.to_numpy()/adj, slow.to_numpy()/adj, start),
                 stages=[[day(i), label, *([why] if why else [])] for i, label, why in marks if i >= start], cycle=day(cycle),
                 candles=[[day(i), label] for i, label in recent[-8:]], week=week,
-                summary=combined(week, marks[-1][1] if marks else "") if len(df) >= 20 else None,
+                summary=combined(week, marks[-1][1] if marks else "", under, far) if len(df) >= 20 else None,
                 liquid=bool(turn >= LIQUIDITY) if np.isfinite(turn) else None)
     if scan_args:
         from processors.kell_scan import scan
         result["scan"] = scan(rows, df, fast, slow, types["內縮 K 棒"], week, *scan_args)
     if calendar:
         from processors.kell_plan import plan
-        result["plan"] = plan(rows, df, fast, slow, far_limit(df).iloc[-1], types["內縮 K 棒"], marks, week,
+        result["plan"] = plan(rows, df, fast, limit, under, types["內縮 K 棒"], marks, week,
                               [*warm, *(b[4] for b in weeks)], calendar)
     return result

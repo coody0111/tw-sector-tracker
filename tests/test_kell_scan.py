@@ -281,7 +281,7 @@ def test_continuous_extension_below_slow_ema():
     week = weekly([200]*30+[100]*10, [[0,0,0,0,c] for c in [130,131]])
     assert week["distance"] == pytest.approx(9.9932, abs=.0001)
     assert week["count"] == 1
-    assert combined(week, "").startswith("週線第 1 次延伸")
+    assert combined(week, "", False, False).startswith("週線第 1 次延伸")
     rows = history()
     rows[-2][1] = 103
     rows[-1][5] = 300

@@ -174,6 +174,13 @@ def test_market_red_formula_and_missing():
     assert kp.market(taiex(range(1000, 1170)), date(2026, 12, 23)) is None                         # 不足 35 週
 
 
+@pytest.mark.parametrize("month", ["2026-08", "2026-11", "2025-12"])
+def test_market_with_a_missing_month_is_missing(month):
+    rows = taiex(range(1000, 1300))
+    day = date(2026, 12, 23)
+    assert kp.market(rows, day) and kp.market([r for r in rows if str(r["date"])[:7] != month], day) is None
+
+
 def test_market_ignores_future_rows():
     rows = taiex([*range(1000, 1300), 1, 1, 1], date(2026, 12, 28))
     assert kp.market(rows, date(2026, 12, 23)) == kp.market(rows[:-3], date(2026, 12, 23))

@@ -1049,7 +1049,7 @@ def test_stock_chart_merges_lazy_history_and_switches_windows(tmp_path):
              output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
     js = html.split("const LIGHTWEIGHT_CHARTS_SRC =", 1)[1].split("// meta是CARD_META", 1)[0]
-    helper = html.split("async function fetchStockChipsPayload(", 1)[-1].split("async function loadStockChipsMini(", 1)[0]
+    helper = html.split("async function fetchStockChipsPayload(", 1)[-1].split("\n}\n", 1)[0] + "\n}\n"
     assert "location.protocol === 'file:'" in html
     assert "async function fetchStockChipsPayload(" in html
     script = """

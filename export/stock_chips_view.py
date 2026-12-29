@@ -14,6 +14,16 @@ from export.kell_plan_view import KELL_PLAN_CSS, KELL_PLAN_JS
 from processors.stock_chips import SIGNAL_NAMES
 
 CHIPS_RENDER_JS = PRICE_JS + r"""
+// 日 K 與籌碼摘要共用個股卡片這一次讀取。
+async function fetchStockChipsPayload(sid) {
+  try {
+    const res = await fetch('stocks/' + encodeURIComponent(sid) + '.json', {cache: 'no-cache'});
+    return res.ok ? await res.json() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 const SC_FILE_HISTORY_ERROR = '本機開檔讀不到 6～12 個月的長歷史，網站上正常。';
 
 function scEsc(s) {
@@ -107,16 +117,6 @@ STOCK_CARD_CSS = _SHARED_CSS + """
 """
 
 STOCK_CARD_JS = r"""
-// 日 K 與籌碼摘要共用個股卡片這一次讀取。
-async function fetchStockChipsPayload(sid) {
-  try {
-    const res = await fetch('stocks/' + encodeURIComponent(sid) + '.json', {cache: 'no-cache'});
-    return res.ok ? await res.json() : null;
-  } catch (_) {
-    return null;
-  }
-}
-
 async function loadStockChipsMini(stockData, fallbackHtml) {
   const box = document.getElementById('scChipsMini');
   if (!box) return;

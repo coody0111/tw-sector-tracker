@@ -283,6 +283,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-26 | 合筆電 L1／L2：測試用 subprocess 跑 node、`text=True` 沒給 encoding，桌電送 cp950，中文或「−」直接 UnicodeEncodeError | `tests/test_source_hygiene.py::test_node_subprocess_text_names_encoding` |
 | 12-28 | 官方來源明明有日期卻被丟掉，改拿 2330 收盤價猜「市場更新了沒」；2330 平盤，整輪收盤退回前一交易日，首頁、形態、動能、Kell 都停在舊的一天，健檢還全 ✅ | 猜測邏輯已刪，只比 `quote_date`：`tests/test_main.py::test_run_decides_market_day_only_from_quote_date`、`tests/test_quote_date.py`；`healthcheck.py`「頁面日期」 |
 | 12-28 | 形態訊號「連續 2 次不利」照掃描次數累加，盤中 20 分鐘就判失敗，128 筆在訊號當天被判掉 | 改從每日收盤重算、盤中不判：`tests/test_patterns.py::test_same_day_rescans_never_count_as_two_days`。**會跨日累計的數字一律從每日資料重算，不准每跑一次加 1** |
+| 12-29 | 收盤排程已知今天是交易日，來源卻還給前一天的行情時，`main.py` 當成休市：不重試、結束碼 0、發前一天的摘要（Debugger 找到，還沒真的發生過） | 收盤排程帶 `--require-today`，不是今天的報價一律不算數、回 75 重試：`tests/test_quote_date.py::test_scheduled_close_waits_*` |
 
 ---
 

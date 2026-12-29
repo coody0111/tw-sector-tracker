@@ -197,6 +197,10 @@ def test_run_main_py_close_mode_excludes_realtime_and_no_push_flags(monkeypatch,
 
     assert "--realtime" not in captured["cmd"]
     assert "--no-push" not in captured["cmd"]
+    assert "--require-today" in captured["cmd"]      # 收盤排程已知今天是交易日，行情必須是今天的
+    for mode in ("intraday", "preopen"):
+        run_main_py(mode, str(tmp_path / "summary.json"))
+        assert "--require-today" not in captured["cmd"]
 
 
 def test_load_summary_reads_json_file(tmp_path):

@@ -284,6 +284,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-28 | 官方來源明明有日期卻被丟掉，改拿 2330 收盤價猜「市場更新了沒」；2330 平盤，整輪收盤退回前一交易日，首頁、形態、動能、Kell 都停在舊的一天，健檢還全 ✅ | 猜測邏輯已刪，只比 `quote_date`：`tests/test_main.py::test_run_decides_market_day_only_from_quote_date`、`tests/test_quote_date.py`；`healthcheck.py`「頁面日期」 |
 | 12-28 | 形態訊號「連續 2 次不利」照掃描次數累加，盤中 20 分鐘就判失敗，128 筆在訊號當天被判掉 | 改從每日收盤重算、盤中不判：`tests/test_patterns.py::test_same_day_rescans_never_count_as_two_days`。**會跨日累計的數字一律從每日資料重算，不准每跑一次加 1** |
 | 12-29 | 收盤排程已知今天是交易日，來源卻還給前一天的行情時，`main.py` 當成休市：不重試、結束碼 0、發前一天的摘要（Debugger 找到，還沒真的發生過） | 收盤排程帶 `--require-today`，不是今天的報價一律不算數、回 75 重試：`tests/test_quote_date.py::test_scheduled_close_waits_*` |
+| 12-29 | 晚上只更新首頁主表的熱度，Top 10 方塊停在前一天：38 個族群有 36 個跟主表不同，排名也錯 | 整頁產生與 `patch_index` 共用 `heat_section.apply_tile_heat`；`tests/test_heat_page.py::test_patch_updates_top10_same_as_full_regeneration` 比對兩條路的整頁內容必須一模一樣。**同一個數字在頁面出現兩處，更新時要一起換** |
 
 ---
 

@@ -3,7 +3,7 @@
 輸入是 recommend.sector_heat.sector_heat 的結果（推薦 payload 的 "heat"）。留下熱度排行表（可展開成員）與進榜／掉出；
 原熱度頁的前 3 名卡片跟排行表前 3 列重複，拿掉。「轉熱／退燒」改叫「進榜／掉出」，免得跟方塊上依 5 日報酬算的「增溫／退燒」混在一起。
 樣式用 index 自己的 token（--up、--panel…），class 一律 hx- 開頭，不跟 index 既有樣式衝突。
-推薦發布（20:00 後）只重寫標記之間這一段（patch_index），不重產整個 index。
+推薦發布（20:00 後）只重寫標記之間這一段與 Top 10 方塊的熱度（patch_index），不重產整個 index。
 2026-12-03 Cody「重複的東西不要再造」：原本下方另有一張「族群漲幅」表（今日／3／5／7／14／21 日），跟這張的 5／21 日重疊、
 算法又不同。合併成這一張全部族群的表：熱度欄沿用熱度，漲幅欄一律用等權（processors.performance.calc_cumulative_meta）；
 展開成員拿掉（跟點族群名稱開的側欄重複），排序交給全站自動排序（ui_theme.SORTABLE_TABLE_JS）。"""
@@ -19,6 +19,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from processors.performance import VOLUME_DAYS
 
 START, END = "<!--heat-section:start-->", "<!--heat-section:end-->"
+TILE_HEAT_SLOT = "<!--tile-heat--><!--/tile-heat-->"
+_TILE_RE = re.compile(r'(<article class="heat-tile"[^>]*? data-meta-name="([^"]*)"[^>]*? data-heat=")[^"]*'
+                      r'(".*?<!--tile-heat-->).*?(<!--/tile-heat-->)', re.S)
+_HEAT_OPTION_RE = re.compile(r'(<option value="heat">)[^<]*(</option>)')
 HEAT_GRADE_PATH = Path(__file__).resolve().parents[1] / "research" / "results" / "heat_v2_grade.json"
 
 HEAT_SECTION_CSS = r"""
@@ -332,8 +336,25 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
     return f'{START}<section class="hx" id="heat" aria-labelledby="heat-title">{head}{body}</section><script type="application/json" id="hx-input">{snapshot}</script>{END}'
 
 
+def apply_tile_heat(html: str, heat: dict | None) -> str:
+    """填 Top 10 方塊的熱度、排序值與日期。整頁產生與 patch_index 共用，表格和方塊才不會各停在不同天。"""
+    heat = heat or {}
+    scores = {escape(s["sector"]): s["score"] for s in heat.get("sectors") or []}
+    d = heat.get("date") or ""
+
+    def fill(m: re.Match) -> str:
+        score = scores.get(m[2])
+        chip = "" if score is None else (
+            '<span class="signal-chip heat" title="族群熱度：近 21 日漲幅＋法人買超占比的百分位平均（0～100）">'
+            f'熱度 <span class="hx-score">{score:.0f}</span></span>')
+        return f'{m[1]}{"" if score is None else score}{m[3]}{chip}{m[4]}'
+
+    label = f"熱度（{d[5:7]}/{d[8:10]}）" if d else "熱度"
+    return _HEAT_OPTION_RE.sub(lambda m: f"{m[1]}{label}{m[2]}", _TILE_RE.sub(fill, html))
+
+
 def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
-    """只重算熱度欄。保留產頁當下的今日彙總、完整交易日窗口與盤別。"""
+    """只重算表格與方塊的熱度。保留產頁當下的今日彙總、完整交易日窗口與盤別。"""
     p = Path(path)
     if not p.exists():
         return False
@@ -356,5 +377,5 @@ def patch_index(heat: dict | None, path: str = "docs/index.html") -> bool:
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         logging.getLogger(__name__).warning("保留原族群主表 %s：%s", p, exc)
         return False
-    p.write_text(html[:i] + section + html[j + len(END):], encoding="utf-8")
+    p.write_text(apply_tile_heat(html[:i] + section + html[j + len(END):], heat), encoding="utf-8")
     return True

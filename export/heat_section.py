@@ -65,57 +65,8 @@ button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decorati
 .hx-name.off small{display:block;white-space:nowrap;color:var(--ink-3);font-size:.75rem;font-weight:400}
 .hx-pull{color:var(--ink-2)}
 .hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
-/* 表格左右捲動的外框會讓 th 的 sticky 失效，改用 HEAT_PIN_JS 複製一列表頭，固定在頁首下緣。 */
-.hx-pin{position:sticky;top:max(0px,calc(var(--ui-sticky-top) - 1px));z-index:5;height:0}
-.hx-pin-row{display:none;overflow:hidden;background:var(--panel-2);border-bottom:1px solid var(--border-2);font-size:.875rem;line-height:1.5;white-space:nowrap}
-.hx-pin.on .hx-pin-row{display:flex}
-.hx-pin-cell{flex:none;padding:8px 7px;overflow:hidden;background:var(--panel-2);color:var(--ink-2);font-weight:500;cursor:pointer}
-.hx-pin-cell:hover{color:var(--ink);text-decoration:underline}
-.hx-pin-cell:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--border)}
-.hx-pin-cell[data-sort$=ending]{color:var(--ink)}
-.hx-pin-cell[data-sort$=ending]::after{content:" ▼";font-size:.75rem}.hx-pin-cell[data-sort=ascending]::after{content:" ▲"}
 .hx-name,.hx-score{scroll-margin-top:calc(var(--ui-sticky-top) + 48px)}
 @media(min-width:1440px){.hx-table .hx-name{width:auto;white-space:nowrap}.hx-table .hx-name.off small{display:inline;margin-left:4px}}
-"""
-
-HEAT_PIN_JS = r"""
-// 主表表頭固定：複本只給滑鼠用（aria-hidden），點了轉給原本表頭的排序按鈕；鍵盤與報讀走原表頭。
-(function() {
-  const box = document.querySelector('.hx-scroller');
-  if (!box) return;
-  const wrap = box.querySelector('.hx-wrap'), head = box.querySelector('thead');
-  const pin = document.createElement('div'), row = document.createElement('div');
-  pin.className = 'hx-pin'; pin.setAttribute('aria-hidden', 'true');
-  row.className = 'hx-pin-row'; pin.append(row); box.prepend(pin);
-  function build() {
-    row.style.width = wrap.clientWidth + 'px';
-    row.style.marginLeft = wrap.clientLeft + 'px';
-    row.replaceChildren(...[...head.rows[0].cells].map(th => {
-      const cell = document.createElement('span');
-      cell.className = 'hx-pin-cell' + (th.classList.contains('r') ? ' r' : '');
-      cell.textContent = th.textContent;
-      cell.title = th.title;
-      cell.dataset.sort = th.getAttribute('aria-sort') || '';
-      cell.style.width = th.getBoundingClientRect().width + 'px';
-      cell.style.textAlign = getComputedStyle(th).textAlign;
-      cell.onclick = () => { const b = th.querySelector('button'); if (b) b.click(); };
-      return cell;
-    }));
-  }
-  function place() {
-    const top = parseFloat(getComputedStyle(pin).top) || 0;
-    const h = head.getBoundingClientRect(), on = h.top < top && wrap.getBoundingClientRect().bottom > top + h.height * 2;
-    if (on && !pin.classList.contains('on')) build();
-    pin.classList.toggle('on', on);
-    if (on) row.scrollLeft = wrap.scrollLeft;
-  }
-  const refresh = () => { build(); place(); };
-  head.addEventListener('click', () => requestAnimationFrame(refresh));
-  wrap.addEventListener('scroll', place, {passive: true});
-  window.addEventListener('scroll', place, {passive: true});
-  new ResizeObserver(refresh).observe(wrap.querySelector('table'));
-  new ResizeObserver(refresh).observe(wrap);
-})();
 """
 
 def _e(v) -> str:

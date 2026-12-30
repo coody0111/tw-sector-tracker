@@ -106,9 +106,9 @@ def test_volume_columns_stay_red_and_green(tmp_path):
 def test_table_header_can_be_pinned_under_the_topbar(tmp_path):
     html = _page(tmp_path).read_text(encoding="utf-8")
     assert 'class="hx-scroller"' in html and "hx-pin" in html
-    from export.heat_section import HEAT_PIN_JS
+    from export.ui_theme import PINNED_HEAD_JS
     assert re.search(r"\.hx-pin\{[^}]*top:[^;]*var\(--ui-sticky-top\)", html)
-    assert html.count(HEAT_PIN_JS) == 1   # 只有樣式、沒有程式的話表頭不會出現
+    assert html.count(PINNED_HEAD_JS) == 1   # 只有樣式、沒有程式的話表頭不會出現
 
 
 def test_draft_momentum_filter_is_labelled(tmp_path):

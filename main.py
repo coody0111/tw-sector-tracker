@@ -37,7 +37,7 @@ from export.momentum_generator import (
 )
 from processors.observation_scores import calc_meta_observation_scores
 from screener.database import init_db, import_csv_prices, import_sector_stocks, get_chips_today
-from screener.institutional import scan_institutional
+from screener.institutional import scan_institutional, SCAN_LOOKBACK
 from screener.signals import scan_volume_turnover, scan_momentum_health, scan_bullish_alignment_new_high, scan_consecutive_limit_up
 from screener.backtest import run_backtest, print_summary as print_backtest_summary, CHIPS_RULES
 from storage.duck import connect_rw
@@ -1423,7 +1423,7 @@ def _generate_chips_page(trade_date: date, universe_df, meta_chips: dict, stock_
     """組 docs/chips.html 的資料（法人篩選、大戶、董監）並產生頁面；回傳 (有沒有寫檔, 法人篩選結果)。
     收盤那輪（run）跟推薦發布那輪（_rebuild_chips_page，當晚籌碼到齊後）共用（2026-12-01 Cody）。"""
     try:
-        inst_results = scan_institutional(trade_date.isoformat(), lookback=40)
+        inst_results = scan_institutional(trade_date.isoformat(), lookback=SCAN_LOOKBACK)
         if universe_df is not None:
             name_map = universe_df.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
             # fallback: 從每日全市場名稱快取補齊 universe 以外的股票名字

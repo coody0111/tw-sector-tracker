@@ -28,10 +28,10 @@ import pandas as pd
 from export.sector_secondary import load_secondary, related_stocks
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows, drawer_rank_labels, table_dates
-from export.heat_section import HEAT_PIN_JS, TILE_HEAT_SLOT, apply_tile_heat
-from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
+from export.heat_section import TILE_HEAT_SLOT, apply_tile_heat
+from export.stock_chart_js import CHART_SCALE_CSS, STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
-from export.ui_theme import SHARED_CSS, render_topbar
+from export.ui_theme import PINNED_HEAD_CSS, PINNED_HEAD_JS, SHARED_CSS, render_topbar
 
 _TIER_LABEL ={"super": "超強", "strong": "強", "mid": "整理", "weak": "弱", "superweak": "超弱"}
 
@@ -857,9 +857,7 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 # 個股卡片與走勢圖樣式是首頁、籌碼頁、我的研究共用；只在首頁對齊字級，不動其他頁。
 INDEX_CARD_CSS = """
 .sc-mini-head b{font-size:.875rem}.sc-mini-row{border-radius:8px}.sc-mini-row>b{font-size:.8125rem}
-.sc-mini-head small,.sc-mini-row>div:last-child,.sc-mini-loading,.tv-chart-note,.tv-chart-macd-legend{font-size:.75rem}
-.tv-chart-shell,.tv-chart-macd-legend{border-radius:8px}
-.tv-chart-ranges button,.tv-chart-history-status,.tv-chart-status,.tv-macd-params,.tv-chart-caption{font-size:.8125rem}
+.sc-mini-head small,.sc-mini-row>div:last-child,.sc-mini-loading{font-size:.75rem}
 .hx-table .ui-sort::after{font-size:.75rem!important}
 """
 
@@ -1087,7 +1085,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{STOCK_CHART_CSS}{INDEX_CARD_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{PINNED_HEAD_CSS}{STOCK_CARD_CSS}{STOCK_CHART_CSS}{CHART_SCALE_CSS}{INDEX_CARD_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1955,7 +1953,7 @@ function closeSectorDrawer() {{
 // chips.html的外資/投信連買族群連結會產生 index.html#meta=族群名（見
 // export/chips_generator.py），舊版html_generator.py靠這段IIFE在載入時自動展開對應面板，
 // 這次改版漏掉了，造成從chips.html點連結進來會停在空白頁——補回同等行為。
-{HEAT_PIN_JS}
+{PINNED_HEAD_JS}
 (function() {{
   loadSectorView();
   if (DATA_MODE !== 'intraday') sectorView.rankMode = 'live';

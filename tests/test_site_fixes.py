@@ -71,30 +71,30 @@ def test_client_prices_preserve_decimals():
         "198.5", "19.25", "1,234.125", "0", "—", "—"]
 
 
-def test_holder_filter_counts_cards_and_distinct_stocks(tmp_path):
+def test_holder_filter_counts_distinct_stocks(tmp_path):
+    """大戶分頁：同一檔出現在兩張表只算一檔；切上市／上櫃時計數與隱藏的列都要對。"""
     from export.chips_generator import generate
     path = tmp_path / "chips.html"
     generate(DAY, {}, {"chips_date": "2026-12-17"}, output_path=str(path))
     js = path.read_text(encoding="utf-8").split("function applyFilters(){")[-1].split(
         "document.querySelectorAll('.exch-btn')")[0]
     harness = """
-    const EXCH={a:'TWSE',b:'TPEx'}, mobileMedia={matches:true}, result={};
-    const cards=['a','b','a'].map(id=>({querySelector:()=>({textContent:id})}));
-    const list=selector=>selector==='.holder-card'?cards:[];
-    const panel={id:'tab-holder',querySelectorAll:list};
-    const document={querySelectorAll:list,querySelector:()=>panel,getElementById:()=>result};
+    const EXCH={a:'TWSE',b:'TPEx'}, mobileMedia={matches:false}, result={}, expandedTables=new Set();
+    const closeTrends=()=>{};
+    const rows=['a','b','a'].map(id=>({textContent:id,cells:[{textContent:'1'}],querySelector:()=>({textContent:id})}));
+    const table={dataset:{tableKey:'k'},querySelectorAll:()=>rows};
+    const panel={id:'tab-holder',querySelectorAll:()=>rows};
+    const document={querySelectorAll:s=>s==='table.ct'?[table]:[],querySelector:s=>s==='.tab-panel.active'?panel:null,getElementById:()=>result};
     for(const activeExchange of ['','TPEx','TWSE']){
       function applyFilters(){
     """ + js + """
       applyFilters();
-      console.log(JSON.stringify([cards.map(c=>!!c.hidden),result.textContent]));
+      console.log(JSON.stringify([rows.map(r=>!!r.hidden),result.textContent]));
     }
     """
     states = [json.loads(x) for x in subprocess.check_output(["node", "-e", harness]).splitlines()]
-    for (hidden, label), mask, n, unique in zip(states, [[False]*3,[True,False,True],[False,True,False]],
-                                                [3,1,2], [2,1,1]):
-        assert hidden == mask
-        assert f"{n} 張卡片" in label and f"{unique} 檔" in label
+    assert [s[0] for s in states] == [[False] * 3, [True, False, True], [False, True, False]]
+    assert [s[1] for s in states] == ["本頁 2 檔（不重複）", "本頁 1 檔（不重複）", "本頁 1 檔（不重複）"]
 
 
 def test_margin_actual_cutoffs_survive_query_to_table(tmp_path):
@@ -194,7 +194,7 @@ def test_chips_audits_describe_original_sample(tmp_path):
         panel = soup.find(id=tab['aria-controls']).get_text()
         assert '未分級' in panel and '2026' in panel
     assert '2026 年 5～7 月' in soup.find(id="tab-insider").get_text()
-    assert '未分級' in soup.find(id='tab-btn-margin').get_text()
+    assert '未分級' not in soup.select_one('.section-nav').get_text()   # 選單不重複標，面板內才標
 
 
 def test_comparisons_keep_numbers_and_disclose_grades():
@@ -326,12 +326,3 @@ def test_price_basis_and_date_are_visible_by_the_numbers(tmp_path):
     assert '還原價' in recommend_generator._leaders_section({})
     divergence = chips_generator._margin_divergence_table([dict(ROW, margin_pct=4,price_pct=-8,days=10)], "bearish")
     assert '漲跌幅用還原價' in divergence and '原始價' not in divergence
-
-
-def test_shareholder_table_labels_returns_as_adjusted():
-    """近 N 日漲跌 2026-12-30 起由 get_rolling_returns 用還原收盤算，欄名不可再寫原始價。"""
-    import inspect
-    from export import chips_generator
-    source = inspect.getsource(chips_generator)
-    for n in (5, 7, 10, 14):
-        assert f"近{n}日（還原價）" in source and f"近{n}日（原始價）" not in source

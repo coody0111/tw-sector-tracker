@@ -11124,3 +11124,33 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 
 ### 特別注意
 - 發佈要重產頁面（`dev_flow.py publish --rebuild`）。
+
+## [2026-12-30] 籌碼分析頁整理
+
+### 改了什麼
+- 規格 `docs/design/specs/2026-12-30-chips-polish.md` A～H。
+- 異動檔案：`export/chips_generator.py`、`export/ui_theme.py`（固定表頭改成共用）、`export/heat_section.py`、`export/index_generator.py`、`export/stock_chart_js.py`、`export/stock_chips_view.py`、`export/kell_plan_view.py`、`screener/institutional.py`（只加常數 `SCAN_LOOKBACK = 40`）、`main.py`（引用該常數，值不變）、測試五檔。
+- 盤點：固定表頭只有首頁與籌碼頁用；圖表字級樣式也是這兩頁共用。`docs/chips.html` 每輪重產，沒有存檔版本。
+
+### 資料來源相關
+- 沒有動到，上市／上櫃資料流程不變。
+
+### 實際產出
+- 用 master 真 DB（只讀）取 12/30 的輸入，新舊程式各產一頁；截圖在 `docs/design/mockups/2026-12-30-chips-polish/`。
+
+### 實證
+- 拿什麼比：同一份 DB 輸入，舊程式的籌碼頁對新程式的籌碼頁，Chrome 讀畫面文字
+- 比了幾筆：一般表格 2,422 格；大戶 70 檔 × 11 項（舊卡片對新表格）
+- 差幾筆：0
+- 實際數字：5388 中磊 109.5、週漲跌 +42.0%、大戶 +11.8%、占比 57.3%、+35,812 張，兩邊相同；390／1024／1440／1920 整頁溢出 0，1440 與 1920 被切的欄 0（原本 47～78px），固定表頭跟頁首差 1px 內、欄位偏差 0；規定外字級／粗細／圓角 0；JS 錯誤 0
+- 故意放錯：5388 多 1 張、外資近 40 日累計多 1 張 → 比對報 1 檔與 13 格不同；外層改回 overflow:hidden、欄名拿掉天數、天數改 20、固定表頭接錯 → 4 種測試都失敗
+- 全套 pytest 分 8 組平行（只當基本檢查）：通過
+
+### 請 Debugger 驗證
+- [ ] 規格「驗收」四點
+- [ ] 個股籌碼 `chips.html#stock=2330` 的 K 線圖、數字跟線上相同
+- [ ] 首頁沒有被共用樣式影響
+
+### 特別注意
+- 1024 寬時大戶表仍要左右捲 35～86px，手機各表也要左右捲；欄位名稱會跟著。
+- 外資連買「不到 1 張不算」還沒做，下一批。

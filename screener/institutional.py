@@ -59,6 +59,7 @@ def percentile_ranks(values: list[float]) -> list[float]:
     return [rank / (n - 1) for rank in ranks]
 
 
+SCAN_LOOKBACK = 40   # 每日掃描看幾個交易日；籌碼頁「近 N 日累計」的 N 就是這個
 _CONTINUATION_WEIGHT_MODES = {"blended", "streak_only", "price_only"}
 
 

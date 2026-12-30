@@ -76,24 +76,35 @@ def handoffs_missing_live_output(old: str | None, new: str | None) -> list[str]:
 _KINDS = ("官方資料", "另外算", "正式資料複本", "線上頁面", "實際操作")
 EVIDENCE_FIELDS = {
     "拿什麼比": (re.compile("|".join(_KINDS)), "要寫明是" + "／".join(_KINDS) + "哪一種"),
-    "比了幾筆": (re.compile(r"\d"), "要有數字"),
+    "比了幾筆": (re.compile(r"[1-9]"), "要有數字，不能是 0"),
     "差幾筆": (re.compile(r"\d"), "要有數字，沒差寫 0"),
     "實際數字": (re.compile(r"\d"), "至少一個實際的值"),
-    "故意放錯": (re.compile(r"[^\s→].*→\s*\S"), "寫成「放了什麼 → 結果」"),
+    "故意放錯": (re.compile(r"^(?!\s*(?:無|沒有|未做)\s*(?:→|->)).*\S.*(?:→|->)\s*\S"), "寫成「放了什麼 → 結果」"),
 }
-DOCS_ONLY = re.compile(r"^(?:[-*]\s+)?實證[：:]\s*無（只改文件）$", re.MULTILINE)
+DOCS_ONLY = re.compile(r"^(?:[-*]\s+)?實證[：:]\s*無[（(]只改文件[）)]$", re.MULTILINE)
 _FIELD_LINE = re.compile(r"^(?:[-*]\s+|\d+[.、]\s*)?(" + "|".join(EVIDENCE_FIELDS) + r")[^：:]*[：:](.*)$")
-_REPORT_TITLE = re.compile(r"^#{1,6}\s*\[?\s*20\d\d-\d\d-\d\d")
+_REPORT_TITLE = re.compile(r"^#{1,6}\s*(?:\[?\s*20\d\d-\d\d-\d\d\s*\]?\s*)?(?:筆電)?報告")
+# 沒驗就老實寫「未驗（原因）」，不逼人硬湊數字；但有未驗的格子就不能下「通過」的結論
+_UNVERIFIED = re.compile(r"^\s*未驗\s*[（(]\s*[^\s（()）]")
+_PASSED = re.compile(r"^(?:[-*]\s+\[[xX]\]\s*可以繼續|最終結論[：:]\s*通過)", re.MULTILINE)
 
 
 def _missing_fields(section: str) -> list[str]:
     if DOCS_ONLY.search(section):
         return []
-    done = set()
+    done, unverified = set(), set()
     for raw in section.splitlines():
-        if (m := _FIELD_LINE.match(raw.strip().replace("**", ""))) and EVIDENCE_FIELDS[m.group(1)][0].search(m.group(2)):
+        if not (m := _FIELD_LINE.match(raw.strip().replace("**", ""))):
+            continue
+        if _UNVERIFIED.match(m.group(2)):
+            unverified.add(m.group(1))
+        elif EVIDENCE_FIELDS[m.group(1)][0].search(m.group(2)):
             done.add(m.group(1))
-    return [f"{name}（{hint}）" for name, (_, hint) in EVIDENCE_FIELDS.items() if name not in done]
+    bad = [f"{name}（{hint}；沒驗就寫「未驗（原因）」）" for name, (_, hint) in EVIDENCE_FIELDS.items()
+           if name not in done | unverified]
+    if (left := [n for n in EVIDENCE_FIELDS if n in unverified - done]) and _PASSED.search(section):
+        bad.append(f"{'、'.join(left)}還沒驗，結論不能是通過／可以繼續")
+    return bad
 
 
 def reports_missing_evidence(old: str | None, new: str | None) -> list[str]:

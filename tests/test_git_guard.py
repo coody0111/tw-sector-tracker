@@ -138,7 +138,10 @@ def _swap(name, value):
     EVIDENCE + "- 全套 pytest：2073 passed\n",
     EVIDENCE.replace("- 比了", "#### 細節\n1. 比了"),
     EVIDENCE.replace("- 差幾筆：", "**差幾筆**："),
-    "實證：無（只改文件）\n",
+    EVIDENCE.replace("→", "->"),
+    EVIDENCE.replace("- 差幾筆", "### 2026-12-29 收盤比對\n- 差幾筆"),
+    _swap("故意放錯", "未驗（這台沒有正式 DB）") + "\n### 結論\n- [x] 需要修改後再確認\n- [ ] 可以繼續下一個任務\n",
+    "實證：無（只改文件）\n", "實證：無(只改文件)\n",
 ])
 def test_report_with_evidence_passes(body):
     assert reports_missing_evidence("", "## [2] 報告 - 新的\n\n" + body) == []
@@ -152,6 +155,9 @@ def test_report_with_evidence_passes(body):
     "### 實證\n- 一切正常\n", "### 沒有實證\n", "實證：之後補\n", "實證：無\n",
     _swap("拿什麼比", "pytest"), _swap("拿什麼比", ""), _swap("比了幾筆", "很多"), _swap("差幾筆", "無"),
     _swap("實際數字", "正常"), _swap("故意放錯", "待補"), _swap("故意放錯", "改錯 →"),
+    _swap("比了幾筆", "0 筆"), _swap("故意放錯", "無 → 無"), _swap("故意放錯", "未驗"), _swap("故意放錯", "未驗（）"),
+    _swap("故意放錯", "未驗（沒有 DB）") + "\n### 結論\n- [x] 可以繼續下一個任務：🔴 0\n",
+    "最終結論：通過\n" + _swap("差幾筆", "未驗（沒有 DB）"),
 ])
 def test_report_without_real_evidence_is_blocked(body):
     """2026-12-30 Cody：別拿編譯、log 敷衍，要有實證證明沒錯才算數。"""
@@ -169,13 +175,13 @@ def test_debugger_template_is_blocked_until_filled():
 
 @pytest.mark.parametrize("title,ok", [
     ("## [2026-12-30] 報告 - 新的", True), ("## 2026-12-30 報告 - 新的", False),
-    ("### [2026-12-30] 報告 - 新的", False), ("補一行", False),
+    ("### [2026-12-30] 報告 - 新的", False), ("補一行", False), ("## 報告 - 新的", False),
 ])
 def test_unrecognised_report_title_is_blocked(title, ok):
     old = "## [1] 舊\n"
     assert (malformed_report_titles(old, old + "\n" + title + "\n" + EVIDENCE) == []) is ok
-    both = old + "\n## [2026-12-29] 報告\n" + EVIDENCE + "\n### [2026-12-30] 第二份\n"
-    assert malformed_report_titles(old, both) == ["### [2026-12-30] 第二份"]
+    both = old + "\n## [2026-12-29] 報告\n" + EVIDENCE + "\n### 2026-12-29 收盤比對\n## 報告 - 第二份\n"
+    assert malformed_report_titles(old, both) == ["## 報告 - 第二份"]
 
 
 def test_pre_commit_blocks_report_without_evidence(repo, capsys):

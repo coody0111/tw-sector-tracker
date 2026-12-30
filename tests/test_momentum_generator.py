@@ -559,11 +559,11 @@ def test_streak_table_folds_single_day_rows():
     """只有 1 天的不算連續，先收起但資料留在頁面；全部都只有 1 天時直接列出（2026-12-30 Cody）。"""
     from bs4 import BeautifulSoup
     from export.momentum_generator import _streak_cards_html
-    card = lambda sid, n: {"stock_id": sid, "stock_name": "甲", "limit_up_streak": n, "volume_declining_streak": None, "breakout_volume_confirmed": False}
+    card = lambda sid, n: {"stock_id": sid, "stock_name": "甲", "meta_sector": "乙", "limit_up_streak": n, "volume_declining_streak": None, "breakout_volume_confirmed": False}
     soup = BeautifulSoup(_streak_cards_html([card("1", 3), card("2", 2), card("3", 1)]), "html.parser")
     assert [tr.has_attr("hidden") for tr in soup.select("tbody tr")] == [False, False, True]
     assert soup.button.get_text() == "顯示只有 1 天的 1 檔"
-    assert [td.get_text() for td in soup.select("tbody tr")[0].find_all("td")] == ["1 甲", "3", "─", "否"]
+    assert [td.get_text() for td in soup.select("tbody tr")[0].find_all("td")] == ["1 甲乙", "乙", "3", "─", "否"]
     only = BeautifulSoup(_streak_cards_html([card("3", 1)]), "html.parser")
     assert only.button is None and not only.select("tr[hidden]")
 
@@ -573,9 +573,11 @@ def test_page_summary_matches_tabs_and_type_scale(tmp_path):
     from export import momentum_generator as mom
     out = tmp_path / "m.html"
     rows = [_sample_decision_row(), _sample_decision_row(stock_id="1", final_label="風險升高"), _sample_decision_row(stock_id="2", final_label="風險升高")]
-    generate(date(2026, 12, 30), {"permission": "normal"}, [], rows, {}, [], output_path=str(out))
+    pos = lambda hit: {"state": "出場" if hit else "持有中", "hit": hit, "entry": 100.0, "close": 90.0, "hold": 5, "stop": 94.0, "trail": 84.8, "signal_date": "2026-12-01"}
+    generate(date(2026, 12, 30), {"permission": "normal"}, [], rows, {}, [], output_path=str(out), positions={"7": pos("停損"), "8": pos(None)})
     html = out.read_text(encoding="utf-8")
-    assert '風險升高</span><span class="ui-summary-value">2</span>' in html and "風險項目" not in html and "最終標籤" not in html
+    # 跟持有追蹤用同一個數字，同時跌停的也算（12/28 摘要 4、持有追蹤 7 對不起來）
+    assert '今天出場</span><span class="ui-summary-value">1</span>' in html and "今天出場 1 檔" in html and "<span>跌停 0・</span><span>風險升高 2</span>" in html and "風險項目" not in html and "最終標籤" not in html
     own = mom._CSS.split("*{box-sizing:border-box}", 1)[1]
     assert set(re.findall(r"font-size:([\d.]+)rem", own)) <= {".75", ".8125", ".875", "1", "1.125", "1.5"}
     assert "font-size:" not in html.split("<body>")[1].split("<script>")[0]        # 不准再寫行內字級
@@ -610,3 +612,37 @@ global.document={querySelectorAll:()=>[],querySelector:s=>s==='.decision-block'?
     js = stub + fn + ";blockTop=-8000;switchDecisionTab('a');blockTop=300;switchDecisionTab('a');console.log(JSON.stringify(to))"
     got = subprocess.run([node, "-e", js], capture_output=True, text=True, encoding="utf-8")
     assert got.stdout.strip() == "[912]", got.stderr          # 9000 − 8000 − 88；還看得到表頭時不動
+
+
+def test_every_block_shares_one_grid(tmp_path):
+    """各區塊左右切齊、每張表第一欄同寬，不再左右兩欄各排各的（2026-12-30 Cody：「排版都歪掉了」）。"""
+    out = tmp_path / "m.html"
+    held = {"2330": {"state": "持有中", "hit": None, "entry": 100.0, "close": 105.0, "hold": 5, "stop": 94.0, "trail": 84.8, "signal_date": "2026-12-01"},
+            "2454": {"state": "等進場", "signal_date": "2026-12-08"}}
+    card = [{"stock_id": "1", "stock_name": "甲", "limit_up_streak": 2, "volume_declining_streak": None, "breakout_volume_confirmed": False}]
+    generate(date(2026, 12, 30), {"permission": "normal"}, [], [_sample_decision_row()], {}, card, output_path=str(out), positions=held)
+    html = out.read_text(encoding="utf-8")
+    assert "main.ui-main{max-width:none}" in html and ".mt{table-layout:fixed}.mt th:first-child{width:24%}" in html
+    assert 'class="two"' not in html
+    order = [html.index(x + "</h2>") for x in ("個股決策主表", "等隔天開盤進場", "持有追蹤", "連續收近漲停")]
+    assert order == sorted(order)
+
+
+def test_long_tables_refold_after_sort(tmp_path):
+    """排序後要照新順序重挑前幾筆，不是留著原來那幾檔（Debugger 2026-12-31 🔴）。用 node 跑真的程式。"""
+    import re, shutil, subprocess
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("沒有 node")
+    out = tmp_path / "m.html"
+    generate(date(2026, 12, 30), {"permission": "normal"}, [], [_sample_decision_row()], {}, [], output_path=str(out))
+    js = re.search(r"document\.querySelectorAll\('\.more-rows'\)\.forEach\(function\(b\)\{.*?\n  \}\);", out.read_text(encoding="utf-8"), re.S).group(0)
+    stub = """const on={};const rows=[3,2,1].map(v=>({v,hidden:v===1,hasAttribute:()=>v===1}));
+const table={tBodies:[{rows}],tHead:{addEventListener:(e,f)=>on.sort=f}};
+const b={dataset:{rows:'2',label:'a',less:'b'},getAttribute:()=>'t',setAttribute(){},addEventListener:(e,f)=>on.more=f,getBoundingClientRect:()=>({top:1})};
+global.document={getElementById:()=>table,querySelectorAll:()=>[b]};const seen=()=>rows.filter(r=>!r.hidden).map(r=>r.v);
+"""
+    run = stub + js + ";const o=[];rows.reverse();on.sort();o.push(seen());on.more();o.push(seen());on.more();o.push(seen());console.log(JSON.stringify(o))"
+    got = subprocess.run([node, "-e", run], capture_output=True, text=True, encoding="utf-8")
+    assert got.stdout.strip() == "[[1,2],[1,2,3],[1,2]]", got.stderr

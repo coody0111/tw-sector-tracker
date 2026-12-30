@@ -385,14 +385,15 @@ a{color:inherit}
 .skip-link:focus{left:8px;top:8px}
 button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--ui-muted);outline-offset:2px}
 .notice{margin:0;padding:10px 16px;border:1px solid var(--ui-border);border-radius:8px;color:var(--ui-muted);font-size:.8125rem}
-.permission-banner{margin:0 0 20px;padding:18px 20px;border-radius:var(--ui-radius);border:1px solid var(--ui-border)}
+.permission-banner{margin:0;padding:12px 16px;border-radius:var(--ui-radius);border:1px solid var(--ui-border)}
 .permission-banner h2{margin:0 0 6px;font-size:1.125rem}
 .permission-banner p{margin:4px 0;color:var(--ui-muted);font-size:.875rem}
 .section-head{margin:24px 0 12px}
 .section-head p,.risk-zone p{margin:4px 0 0;color:var(--ui-ink-3);font-size:.75rem}.section-head p.lead{color:var(--ui-ink);font-size:.875rem}
 .section-head h2{font-size:1.125rem;margin:0}
-.sector-grid{display:flex;gap:10px;flex-wrap:wrap;margin:0}
-.sector-card{border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;background:var(--ui-surface);min-width:150px}
+.sector-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}
+@media(max-width:1100px){.sector-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
+.sector-card{border:1px solid var(--ui-border);border-radius:8px;padding:10px 14px;background:var(--ui-surface);min-width:0}
 .sector-card .rank{color:var(--ui-muted);font-weight:700;font-family:var(--ui-mono)}
 .sector-card .state{font-size:.75rem;color:var(--ui-muted)}
 @media(max-width:600px){
@@ -411,9 +412,20 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var
 .mt tbody td:first-child:not([colspan]){background:var(--ui-bg)}
 .mt tbody tr:hover td{background:var(--ui-panel)}
 .hx-pin-row{font-size:.75rem}.hx-pin-cell{padding:8px 10px}
-.fit{width:fit-content;max-width:100%}.fit .mt{width:auto}
+.positions-table small.d-only{display:inline;font-family:inherit}.positions-table .px{display:inline-block;min-width:72px}
+/* 整頁一套格線（2026-12-30 Cody：「排版都歪掉了」）：內容跟頁首同寬，每個區塊左右切齊，每張表第一欄同寬 */
+main.ui-main{max-width:none}
+.ui-main .ui-page-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0}.ui-main .ui-summary-item{min-width:0}.ui-summary-note span{display:inline-block}
+@media(min-width:768px){
+  .mt{table-layout:fixed}.mt th:first-child{width:24%}
+  .decision-table th:nth-child(2){width:12%}.decision-table th:nth-child(3),.decision-table th:nth-child(4){width:16%}
+  .decision-table th:last-child,.decision-table td:nth-child(5),.decision-block .hx-pin-cell:last-child{padding-left:32px}
+  .positions-table th:nth-child(4){width:16%}
+  .risk-zone .mt th:first-child{width:40%}.risk-zone .mt th:last-child{width:28%}
+}
+@media(max-width:1100px){.positions-table td small.d-only{display:block}.positions-table th,.positions-table td{padding-inline:6px}.positions-table th:nth-child(2){width:12%}}
 .m-only{display:none!important}
-@media(max-width:600px){.fit{width:auto}.fit .mt{width:100%}.m-only{display:block!important}.d-only{display:none!important}.positions-table th,.positions-table td{padding:8px 7px}}
+@media(max-width:600px){.m-only{display:block!important}.d-only{display:none!important}.positions-table th,.positions-table td{padding:8px 7px}}
 .tier-badge{padding:2px 8px;border:1px solid var(--ui-border-strong);color:var(--ui-muted);border-radius:999px;font-size:.75rem;font-weight:500}
 .up{color:var(--ui-up)}.down{color:var(--ui-down)}
 details.evidence[open]{min-width:240px;white-space:normal}
@@ -425,7 +437,7 @@ details.evidence summary{cursor:pointer;font-size:.75rem;color:var(--ui-muted)}
 .overflow-wrap{overflow-x:auto;border:1px solid var(--ui-border);border-radius:8px}
 .more-rows{margin-top:12px;min-height:44px;padding:0 16px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-surface-2);color:var(--ui-ink);font:inherit;font-size:.8125rem;cursor:pointer}
 .more-rows:hover{background:var(--ui-panel)}
-.wait-list{margin:16px 0 0;font-size:.875rem;color:var(--ui-ink-2);line-height:1.6}.wait-list strong{color:var(--ui-ink);font-weight:500}
+.wait-list{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px;font-size:.875rem;color:var(--ui-ink-2);line-height:1.6}.wait-list strong{flex-basis:100%;color:var(--ui-ink-3);font-size:.75rem;font-weight:400}
 tbody[hidden]{display:none}
 .decision-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 10px;border-bottom:1px solid var(--ui-border)}
 .decision-tab-btn{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ui-muted);
@@ -469,8 +481,8 @@ def _position_row(sid: str, name: str, p: dict) -> str:
         f'<tr><td data-v="{_esc(sid)}">{_esc(sid)} {_esc(name)}{note}<small class="m-only">{day} 訊號・{p["hold"]} 天</small></td>'
         f'<td class="r" data-v="{ret:.4f}">{_pct_str(ret)}<small class="m-only">進場 {format_price(entry)}</small></td>'
         f'<td class="r tabular" data-v="{close}">{format_price(close)}</td>'
-        f'<td class="r tabular" data-v="{exit_price:.4f}" title="停損 {stop:.2f}、回落線 {trail:.2f}">{price}'
-        f'{rule}<small class="m-only">{gap_txt}</small></td>'
+        f'<td class="r tabular" data-v="{exit_price:.4f}" title="停損 {stop:.2f}、回落線 {trail:.2f}">{rule}<span class="px">{price}</span>'
+        f'<small class="m-only">{gap_txt}</small></td>'
         f'<td class="r tabular d-only" data-v="{"" if hit else f"{gap:.4f}"}">{"已出場" if hit else f"−{abs(gap):.1f}%"}</td>'
         f'<td class="r tabular d-only" data-v="{entry}">{format_price(entry)}</td>'
         f'<td class="r tabular d-only" data-v="{_esc(p["signal_date"])}">{day}</td>'
@@ -482,7 +494,6 @@ def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
     2026-12-30 Cody：成績放最上面、今天出場的先列、其餘離出場價近的在前，等進場的另列一行。"""
     s = score or {}
     name = lambda sid, p: names.get(sid) or p.get("stock_name", "")
-    waiting = [(sid, p) for sid, p in positions.items() if p.get("state") == "等進場"]
     held = [(sid, p) for sid, p in positions.items() if p.get("state") != "等進場"]
     n_open = sum(1 for _, p in held if not p.get("hit"))
     n_hit = len(held) - n_open
@@ -493,21 +504,26 @@ def _positions_html(positions: dict, names: dict, score: dict | None) -> str:
             '<p>收盤時的「進場候選」記為訊號，隔天開盤進場。收盤跌到出場價就出場：出場價取「進場價跌 6%」和「持有最高收盤回落 20%」較高的那個；'
             '持有滿 60 天也出場。離出場價近的排前面。</p>'
             '<p>2025 起回測，未分級，平均每筆 +5.06%，原本三原則 +2.11%。價格用原始價，除權息日可能有落差。</p></div>')
-    if not positions:
+    if not held:
         return head + '<div class="ui-empty">目前沒有持有中的逆轟訊號。</div>'
     held.sort(key=lambda kv: (kv[1].get("hit") is None, -max(kv[1]["stop"], kv[1]["trail"]) / kv[1]["close"]))
-    table = ('<div class="hx-scroller fit"><div class="hx-wrap overflow-wrap"><table class="mt positions-table"><thead><tr><th>股票</th>'
+    return (head + '<div class="hx-scroller"><div class="hx-wrap overflow-wrap"><table class="mt positions-table"><thead><tr><th>股票</th>'
              '<th class="r">報酬</th><th class="r">收盤</th><th class="r">出場價</th><th class="r d-only">離出場價</th><th class="r d-only">進場價</th>'
              '<th class="r d-only">訊號日</th><th class="r d-only">持有天數</th></tr></thead>'
-             f'<tbody>{"".join(_position_row(sid, name(sid, p), p) for sid, p in held)}</tbody></table></div></div>') if held else ""
-    wait = ""
-    if waiting:
-        by_day: dict = {}
-        for sid, p in sorted(waiting, key=lambda kv: kv[1]["signal_date"]):
-            by_day.setdefault(p["signal_date"][5:].replace("-", "/"), []).append(f"{_esc(sid)} {_esc(name(sid, p))}")
-        wait = "".join(f'<p class="wait-list"><strong>等隔天開盤進場 {len(v)} 檔（{d} 訊號）</strong><br>{"、".join(v)}</p>'
-                       for d, v in by_day.items())
-    return head + table + wait
+             f'<tbody>{"".join(_position_row(sid, name(sid, p), p) for sid, p in held)}</tbody></table></div></div>')
+
+
+def _waiting_html(positions: dict, names: dict) -> str:
+    """等隔天開盤進場的訊號，依訊號日分行。"""
+    by_day: dict = {}
+    for sid, p in sorted(positions.items(), key=lambda kv: kv[1]["signal_date"]):
+        if p.get("state") == "等進場":
+            by_day.setdefault(p["signal_date"][5:].replace("-", "/"), []).append(
+                f'<span>{_esc(sid)} {_esc(names.get(sid) or p.get("stock_name", ""))}</span>')
+    if not by_day:
+        return ""
+    return ('<div class="section-head"><h2>等隔天開盤進場</h2></div>'
+            + "".join(f'<p class="wait-list"><strong>{d} 訊號 {len(v)} 檔</strong>{"".join(v)}</p>' for d, v in by_day.items()))
 
 
 def _sector_priority_html(sector_priority: list) -> str:
@@ -545,12 +561,12 @@ def _decision_table_html(decision_table: list) -> str:
     rows = []
     for row in decision_table:
         rs_cell = (
-            f'<td class="r tabular">{row["rs_rank_pct"]:.2f}（{_esc(row["rs_confidence"])}）</td>'
+            f'<td class="r tabular">{row["rs_rank_pct"]:.2f} ({_esc(row["rs_confidence"])})</td>'
             if row["rs_rank_pct"] is not None else '<td class="r">─</td>'
         )
         rows.append(
             "<tr>"
-            f'<td><strong>{_esc(row["stock_name"])}</strong> {_esc(row["stock_id"])}'
+            f'<td>{_esc(row["stock_id"])} {_esc(row["stock_name"])}'
             f'<small>{_esc(row["meta_sector"])} · {_esc(row["sector_state"])}</small></td>'
             f'<td><span class="tier-badge" data-tier="{_esc(row["strength_tier"])}">{_esc(row["strength_tier"])}</span></td>'
             + rs_cell
@@ -618,13 +634,14 @@ def _risk_table(title: str, rows: list, key: str, head: str, table_id: str) -> s
     body = "".join(
         f'<tr{" data-more hidden" if i >= _RISK_ROWS else ""}><td data-v="{_esc(r["stock_id"])}">{_esc(r["stock_id"])} {_esc(r["stock_name"])}</td>'
         f'<td>{_esc(r["meta_sector"])}</td><td class="r" data-v="{r[key]}">{_pct_str(r[key])}</td></tr>' for i, r in enumerate(rows))
-    return (f'<h3>{title} <span class="cnt">{len(rows)} 檔</span></h3><div class="hx-scroller fit"><div class="hx-wrap overflow-wrap">'
+    return (f'<h3>{title} <span class="cnt">{len(rows)} 檔</span></h3><div class="hx-scroller"><div class="hx-wrap overflow-wrap">'
             f'<table class="mt" id="{table_id}"><thead><tr><th>股票</th><th>族群</th><th class="r">{head}</th></tr></thead><tbody>{body}</tbody></table></div></div>'
-            + (_more_button(table_id, f"顯示全部 {len(rows)} 檔", f"只看前 {_RISK_ROWS} 檔") if len(rows) > _RISK_ROWS else ""))
+            + (_more_button(table_id, f"顯示全部 {len(rows)} 檔", f"只看前 {_RISK_ROWS} 檔", _RISK_ROWS) if len(rows) > _RISK_ROWS else ""))
 
 
-def _more_button(table_id: str, label: str, less: str) -> str:
-    return (f'<button type="button" class="more-rows" aria-controls="{table_id}" aria-expanded="false" '
+def _more_button(table_id: str, label: str, less: str, rows: int = 0) -> str:
+    """rows＝固定先列前幾筆（排序後要照新順序重挑）；0＝收起的是固定那幾檔。"""
+    return (f'<button type="button" class="more-rows" aria-controls="{table_id}" aria-expanded="false" data-rows="{rows}" '
             f'data-label="{label}" data-less="{less}">{label}</button>')
 
 
@@ -653,13 +670,13 @@ def _streak_cards_html(streak_cards: list) -> str:
     singles = sum(1 for c in streak_cards if c["limit_up_streak"] < 2)
     fold = 0 < singles < len(streak_cards)
     rows = "".join(
-        f'<tr{" data-more hidden" if fold and c["limit_up_streak"] < 2 else ""}><td data-v="{_esc(c["stock_id"])}">{_esc(c["stock_id"])} {_esc(c["stock_name"])}</td>'
-        f'<td class="r tabular" data-v="{c["limit_up_streak"]}">{c["limit_up_streak"]}</td>'
+        f'<tr{" data-more hidden" if fold and c["limit_up_streak"] < 2 else ""}><td data-v="{_esc(c["stock_id"])}">{_esc(c["stock_id"])} {_esc(c["stock_name"])}<small class="m-only">{_esc(c.get("meta_sector") or "─")}</small></td><td class="d-only">{_esc(c.get("meta_sector") or "─")}</td>'
+        f'<td class="tabular" data-v="{c["limit_up_streak"]}">{c["limit_up_streak"]}</td>'
         f'<td>{yn(c["volume_declining_streak"])}</td><td>{yn(c["breakout_volume_confirmed"])}</td></tr>'
         for c in streak_cards)
     more = _more_button("streakTable", f"顯示只有 1 天的 {singles} 檔", "收起只有 1 天的") if fold else ""
-    return ('<div class="section-head"><h2>連續收近漲停</h2></div><div class="hx-scroller fit"><div class="hx-wrap overflow-wrap">'
-            '<table class="mt streak-table" id="streakTable"><thead><tr><th>股票</th><th class="r">連續天數</th><th>量縮</th><th>起漲量能確認</th></tr></thead>'
+    return ('<div class="section-head"><h2>連續收近漲停</h2></div><div class="hx-scroller"><div class="hx-wrap overflow-wrap">'
+            '<table class="mt streak-table" id="streakTable"><thead><tr><th>股票</th><th class="d-only">族群</th><th>連續天數</th><th>量縮</th><th>起漲量能確認</th></tr></thead>'
             f'<tbody>{rows}</tbody></table></div></div>{more}')
 
 
@@ -698,9 +715,12 @@ def generate(
     header_note = _esc(f"・{'・'.join(lagging)}") if lagging else ""
 
     risk_zone_html = _risk_zone_html(risk_zone) if permission == "defensive" else ""
+    names = {r["stock_id"]: r.get("stock_name", "") for r in decision_table}
+    held_html = _positions_html(positions or {}, names, score)
+    lower_html = _waiting_html(positions or {}, names) + held_html + _streak_cards_html(streak_cards)
     n = {label: sum(1 for r in decision_table if r.get("final_label") == label) for label in _DECISION_TABLE_TAB_ORDER}
     tiles = (("進場候選", f'{n["進場候選"]:,}', "收盤後記為訊號"),
-             ("風險升高", f'{n["風險升高"]:,}', f'出場條件 {n["出場條件命中"]}・跌停 {n["跌停風險"]}'),
+             ("今天出場", f'{sum(1 for p in (positions or {}).values() if p.get("hit")):,}', f'<span>跌停 {n["跌停風險"]}・</span><span>風險升高 {n["風險升高"]:,}</span>'),
              ("掃描檔數", f"{len(decision_table):,}", f'其中等待確認 {n["等待確認"]}'))
     page_summary = '<div class="ui-page-summary" aria-label="逆轟策略摘要">' + "".join(
         f'<div class="ui-summary-item"><span class="ui-summary-label">{a}</span><span class="ui-summary-value">{b}</span>'
@@ -730,14 +750,13 @@ def generate(
 {_decision_table_tabs_html(decision_table)}
 <div class="hx-scroller"><div class="hx-wrap overflow-wrap">
 <table class="mt decision-table" id="decisionTable">
-<thead><tr><th>股票</th><th>技術狀態</th><th class="r">族群內RS（信心）</th><th class="r">今日抗跌差</th><th>證據</th></tr></thead>
+<thead><tr><th>股票</th><th>技術狀態</th><th class="r">族群內 RS (信心)</th><th class="r">今日抗跌差</th><th>證據</th></tr></thead>
 {_decision_table_section_html(decision_table)}
 </table>
 </div></div>
 </section>
-{_positions_html(positions or {}, {r["stock_id"]: r.get("stock_name", "") for r in decision_table}, score)}
+{lower_html}
 {risk_zone_html}
-{_streak_cards_html(streak_cards)}
 </main>
 <script>
 function switchDecisionTab(label){{
@@ -760,9 +779,13 @@ function switchDecisionTab(label){{
     window.dispatchEvent(new Event('scroll'));
   }}).observe(tabs);
   document.querySelectorAll('.more-rows').forEach(function(b){{
+    var table = document.getElementById(b.getAttribute('aria-controls')), rows = Number(b.dataset.rows), open = false;
+    function fold(){{
+      Array.prototype.forEach.call(table.tBodies[0].rows, function(tr, i){{ tr.hidden = !open && (rows ? i >= rows : tr.hasAttribute('data-more')); }});
+    }}
+    table.tHead.addEventListener('click', fold);          // 排序後照新順序重挑前幾筆
     b.addEventListener('click', function(){{
-      var open = b.getAttribute('aria-expanded') !== 'true';
-      document.querySelectorAll('#' + b.getAttribute('aria-controls') + ' tr[data-more]').forEach(function(tr){{ tr.hidden = !open; }});
+      open = !open; fold();
       b.setAttribute('aria-expanded', String(open));
       b.textContent = open ? b.dataset.less : b.dataset.label;
       if (!open && b.getBoundingClientRect().top < 0) b.scrollIntoView({{block:'center'}});

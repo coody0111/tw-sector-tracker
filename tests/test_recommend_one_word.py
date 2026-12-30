@@ -72,7 +72,7 @@ def test_page_section_lists_rows_and_escapes():
     html = render(_page_payload(one_word=[_row("8272", "全景<軟體>"), _row("8099", "大世科", today=False, last_date="2026-10-28")]))
     assert "一字鎖" in html and "全景<軟體>" not in html and "全景&lt;軟體&gt;" in html
     assert "10/28" in html and "不是策略訊號" in html
-    assert html.index('id="new-h"') < html.index('id="lock-h"') < html.index('id="active-h"')
+    assert html.index('id="new-h"') < html.index('id="active-h"') < html.index('id="lock-h"')   # 推薦的兩塊排一起（2026-12-30）
 
 
 def test_page_without_one_word_shows_empty_state():

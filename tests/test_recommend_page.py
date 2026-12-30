@@ -165,5 +165,43 @@ def test_scorecard_compares_with_same_period_backtest():
 def test_leader_tables_stack_on_tablet_without_changing_backtest_split():
     html = render(_payload())
     assert 'class="split lead-tables"' in html
-    assert '.lead-tables{grid-template-columns:minmax(490px,1fr) minmax(0,1.8fr)}' in html
+    assert '.lead-tables{grid-template-columns:minmax(504px,1fr) minmax(0,1.8fr)}' in html
     assert '@media(max-width:1200px){.lead-tables{grid-template-columns:minmax(0,1fr)}}' in html
+
+
+def _score(live, back):
+    from export.recommend_generator import _score_tiles
+    return _score_tiles({"n": 53, **live, "backtest_same_period": {"n": 50, **back}})
+
+
+def test_lag_mark_ignores_equal_display_and_small_r_gap():
+    """2026-12-30 Cody：1.9% 對 2.0% 畫面都是 2%，卻標「低於回測」；每筆平均差 0.1R 以內也不標。"""
+    same = {"win_rate": .02, "payoff": .0051, "pf": .000105, "mean_r": -1.60}
+    assert "低於回測" not in _score({"win_rate": .0189, "payoff": .0050, "pf": .000097, "mean_r": -1.63}, same)
+    assert "低於回測" not in _score({**same, "mean_r": -1.70}, same)
+    assert _score({**same, "mean_r": -1.71}, same).count("低於回測") == 1
+    assert _score({**same, "win_rate": .01}, same).count("低於回測") == 1
+
+
+def test_market_cell_leads_with_ma60_which_blocks_recommendations():
+    html = render(_payload(taiex_above_ma60=False, taiex_ma60_gap=-.0735))
+    assert '季線下 <span class="num">7.3%</span>' in html and "暫停新倉・距 MA20" in html and "在 MA20 之上" not in html
+    up = render(_payload(taiex_above_ma60=True, taiex_ma60_gap=.012))
+    assert '季線上 <span class="num">1.2%</span>' in up and "暫停新倉・" not in up
+
+
+def test_detail_lists_every_row_and_offers_expand_only_when_long():
+    row = _payload()["scorecard_rows"]["突破策略"][0]
+    long = render(_payload(scorecard_rows={"突破策略": [row] * 21}))
+    assert long.count("3017 奇鋐") == 21 and "顯示全部 21 筆" in long      # 資料都在頁面裡，只是先收起
+    assert 'id="score-more"' not in render(_payload(scorecard_rows={"突破策略": [row] * 20}))
+
+
+def test_page_type_scale_and_pinned_heads():
+    import re
+    from export.recommend_generator import PAGE_CSS
+    assert set(re.findall(r"font-size:([\d.]+)rem", PAGE_CSS)) <= {".75", ".8125", ".875", "1", "1.125", "1.5"}
+    assert set(re.findall(r"font-weight:(\d+)", PAGE_CSS)) <= {"400", "500", "700"}
+    html = render(_payload())
+    assert html.count('class="hx-scroller"') == html.count("hx-wrap table-wrap") == 7
+    assert ".capital{position:sticky" not in html

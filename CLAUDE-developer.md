@@ -249,6 +249,10 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
      不讀舊對話、session 紀錄檔；`bug-reports.md`、`debug-tasks.md` 只讀最下面一則，不准整份讀。
    - 每完成一步就在「進度」加一行（做了什麼｜結果｜下一步），隨時斷掉都能接。沒寫進紀錄的，等於沒交接。
    - 紀錄寫不清楚就補紀錄，不要叫下一個人回頭翻對話。不寫個人持股、金額、帳號。
+11. **沒報錯不等於沒錯，有實證才算數**（2026-12-30 Cody：「別拿編譯 log 或者其它的敷衍，要有實證證明沒錯才算數」）。
+   - 編譯過、pytest 全過、log 沒錯誤、結束碼 0，都不能單獨當「驗過了」。要寫拿什麼比、比幾筆、差幾筆、實際數字，並故意放一個錯確認抓得到。
+   - 對自己的交接和發佈後驗收、對 Debugger 的報告都適用。沒有實證的寫「未驗」。細節見 `CLAUDE-debugger.md`「🧾 實證鐵律」。
+   - 收 Debugger 報告時先看「### 實證」：缺了或只有測試／log，退回重驗，不發佈。
 
 **失敗 → 強制對照表**（新的一律 append）
 
@@ -293,6 +297,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-30 | 備援 API 除權息日把漲跌補成 0，被當成有參考價；補正指令拿前一筆收盤猜除權息基準（6230 +1.18% 變 +2.38%） | 只認即時來源自帶的參考價 `official_prices.live_refs`，沒有就不寫並警告；`test_close_run_does_not_trust_fallback_change_on_ex_dividend_day`、`test_backfill_uses_live_reference_already_in_the_file`。**改正式資料前，先在複本完整試跑並比對** |
 | 12-30 | 上櫃減資、變更面額不在事件表，騰雲 1 拆 4 被當成大跌 75%、融資暴增 244%；近 N 日漲跌用原始收盤 | 事件表補兩張官方表；多日漲跌一律用 `recommend.data.adjusted_close`；`tests/test_close_check.py`。參考價跳動超過 5% 又沒有事件，收盤 Telegram 會提醒 |
 | 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
+| 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py` 擋沒有「### 實證」、或實證只有 pytest／編譯／log 的報告；`tests/test_git_guard.py::test_reports_missing_evidence` |
 
 ---
 

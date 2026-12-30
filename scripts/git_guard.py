@@ -9,6 +9,8 @@ githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
      合併中（MERGE_HEAD）不檢查：兩邊各自 append，合起來本來就不是單純接在後面。
   4. debug-tasks.md 新加的交接要有「實際產出」（2026-12-06：收盤摘要單元測試全過，用真 DB 組一次才看到 ETF 沒名字、
      成交值少乘 1000、倍數用詞錯）。只改文件／流程的交接寫「實際產出：無（只改文件）」。
+  5. bug-reports.md 新加的報告要有「實證」段落，而且不能只有 pytest／編譯／log（2026-12-30 Cody：
+     別拿編譯、log 敷衍，要有實證證明沒錯才算數）。只改文件的寫「實證：無（只改文件）」。
 - pre-push：dev、debug、laptop-debug 不能 push（未驗證的程式不進 public repo）。
 
 安裝（每台電腦一次，三個 worktree 共用）：git config core.hooksPath githooks
@@ -16,6 +18,7 @@ githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
 """
 from __future__ import annotations  # Mac 內建 python3 是 3.9，`str | None` 要延後解析
 
+import re
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -56,13 +59,41 @@ def is_append_only(old: str | None, new: str | None) -> bool:
 LIVE_OUTPUT = "實際產出"
 
 
-def handoffs_missing_live_output(old: str | None, new: str | None) -> list[str]:
-    """debug-tasks.md 這次新加的交接（`## [` 開頭的段落）裡沒寫「實際產出」的標題。"""
+def _added_sections(old: str | None, new: str | None) -> list[str]:
+    """append 檔這次新加的段落（`## [` 開頭，不含這四個字元本身）。"""
     if new is None:
         return []
     added = new.replace("\r\n", "\n")[len((old or "").replace("\r\n", "\n")):]
-    sections = [s for s in ("\n" + added).split("\n## [")[1:]]
-    return ["## [" + s.splitlines()[0] for s in sections if LIVE_OUTPUT not in s]
+    return ("\n" + added).split("\n## [")[1:]
+
+
+def handoffs_missing_live_output(old: str | None, new: str | None) -> list[str]:
+    """debug-tasks.md 這次新加的交接裡沒寫「實際產出」的標題。"""
+    return ["## [" + s.splitlines()[0] for s in _added_sections(old, new) if LIVE_OUTPUT not in s]
+
+
+EVIDENCE_LINE = re.compile(r"^(?:[-*]\s+)?實證[：:]\s*(\S.*)$")
+EVIDENCE_HEADING = re.compile(r"^#{3,6}\s+.*實證")
+# 只說「沒報錯」的行：可以寫，但不能當唯一的證據
+NOT_EVIDENCE = re.compile(r"pytest|\d+ passed|編譯|compile|\blog\b|結束碼|exit code|沒(?:有)?報錯|沒有錯誤", re.IGNORECASE)
+
+
+def _has_evidence(section: str) -> bool:
+    lines, reading = [], False
+    for raw in section.splitlines()[1:]:
+        line = raw.strip()
+        if m := EVIDENCE_LINE.match(line):
+            lines.append(m.group(1))
+        elif re.match(r"^#{1,6}\s", line):
+            reading = bool(EVIDENCE_HEADING.match(line))
+        elif reading and line.strip("-*`| "):
+            lines.append(line)
+    return any(not NOT_EVIDENCE.search(ln) for ln in lines)
+
+
+def reports_missing_evidence(old: str | None, new: str | None) -> list[str]:
+    """bug-reports.md 這次新加的報告裡，沒有「實證」段落、或段落裡只有 pytest／編譯／log 的標題。"""
+    return ["## [" + s.splitlines()[0] for s in _added_sections(old, new) if not _has_evidence(s)]
 
 
 def pushed_protected_branches(stdin_lines: list[str]) -> list[str]:
@@ -106,6 +137,11 @@ def pre_commit() -> int:
                                                                              _show(":debug-tasks.md"))):
             errors.append("❌ 交接沒寫「實際產出」：" + "、".join(bad))
             errors.append("   → 用 master 真的 DB／網站跑一次，把實際的訊息或頁面重點貼進交接（只改文件就寫「實際產出：無（只改文件）」）。")
+        if "bug-reports.md" in paths and (bad := reports_missing_evidence(_show("HEAD:bug-reports.md"),
+                                                                          _show(":bug-reports.md"))):
+            errors.append("❌ 報告沒有實證：" + "、".join(bad))
+            errors.append("   → 加「### 實證」：拿什麼比、比幾筆、差幾筆、實際數字。pytest／編譯／log 沒報錯不算"
+                          "（只改文件就寫「實證：無（只改文件）」）。")
     if errors:
         print("\n".join(errors + [BYPASS_HINT]))
         return 1

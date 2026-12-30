@@ -6,7 +6,7 @@ import pytest
 
 from scripts.git_guard import (
     forbidden_paths, handoffs_missing_live_output, is_append_only, master_non_docs, pre_commit, pre_push,
-    pushed_protected_branches,
+    pushed_protected_branches, reports_missing_evidence,
 )
 
 
@@ -117,6 +117,33 @@ def test_pre_commit_blocks_handoff_without_live_output(repo, capsys):
     _stage(repo, "debug-tasks.md", "## [1] 舊交接\n\n## [2] 新交接\n### 改了什麼\n")
     assert pre_commit() == 1
     assert "交接沒寫「實際產出」：## [2] 新交接" in capsys.readouterr().out
+
+
+REAL_EVIDENCE = "### 實證\n- 官方收盤 vs 正式檔：1,975 檔，0 檔不同；2330 都是 2140\n"
+
+
+@pytest.mark.parametrize("body,ok", [
+    (REAL_EVIDENCE, True),
+    ("### 實證（真資料）\n- 全套 pytest：2073 passed\n- 手算 3040 近 10 日 −17.8%，頁面相同\n", True),
+    ("實證：無（只改文件）\n", True),
+    ("### ✅ 驗證通過\n- 都正常\n", False),                                        # 沒寫
+    ("### 實證\n\n### 結論\n- 官方比對 100 檔\n", False),                          # 標題底下是空的
+    ("### 實證\n- 全套 pytest：2073 passed, 1 skipped\n- 編譯通過\n- run.log 沒有錯誤\n", False),
+    ("### 實證\n- py_compile OK\n- 結束碼 0\n- 沒報錯\n", False),
+    ("### ✅ 驗證通過\n- 這次沒有附實證：之後補\n", False),                          # 內文提到不算
+])
+def test_reports_missing_evidence(body, ok):
+    """2026-12-30 Cody：別拿編譯、log 敷衍，要有實證證明沒錯才算數。"""
+    old = "## [1] 舊報告\n"
+    assert reports_missing_evidence(old, old + "\n## [2] 報告 - 新的\n\n" + body) == ([] if ok else ["## [2] 報告 - 新的"])
+
+
+def test_pre_commit_blocks_report_without_evidence(repo, capsys):
+    _stage(repo, "bug-reports.md", "## [2] 報告 - 新的\n\n### ✅ 驗證通過\n- 全套 pytest 通過\n")
+    assert pre_commit() == 1
+    assert "報告沒有實證：## [2] 報告 - 新的" in capsys.readouterr().out
+    _stage(repo, "bug-reports.md", "## [2] 報告 - 新的\n\n" + REAL_EVIDENCE)
+    assert pre_commit() == 0
 
 
 def test_pre_commit_blocks_prepend(repo, capsys):

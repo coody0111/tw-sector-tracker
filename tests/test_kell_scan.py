@@ -296,3 +296,66 @@ def test_rule_descriptions_follow_rule_when_reordered(monkeypatch):
     doc = BeautifulSoup(kell_panel.panel(dict(date=str(DAY), market=-1, rows=[])), "html.parser")
     button = doc.select('#kell-rules button')[1]
     assert button.text == '52 週新高' and '52 週新高' in button["data-description"]
+
+
+def ready_row(**kw):
+    pivot = dict(kind="base", state="broken", key=30.4, stop=28.95, distance=.04, raised=False, break_day="2026-12-23", stop_day=None)
+    pivot.update(kw.pop("pivot", {}))
+    return dict(dict(stock_id="0001", stock_name="甲", exchange="TWSE", meta_sector="設備", stage="楔形突破", stage_day="2026-12-23",
+                     pivot=pivot, items={"延伸": "符合", "型態與關鍵價": "符合"}, close_price=30.9, change_pct=1.,
+                     below=False, liquid=True), **kw)
+
+
+def ready_doc(*rows):
+    from bs4 import BeautifulSoup
+    from export.kell_panel import ready_panel
+    snap = dict(date=str(DAY), ready=list(rows), market_item=["大盤", "不符合", "紅燈：總持股最多 30%"])
+    return BeautifulSoup(ready_panel(snap), "html.parser")
+
+
+def test_ready_names_only_from_stage_row():
+    """名單就是「階段」列符合的股票，頁面不另寫判斷。"""
+    from processors.kell_scan import add_stock
+    snap = dict(date=str(DAY), rows=[], ready=[])
+    for sid, status in (("1", "符合"), ("2", "不符合"), ("3", "—")):
+        kell = dict(stages=[["2026-12-01", "楔形回落"], ["2026-12-22", "楔形突破"]], week=None, liquid=None,
+                    plan=dict(items=[["大盤", "—", ""], ["階段", status, ""]], pivot=None))
+        add_stock(snap, dict(stock_id=sid, name="甲", exchange="TWSE", sector="設備", asof={}, close=10., change_pct=1., kell=kell), None)
+    add_stock(snap, dict(stock_id="4", name="乙", exchange="TWSE", sector="", asof={}, kell={}), None)
+    assert [(r["stock_id"], r["stage"], r["stage_day"]) for r in snap["ready"]] == [("1", "楔形突破", "2026-12-22")]
+    assert "成交量資料 —" in ready_doc(*snap["ready"]).select_one(".wall-warn").text
+
+
+def test_ready_card_says_key_stop_and_warnings():
+    doc = ready_doc(ready_row())
+    assert "紅燈" in doc.select_one(".wall-market").text and "不是買進名單" in doc.text and "還沒回測" in doc.text
+    assert not any(w in doc.text for w in ("可買", "建議買", "買點"))
+    card = doc.select_one("article")
+    assert card["data-ready"].split() == ["wedge", "key"] and card.select_one(".wall-stage b").text == "整理後站回均線"
+    assert "關鍵價是整理區最高價 30.4，12/23 收盤已突破。跌到 28.95 就是看錯了。" in card.text and not card.select(".wall-warn span")
+
+    def warn(**kw):
+        return [s.text for s in ready_doc(ready_row(**kw)).select(".wall-warn span")]
+    assert warn(pivot=dict(distance=.05)) == [] and warn(pivot=dict(distance=.051)) == ["停損比 Kell 常用的寬"]
+    assert warn(pivot=dict(distance=.08)) == ["停損比 Kell 常用的寬"] and warn(pivot=dict(distance=.081)) == ["停損太寬，先等"]
+    assert warn(items={"延伸": "不符合", "型態與關鍵價": "不符合"}, below=True, liquid=False) == ["漲太遠", "已離開關鍵價，不追", "還在 10 週線下", "成交少"]
+    assert warn(pivot=dict(state="stopped", stop_day="2026-12-23")) == ["已碰停損"]
+    assert "突破當天低點" in ready_doc(ready_row(pivot=dict(kind="inside", raised=True))).text
+    assert "還沒有關鍵價" in ready_doc(dict(ready_row(), pivot=None)).text
+    assert "算不出風險" in ready_doc(ready_row(pivot=dict(distance=0))).text
+
+
+def test_ready_order_liquid_then_key_then_fewer_warnings():
+    rows = [ready_row(stock_id="a", liquid=False), dict(ready_row(stock_id="b"), pivot=None), ready_row(stock_id="c", below=True),
+            ready_row(stock_id="d", change_pct=1.), ready_row(stock_id="e", change_pct=5.)]
+    assert [c["data-id"] for c in ready_doc(*rows).select("article")] == ["e", "d", "c", "b", "a"]
+    assert "今天沒有" in ready_doc().text
+
+
+def test_old_snapshot_version_is_not_shown(tmp_path, monkeypatch):
+    import json
+    from export import stock_chips_data as scd
+    monkeypatch.setattr(scd, "OUT_DIR", tmp_path)
+    for version, shown in ((2, False), (scd.SCAN_VERSION, True)):
+        (tmp_path / "_kell.json").write_text(json.dumps(dict(version=version, date=str(DAY), ready=[])), encoding="utf-8")
+        assert bool(scd.read_scan(DAY, False)) is shown

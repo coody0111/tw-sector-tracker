@@ -36,13 +36,13 @@ def test_card_selection_controls_and_missing(tmp_path):
     page.generate(date(2026,12,23),[row],str(out))
     html = out.read_text(encoding='utf-8')
     doc = BeautifulSoup(html,'html.parser')
-    assert not any(w in doc.text for w in ['進場','停損','目標','綜合分','nan%'])
+    assert not any(w in doc.select_one('#tab-overview').text for w in ['進場','停損','目標','綜合分','nan%'])
     assert doc.select_one('.pattern-card a')['href']=='chips.html#stock=2485'
     assert doc.select_one('.pattern-card strong').text=='—'
     assert '沒有證據' in doc.text and '還沒回測' in doc.text
     assert 'IntersectionObserver' in html
-    assert len(doc.select('.tab-btn')) == 6
-    assert doc.select_one('[data-tab="tab-kell"]').text == 'Kell 掃描'
+    assert [b.text for b in doc.select('.tab-btn')] == ['Kell 進場階段', 'Kell 觀察名單', '其他形態']
+    assert '收盤資料 —' in doc.select_one('#tab-ready').text
     assert '收盤資料 —' in doc.select_one('#tab-kell').text
 
 
@@ -104,9 +104,9 @@ const k={cycle:'2026-12-02',stages:[
  ['2026-12-07','衰竭延伸'],['2026-12-08','楔形回落']],candles:[['2026-12-04','內縮 K 棒']]};
 const before=JSON.stringify(k);
 const {recent,extra}=kellMarks(k);
-assert.deepEqual(recent.map(m=>m.text),['跌太深（反轉延伸）','整理後站回（楔形突破）',
+assert.deepEqual(recent.map(m=>m.text),['跌太深（反轉延伸）','整理後站回均線（楔形突破）',
  '拉回再站穩（EMA 回抽站回）','整理後突破 第 2 次（底部突破）','漲太遠（衰竭延伸）','跌破均線（楔形回落）']);
-assert.deepEqual(recent.map(m=>m.plain),['跌太深','整理後站回','拉回再站穩','整理後突破','漲太遠','跌破均線']);
+assert.deepEqual(recent.map(m=>m.plain),['跌太深','整理後站回均線','拉回再站穩','整理後突破','漲太遠','跌破均線']);
 assert(recent.every(m=>m.note));
 assert(!recent[1].note.includes("前高"));
 assert.deepEqual(extra.map(m=>m.text),['跌破均線（楔形回落）','內縮 K 棒']);
@@ -150,14 +150,14 @@ console.log(_skvCharts({name:'甲',asof:{price:date},wk:[[]],kell}));
 """
     html = subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=js, capture_output=True).stdout
     doc = BeautifulSoup(html, "html.parser")
-    assert doc.select_one(".skv-now strong").text == "目前：整理後站回 · 2026-12-17"
+    assert doc.select_one(".skv-now strong").text == "目前：整理後站回均線 · 2026-12-17"
     assert "initialMonths:3" in STOCK_VIEW_JS
     assert "lockVisibleTimeRangeOnResize: paired && !weekly" in STOCK_CHART_JS
     assert [b["data-chart-months"] for b in doc.select(".skv-day [data-chart-months]")] == ["3","6","9","12"]
     assert "checked" not in doc.select_one("[data-kell-all]").attrs
     rows = doc.select(".skv-timeline > button")
     assert [r["data-kell-day"] for r in rows] == ["2026-12-15", "2026-12-17"]
-    assert [r.b.text for r in rows] == ["跌太深（反轉延伸）", "整理後站回（楔形突破）"]
+    assert [r.b.text for r in rows] == ["跌太深（反轉延伸）", "整理後站回均線（楔形突破）"]
     assert not doc.select("[data-kell-number], .skv-timeline button span")
     assert "①" not in doc.text
     assert all(r.small.text and r["aria-pressed"] == "false" for r in rows)
@@ -196,3 +196,42 @@ def test_card_notes_adverse_closes_as_plain_fact():
     assert "D+2 · 已 1 天跌破關鍵價</small>" in html(adverse=1, bearish=False)
     assert "D+2 · 已 1 天站上關鍵價</small>" in html(adverse=1, bearish=True)
     assert "關鍵價" not in html(adverse=0, bearish=False) and "關鍵價" not in html()
+
+
+def test_card_draws_only_the_newest_shape():
+    """一檔好幾個形態全畫在一起看不懂（2026-12-28 Cody）。"""
+    import json
+    from export.pattern_wall import card
+    def signal(name, day, n, lines=True):
+        return dict(pattern=name, date=day, days=n, drawing=dict(lines=[[[day, 1]], [[day, 2]]], warning="") if lines else None)
+    node = BeautifulSoup(card(dict(stock_id="1", signals=[signal("VCP突破", "2026-12-30", 0, False), signal("雙底", "2026-12-29", 1),
+                                                          signal("頭肩底", "2026-12-20", 7)])), "html.parser")
+    art = node.select_one("article")
+    assert art["data-shape"] == "雙底" and json.loads(art["data-lines"]) == [[["2026-12-29", 1]], [["2026-12-29", 2]]]
+    assert "圖上只畫最新的雙底" in node.text and "頭肩底" in node.text
+    one = BeautifulSoup(card(dict(stock_id="1", signals=[signal("雙底", "2026-12-29", 1)])), "html.parser")
+    assert "只畫最新" not in one.text
+
+
+def test_side_labels_keep_gap_and_stay_inside():
+    import subprocess
+    from export.pattern_wall import WALL_JS
+    subprocess.run(["node", "-"], check=True, text=True, encoding="utf-8", input=WALL_JS.split("(() => {")[0] + """
+const assert = require("node:assert/strict");
+for(const ys of [[100,100,100,100],[190,195,196,196],[5,6,7],[20,60,150]]){
+  const got=spreadLabels(ys.map(y=>({y})),12,196,14).map(p=>p.ty);
+  assert(got.every((v,i)=>v>=12 && v<=196 && (!i || v-got[i-1]>=14)), JSON.stringify(got));
+}
+assert.deepEqual(spreadLabels([{y:60},{y:20}],12,196,14).map(p=>p.ty),[20,60]);
+assert.equal(wallPrice(1200),'1200');
+assert.equal(wallPrice(25.5),'25.5');
+assert.equal(wallPrice(100),'100');
+""")
+
+
+def test_old_tab_links_still_have_a_target(tmp_path):
+    out = tmp_path / "patterns.html"
+    page.generate(date(2026, 12, 30), [], str(out))
+    doc = BeautifulSoup(out.read_text(encoding="utf-8"), "html.parser")
+    assert [d["id"] for d in doc.select("#tab-overview details.pattern-group")] == ["tab-screener", "tab-patterns", "tab-meta", "tab-avoid"]
+    assert doc.select_one("#tab-kell.tab-panel") and doc.select_one("#tab-overview.tab-panel")

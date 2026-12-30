@@ -57,21 +57,26 @@ def card(r, extra="", *, groups=None):
     ratio = number(r.get("vol_ratio"))
     price = format_price(number(r.get("close_price")))
     signals = r.get("signals", [])
-    lines, labels, reasons = [], [], []
+    labels, reasons = [], []
+    # 一檔常有好幾個形態，全畫會看不懂：只畫最新、有線的一個（signals 由新到舊）
+    drawn = [s for s in signals if (s.get("drawing") or {}).get("lines")]
+    shape = drawn[0] if drawn else {}
+    lines = shape["drawing"]["lines"] if drawn else []
     for signal in signals:
-        drawing = signal.get("drawing") or {}
-        lines.extend(drawing.get("lines", []))
-        if drawing.get("warning"):
-            reasons.append(drawing["warning"])
+        warning = (signal.get("drawing") or {}).get("warning")
+        if warning:
+            reasons.append(f'{signal["pattern"]}：{warning}' if len(signals) > 1 else warning)
         labels.append(f'<span>{_text(signal["pattern"])} <small>{_text(signal["date"])[5:].replace("-", "/")} D+{int(signal["days"])}{_adverse_note(signal)}</small></span>')
     if not labels:
         labels = [f"<span>{_text(p)}</span>" for p in r.get("patterns", [])]
+    if len(drawn) > 1:
+        labels.append(f'<small class="wall-drawn">圖上只畫最新的{_text(shape["pattern"])}</small>')
     warning = (f'<details class="shape-warning"><summary>形狀不標準</summary>{_text("、".join(reasons))}</details>'
                if reasons else "")
     fields = " ".join(_text(r.get(key)) for key in ("stock_id", "stock_name", "meta_sector"))
     return f"""<article class="pattern-card"{filters} data-id="{escape(sid)}" data-search="{fields}"
       data-exchange="{escape(r.get('exchange') or '')}" data-change="{change if change is not None else ''}"
-      data-volume="{ratio if ratio is not None else ''}" data-lines="{escape(json.dumps(lines, allow_nan=False))}">
+      data-volume="{ratio if ratio is not None else ''}" data-shape="{escape(shape.get('pattern', ''))}" data-lines="{escape(json.dumps(lines, allow_nan=False))}">
       <a class="wall-open" href="chips.html#stock={quote(sid, safe='')}">
         <div class="wall-name"><b>{_text(r.get('stock_name'))}</b> {_text(sid)}
         <strong>{price or '—'}</strong> {_direction(change, f'{change:+.2f}%' if change is not None else '')}</div>
@@ -104,12 +109,13 @@ def controls():
 
 WALL_CSS = """
 .wall-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px}
+.tab-panel .wall-head{margin-bottom:12px}
 .wall-head .ui-page-summary{margin:0;gap:8px 18px}
 .wall-head .ui-summary-item{flex:none;min-width:0;background:none;border:0;padding:0;display:flex;align-items:baseline;gap:6px}
 .wall-head .ui-summary-label{font-size:13px}
 .wall-head .ui-summary-note{font-size:12px}
 .wall-head .ui-summary-value{font-size:15px}
-.wall-grid{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.wall-grid{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
 #kell-filters div{flex-wrap:wrap}
 #kell-filters{gap:8px 12px}
 #kell-rules{flex-basis:100%}
@@ -119,6 +125,16 @@ WALL_CSS = """
 #kell-layers button[aria-pressed=true]{box-shadow:inset 0 -2px var(--ui-text)}
 #kell-week{border:1px solid var(--ui-border)}
 #kell-count{font:600 14px var(--ui-mono)}
+.wall-stage{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:8px 0 2px;color:var(--ui-muted);font-size:14px}
+.wall-stage b{color:var(--ui-text);font-size:15px}
+.wall-stage span:last-child{margin-left:auto}
+.wall-say{margin:0;color:var(--ui-text);font-size:14px;line-height:1.6;min-height:3.2em;text-wrap:pretty}
+.wall-warn{display:flex;flex-wrap:wrap;gap:5px;min-height:26px;font-size:13px;color:var(--ui-ink-2,var(--ui-text))}
+.wall-warn span{border:1px solid var(--ui-border-strong);border-radius:5px;padding:2px 7px}
+.wall-market{font-size:15px;line-height:1.6;margin:0 0 6px;color:var(--ui-text)}
+#kell-ready div{flex-wrap:wrap}
+#kell-ready small{color:var(--ui-muted);font-size:13px;margin-left:3px}
+.wall-patterns .wall-drawn{flex-basis:100%;margin-left:0}
 .kell-trigger{width:100%;font-size:13px;color:var(--ui-muted)}
 .wall-grid .ui-empty{grid-column:1/-1}
 .pattern-card{position:relative;min-width:0;overflow-wrap:anywhere;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:10px;transition:border-color .14s;font-variant-numeric:tabular-nums}
@@ -132,7 +148,7 @@ WALL_CSS = """
 .wall-name span{font-size:14px;font-weight:700}
 .wall-sector,.wall-data,.wall-week,.wall-legend,.wall-info{color:var(--ui-muted);font-size:13px}
 .wall-sector,.wall-week{justify-content:space-between}
-.wall-plot{margin:8px 0;display:grid;place-items:center;aspect-ratio:1.7;font-size:13px;color:var(--ui-muted)}
+.wall-plot{margin:8px 0;display:grid;place-items:center;aspect-ratio:1.92;font-size:13px;color:var(--ui-muted)}
 .wall-plot svg{width:100%;display:block;overflow:visible}
 .wall-patterns{font-size:14px;font-weight:650}
 .wall-patterns small{font-size:12px;color:var(--ui-muted);font-weight:500;margin-left:6px}
@@ -159,6 +175,7 @@ WALL_CSS = """
  .wall-head .ui-page-summary{width:100%;justify-content:space-between;gap:5px}
  .wall-grid{grid-template-columns:minmax(0,1fr)}
  .wall-info{line-height:1.45}
+ .wall-say{min-height:0}
  .wall-head+.wall-controls{margin-top:6px}
  .wall-controls{gap:6px;justify-content:space-between}
  .wall-controls button{padding:3px 6px;font-size:13px}
@@ -187,6 +204,16 @@ function visibleShapeLine(line,dates,start,n) {
     visible.push([right,at(right)]);
   }
   return visible;
+}
+// 轉折點直接寫名稱和價格；其他形態（三角、楔型）的兩條線是上緣、下緣。
+const SHAPE_POINTS={'雙底':['底 1','底 2'],'雙頂':['頂 1','頂 2'],'頭肩底':['左肩','頭','右肩']};
+const wallPrice=v=>v.toFixed(2).replace(/\.?0+$/,'');
+// 右側文字由上往下排，至少隔 gap，超出底部再整串往上推。
+function spreadLabels(items,top,bottom,gap){
+  items.sort((a,b)=>a.y-b.y);
+  items.forEach((p,i)=>{p.ty=Math.max(p.y,i?items[i-1].ty+gap:top);});
+  for(let i=items.length-1;i>=0;i--) items[i].ty=Math.min(items[i].ty,i===items.length-1?bottom:items[i+1].ty-gap);
+  return items;
 }
 (() => {
   const root = document.querySelector('[data-wall-day]');
@@ -221,7 +248,7 @@ function visibleShapeLine(line,dates,start,n) {
     if (weekly && p.adj_missing) {target.textContent='缺還原資料，週 K —';return;}
     if (!src?.length) {target.textContent='K 線資料不足 —';return;}
     const bars=src.slice(-(weekly?state.months/3*13:state.months*20));
-    const n=bars.length, start=src.length-n, width=340, step=width/n;
+    const n=bars.length, start=src.length-n, width=300, full=384, step=width/n;
     const ma=curves(src,k,weekly).map(([m,v])=>[m,v.slice(start)]);
     const prices=bars.flatMap(b=>[b[2],b[3]]).concat(ma.flatMap(([,v])=>v.filter(Number.isFinite)));
     const lines=[];
@@ -235,6 +262,9 @@ function visibleShapeLine(line,dates,start,n) {
         for(const [,price] of points) prices.push(price);
       }
     }
+    // 關鍵價和停損：同個股頁，只在等突破或已突破時畫，除權息後從事件日開始
+    const pivot=!weekly && kell && ['wait','broken'].includes(k?.plan?.pivot?.state) ? k.plan.pivot : null;
+    if(pivot) prices.push(pivot.key,pivot.stop);
     const lo=Math.min(...prices), hi=Math.max(...prices);
     const volume=Math.max(1,...bars.map(b=>b[5]||0)), bw=Math.max(1,step*.72);
     const x=i=>+(step*(i+.5)).toFixed(2);
@@ -248,13 +278,15 @@ function visibleShapeLine(line,dates,start,n) {
     }
     if(!weekly) {
       for(const [day,label] of p.events||[]) mark(day,label,true);
-      if(kell) for(const m of kellMarks(k).recent) mark(m.day,m.plain,m.above);
+      const recent=kell?kellMarks(k).recent:[];
+      for(const m of card.dataset.ready===undefined?recent:recent.slice(-1)) mark(m.day,m.plain,m.above);
     }
     const rows=layoutChartLabels(labels,width);
     const topY=Math.max(21,rows.top*LABEL_STEP+3);
     const bottomY=146-Math.max(0,rows.bottom-1)*LABEL_STEP;
     const y=v=>hi===lo?(topY+bottomY)/2:+(topY+(hi-v)*(bottomY-topY)/(hi-lo)).toFixed(2);
-    const pieces=[topY,(topY+bottomY)/2,bottomY,198].map(h=>`<path d="M0 ${h}H340" stroke="var(--ui-line)"/>`);
+    const pieces=[topY,(topY+bottomY)/2,bottomY,198].map(h=>`<path d="M0 ${h}H${width}" stroke="var(--ui-line)"/>`);
+    const side=[];
     bars.forEach(([date,o,h,l,c,v],i)=>{
       const tone=stockUp(o,c,src[start+i-1]?.[4])?'var(--ui-up)':'var(--ui-down)';
       const top=y(Math.max(o,c)), bottom=y(Math.min(o,c)), left=x(i)-bw/2;
@@ -267,22 +299,50 @@ function visibleShapeLine(line,dates,start,n) {
     for(const [m,values] of ma){
       const pts=values.map((v,i)=>Number.isFinite(v)?x(i)+','+y(v):'').filter(Boolean);
       if(pts.length) pieces.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${MA_COLORS[m]}" stroke-width="1.45"/>`);
+      const end=values.at(-1);
+      if(Number.isFinite(end)) side.push({y:y(end),text:m+(weekly?' 週':' 日'),color:MA_COLORS[m]});
     }
+    const level=(price,from,text,color)=>{
+      pieces.push(`<path data-level d="M${from} ${y(price)}H${width}" fill="none" stroke="${color}" stroke-width="1" stroke-dasharray="4 3"/>`);
+      side.push({y:y(price),text:text+' '+wallPrice(price),color});
+    };
+    if(pivot){
+      const later=(p.events||[]).map(row=>row[0]).filter(day=>day>pivot.since);
+      const from=x(Math.max(0,bars.findIndex(b=>b[0]>=[pivot.since,...later].sort().at(-1))));
+      level(pivot.key,from,'關鍵價','var(--ui-text)');
+      if(pivot.stop<pivot.key || pivot.distance>0) level(pivot.stop,from,'停損','#f29a9a');
+    }
+    const names=SHAPE_POINTS[card.dataset.shape], points=[];
     lines.forEach(({points:line,anchors},j)=>{
       if(!line.length) return;
-      const points=line.map(([i,v])=>[x(i),y(v)]);
-      pieces.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${j%2?'var(--ui-text)':'#5ecbe0'}" stroke-width="1.6" stroke-dasharray="${j%2?'4 3':'none'}"/>`);
+      pieces.push(`<polyline points="${line.map(([i,v])=>[x(i),y(v)]).join(' ')}" fill="none" stroke="${j%2?'var(--ui-text)':'#5ecbe0'}" stroke-width="1.6" stroke-dasharray="${j%2?'4 3':'none'}"/>`);
+      const [endAt,end]=line.at(-1);
+      if(!names) side.push({y:y(end),text:(j?'下緣 ':'上緣 ')+wallPrice(end),color:j?'var(--ui-text)':'#5ecbe0'});
+      else if(j) level(end,x(endAt),'頸線','var(--ui-text)');
       // 視窗邊緣的插值只用來畫線，不標成偵測出的轉折點。
-      if(!(j%2)) for(const [i,v] of line) {
-        if(!anchors.includes(i)) continue;
+      if(names && !j) for(const [i,v] of line) {
+        const at=anchors.indexOf(i);
+        if(at<0) continue;
         pieces.push(`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="#5ecbe0"/>`);
+        points.push({x:x(i),price:v,above:card.dataset.shape==='雙頂',text:names[at]+' '+wallPrice(v)});
       }
     });
-    target.innerHTML=`<svg viewBox="0 0 340 200" role="img">${pieces.join('')}</svg>`;
+    for(const p of spreadLabels(side,12,196,14))
+      pieces.push(`<text data-side x="${width+6}" y="${+(p.ty+4).toFixed(2)}" fill="${p.color}" font-size="12" font-weight="600">${p.text}</text>`);
+    points.forEach((p,i)=>{
+      const w=p.text.length*8+6;
+      p.tx=Math.min(width-w/2,Math.max(w/2,p.x));
+      p.ty=y(p.price)+(p.above?-8:16);
+      p.w=w;
+      // 跟前面任何一個名稱撞到就往外移一行（左肩、右肩可能隔著頭撞在一起）
+      while(points.slice(0,i).some(q=>Math.abs(p.ty-q.ty)<14 && Math.abs(p.tx-q.tx)<(w+q.w)/2)) p.ty+=p.above?-14:14;
+      pieces.push(`<text data-point x="${p.tx}" y="${+p.ty.toFixed(2)}" text-anchor="middle" fill="#9be3f0" font-size="12" font-weight="600" paint-order="stroke" stroke="var(--ui-surface-2)" stroke-width="3">${p.text}</text>`);
+    });
+    target.innerHTML=`<svg viewBox="0 0 ${full} 200" role="img">${pieces.join('')}</svg>`;
     const svg=target.firstElementChild;
     for(const label of labels) label.y=y(label.price);
     chartLabels(svg,labels,160);
-    svg.setAttribute('aria-label',card.dataset.search+' '+(weekly?'週':'日')+' K，'+bars[0][0]+' 至 '+bars.at(-1)[0]+'，最低 '+lo+'，最高 '+hi+'。'+notes.join('，'));
+    svg.setAttribute('aria-label',card.dataset.search+' '+(weekly?'週':'日')+' K，'+bars[0][0]+' 至 '+bars.at(-1)[0]+'，最低 '+lo+'，最高 '+hi+'。'+[...notes,...points.map(p=>p.text),...side.filter(p=>/[價損線緣]/.test(p.text)).map(p=>p.text)].join('，'));
   }
   async function draw(card){
     const box=card.querySelector('.wall-plot');
@@ -295,13 +355,15 @@ function visibleShapeLine(line,dates,start,n) {
       const parts=[];
       if(day<root.dataset.wallDay) parts.push('K 線到 '+mmdd(day));
       if(root.dataset.intraday==='1') parts.push(k?'Kell 算到 '+mmdd(day)+' 收盤':'Kell —');
-      card.querySelector('[data-asof]').textContent=parts.join(' · ');
+      const put=(query,text)=>{const el=card.querySelector(query);if(el) el.textContent=text;};   // 進場階段的卡沒有週線、大戶欄
+      put('[data-asof]',parts.join(' · '));
       const holder=p.asof?.holder && (!p.holder_day || p.asof.holder===p.holder_day);
-      metric(card.querySelector('[data-holder]'),holder?p.summary?.wk:null,' 百分點');
+      const change=card.querySelector('[data-holder]');
+      if(change) metric(change,holder?p.summary?.wk:null,' 百分點');
       const week=k?.week;
       const status=week && !week.below && !week.count ? '10 週線上、未延伸' : k?.summary;
-      card.querySelector('[data-combined]').textContent=(card.hasAttribute('data-groups')?status:k?.summary) || '—';
-      card.querySelector('[data-distance]').textContent='距 10 週 EMA '+weekDistance(k?.week)+(k?.partial?' · 本週進行中':'');
+      put('[data-combined]',(card.hasAttribute('data-groups')?status:k?.summary) || '—');
+      put('[data-distance]','距 10 週 EMA '+weekDistance(k?.week)+(k?.partial?' · 本週進行中':''));
       if (day<root.dataset.wallDay && root.dataset.intraday!=='1') {
         box.textContent='行情尚未更新 —';return;
       }

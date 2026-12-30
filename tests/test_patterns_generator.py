@@ -48,7 +48,7 @@ def test_generate_screener_only_shows_bullish(tmp_path):
     generate(date(2026, 6, 27), _SAMPLE, str(out))
     html = out.read_text(encoding="utf-8")
     # Screener tab div should contain 台積電 (bullish, score 6)
-    screener_section = html.split('id="tab-screener"')[1].split('id="tab-patterns"')[0]
+    screener_section = html.split("id='tab-screener'")[1].split("id='tab-patterns'")[0]
     assert "2330" in screener_section
 
 
@@ -65,11 +65,11 @@ def test_gap_badge_renders_percent_volume_and_fill_state():
 
 
 def test_tab_init_does_not_rewrite_url(tmp_path):
-    """開頁就把網址改成 #tab-screener，瀏覽器載完會捲到那個分頁、一進來就往下跳（2026-11-30）。"""
+    """開頁就把網址改成預設分頁，瀏覽器載完會捲到那個分頁、一進來就往下跳（2026-11-30）。"""
     out = tmp_path / "patterns.html"
     generate(date(2026, 6, 27), _SAMPLE, str(out))
     html = out.read_text(encoding="utf-8")
-    assert "switchTab(_tabs.includes(_h)?_h:'tab-screener',true);" in html
+    assert "switchTab(_tabs.includes(_h)?_h:_part?'tab-overview':'tab-ready',true);" in html
     assert "if(!keepHash)history.replaceState" in html
 
 

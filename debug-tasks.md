@@ -11379,3 +11379,18 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 
 ### 特別注意
 - 無
+
+## [2026-12-31] 筆電：no-prose 實證檢查與事故表移出
+
+### 改了什麼
+- scripts/git_guard.py 檢查比對與差異筆數、一致性及通過報告的反向測試結果。同步 CLAUDE-debugger.md 範本與 tests/test_git_guard.py。
+- CLAUDE-developer.md 保留操作規則，40 筆舊案例原樣搬到 docs/design/harness-incidents.md，另加本次案例。詳見 docs/design/worklog/2026-12-31-no-prose.md。
+- 僅檢查新增 bug-reports.md 的格式與欄位關係，無法證明填報真實性。未更動資料或網站。
+
+### 實際產出
+- 在隔離 Git 倉庫用暫存版程式與專案 githooks/pre-commit 實跑四份模擬報告，預期與實際退出碼一致，差異 0/4。正常通過 0，比 1 差 2 得 1，漏抓卻通過得 1，漏抓寫需要修改得 0。
+- 逐列核對舊表 40 筆，內容與順序差異 0。獨立暫存版防護測試 80 項全過。
+
+### 請 Debugger 驗證
+- [ ] 獨立用隔離倉庫檢查兩種通過結論、未驗、千分位和錯誤筆數。確認漏抓仍可如實交回需要修改。
+- [ ] 核對父版 40 筆紀錄、主文件連結、操作限制及 Debugger 範本。角色文件另有無關的本機修改，請只比較本次 commit。

@@ -317,6 +317,9 @@ def test_inside_bar_goes_before_zone_unless_dead_before_the_pop():
     assert (p["kind"], p["state"]) == ("inside", "stopped")    # 突破後的內縮棒失敗，不拿整理區蓋掉
     assert zone(inside={3})["kind"] == zone(inside={8})["kind"] == "base"        # 突破前就過期、已碰停損的不算
 
+    rows = [(d, 30, 30.5, 29.5, 30, 300) for d in DAYS[:10]] + [(DAYS[10], 30.1, 31, 29.9, 30.9, 600)]
+    for i, kind in ((4, "base"), (5, "inside")):               # 都沒碰過停損：到突破那天滿 6 天算過期，5 天還有效
+        assert kp.pivot(rows, [1.] * 11, [k == i for k in range(11)], DAYS[:11], POP)["kind"] == kind
     # 突破那天還有效的內縮棒，之後碰停損或過期都不換成停損較低的整理區（2026-12-30 Debugger：3711、5309、6257、4931）
     assert zone(inside={9})["stop"] == 29.9
     assert (zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["kind"], zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["state"]) == ("inside", "stopped")

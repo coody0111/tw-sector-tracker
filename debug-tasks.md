@@ -11239,3 +11239,31 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 
 ### 特別注意
 - `export/stock_chips_data.py` 的 `SCHEMA_VERSION` 6 → 7：資料日期沒變也會重產一次個股 JSON（約 1,000 多檔）。
+
+## [2026-12-30] 外資／投信連買第 2 輪：資料庫缺值不中斷
+
+### 改了什麼
+- 修上一輪 🟡1：`streak_utils.inst_streak` 改用 `pd.isna`；`screener/institutional.py` 讀進來就把 NULL 統一成 None，累計改用 `dropna().sum()`。個股頁與排行都不再中斷。
+- 🟡2、🟡3 寫進規格，等 Cody 決定，程式沒動。
+- 異動檔案：`streak_utils.py`、`screener/institutional.py`、`tests/test_inst_streak.py`、規格
+
+### 資料來源相關
+- 沒有動到。
+
+### 實際產出
+- 用 master 真 DB（只讀）重跑 12/30 排行，結果跟上一版相同。
+
+### 實證
+- 拿什麼比：正式 DB 的排行，這一版對上一版；另建含 NULL 的小資料庫跑三處
+- 比了幾筆：排行 2,268 檔 × 16 欄；含 NULL 2 檔
+- 差幾筆：0
+- 實際數字：含 NULL 的 1111 外資連買 2、投信 0、外資累計 9,000 股；2222 全部缺值時天數 0、買超顯示無資料；研揚 6579 仍是 13 日
+- 故意放錯：同一個含 NULL 的資料庫跑上一版 → 三處都 TypeError
+- 全套 pytest 在 dev 跑：2137 passed, 1 skipped（只當基本檢查）
+
+### 請 Debugger 驗證
+- [ ] 含 NULL 的資料庫複本跑個股 JSON 與排行，檔數完整
+- [ ] 正式資料的排行、個股頁結果沒有變
+
+### 特別注意
+- 無

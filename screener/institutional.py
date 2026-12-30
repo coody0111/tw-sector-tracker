@@ -276,6 +276,8 @@ def scan_institutional(
         return []
 
     inst_df["date"] = pd.to_datetime(inst_df["date"])
+    nets = ["foreign_net", "trust_net", "dealer_net", "total_net"]
+    inst_df[nets] = inst_df[nets].astype(object).where(inst_df[nets].notna(), None)   # 欄位有 NULL 時是 pd.NA，比大小會炸
 
     # 各交易所發布日可能不同步（例：TPEx 已出今天、TWSE 還停在昨天，或反之）。
     # 用「表裡最近兩個交易日」當可接受的錨點集合：每支股票取自己最新一筆，
@@ -344,8 +346,8 @@ def scan_institutional(
             continue
 
         # ── 累計金額 ─────────────────────────────────────────────
-        cum_f = int(window["foreign_net"].fillna(0).sum())
-        cum_t = int(window["trust_net"].fillna(0).sum())
+        cum_f = int(window["foreign_net"].dropna().sum())
+        cum_t = int(window["trust_net"].dropna().sum())
 
         if cum_foreign_net and cum_f < cum_foreign_net:
             continue

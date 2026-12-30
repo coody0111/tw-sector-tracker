@@ -150,6 +150,13 @@ STOCK_CHART_CSS = """
 @media(max-width:540px){.tv-chart-ranges button{flex:1;min-width:44px;padding-inline:3px}}
 """
 
+# 首頁與籌碼頁的字級、圓角標準（2026-12-30）。其他頁還沒整理，先不套。
+CHART_SCALE_CSS = """
+.tv-chart-note,.tv-chart-macd-legend{font-size:.75rem}
+.tv-chart-shell,.tv-chart-macd-legend{border-radius:8px}
+.tv-chart-ranges button,.tv-chart-history-status,.tv-chart-status,.tv-macd-params,.tv-chart-caption{font-size:.8125rem}
+"""
+
 STOCK_CHART_JS = r"""
 // 個股圖表只在第一次開啟個股詳情時載入；價格與成交量仍完全使用本專案資料。
 // 固定版本避免 CDN 的 breaking change 讓已產生的靜態頁突然失效。

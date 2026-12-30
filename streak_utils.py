@@ -1,4 +1,5 @@
 """共用的連續天數（streak）計算工具。"""
+import pandas as pd
 
 
 def calc_streak(values) -> int:
@@ -27,3 +28,13 @@ def calc_streak(values) -> int:
                 break
         return -streak
     return 0
+
+
+LOT = 1000
+
+
+def inst_streak(shares) -> int:
+    """外資／投信連買(正)、連賣(負)天數。單日買賣超不到 1 張（1,000 股）當作 0，會中斷連續
+    （2026-12-30 Cody：研揚 12/10 只買超 15 股也算一天，籌碼排行寫 21 日、個股頁 13 日）。
+    籌碼頁排行、首頁側欄、個股籌碼頁都用這支；shares 單位是股，缺值當 0。"""
+    return calc_streak([0 if pd.isna(v) or abs(v) < LOT else v for v in shares])

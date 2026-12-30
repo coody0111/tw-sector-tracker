@@ -184,7 +184,8 @@ def test_no_old_hard_coded_backtest_numbers_in_renderer():
 def test_section_has_no_side_padding():
     """熱度表要跟下面的大盤、族群 Top 10 面板左右對齊（2026-12-14 Cody：沒有跟熱力圖對齊）。"""
     from export.heat_section import HEAT_SECTION_CSS
-    assert ".hx{margin:0 0 8px;padding:0 0 8px}" in HEAT_SECTION_CSS
+    assert ".hx .section-head{padding:0 0 8px;" in HEAT_SECTION_CSS
+    assert ".hx{" not in HEAT_SECTION_CSS   # 外框不加左右留白，區塊間距由 .page-shell 統一給
     assert "padding:0 4px" not in HEAT_SECTION_CSS and "padding:0 16px" not in HEAT_SECTION_CSS
 
 

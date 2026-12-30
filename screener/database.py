@@ -737,9 +737,9 @@ def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchan
     交易日曆＝daily_prices 有的日期；各交易所（exchange_map：stock_id → TWSE／TPEx，沒給就全部一組）各自以
     「該交易所法人表最新一天」為錨，往回 lookback 個交易日對齊。法人表沒那一列＝那天買賣超 0（只有有法人交易才有列，
     Debugger 12/22 🔴：直接跳過會沿用舊資料）。錨那天沒有行情（停牌）→ 全部 NaN，前端顯示「─」。
-    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（0 中斷）；foreign_5d／trust_5d：最近 window 個交易日外資／投信合計（張）；
+    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（不到 1 張當 0，中斷）；foreign_5d／trust_5d：最近 window 個交易日外資／投信合計（張）；
     margin_5d：融資餘額錨日 − window 個交易日前（張），任一天沒有融資列 → NaN；margin_date：融資錨日（ISO）。"""
-    from streak_utils import calc_streak
+    from streak_utils import inst_streak
     from scrapers.trading_calendar import confirmed_tail
     con = get_conn()
     try:
@@ -788,7 +788,7 @@ def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchan
             pairs = [f_map.get((sid, d), (0, 0)) for d in days]
             f = [0 if pd.isna(x) else x for x, _ in pairs]
             t = [0 if pd.isna(y) else y for _, y in pairs]
-            r.update(foreign_streak=calc_streak(f), trust_streak=calc_streak(t),
+            r.update(foreign_streak=inst_streak(f), trust_streak=inst_streak(t),
                      foreign_5d=round(sum(f[-window:]) / 1000))
             if ia in trust_ready and len(t) >= window:
                 r["trust_5d"] = round(sum(t[-window:]) / 1000)

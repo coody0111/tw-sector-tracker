@@ -126,7 +126,7 @@ def _assert_neutral_paint(page):
                 assert not _DIRECTION.search(paint), paint
 
     allowed = {'.heat-tile', '.sc-bars i.sc-bar-up', '.sc-bars i.sc-bar-down',
-               '.hc-divbar span.up', '.hc-divbar span.down', '.chip-ratio-fill.up'}
+               '.chip-ratio-fill.up'}
     for selectors, declarations in _rules(page):
         check(declarations, allow_direction=set(selectors) <= allowed)
     tiles = re.compile(r'<article class="heat-tile"[^>]*>')
@@ -194,16 +194,13 @@ assert.match(mini, /sc-bar-flat/);
 
 
 def test_complete_chips_direction_bars():
-    for value, direction in ((1.0, "up"), (-1.0, "down"), (0.0, "flat")):
-        row = {**_SAMPLE_SH_ROW, "week_chg": value}
-        card = chips_generator._holder_card_html(row, 1, 2.0)
-        assert f'<span class="{direction}" style="width:{abs(value) * 25:.1f}%"' in card
+    for value, color in ((1.0, "up"), (-1.0, "down"), (0.0, "muted")):
+        table = chips_generator._holder_table([{**_SAMPLE_SH_ROW, "week_chg": value}])
+        assert f"<td style='color:var(--ui-{color})'>{value:+.1f}%</td>" in table
     assert "chip-ratio-fill up' style='width:50%'" in chips_generator._ratio_bar(0.5)
     assert "chip-ratio-fill flat' style='width:0%'" in chips_generator._ratio_bar(0.0)
     rules = {selector: style for selectors, style in _rules(f"<style>{chips_generator._CSS}</style>")
              for selector in selectors}
-    for direction, color in (("up", "up"), ("down", "down"), ("flat", "muted")):
-        assert f"background:var(--ui-{color})" in rules[f".hc-divbar span.{direction}"]
     assert "background:var(--ui-up)" in rules[".chip-ratio-fill.up"]
     assert "background:var(--ui-muted)" in rules[".chip-ratio-fill"]
 

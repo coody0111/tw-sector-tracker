@@ -17,6 +17,8 @@ from typing import Any, Dict, List
 import duckdb
 import pandas as pd
 
+from streak_utils import LOT, inst_streak
+
 logger = logging.getLogger(__name__)
 
 # 「法人同步買超觀察」採用可解釋、可回測的固定門檻。volume 在 daily_prices 以張為單位，
@@ -59,6 +61,7 @@ def percentile_ranks(values: list[float]) -> list[float]:
     return [rank / (n - 1) for rank in ranks]
 
 
+SCAN_LOOKBACK = 40   # 每日掃描看幾個交易日；籌碼頁「近 N 日累計」的 N 就是這個
 _CONTINUATION_WEIGHT_MODES = {"blended", "streak_only", "price_only"}
 
 
@@ -143,17 +146,6 @@ def _load_exchange_map() -> dict:
         return df.set_index("stock_id")["exchange"].to_dict()
     except Exception:
         return {}
-
-
-def _calc_streak(series: pd.Series) -> int:
-    """回傳序列尾端連續正值天數（序列應按日期升序排列）。"""
-    streak = 0
-    for v in reversed(series.tolist()):
-        if v is not None and v > 0:
-            streak += 1
-        else:
-            break
-    return streak
 
 
 def _calc_cum_pct(change_pcts: list) -> float:
@@ -284,6 +276,8 @@ def scan_institutional(
         return []
 
     inst_df["date"] = pd.to_datetime(inst_df["date"])
+    nets = ["foreign_net", "trust_net", "dealer_net", "total_net"]
+    inst_df[nets] = inst_df[nets].astype(object).where(inst_df[nets].notna(), None)   # 欄位有 NULL 時是 pd.NA，比大小會炸
 
     # 各交易所發布日可能不同步（例：TPEx 已出今天、TWSE 還停在昨天，或反之）。
     # 用「表裡最近兩個交易日」當可接受的錨點集合：每支股票取自己最新一筆，
@@ -332,14 +326,14 @@ def scan_institutional(
         # ── 連買天數（只用 lookback 窗口內的資料，到該股自己的最新日為止）──
         window = grp.tail(lookback)
 
-        f_streak = _calc_streak(window["foreign_net"])
-        t_streak = _calc_streak(window["trust_net"])
+        f_streak = max(0, inst_streak(window["foreign_net"]))
+        t_streak = max(0, inst_streak(window["trust_net"]))
 
-        # both_streak：外資+投信同日皆買超的連續天數
+        # both_streak：外資+投信同日皆買超（各滿 1 張）的連續天數
         b_streak = 0
         for _, row in window.iloc[::-1].iterrows():
-            if row["foreign_net"] is not None and row["foreign_net"] > 0 \
-               and row["trust_net"] is not None and row["trust_net"] > 0:
+            if row["foreign_net"] is not None and row["foreign_net"] >= LOT \
+               and row["trust_net"] is not None and row["trust_net"] >= LOT:
                 b_streak += 1
             else:
                 break
@@ -352,8 +346,8 @@ def scan_institutional(
             continue
 
         # ── 累計金額 ─────────────────────────────────────────────
-        cum_f = int(window["foreign_net"].fillna(0).sum())
-        cum_t = int(window["trust_net"].fillna(0).sum())
+        cum_f = int(window["foreign_net"].dropna().sum())
+        cum_t = int(window["trust_net"].dropna().sum())
 
         if cum_foreign_net and cum_f < cum_foreign_net:
             continue

@@ -1525,7 +1525,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert "function applySectorView()" in html and "function resetSectorView()" in html
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
     assert "event.defaultPrevented || event.key !== 'Escape'" in html
-    assert "_drawerReturnFocus.focus()" in html
+    assert "_drawerReturnFocus.focus({preventScroll:true})" in html
     assert "document.addEventListener('focusin'" in html
     assert "thead button, .hx-score" in html
     assert "rect.right - right" in html and "rect.left - left" in html
@@ -1533,7 +1533,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
         rule = html.split(selector + "{", 1)[1].split("}", 1)[0]
         return int(rule.split("z-index:")[1].split(";")[0])
     assert layer(".hx-score:focus-visible") > layer(".hx-table :is(th,td):nth-child(2)")
-    assert "width:min(1400px,calc(100vw - 48px))" in html
+    assert "width:min(1400px,calc(100% - 48px))" in html
     assert "body.drawer-open::after" in html   # 開抽屜時後面的首頁調暗
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
     assert "max-width:920px" in html

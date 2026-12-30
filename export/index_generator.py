@@ -705,6 +705,7 @@ table.stock-list-table{width:100%;border-collapse:collapse}
 .stock-list-table tbody td:first-child{white-space:nowrap}
 .stock-item td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
 
+html{scrollbar-gutter:stable}   /* 鎖捲動時捲軸位置留著，側欄不會跳 15px */
 body:has(#stockCardBackdrop[open]){overflow:hidden}
 .stock-card-backdrop{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;background:transparent;color:inherit;z-index:200;
   display:flex;align-items:center;justify-content:center;padding:20px}
@@ -807,10 +808,12 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 .signal-chip{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border:1px solid var(--border);border-radius:999px;font-size:.75rem;font-weight:700;background:color-mix(in srgb,var(--panel) 72%,transparent)}
 .signal-chip.temp.hot{color:var(--ink-2)}.signal-chip.temp.cold{color:var(--ink-2)}.signal-chip.muted{color:var(--ink-3)}
 .filter-empty{padding:28px;text-align:center;color:var(--ink-3);font-family:var(--serif)}
-.sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,calc(100vw - 48px));padding:16px 24px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
-.sector-drawer.open{transform:translateX(0);visibility:visible;transition:transform .22s ease-out}
+.sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,calc(100% - 48px));padding:16px 24px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;overscroll-behavior:contain;pointer-events:none;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
+.sector-drawer.open{transform:translateX(0);visibility:visible;pointer-events:auto;transition:transform .22s ease-out}
 /* 12/21 Cody「族群頁比例怪」：關閉鈕浮在標題列右邊，不再獨佔一整列；字級一律 12／13／16／18／24px */
-body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.55)}
+/* 12/30 Cody：點外面就關。暗色背景跟抽屜同時淡入淡出；關閉途中不擋下一次點擊 */
+body::after{content:'';position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.55);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease-out,visibility 0s linear .22s}
+body.drawer-open::after{opacity:1;visibility:visible;pointer-events:auto;cursor:pointer;transition:opacity .22s ease-out}
 .drawer-top{position:sticky;top:0;z-index:3;height:0}.drawer-top .drawer-close{position:absolute;right:0;top:0}
 .drawer-close{min-height:44px;font-size:.8125rem;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2);color:var(--ink-2);cursor:pointer}
 .sector-drawer .detail-panel{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
@@ -838,7 +841,10 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 .sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-bottom:10px}.sector-drawer .tc-title b{font-family:var(--mono);font-size:14px}
 .sector-drawer .meta-sparkline{margin-top:auto}.sector-drawer .spark-axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
 .sector-drawer .history-wrap{margin-top:0;display:flex;flex-direction:column;height:100%}.sector-drawer .history-summary{font-size:14px;padding:0 0 0 10px;margin-bottom:12px;background:none}.sector-drawer .history-weekline{gap:4px;margin-top:auto}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 2px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
-.stock-card-backdrop::backdrop{background:rgba(0,0,0,.55)}
+.stock-card-backdrop::backdrop{background:transparent}   /* 暗色放在卡片外框上，關閉時才能一起淡出 */
+.stock-card-backdrop{background:rgba(0,0,0,.55);animation:cardFade .16s ease-out}.stock-card-modal{animation:cardRise .16s ease-out}
+.stock-card-backdrop.closing{pointer-events:none;animation:cardFade .16s ease-in reverse forwards}
+@keyframes cardFade{from{opacity:0}to{opacity:1}}@keyframes cardRise{from{transform:translateY(8px)}to{transform:none}}
 .indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
@@ -1160,7 +1166,7 @@ const DEFAULT_SECTOR_VIEW = {{
   tier:'', minVol:1.5, minRank:10, foreign:false, trust:false
 }};
 let sectorView = {{...DEFAULT_SECTOR_VIEW}};
-let _drawerReturnFocus = null;
+let _drawerReturnFocus = null, _drawerClear = 0, _pressTarget = null, _finishCardClose = null;
 
 function loadSectorView() {{
   try {{
@@ -1679,6 +1685,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
   const s = _panelStocks.find(x => x.stock_id === sid);
   if (!s || s.no_data) return;
   closeStockCard();
+  _finishCardClose?.();   // 換另一檔：舊卡片立刻收掉，不等淡出
 
   const {{color, text: changeText}} = _dailyChange(s.change_pct);
   const rollItems = [['5日', s.roll5], ['7日', s.roll7], ['10日', s.roll10], ['14日', s.roll14]]
@@ -1710,7 +1717,6 @@ function openStockCard(sid, trigger=document.activeElement) {{
   backdrop.returnFocus=trigger;
   backdrop.oncancel=e=>{{e.preventDefault();closeStockCard();}};
   backdrop.className = 'stock-card-backdrop';
-  backdrop.onclick = (e) => {{ if (e.target === backdrop) closeStockCard(); }};
   backdrop.innerHTML = `<div class="stock-card-modal">
       <div class="sc-header"><span class="sc-id">${{escHtml(sid)}}</span><span class="sc-name">${{escHtml(s.stock_name)}}</span>
         <button type="button" class="detail-close" onclick="closeStockCard()">收合</button></div>
@@ -1742,14 +1748,31 @@ function openStockCard(sid, trigger=document.activeElement) {{
 {STOCK_CARD_JS}
 
 function closeStockCard() {{
-  destroyStockChart();
   const el = document.getElementById('stockCardBackdrop');
-  if (el) {{
-    el.close();
+  if (!el) return;
+  el.removeAttribute('id');
+  el.classList.add('closing');
+  el.inert = true;
+  el.close();
+  if (el.returnFocus?.isConnected) el.returnFocus.focus({{preventScroll:true}});
+  const timer = setTimeout(() => _finishCardClose?.(), 160);   // 淡出完才收圖表，免得圖先消失
+  _finishCardClose = () => {{
+    clearTimeout(timer);
+    _finishCardClose = null;
+    destroyStockChart();
     el.remove();
-    if (el.returnFocus?.isConnected) el.returnFocus.focus({{preventScroll:true}});
-  }}
+  }};
 }}
+
+// 點外面就關（12/30 Cody）：一次關最上面那一層。按下跟放開都要在外面，從裡面拖曳選字到外面不算。
+document.addEventListener('pointerdown', event => {{ _pressTarget = event.target; }}, true);
+document.addEventListener('click', event => {{
+  const target = event.target;
+  if (target !== _pressTarget) return;
+  if (target.id === 'stockCardBackdrop') closeStockCard();
+  else if (target.id === 'indicatorDialog') closeIndicatorHelp();
+  else if (target === document.body && document.body.classList.contains('drawer-open')) closeSectorDrawer();
+}});
 
 let _panelStocks = [], _panelSortKey = 'pct', _panelSortAsc = false;
 
@@ -1823,7 +1846,6 @@ function selectGroup(name, toggle) {{
   }}
   document.querySelectorAll('.heat-tile').forEach(t => t.classList.remove('active'));
   tile.classList.add('active');
-  if (!toggle) tile.scrollIntoView({{behavior:'smooth', block:'center'}});
 
   const meta = CARD_META[name];
   if (!meta) return;
@@ -1927,6 +1949,7 @@ function selectGroup(name, toggle) {{
   if (!drawer.classList.contains('open')) {{
     _drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : tile;
   }}
+  clearTimeout(_drawerClear);
   document.getElementById('drawerContent').replaceChildren(panel);
   drawer.classList.add('open');
   document.body.classList.add('drawer-open');
@@ -1942,8 +1965,9 @@ function closeSectorDrawer() {{
   document.body.classList.remove('drawer-open');
   drawer.setAttribute('aria-hidden', 'true');
   document.querySelectorAll('.heat-tile').forEach(t => t.classList.remove('active'));
-  document.getElementById('drawerContent').replaceChildren();
-  if (_drawerReturnFocus && document.contains(_drawerReturnFocus)) _drawerReturnFocus.focus();
+  // 滑出去之後才清內容，免得滑到一半變空白
+  _drawerClear = setTimeout(() => document.getElementById('drawerContent').replaceChildren(), 240);
+  if (_drawerReturnFocus && document.contains(_drawerReturnFocus)) _drawerReturnFocus.focus({{preventScroll:true}});
   _drawerReturnFocus = null;
   // 清掉 #meta=：不然再用頁首搜尋點同一個族群，hash 沒變、不會觸發 hashchange，抽屜打不開
   if (location.hash.startsWith('#meta=')) history.replaceState(null, '', location.pathname + location.search);
@@ -1986,7 +2010,10 @@ function closeSectorDrawer() {{
   }});
   function openFromHash() {{
     const h = decodeURIComponent(location.hash);
-    if (h.startsWith('#meta=')) selectGroup(h.slice(6));
+    if (!h.startsWith('#meta=')) return;
+    selectGroup(h.slice(6));
+    // 只有從別頁連結或搜尋進來才捲到方塊；從主表點開不動後面的頁面，關閉後還在原處
+    document.querySelector('.heat-tile.active')?.scrollIntoView({{behavior:'smooth', block:'center'}});
   }}
   openFromHash();
   window.addEventListener('hashchange', openFromHash);   // 在首頁用頁首搜尋點族群只改 hash

@@ -2,7 +2,7 @@
 
   python scripts/dev_flow.py status [--offline]
   python scripts/dev_flow.py start 任務 檔案…
-  python scripts/dev_flow.py handoff -m 訊息 [--trailer 行] debug-tasks.md 檔案…
+  python scripts/dev_flow.py handoff -m 訊息 [--trailer 行] [--revision-of 原交接完整SHA] debug-tasks.md 檔案…
   python scripts/dev_flow.py receive
   python scripts/dev_flow.py ship                   筆電 laptop → origin/laptop
   python scripts/dev_flow.py publish [--rebuild]    桌電 dev → master，保留排程鎖與健康檢查
@@ -208,8 +208,14 @@ def _save(path, state):
 def _queue(path, state):
     head = state["commit"]
     debugger, developer = state["threads"]
+    if original := state.get("revision_of"):
+        coverage = (f"請合驗原交接 {original} 與本次修正，核對原任務其餘要求。"
+                    f"完整合驗才寫「涵蓋交接 commit：{original}、{head}」，"
+                    f"只驗修正點就寫「涵蓋交接 commit：{head}」。依實證選擇涵蓋範圍，勿推定原案通過")
+    else:
+        coverage = f"請填「涵蓋交接 commit：{head}」"
     message = (f"請獨立驗證 {NOTES} 最後的『{state['title']}』，交接 {head}，laptop-debug 已同步。"
-               f"報告一份一提交，標題後頂格依序寫「涵蓋交接 commit：{head}」和「最終結論：通過」或「最終結論：需要修改」。"
+               f"報告一份一提交，標題後第二行頂格寫涵蓋欄。{coverage}。第三行頂格寫「最終結論：通過」或「最終結論：需要修改」。"
                f"提交 {REPORT} 後停止 Git 並通知 Developer {developer}。")
     if state.get("queue"):
         return f"已入列 {state['queue']}，不重送，送達尚待確認"
@@ -273,7 +279,8 @@ def _check_note(branch):
     return titles[0]
 
 
-def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=None, developer_thread=None) -> str:
+def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=None, developer_thread=None,
+            revision_of=None) -> str:
     branch = require("dev", "laptop")
     files = _files(files)
     message = commit_message(msg, trailers)
@@ -295,6 +302,10 @@ def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=Non
     state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     head = git(DEV, "rev-parse", "HEAD")
     key = [branch, files, message, threads]
+    if revision_of is not None:
+        if branch != "laptop" or not re.fullmatch("[a-f0-9]{40}", revision_of):
+            raise FlowError("筆電修訂請指定原交接完整 SHA")
+        key.append(revision_of)
     # commit 完成但狀態尚未落盤時，核對原父節點、索引樹和訊息，不能猜已完成。
     if state.get("key") == key and not state.get("commit") and state.get("base") != head:
         if (git(DEV, "rev-parse", "HEAD^") != state["base"] or
@@ -310,10 +321,19 @@ def handoff(msg: str, files: list[str], trailers: list[str], debugger_thread=Non
         if state.get("queue") or state.get("sending"):
             return f"{head} {_queue(path, state)}"
     else:
+        if revision_of is not None:
+            revs = "refs/remotes/origin/laptop..HEAD"
+            tasks = _handoffs(revs)
+            if revision_of not in tasks:
+                raise FlowError("原交接必須是尚未推送的筆電交接")
+            decisions, _ = _review(revs, tasks)
+            if decisions.get(revision_of, (None,))[0] != "需要修改":
+                raise FlowError("原交接尚無明確的需要修改結論")
         title = _check_note(branch)
         worktree(DEBUG_BRANCH[branch])
         git(DEV, "add", "--", *files)
-        state = dict(base=head, key=key, title=title, threads=threads, tree=git(DEV, "write-tree"))
+        state = dict(base=head, key=key, title=title, threads=threads, revision_of=revision_of,
+                     tree=git(DEV, "write-tree"))
         _save(path, state)
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d) / "msg.txt"
@@ -620,6 +640,7 @@ def main(argv=None) -> int:
     h.add_argument("--trailer", action="append", default=[])
     h.add_argument("--debugger-thread")
     h.add_argument("--developer-thread")
+    h.add_argument("--revision-of", help="筆電複驗時指定已退件的原交接完整 SHA")
     h.add_argument("files", nargs="+")
     sub.add_parser("receive")
     sub.add_parser("ship")
@@ -636,7 +657,7 @@ def main(argv=None) -> int:
         elif a.cmd == "start":
             start(a.task, a.files)
         elif a.cmd == "handoff":
-            print(handoff(a.message, a.files, a.trailer, a.debugger_thread, a.developer_thread))
+            print(handoff(a.message, a.files, a.trailer, a.debugger_thread, a.developer_thread, a.revision_of))
         elif a.cmd == "receive":
             branch = require("dev", "laptop")
             _clean(DEV, branch)

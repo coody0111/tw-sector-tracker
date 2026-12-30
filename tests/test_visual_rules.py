@@ -313,8 +313,8 @@ def test_pattern_inst_streak_colors(tmp_path):
             {**_SAMPLE[1], "inst_streak_foreign": -3, "inst_streak_trust": -2}]
     patterns_generator.generate(date(2026, 12, 4), rows, str(path))
     html = path.read_text(encoding="utf-8")
-    for label, direction in (("外資+3日", "up"), ("投信+2日", "up"), ("外資-3日", "down"), ("投信-2日", "down")):
-        assert re.search(rf"color:var\(--ui-{direction}\)[^>]*>{re.escape(label)}<", html)
+    for name, days, direction in (("外資", "+3 日", "up"), ("投信", "+2 日", "up"), ("外資", "-3 日", "down"), ("投信", "-2 日", "down")):
+        assert re.search(rf"{name} <b><span style=\"color:var\(--ui-{direction}\)\">{re.escape(days)}<", html)
     assert "#F0BB55" not in html
 
 

@@ -25,10 +25,10 @@ def _direction(value, label):
     return f'<span style="color:var(--ui-{tone})">{label}</span>'
 
 
-def _days(name, n):
+def _days(n):
     if not n:
-        return f"{name} 0 日" if n == 0 else f"{name} —"
-    return _direction(n, f"{name}{n:+}日")
+        return "0 日" if n == 0 else "—"
+    return _direction(n, f"{n:+} 日")
 
 
 def volume_label(ratio):
@@ -80,8 +80,8 @@ def card(r, extra="", *, groups=None):
         <div class="wall-plot">讀取走勢中…</div>
         <div class="wall-patterns">{' '.join(labels)}{extra}</div>
         <div class="wall-data"><span>量比 <b>{volume_label(ratio)}</b></span>
-          <span>{_days('外資', number(r.get('inst_streak_foreign')))}</span>
-          <span>{_days('投信', number(r.get('inst_streak_trust')))}</span>
+          <span>外資 <b>{_days(number(r.get('inst_streak_foreign')))}</b></span>
+          <span>投信 <b>{_days(number(r.get('inst_streak_trust')))}</b></span>
           <span>大戶週變化 <b data-holder>—</b></span></div>
       </a>{warning}{platform_badge(r)}</article>"""
 
@@ -136,8 +136,9 @@ WALL_CSS = """
 .wall-plot svg{width:100%;display:block;overflow:visible}
 .wall-patterns{font-size:14px;font-weight:650}
 .wall-patterns small{font-size:12px;color:var(--ui-muted);font-weight:500;margin-left:6px}
-.wall-data{display:grid;grid-template-columns:1fr 1.4fr;gap:4px;margin:8px 0}
-.wall-data b{color:var(--ui-text);font-weight:550}
+.wall-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(90px,1.5fr);gap:0 4px;margin:10px 0 4px}
+.wall-data>span{font-size:12px;white-space:nowrap}
+.wall-data b{display:block;margin-top:2px;font-size:14px;color:var(--ui-text);font-weight:550}
 .wall-week{margin:6px 0;line-height:1.5}
 .wall-week span:first-child{color:var(--ui-text)}
 .pattern-card details{margin:0 14px 10px;color:var(--ui-muted);font-size:13px}

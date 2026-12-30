@@ -7,13 +7,16 @@ import subprocess
 import sys
 import time
 import pandas as pd
+import requests
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from scrapers.moneydj import scrape_industry_sectors
 from scrapers.daily_prices import fetch_prices_for_stocks
 from scrapers.realtime import fetch_realtime_prices
-from scrapers.chips import fetch_institutional_tpex, fetch_margin_all_tpex, fetch_foreign_holding_tpex, TWSEBlockedError
+from scrapers.chips import fetch_institutional_tpex, fetch_margin_all_tpex, fetch_foreign_holding_tpex, TPExBlockedError, TWSEBlockedError
+from scrapers.official_prices import fetch_official_close, is_official_csv
+from scrapers.twse_events import load_event_refs
 from scrapers.taiex import fetch_taiex_history, fetch_taiex_index
 from scrapers.backfill import backfill_twse_monthly, backfill_chips, backfill_yfinance
 from processors.changes import detect_changes
@@ -34,7 +37,7 @@ from export.momentum_generator import (
 )
 from processors.observation_scores import calc_meta_observation_scores
 from screener.database import init_db, import_csv_prices, import_sector_stocks, get_chips_today
-from screener.institutional import scan_institutional
+from screener.institutional import scan_institutional, SCAN_LOOKBACK
 from screener.signals import scan_volume_turnover, scan_momentum_health, scan_bullish_alignment_new_high, scan_consecutive_limit_up
 from screener.backtest import run_backtest, print_summary as print_backtest_summary, CHIPS_RULES
 from storage.duck import connect_rw
@@ -110,6 +113,59 @@ def _incomplete_markets(prices_df, exchanges: dict | None) -> list[str]:
             pools.setdefault(market, []).append(sid)
     counts = {market: (len(got.intersection(ids)), len(ids)) for market, ids in sorted(pools.items())}
     return [f"{market} {n}/{total} 檔" for market, (n, total) in counts.items() if n < total * MIN_MARKET_RATIO]
+
+
+def _official_close(trade_date: date, quotes: pd.DataFrame, universe: set) -> pd.DataFrame:
+    """收盤檔一律用官方收盤價；還沒公布、被擋、網路錯誤就中止等下一輪，不拿即時報價頂替。"""
+    refs = {sid: ref for (day, sid), ref in load_event_refs().items() if day == trade_date.isoformat()}
+    try:
+        official = fetch_official_close(trade_date, quotes, universe, refs)
+    except (TWSEBlockedError, TPExBlockedError, requests.RequestException, ValueError) as exc:
+        raise PricesNotReadyError(f"官方收盤抓不到：{type(exc).__name__}: {exc}") from exc
+    if official is None:
+        raise PricesNotReadyError(f"官方收盤還沒公布 {trade_date} 的資料")
+    return official
+
+
+def _check_close_quality(day: date, universe: set, warnings: list) -> None:
+    """收盤那輪：核對前一天的收盤、找沒有事件紀錄的參考價跳動，有問題進警告（Telegram）。"""
+    import duckdb
+    from scrapers.close_check import recheck_previous_close, unexplained_base_jumps
+    found = [recheck_previous_close(day, universe)]
+    try:
+        con = duckdb.connect("data/screener.db", read_only=True)
+        try:
+            found.append(unexplained_base_jumps(con, day, load_event_refs()))
+        finally:
+            con.close()
+    except duckdb.Error as exc:
+        logger.warning("參考價跳動檢查失敗：%s", exc)
+        found.append("參考價跳動沒檢查成")
+    warnings.extend(w for w in found if w)
+
+
+def _ensure_official_close(day: date) -> bool:
+    """推薦發布前：訊號日的收盤檔必須是官方收盤。收盤那輪沒跑成時（11/30、12/01 就用了 14:59 的報價）在這裡補抓、
+    匯入 DB；補不到回 False，這輪不發，等下一次排程。"""
+    path = Path(f"data/daily_prices/{day.isoformat()}.csv")
+    if is_official_csv(path):
+        return True
+    if not path.exists():
+        logger.warning("找不到 %s 的收盤檔，推薦先不發", day)
+        return False
+    universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
+    try:
+        official = _official_close(day, pd.read_csv(path, dtype={"stock_id": str}), set(universe_df["stock_id"]))
+        incomplete = _incomplete_markets(official, dict(zip(universe_df["stock_id"], universe_df["exchange"])))
+        if incomplete:
+            raise PricesNotReadyError("收盤行情沒抓齊：" + "、".join(incomplete))
+    except PricesNotReadyError as exc:
+        logger.warning("%s 還沒有官方收盤，推薦先不發：%s", day, exc)
+        return False
+    CsvWriter(base_dir="data").write_daily_prices(official, day)
+    import_csv_prices(incremental=True)
+    logger.info("%s 的收盤已補成官方收盤（%d 檔）", day, len(official))
+    return True
 
 
 def _retry_fetch(fn, *args, retries: int = 3, backoff: tuple = (1.0, 3.0), retry_on=(Exception,), **kwargs):
@@ -614,10 +670,10 @@ def backfill_yf(months: int = 19, workers: int = 3) -> None:
     logger.info("=== 補齊完成，共寫入/更新 %d 日 ===", n)
 
 
-def backfill_official_cli(start: date) -> None:
-    """官方逐日全市場行情回補（實際成交價），跑完（含被擋中途停下）都重新匯入 DB。"""
+def backfill_official_cli(start: date, end: date | None = None, refetch: bool = False) -> None:
+    """官方逐日全市場行情回補（實際成交價），跑完（含被擋中途停下）都重新匯入 DB。
+    --refetch-close 是 start＝end、refetch=True：只重抓那一天，已是官方的檔也重抓。"""
     from scrapers.official_prices import backfill_official_prices
-    from scrapers.twse_events import load_event_refs
     from screener.database import reimport_db
     if not UNIVERSE_PATH.exists():
         logger.error("找不到 stock_universe.csv，請先確認資料目錄。")
@@ -625,7 +681,11 @@ def backfill_official_cli(start: date) -> None:
     universe_df = pd.read_csv(UNIVERSE_PATH, encoding="utf-8-sig", dtype={"stock_id": str})
     logger.info("=== 官方逐日行情回補：%s 起 ===", start.isoformat())
     _refresh_twse_events(start)
-    stats = backfill_official_prices(universe_df["stock_id"].tolist(), start, event_refs=load_event_refs())
+    stats = backfill_official_prices(universe_df["stock_id"].tolist(), start, end, event_refs=load_event_refs(),
+                                     refetch=refetch)
+    if refetch and not stats["written"]:
+        logger.error("%s 沒有重抓成功，收盤檔沒有變", start)
+        sys.exit(1)
     if stats["written"] or stats["holidays"]:
         init_db()
         logger.info("DuckDB 重新匯入：共 %d 筆", reimport_db())
@@ -649,7 +709,6 @@ def repair_ex_rights_cli(start: date = date(2020, 1, 1)) -> None:
     """一次性修復（bug-reports 2026-10-26 🟡1）：上市事件日的漲跌改用官方參考價算，修完重新匯入 DB。
     只改 change／change_pct，不重抓行情；改之前整份備份 data/daily_prices。"""
     from scrapers.official_prices import repair_event_changes
-    from scrapers.twse_events import load_event_refs
     from screener.database import reimport_db
     logger.info("=== 上市事件日漲跌修復：%s 起 ===", start.isoformat())
     if not _refresh_twse_events(start):
@@ -903,7 +962,11 @@ def publish_recommend(push: bool = True, summary_path: str | None = None) -> dic
         waiting = missing_inputs(day, is_trading_day)
         stock_chips_ready = not waiting or past_deadline(datetime.now(), day, is_trading_day)
         chips_day = day
-        if waiting and not past_deadline(datetime.now(), day, is_trading_day):
+        if not _ensure_official_close(day):     # 過了發布期限也等，不用盤中報價發推薦（鐵律 7）
+            out["waiting"] = [*waiting, "官方收盤"]
+            out["price_blocked"] = past_deadline(datetime.now(), day, is_trading_day)     # 該發了還沒有收盤 → Telegram
+            stock_chips_ready = False
+        elif waiting and not past_deadline(datetime.now(), day, is_trading_day):
             logger.info("個股推薦 %s 還在等資料：%s（下次排程再試）", day, "、".join(waiting))
             out["waiting"] = waiting
         elif waiting and same_day and prev.get("missing") == waiting:
@@ -1360,7 +1423,7 @@ def _generate_chips_page(trade_date: date, universe_df, meta_chips: dict, stock_
     """組 docs/chips.html 的資料（法人篩選、大戶、董監）並產生頁面；回傳 (有沒有寫檔, 法人篩選結果)。
     收盤那輪（run）跟推薦發布那輪（_rebuild_chips_page，當晚籌碼到齊後）共用（2026-12-01 Cody）。"""
     try:
-        inst_results = scan_institutional(trade_date.isoformat(), lookback=40)
+        inst_results = scan_institutional(trade_date.isoformat(), lookback=SCAN_LOOKBACK)
         if universe_df is not None:
             name_map = universe_df.set_index("stock_id")[["stock_name", "meta_sector"]].to_dict("index")
             # fallback: 從每日全市場名稱快取補齊 universe 以外的股票名字
@@ -1714,10 +1777,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
             _run_warnings.append("即時行情抓取失敗")
             prices_df = None
     else:
-        # 盤後 batch 的股價改用 realtime 同源（mis.twse.com.tw），與 --realtime 一致：
-        # 收盤後 realtime 回的是收盤集合競價價（time=13:30），等同官方定案收盤，但沒有官方
-        # TPEx endpoint 的「盤後定案延遲」問題（不會抓到昨日殘留值），盤中也不會退回昨天。
-        # realtime 撈不到（盤前/假日/服務未提供）時，退回官方 TWSE+TPEx 收盤 API。
+        # 即時源只用來確認「行情是哪一天的」和除權息參考價；寫進收盤檔的是官方收盤（見下面 _official_close）。
+        # 2026-07-09 起曾把即時源當收盤，但最後一盤沒成交的股票它沒有成交價，存進去的是買價（2026-12-29 修）。
         logger.info("Fetching prices (realtime 同源 mis.twse.com.tw)...")
         prices_df = None
         try:
@@ -1766,6 +1827,14 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if saved_csv.exists():
             prices_df = pd.read_csv(saved_csv, dtype={"stock_id": str})
             logger.info("改用已存的 %s 收盤行情（%d 檔）產頁", trade_date, len(prices_df))
+    saved_today = Path(f"data/daily_prices/{trade_date.isoformat()}.csv")
+    if not realtime and prices_are_new:
+        prices_df = _official_close(trade_date, prices_df, set(unique_ids))
+        if prices_df.attrs["no_ref"]:
+            _run_warnings.append("除權息缺參考價，今天沒寫入：" + "、".join(prices_df.attrs["no_ref"]))
+    elif realtime and prices_are_new and is_official_csv(saved_today):
+        logger.info("今天的官方收盤已經存好，這輪即時報價不覆蓋")
+        prices_df, prices_are_new = pd.read_csv(saved_today, dtype={"stock_id": str}), False
     # 完整性保險絲：殘缺的收盤行情不可覆蓋已存的完整檔案、DB 與網站，等下一次重試。
     # 盤中另有沿用前一輪報價的做法，不套用。
     if not realtime and prices_are_new:
@@ -1775,11 +1844,12 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
 
     stale_quotes: dict = {}
     if realtime and prices_are_new:
-        prices_df, stale_quotes = _carry_forward_quotes(
-            prices_df, Path(f"data/daily_prices/{trade_date.isoformat()}.csv"))
+        prices_df, stale_quotes = _carry_forward_quotes(prices_df, saved_today)
     if prices_are_new and prices_df is not None and not prices_df.empty:
         writer.write_daily_prices(prices_df, trade_date)
         logger.info("Daily prices written.")
+    if not realtime:      # 今天的減資、分割要在算近 N 日漲跌之前進事件表
+        _refresh_twse_events(trade_date - timedelta(days=40))
 
     # 4. 偵測成份股異動
     today_df = pd.DataFrame(all_records)
@@ -2088,7 +2158,8 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         )
 
         if not realtime:
-            _refresh_twse_events(trade_date - timedelta(days=40))
+            if prices_are_new:
+                _check_close_quality(trade_date, set(unique_ids), _run_warnings)
             _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _update_emerging_db(trade_date, _run_warnings)   # 興櫃 16:30 出、收盤排程 17:00 跑
             _publish_stock_chips(push=False, scan_day=trade_date, index=taiex)     # 跟這次 push 一起帶上（盤中不產）
@@ -2237,6 +2308,10 @@ if __name__ == "__main__":
                         help="backfill-twse / backfill-yf 並行 workers 數（預設 3，過高可能被限速）")
     parser.add_argument("--backtest-recommend", action="store_true",
                         help="個股推薦策略回測：報告、樣本內外、分型態、按月、飆股抓到率、踩雷率、必考題（唯讀 DB）")
+    parser.add_argument("--update-events", type=str, default=None, metavar="YYYY-MM-DD",
+                        help="從這天起重抓除權息／減資／變更面額事件表（只動 corporate_events.csv，不改行情）")
+    parser.add_argument("--refetch-close", type=str, default=None, metavar="YYYY-MM-DD",
+                        help="重抓某一天的官方收盤並重新匯入（收盤核對發現不一致時用；原檔會留底）")
     parser.add_argument("--backfill-official", type=str, default=None, metavar="YYYY-MM-DD",
                         help="從指定日期起逐日抓官方全市場行情（上市 TWSE MI_INDEX＋上櫃 TPEx 每日收盤），"
                              "實際成交價；會先備份 CSV、逐日覆寫，被擋就停，重跑會從沒做完的日子接著做")
@@ -2307,6 +2382,12 @@ if __name__ == "__main__":
         backtest_recommend_cli()
     elif args.backfill_official:
         backfill_official_cli(date.fromisoformat(args.backfill_official))
+    elif args.update_events:
+        if not _refresh_twse_events(date.fromisoformat(args.update_events)):
+            sys.exit(1)
+    elif args.refetch_close:
+        day = date.fromisoformat(args.refetch_close)
+        backfill_official_cli(day, day, refetch=True)
     elif args.repair_ex_rights:
         repair_ex_rights_cli()
     elif args.update_calendar:

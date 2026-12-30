@@ -14,21 +14,21 @@ KELL_PLAN_CSS = """
 .skv-pair .kp{grid-column:1/-1}
 .kp .skv-card{align-content:start}
 .kp-list{list-style:none;margin:0;padding:0}
-.kp-list li{display:grid;grid-template-columns:104px 60px minmax(0,1fr);gap:8px;padding:9px 0;border-top:1px solid var(--ui-border);font-size:.95rem;line-height:1.6}
+.kp-list li{display:grid;grid-template-columns:104px 60px minmax(0,1fr);gap:8px;padding:9px 0;border-top:1px solid var(--ui-border);font-size:1rem;line-height:1.6}
 .kp-list li:first-child{border-top:0}
-.kp-list b{font-weight:600}
-.kp-list span{font-weight:600;color:var(--ui-text)}
+.kp-list b{font-weight:500}
+.kp-list span{font-weight:500;color:var(--ui-text)}
 .kp-list .no{color:#f5b942}
 .kp-list .na{color:var(--ui-muted)}
 .kp-list em{font-style:normal;color:var(--ui-ink-2);overflow-wrap:anywhere}
 .kp-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 14px;align-items:end}
-.kp-fields label{display:block;margin-bottom:4px;color:var(--ui-ink-2);font-size:.875rem}
+.kp-fields label{display:block;margin-bottom:4px;color:var(--ui-ink-2);font-size:0.875rem}
 .kp-fields input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-panel-2);color:var(--ui-text);font:inherit;font-variant-numeric:tabular-nums}
 .kp-fields input:focus-visible,.kp summary:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
-.kp-out{margin:0;font-size:1.25rem;line-height:1.5;font-weight:700;font-variant-numeric:tabular-nums}
-.kp-note{margin:0;color:var(--ui-ink-2);font-size:.875rem;line-height:1.65}
+.kp-out{margin:0;font-size:1.125rem;line-height:1.5;font-weight:700;font-variant-numeric:tabular-nums}
+.kp-note{margin:0;color:var(--ui-ink-2);font-size:0.875rem;line-height:1.65}
 .kp-note:empty{display:none}
-.kp details{font-size:.875rem;line-height:1.65;color:var(--ui-ink-2)}
+.kp details{font-size:0.875rem;line-height:1.65;color:var(--ui-ink-2)}
 .kp summary{cursor:pointer;padding:11px 0;width:fit-content}
 .kp details p{margin:0 0 8px;max-width:76ch}
 @media(max-width:820px){.kp{grid-template-columns:minmax(0,1fr)}.kp-list li{grid-template-columns:100px 52px minmax(0,1fr)}}

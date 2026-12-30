@@ -166,6 +166,7 @@ body.stock-mode .workspace{grid-template-columns:minmax(0,1fr)}
 body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1240px;min-width:0}
 .skv>*{min-width:0}
+.skv small{font-size:.75rem}
 .skv>.tv-chart-shell{margin:0}
 .skv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .skv-pair .tv-chart-shell{margin:4px 0}
@@ -178,21 +179,21 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 .skv-pair .tv-chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.skv-pair .tv-macd-params{margin-left:auto}
 .skv-week .tv-chart-controls .tv-chart-ranges,.skv-day [data-chart-period=wk]{display:none}
 .skv-week .tv-chart-controls:before{content:"週 K · 一年";display:flex;align-items:center;min-height:44px;font-weight:700}
-.skv-kell{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;color:var(--ui-muted);font-size:14px}
-.skv-kell strong{color:var(--ui-text);font-size:17px}
+.skv-kell{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;color:var(--ui-muted);font-size:0.875rem}
+.skv-kell strong{color:var(--ui-text);font-size:1rem}
 .skv-selection:empty{display:none}
-.skv-selection{font-size:14px;color:var(--ui-text);border-left:3px solid #63cde4;padding-left:8px;margin:10px 0}
+.skv-selection{font-size:0.875rem;color:var(--ui-text);border-left:3px solid #63cde4;padding-left:8px;margin:10px 0}
 .skv-now,.skv-timeline{grid-column:1/-1}
 .skv-now,.skv-timeline-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px}
 .skv-now{padding-top:10px;border-top:1px solid var(--ui-border);margin-top:12px}
-.skv-now strong{font-size:17px;line-height:1.6}
-.skv-now label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font-size:14px}
+.skv-now strong{font-size:1rem;line-height:1.6}
+.skv-now label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font-size:0.875rem}
 .skv-now input{width:18px;height:18px;margin:0;accent-color:var(--ui-text)}
 .skv-timeline{border:1px solid var(--ui-border);border-radius:8px;padding:4px 16px 0;margin-bottom:12px}
 .skv-timeline-head{padding:10px 0}
-.skv-timeline small{font-size:13px;color:var(--ui-muted)}
-.skv-timeline button{display:grid;grid-template-columns:92px minmax(230px,1fr) 2fr;align-items:center;gap:4px 10px;width:100%;min-height:48px;padding:9px 0;background:transparent;border:0;border-top:1px solid var(--ui-border);color:var(--ui-text);text-align:left;font:inherit;font-size:14px;line-height:1.6;cursor:pointer}
-.skv-timeline time{font:13px var(--ui-mono);font-variant-numeric:tabular-nums}
+.skv-timeline small{font-size:0.8125rem;color:var(--ui-muted)}
+.skv-timeline button{display:grid;grid-template-columns:92px minmax(230px,1fr) 2fr;align-items:center;gap:4px 10px;width:100%;min-height:48px;padding:9px 0;background:transparent;border:0;border-top:1px solid var(--ui-border);color:var(--ui-text);text-align:left;font:inherit;font-size:0.875rem;line-height:1.6;cursor:pointer}
+.skv-timeline time{font:0.8125rem var(--ui-mono);font-variant-numeric:tabular-nums}
 .skv-timeline button:hover,.skv-timeline button[aria-pressed=true]{background:var(--ui-surface-2)}
 .skv-timeline button[aria-pressed=true] time{font-weight:700;text-decoration:underline}
 .skv-timeline button:focus-visible,.skv-now input:focus-visible{outline:2px solid var(--ui-text);outline-offset:2px}
@@ -204,50 +205,50 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 @media(max-width:820px){.skv-pair{grid-template-columns:minmax(0,1fr)}.skv-week .tv-chart-controls:before{min-height:38px}.skv-pair .tv-chart-controls{min-height:0}}
 .skv-sigs{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .skv a{color:var(--ui-ink);text-decoration:underline;text-underline-offset:3px}
-.skv-crumb{font-size:.76rem;color:var(--ui-ink-2)}
+.skv-crumb{font-size:0.75rem;color:var(--ui-ink-2)}
 .skv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
 .skv-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
-.skv-title h1{margin:0;font-size:2rem;font-weight:800}
-.skv-title .id{color:var(--ui-ink-2);font-size:1.05rem}
+.skv-title h1{margin:0;font-size:1.5rem;font-weight:700}
+.skv-title .id{color:var(--ui-ink-2);font-size:1rem}
 .skv-watch{margin-left:auto;align-self:center;min-height:36px;padding:4px 14px;border:1px solid var(--ui-line);border-radius:999px;background:transparent;color:var(--ui-text);font:inherit;font-weight:700;cursor:pointer}
 .skv-watch:hover,.skv-watch:focus-visible{border-color:var(--ui-ink-2)}
 .skv-watch.active{border-color:var(--ui-text);background:var(--ui-line)}
-.skv-title .px{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
-.skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--ui-ink-2)}
-.skv-more{min-height:36px;justify-self:start;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:transparent;color:var(--ui-ink-2);font:inherit;font-weight:800;cursor:pointer}
+.skv-title .px{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.skv-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:0.8125rem;color:var(--ui-ink-2)}
+.skv-more{min-height:36px;justify-self:start;padding:0 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:transparent;color:var(--ui-ink-2);font:inherit;font-weight:700;cursor:pointer}
 .skv-h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
-.skv-h2 h2{margin:0;font-size:1.125rem;font-weight:800}
-.skv-h2 small{color:var(--ui-ink-3);font-size:.74rem}
+.skv-h2 h2{margin:0;font-size:1.125rem;font-weight:700}
+.skv-h2 small{color:var(--ui-ink-3);font-size:0.75rem}
 .skv-card{display:grid;gap:12px;padding:18px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);min-width:0}
 .skv-card.ref h2{color:var(--ui-ink-2)}
 .skv-stats{display:flex;flex-wrap:wrap;gap:10px}
 .skv-stat{min-width:140px;padding:10px 14px;background:var(--ui-panel-2);border-radius:6px}
-.skv-stat span{display:block;font-size:.7rem;color:var(--ui-ink-2)}
-.skv-stat b{display:block;font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
-.skv-stat small{display:block;font-size:.7rem;color:var(--ui-ink-3)}
+.skv-stat span{display:block;font-size:0.75rem;color:var(--ui-ink-2)}
+.skv-stat b{display:block;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.skv-stat small{display:block;font-size:0.75rem;color:var(--ui-ink-3)}
 .skv-sigs{display:grid;gap:10px}
 .skv-sig{display:grid;gap:4px;padding:12px 14px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:6px}
-.skv-sig b{font-size:.95rem;color:var(--ui-text)}
-.skv-sig p{margin:0;font-size:.76rem;color:var(--ui-ink-2)}
-.skv-observe{font-size:.7rem;padding:1px 7px;border:1px dashed var(--ui-border-strong);border-radius:5px;color:var(--ui-ink-2)}
-.skv-label{font-size:.76rem;color:var(--ui-ink-2)}
-.skv-axis{display:grid;gap:2px;font-size:.6rem;color:var(--ui-ink-3);text-align:center;font-variant-numeric:tabular-nums}
+.skv-sig b{font-size:1rem;color:var(--ui-text)}
+.skv-sig p{margin:0;font-size:0.75rem;color:var(--ui-ink-2)}
+.skv-observe{font-size:0.75rem;padding:1px 7px;border:1px dashed var(--ui-border-strong);border-radius:999px;color:var(--ui-ink-2)}
+.skv-label{font-size:0.75rem;color:var(--ui-ink-2)}
+.skv-axis{display:grid;gap:2px;font-size:0.75rem;color:var(--ui-ink-3);text-align:center;font-variant-numeric:tabular-nums}
 .skv-axis span{overflow:visible;white-space:nowrap}
-.skv-line{background:var(--ui-panel-2);border-radius:4px}
+.skv-line{background:var(--ui-panel-2);border-radius:6px}
 .skv-table-wrap{overflow-x:auto}
-.skv table{width:100%;border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums}
+.skv table{width:100%;border-collapse:collapse;font-size:0.8125rem;font-variant-numeric:tabular-nums}
 .skv th,.skv td{padding:6px 8px;border-bottom:1px solid var(--ui-border);text-align:right;white-space:nowrap}
-.skv th{color:var(--ui-ink-2);font-size:.74rem;font-weight:600;border-bottom-color:var(--ui-border)}
+.skv th{color:var(--ui-ink-2);font-size:0.75rem;font-weight:500;border-bottom-color:var(--ui-border)}
 .skv th:first-child,.skv td:first-child,.skv th.l,.skv td.l{text-align:left}
 .skv th button{all:unset;cursor:pointer}.skv th button:hover,.skv th button:focus-visible{color:var(--ui-ink);text-decoration:underline}
 .skv th[aria-sort]:not([aria-sort="none"]){color:var(--ui-muted)}
 .skv tr.me td{background:var(--ui-surface-2)}
-.skv tr.me a{font-weight:800}
+.skv tr.me a{font-weight:700}
 .skv-peer a{color:var(--ui-ink)}
-.skv-note{margin:0;font-size:.72rem;color:var(--ui-ink-3)}
-.skv-backtest{margin:0;padding-left:1.3em;color:var(--ui-ink-2);font-size:.875rem;line-height:1.65}
+.skv-note{margin:0;font-size:0.75rem;color:var(--ui-ink-3)}
+.skv-backtest{margin:0;padding-left:1.3em;color:var(--ui-ink-2);font-size:0.875rem;line-height:1.65}
 .skv-empty{padding:16px;border:1px dashed var(--ui-border-strong);border-radius:6px;color:var(--ui-ink-2);text-align:center}
-@media (max-width:540px){.skv-title h1{font-size:1.6rem}}
+@media (max-width:540px){.skv-title h1{font-size:1.5rem}}
 """ + KELL_PLAN_CSS
 
 STOCK_VIEW_HTML = '<section id="stock-view" class="skv" hidden aria-live="polite"></section>'
@@ -449,7 +450,7 @@ function _skvPeers(p, rows) {
     + '</tr>').join('');
   return `<section class="skv-card" aria-labelledby="skv-peer-h">
     <div class="skv-h2"><h2 id="skv-peer-h">同族群比較 · ${scEsc(p.sector)}</h2>
-      <small style="font-size:.82rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 4 週大戶占比變化 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
+      <small style="font-size:0.8125rem;color:var(--ui-ink-2)">法人買超量比 <b style="color:var(--ui-ink)">${_skvRank(rows, 'inst_ratio', p.stock_id)}</b> · 4 週大戶占比變化 <b style="color:var(--ui-ink)">${_skvRank(rows, 'w4', p.stock_id)}</b></small></div>
     <div class="skv-table-wrap"><table><thead><tr><th>#</th><th class="l">股票</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
     <p class="skv-note">本檔近 10 日股價用${p.adj_missing ? "原始價" : "還原價"}，截至 ${scEsc(p.asof?.inst || p.asof?.price || "—")}。法人買超量比＝外資＋投信近 10 日合計 ÷ 近 20 日均量；均量不到 300 張標「量少」、排在後面。只比主族群。點股票切換到那檔的籌碼頁。</p>
   </section>`;
@@ -538,7 +539,7 @@ function _skvBranch(p) {
   const pushers = `<div class="skv-table-wrap"><table><thead><tr><th class="l">分點</th><th>上漲段買超</th><th>拉回＋反彈</th><th class="l">狀態</th></tr></thead><tbody>`
     + b.pushers.map(r => `<tr><td class="l">${scEsc(r.broker)}${r.also_bottom ? ' <small style="color:var(--ui-muted)">也是底部收籌碼</small>' : ''}</td>${_skvLotsCell(r.rally)}${_skvLotsCell(r.after)}${_skvBranchStatus(r.status)}</tr>`).join('')
     + '</tbody></table></div>';
-  const sum = `<p style="margin:0;font-size:.88rem">底部收籌碼 ${b.bottom.length} 家：${_skvBranchSummary(b.summary.bottom)}；上漲段推升 ${b.pushers.length} 家：${_skvBranchSummary(b.summary.pushers)}</p>`;
+  const sum = `<p style="margin:0;font-size:0.875rem">底部收籌碼 ${b.bottom.length} 家：${_skvBranchSummary(b.summary.bottom)}；上漲段推升 ${b.pushers.length} 家：${_skvBranchSummary(b.summary.pushers)}</p>`;
   return `<section class="skv-card" aria-labelledby="skv-branch-h">${head}${dates}${sum}
     <div class="skv-label">① 底部收籌碼分點（底部與上漲段都買超，張）</div>${bottom}
     <div class="skv-label">② 上漲段推升分點（上漲段買超前 15，張）</div>${pushers}${note}</section>`;

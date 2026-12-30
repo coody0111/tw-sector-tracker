@@ -635,8 +635,12 @@ def import_csv_prices(filter_stale: bool = False, incremental: bool = False) -> 
     if filter_stale:
         raw = _filter_stale(raw)
 
-    # Upsert：先刪同一 (stock_id, date)，再插入
-    con.execute("DELETE FROM daily_prices WHERE (stock_id, date) IN (SELECT stock_id, date FROM raw)")
+    # 整天換掉：收盤檔沒有的股票，盤中寫過的那筆也要刪（2026-12-30；原本只刪同一檔同一天，會留下盤中報價）。
+    # filter_stale 會故意少匯幾檔，只刪有匯入的。
+    if filter_stale:
+        con.execute("DELETE FROM daily_prices WHERE (stock_id, date) IN (SELECT stock_id, date FROM raw)")
+    else:
+        con.execute("DELETE FROM daily_prices WHERE date IN (SELECT DISTINCT date FROM raw)")
     con.execute("INSERT INTO daily_prices SELECT * FROM raw")
     count = len(raw)
     con.close()
@@ -733,9 +737,9 @@ def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchan
     交易日曆＝daily_prices 有的日期；各交易所（exchange_map：stock_id → TWSE／TPEx，沒給就全部一組）各自以
     「該交易所法人表最新一天」為錨，往回 lookback 個交易日對齊。法人表沒那一列＝那天買賣超 0（只有有法人交易才有列，
     Debugger 12/22 🔴：直接跳過會沿用舊資料）。錨那天沒有行情（停牌）→ 全部 NaN，前端顯示「─」。
-    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（0 中斷）；foreign_5d／trust_5d：最近 window 個交易日外資／投信合計（張）；
+    foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（不到 1 張當 0，中斷）；foreign_5d／trust_5d：最近 window 個交易日外資／投信合計（張）；
     margin_5d：融資餘額錨日 − window 個交易日前（張），任一天沒有融資列 → NaN；margin_date：融資錨日（ISO）。"""
-    from streak_utils import calc_streak
+    from streak_utils import inst_streak
     from scrapers.trading_calendar import confirmed_tail
     con = get_conn()
     try:
@@ -784,7 +788,7 @@ def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchan
             pairs = [f_map.get((sid, d), (0, 0)) for d in days]
             f = [0 if pd.isna(x) else x for x, _ in pairs]
             t = [0 if pd.isna(y) else y for _, y in pairs]
-            r.update(foreign_streak=calc_streak(f), trust_streak=calc_streak(t),
+            r.update(foreign_streak=inst_streak(f), trust_streak=inst_streak(t),
                      foreign_5d=round(sum(f[-window:]) / 1000))
             if ia in trust_ready and len(t) >= window:
                 r["trust_5d"] = round(sum(t[-window:]) / 1000)
@@ -888,7 +892,7 @@ def get_shareholder_trend(weeks: int = 5) -> dict:
 
 
 def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
-    """各股「近 N 交易日累積漲跌幅」，用**收盤價比值法**（非複利 change_pct，避免逐日四捨五入
+    """各股「近 N 交易日累積漲跌幅」，用**還原收盤**的比值法（2026-12-30 起；除權息、減資、分割不算漲跌）（非複利 change_pct，避免逐日四捨五入
     連乘的捨入漂移）：`近N日% = (最新交易日收盤 / N 個交易日前收盤 − 1) × 100`。
     定義：最新交易日 = rn1，N 交易日前 = rn(N+1)。資料不足／NULL(→nan)／除零一律回 None。
     回傳各期漲跌幅與 last_price_date（該股最新有效收盤日期）。
@@ -914,6 +918,8 @@ def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
         ) WHERE rn <= {max_rn}
     """).df()
     con.close()
+    from recommend.data import adjusted_close
+    df = df.assign(adj=adjusted_close(df))
 
     def _ret(c0, cn):
         if c0 is None or cn is None or pd.isna(c0) or pd.isna(cn) or cn == 0:
@@ -930,7 +936,7 @@ def get_rolling_returns(periods=(5, 7, 10, 14)) -> dict:
     blocked = 0
     for sid, g in df.groupby("stock_id"):
         rn = g["rn"].astype(int)
-        rn_close = dict(zip(rn, g["close"]))
+        rn_close = dict(zip(rn, g["adj"]))
         rn_date = dict(zip(rn, g["date"]))
         c0 = rn_close.get(1)
         d0 = _as_date(rn_date.get(1))

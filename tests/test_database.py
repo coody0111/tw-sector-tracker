@@ -569,7 +569,7 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
             con.execute("INSERT INTO daily_prices VALUES (?, ?, 1)", [sid, d])
     for d in days[:3]:                                                # HALT 12/15 後停牌
         con.execute("INSERT INTO daily_prices VALUES ('HALT', ?, 1)", [d])
-    for d, f, t in zip(days, [-5000, 1000, 2000, 3000, 4000, 5000, 6000], [100, 100, 0, -100, -200, -300, -400]):
+    for d, f, t in zip(days, [-5000, 1000, 2000, 3000, 4000, 5000, 6000], [1000, 1000, 0, -1000, -2000, -3000, -4000]):
         con.execute("INSERT INTO institutional VALUES ('AAAA', ?, ?, ?)", [d, f, t])
     for d, f in zip(days, [1000] * 7):
         if d != '2026-12-21':                                         # GAPP 12/21 沒有法人列＝0
@@ -587,7 +587,7 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
     df = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
     a = df.loc["AAAA"]
     assert a["foreign_streak"] == 6            # 12/14～12/21 連 6 天買超
-    assert a["trust_5d"] == -1 and df.loc["GAPP", "trust_5d"] == 0
+    assert a["trust_5d"] == -10 and df.loc["GAPP", "trust_5d"] == 0
     assert pd.isna(df.loc["HALT", "trust_5d"])
     assert a["trust_streak"] == -4             # 12/16～12/21 連 4 天賣超（12/15 是 0，中斷）
     assert a["foreign_5d"] == 20               # (2000+3000+4000+5000+6000) 股 ÷ 1000 = 20 張
@@ -604,3 +604,18 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
     unknown = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
     assert pd.isna(unknown.loc["AAAA", "trust_5d"])
     assert unknown.loc["AAAA", "foreign_5d"] == 20 and unknown.loc["AAAA", "trust_streak"] == -4
+
+
+def test_import_replaces_whole_day_so_intraday_only_rows_disappear(tmp_path, monkeypatch):
+    """盤中寫過、官方收盤檔沒有的股票，不能把盤中報價留在 DB（2026-12-30）。"""
+    db_mod, db_path, csv_dir = _setup_incremental_db(tmp_path, monkeypatch)
+    _write_price_csv(csv_dir, "2026-08-28")
+    db_mod.import_csv_prices()
+    con = duckdb.connect(db_path)
+    con.execute("INSERT INTO daily_prices (stock_id, date, close) VALUES ('9998', DATE '2026-08-28', 9.06)")
+    con.close()
+    db_mod.import_csv_prices(incremental=True)
+    con = duckdb.connect(db_path)
+    left = con.execute("SELECT count(*) FROM daily_prices WHERE stock_id = '9998'").fetchone()[0]
+    con.close()
+    assert left == 0

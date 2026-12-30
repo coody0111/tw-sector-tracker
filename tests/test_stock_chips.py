@@ -13,12 +13,6 @@ def _px(closes, start="2026-11-02", volume=1000):
     return pd.DataFrame({"date": d.date, "close": closes, "aclose": closes, "volume": volume, "change_pct": 0.0})
 
 
-def test_streak():
-    assert sc.streak([1, -2, 3, 4]) == 2
-    assert sc.streak([5, -1, -2, -3]) == -3
-    assert sc.streak([1, 0]) == 0 and sc.streak([]) == 0
-
-
 def test_inst_ratio_converts_shares_to_lots():
     # 法人買賣超是股、成交量是張（2026-11-30 畫樣稿時發現沒換算會放大 1000 倍）
     px = _px([100] * 20, volume=1000)

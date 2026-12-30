@@ -28,7 +28,7 @@ from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 7  # Kell 階段規則改版（資料日沒變也要重產）
+SCHEMA_VERSION = 8  # 7＝連買天數不到 1 張不算；8＝Kell 階段規則改版（加 1 讓全部個股重產）
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬

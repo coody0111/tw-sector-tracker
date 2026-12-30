@@ -66,6 +66,9 @@ tw-sector-tracker/
 GitHub Actions（`.github/workflows/tests.yml`）在發佈到 master／push laptop 時跑全套 pytest。
 下面三個問題測試抓不到（例如同一批 CSV 被回補覆蓋、欄位轉換），還是要自己判斷：
 
+**收盤價只用官方收盤檔**（2026-12-29）：即時來源（mis）只用在盤中畫面、確認日期、除權息參考價。最後一盤沒成交時它沒有成交價，
+只剩買賣掛單，不准存成收盤。官方還沒公布就等下一輪。
+
 **資料是哪一天的，只看資料自己標的日期**（2026-12-28 Cody：第一性原理，不要再犯）：
 - 不准從股價、漲跌、檔數、現在幾點推測「今天有沒有開盤、更新了沒」。2330 平盤（約 6% 的交易日）就曾讓整輪收盤退回前一天。
 - 來源有日期就一路帶到寫入前比對；沒有日期就不寫，等下一輪。新接的來源一定要保留日期欄。
@@ -246,6 +249,10 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
      不讀舊對話、session 紀錄檔；`bug-reports.md`、`debug-tasks.md` 只讀最下面一則，不准整份讀。
    - 每完成一步就在「進度」加一行（做了什麼｜結果｜下一步），隨時斷掉都能接。沒寫進紀錄的，等於沒交接。
    - 紀錄寫不清楚就補紀錄，不要叫下一個人回頭翻對話。不寫個人持股、金額、帳號。
+11. **沒報錯不等於沒錯，有實證才算數**（2026-12-30 Cody：「別拿編譯 log 或者其它的敷衍，要有實證證明沒錯才算數」）。
+   - 編譯過、pytest 全過、log 沒錯誤、結束碼 0，都不能單獨當「驗過了」。要寫拿什麼比、比幾筆、差幾筆、實際數字，並故意放一個錯確認抓得到。
+   - 對自己的交接和發佈後驗收、對 Debugger 的報告都適用。沒有實證的寫「未驗」。細節見 `CLAUDE-debugger.md`「🧾 實證鐵律」。
+   - 收 Debugger 報告時先看「### 實證」：缺了或只有測試／log，退回重驗，不發佈。
 
 **失敗 → 強制對照表**（新的一律 append）
 
@@ -285,6 +292,12 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-28 | 形態訊號「連續 2 次不利」照掃描次數累加，盤中 20 分鐘就判失敗，128 筆在訊號當天被判掉 | 改從每日收盤重算、盤中不判：`tests/test_patterns.py::test_same_day_rescans_never_count_as_two_days`。**會跨日累計的數字一律從每日資料重算，不准每跑一次加 1** |
 | 12-29 | 收盤排程已知今天是交易日，來源卻還給前一天的行情時，`main.py` 當成休市：不重試、結束碼 0、發前一天的摘要（Debugger 找到，還沒真的發生過） | 收盤排程帶 `--require-today`，不是今天的報價一律不算數、回 75 重試：`tests/test_quote_date.py::test_scheduled_close_waits_*` |
 | 12-29 | 晚上只更新首頁主表的熱度，Top 10 方塊停在前一天：38 個族群有 36 個跟主表不同，排名也錯 | 整頁產生與 `patch_index` 共用 `heat_section.apply_tile_heat`；`tests/test_heat_page.py::test_patch_updates_top10_same_as_full_regeneration` 比對兩條路的整頁內容必須一模一樣。**同一個數字在頁面出現兩處，更新時要一起換** |
+| 12-29 | 10/27 起 42 天的收盤檔存的是即時報價，沒有最後成交價的股票存成買價（12/29 有 78 檔跟官方不同）。8/31 只夾回高低價之間，錯價變得更難發現；12/28 Debugger 抓到上市部分只列建議，沒有往上報 | 收盤那輪只寫官方收盤，沒公布就重試；盤中不能蓋掉官方收盤：`tests/test_quote_date.py::test_close_run_*`、`test_realtime_run_never_overwrites_official_close`；`healthcheck.py`「收盤來源」。**看到官方數字對不上，一律當數據問題處理，不列建議** |
+| 12-30 | 收盤那輪沒跑成時，晚上推薦照用 14:59 的盤中報價（11/30、12/01 發生過） | 發布前 `main._ensure_official_close`：不是官方收盤就補抓，補不到連期限過了也不發；`tests/test_main.py::test_publish_never_uses_intraday_prices_even_after_deadline` |
+| 12-30 | 備援 API 除權息日把漲跌補成 0，被當成有參考價；補正指令拿前一筆收盤猜除權息基準（6230 +1.18% 變 +2.38%） | 只認即時來源自帶的參考價 `official_prices.live_refs`，沒有就不寫並警告；`test_close_run_does_not_trust_fallback_change_on_ex_dividend_day`、`test_backfill_uses_live_reference_already_in_the_file`。**改正式資料前，先在複本完整試跑並比對** |
+| 12-30 | 上櫃減資、變更面額不在事件表，騰雲 1 拆 4 被當成大跌 75%、融資暴增 244%；近 N 日漲跌用原始收盤 | 事件表補兩張官方表；多日漲跌一律用 `recommend.data.adjusted_close`；`tests/test_close_check.py`。參考價跳動超過 5% 又沒有事件，收盤 Telegram 會提醒 |
+| 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
+| 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py`：報告「### 實證」五格沒填滿、或標題認不出來就擋；`tests/test_git_guard.py::test_report_without_real_evidence_is_blocked` |
 
 ---
 

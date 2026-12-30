@@ -710,15 +710,15 @@ def test_generate_renders_populated_tier_temp_badges_and_recap_data(tmp_path):
     generate(date(2026, 7, 22), meta_perf, universe_df, meta_signals, meta_chips, prices_df, heatgrid_windows, output_path=str(output_path))
 
     html = output_path.read_text(encoding="utf-8")
-    assert "超強" in html  # tier badge：streak=3>0, accel=6.0-1.0=5.0>3 → super
+    assert '"tier": {"key": "super", "label": "超強"}' in html  # 側欄「動能」：streak=3>0, accel=5.0>3 → super
     assert "增溫" in html  # temp badge：accel=5.0達hot門檻
     assert '"foreign_streak": 3' in html  # 完整證據移入 CARD_META／drawer
     assert '"trust_streak": 2' in html
     assert "轉強訊號" not in html  # 轉折點不再是首頁可見區塊
 
 
-def test_generate_compact_tile_keeps_tier_as_tooltip_chip(tmp_path):
-    """精簡卡片仍保留五級動能，但定義移到 tooltip，不再用特殊發光卡片製造額外層級。"""
+def test_generate_compact_tile_keeps_tier_for_filter_only(tmp_path):
+    """2026-12-29 Cody：方塊改顯示主表狀態，動能標籤拿掉；進階篩選仍靠 data-tier。"""
     output_path = tmp_path / "index.html"
     meta_perf = [
         {"meta_name": "超強族群", "avg_change_pct": 6.0, "up_count": 1, "down_count": 0, "flat_count": 0},
@@ -747,8 +747,8 @@ def test_generate_compact_tile_keeps_tier_as_tooltip_chip(tmp_path):
 
     html = output_path.read_text(encoding="utf-8")
     assert 'class="heat-tile"' in html
-    assert 'class="signal-chip tier"' in html
-    assert "超強：連漲且近 5 日動能持續加速" in html
+    assert 'class="signal-chip tier"' not in html
+    assert 'data-tier="super"' in html and 'data-tier="mid"' in html
     assert 'class="heat-tile tier-super"' not in html
 
 
@@ -1525,7 +1525,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
     assert "function applySectorView()" in html and "function resetSectorView()" in html
     assert 'id="sectorDrawer"' in html and 'aria-hidden="true"' in html
     assert "event.defaultPrevented || event.key !== 'Escape'" in html
-    assert "_drawerReturnFocus.focus()" in html
+    assert "_drawerReturnFocus.focus({preventScroll:true})" in html
     assert "document.addEventListener('focusin'" in html
     assert "thead button, .hx-score" in html
     assert "rect.right - right" in html and "rect.left - left" in html
@@ -1533,7 +1533,7 @@ def test_generate_embeds_persistent_filters_and_accessible_drawer_contract(tmp_p
         rule = html.split(selector + "{", 1)[1].split("}", 1)[0]
         return int(rule.split("z-index:")[1].split(";")[0])
     assert layer(".hx-score:focus-visible") > layer(".hx-table :is(th,td):nth-child(2)")
-    assert "width:min(1400px,calc(100vw - 48px))" in html
+    assert "width:min(1400px,calc(100% - 48px))" in html
     assert "body.drawer-open::after" in html   # 開抽屜時後面的首頁調暗
     assert ".sector-drawer{position:fixed" in html and "font-family:var(--sans)" in html
     assert "max-width:920px" in html
@@ -1560,7 +1560,7 @@ def test_drawer_text_is_never_smaller_than_12px(tmp_path):
         if m:
             for one in selector.split(","):
                 drawer_sizes[one.strip()] = float(m.group(1))
-    for inner in (".stock-list-table .sort-button", ".watchlist-button", ".vol-burst-badge", ".maint-badge",
+    for inner in (".stock-list-table .sort-button", ".watchlist-button", ".vol-burst-badge",
                   ".stock-item .si-id", ".table-dates"):
         assert drawer_sizes.get(f".sector-drawer {inner}", 0) >= 12, inner
     assert ".sector-drawer .meta-sparkline svg{height:72px}" in html

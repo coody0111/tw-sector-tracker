@@ -1,8 +1,14 @@
 """從 DuckDB 載入「股票×日期」面板（唯讀）。"""
+import logging
+from pathlib import Path
+
 import duckdb
 import numpy as np
 import pandas as pd
 
+from scrapers.twse_events import is_share_count_event
+
+logger = logging.getLogger(__name__)
 DB_PATH = "data/screener.db"
 UNIVERSE_PATH = "data/stock_universe.csv"
 EVENTS_PATH = "data/corporate_events.csv"   # scrapers/twse_events.py：上市三張表＋上櫃除權息表
@@ -48,6 +54,28 @@ def adj_multiplier(px: pd.DataFrame, factors: pd.DataFrame) -> pd.Series:
         k = np.searchsorted(e["date"].to_numpy("datetime64[ns]"), px["date"].to_numpy("datetime64[ns]")[idx], side="right")
         out[idx] = suffix[k]
     return pd.Series(out, index=px.index)
+
+
+def adjusted_close(px: pd.DataFrame, events_path: str | None = None) -> pd.Series:
+    """px（stock_id, date, close）的還原收盤，以最新價位為基準；沒有事件表就回原始收盤並警告。
+    多日漲跌一律用這個，不要直接拿原始收盤相除（6870 變更面額被算成 20 天 −75%，2026-12-30）。"""
+    path = Path(events_path or EVENTS_PATH)
+    if not path.exists():
+        logger.warning("沒有除權息／減資事件表 %s，漲跌用原始收盤", path)
+        return px["close"]
+    frame = px.assign(date=pd.to_datetime(px["date"]).astype("datetime64[ns]"), stock_id=px["stock_id"].astype(str))
+    events = read_events_asof(path, frame["date"].max())
+    return frame["close"] * adj_multiplier(frame, event_factors(events, frame))
+
+
+def share_count_events(start, end, events_path: str | None = None) -> set:
+    """start 之後（不含當天）到 end 之間有減資或變更面額的股票。"""
+    path = Path(events_path or EVENTS_PATH)
+    if not path.exists():
+        return set()
+    events = read_events_asof(path, end)
+    hit = (pd.to_datetime(events["date"]) > pd.Timestamp(start)) & events["src"].map(is_share_count_event)
+    return set(events.loc[hit, "stock_id"])
 
 
 def load_panel(db_path: str = DB_PATH, universe_path: str = UNIVERSE_PATH, start: str | None = None,

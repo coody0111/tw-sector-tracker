@@ -12,6 +12,7 @@ from datetime import date
 import pandas as pd
 
 from recommend.weekly_chips import FINANCING
+from streak_utils import inst_streak
 
 # 價量籌碼對照使用的期間與文字門檻。
 PRICE_DAYS = 10            # 價漲法人賣、融資追高看的交易日數
@@ -55,21 +56,6 @@ def _upto(df: pd.DataFrame, end, col: str = "date") -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
     return df[df[col] <= end].sort_values(col)
-
-
-def streak(values) -> int:
-    """最後連續幾天同號：正＝連買幾天、負＝連賣幾天；最後一天是 0 或沒資料回 0。"""
-    vals = list(values)
-    if not vals or not vals[-1]:
-        return 0
-    sign = 1 if vals[-1] > 0 else -1
-    n = 0
-    for v in reversed(vals):
-        if v * sign > 0:
-            n += 1
-        else:
-            break
-    return n * sign
 
 
 def price_change(px: pd.DataFrame, end, n: int):
@@ -219,7 +205,7 @@ def _inst_block(inst: pd.DataFrame, end) -> dict:
         "date": dates[-1],
         "days": [{"date": a, "foreign": b, "trust": c, "dealer": e}
                  for a, b, c, e in list(zip(dates, f, t, d))[-INST_DAYS:]],
-        "foreign_streak": streak(f), "trust_streak": streak(t),
+        "foreign_streak": inst_streak(x["foreign_net"]), "trust_streak": inst_streak(x["trust_net"]),
         "foreign_20": sum(f[-20:]), "trust_20": sum(t[-20:]),
     }
 

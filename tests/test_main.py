@@ -589,6 +589,7 @@ def _publish_env(monkeypatch, tmp_path, prev, waiting=(), sh_asof="2026-10-16", 
     monkeypatch.setattr(m, "_update_chips_db", lambda d, ids, warnings=None: calls.append("chips"))
     monkeypatch.setattr(m, "_backfill_shareholder", lambda weeks=4: calls.append("shareholder"))
     monkeypatch.setattr(m, "_refresh_twse_events", lambda start: True)
+    monkeypatch.setattr(m, "_ensure_official_close", lambda day: True)
     monkeypatch.setattr(m, "generate_recommend_html", lambda p: calls.append("html"))
     monkeypatch.setattr(m, "generate_report_html", lambda r: None)   # 不能寫真的 docs/report.html（2026-12-09 Debugger 🔴）
     monkeypatch.setattr(m, "_push_html", lambda d, failures=None: calls.append(("push", d.isoformat())) or True)
@@ -662,6 +663,17 @@ def test_publish_waits_until_inputs_complete(monkeypatch, tmp_path):
     assert out["updated"] is False and out["waiting"] == ["上市三大法人", "集保"]
     assert calls == ["chips", "shareholder"] and not path.exists()
     assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["mode"] == "publish"
+
+
+def test_publish_never_uses_intraday_prices_even_after_deadline(monkeypatch, tmp_path):
+    """收盤那輪沒跑成、官方收盤也補不到：過了發布期限一樣不發（11/30、12/01 用了 14:59 的報價）。"""
+    m, path, calls = _publish_env(monkeypatch, tmp_path, None)
+    monkeypatch.setattr("recommend.publish.past_deadline", lambda *a: True)
+    monkeypatch.setattr(m, "_ensure_official_close", lambda day: False)
+    monkeypatch.setattr(m, "_publish_stock_chips", lambda push, failures=None: calls.append("stock_chips"))
+    out = m.publish_recommend()
+    assert out["updated"] is False and out["waiting"] == ["官方收盤"]
+    assert calls == ["chips", "shareholder"] and not path.exists()
 
 
 def test_publish_first_time_for_new_signal_day(monkeypatch, tmp_path):
@@ -801,9 +813,15 @@ def test_run_only_publishes_stock_chips_outside_realtime():
     import re
     src = inspect.getsource(run)
     # 2026-12-07：同一個 if 裡先補強勢股分點（_update_branch_ranges），個股籌碼 JSON 才帶得到
-    assert re.search(r"if not realtime:\s*_refresh_twse_events\(trade_date - timedelta\(days=40\)\)\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n"
+    assert re.search(r"if not realtime:\s*if prices_are_new:\s*_check_close_quality\(trade_date, set\(unique_ids\), _run_warnings\)\s*_update_branch_ranges\(realtime, fresh_after=fresh_after\)[^\n]*\n"
                      r"\s*_update_emerging_db\(trade_date, _run_warnings\)[^\n]*\n\s*_publish_stock_chips\(push=False, scan_day=trade_date, index=taiex\)",
                      src)
+
+
+def test_close_run_refreshes_events_before_rolling_returns():
+    """今天生效的減資、分割要先進事件表，近 N 日漲跌才不會當成大跌（2026-12-30）。"""
+    src = inspect.getsource(run)
+    assert 0 < src.index("_refresh_twse_events(") < src.index("get_rolling_returns(")
 
 
 def _stock_chips_calls(monkeypatch, m):

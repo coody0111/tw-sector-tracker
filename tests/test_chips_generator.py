@@ -1,6 +1,6 @@
 from datetime import date
 
-from export.chips_generator import _build_holder_weekly_summary, _build_section2, _build_section4, _build_section6, _build_section8, _calc_trend_svg, _composite_sort, _coverage_flag, _esc, _evidence_card, _evidence_banner, _holder_card_html, _holder_column_html, _insider_holdings_table, _inst_streak_table, _margin_alert_table, _meta_link, _percentile_ranks, _shareholder_table, _stock_rank_table, generate
+from export.chips_generator import _build_holder_weekly_summary, _build_section2, _build_section4, _build_section6, _build_section8, _calc_trend_svg, _composite_sort, _coverage_flag, _esc, _evidence_card, _evidence_banner, _holder_table, _insider_holdings_table, _inst_streak_table, _margin_alert_table, _meta_link, _percentile_ranks, _stock_rank_table, generate
 
 
 def test_esc_escapes_html_special_characters():
@@ -116,9 +116,9 @@ def test_generate_includes_evidence_tier_css_classes(tmp_path):
         assert cls in html, f"{cls} 應該出現在 <style> 裡"
 
 
-def test_generate_tab_nav_orders_by_evidence_strength_with_badges(tmp_path):
+def test_generate_tab_nav_orders_by_evidence_strength(tmp_path):
     """特殊型態組內第一個該是融資警示，法人同步觀察不再是第一個 tab-group 的第一個
-    按鈕；每個按鈕都要帶對應的證據徽章。"""
+    按鈕。徽章只放在面板裡（2026-12-30 Cody：九個都一樣，選單上沒有資訊）。"""
     output_path = tmp_path / "chips.html"
     generate(date(2026, 7, 5), {"測試族群": {"foreign_net_today": 100}}, {}, output_path=str(output_path))
     html = output_path.read_text(encoding="utf-8")
@@ -129,21 +129,8 @@ def test_generate_tab_nav_orders_by_evidence_strength_with_badges(tmp_path):
     dipbuy_idx = html.index('data-tab="tab-dipbuy"')
     assert margin_idx < stealth_idx < dipbuy_idx
 
-    # 每個 tab 按鈕都帶對應徽章（用 button id 附近的文字片段確認，不是全域計數，
-    # 避免不同 tab 剛好同一種徽章互相混淆）。切片區間要照「新排列順序」抓下一個按鈕的
-    # id 當結尾，順序是 margin→stealth→dipbuy→foreign→trust→signal→inst→holder→insider——
-    # 抓錯順序會讓 start > stop，Python 切出空字串，斷言會誤判過（第一版寫錯過，這裡已修正）。
-    margin_btn = html[html.index('id="tab-btn-margin"'):html.index('id="tab-btn-stealth"')]
-    assert 'evid-observe' in margin_btn and '未分級' in margin_btn
-
-    dipbuy_btn = html[html.index('id="tab-btn-dipbuy"'):html.index('id="tab-btn-foreign"')]
-    assert 'evid-observe' in dipbuy_btn and '未分級' in dipbuy_btn
-
-    signal_btn = html[html.index('id="tab-btn-signal"'):html.index('id="tab-btn-inst"')]
-    assert 'evid-observe' in signal_btn and '未分級' in signal_btn
-
-    insider_btn = html[html.index('id="tab-btn-insider"'):]
-    assert 'evid-observe' in insider_btn and '未分級' in insider_btn
+    nav = html[html.index('class="tab-groups"'):html.index('class="section-nav-note"')]
+    assert "未分級" not in nav and nav.count('role="tab"') == 9
 
 
 def test_generate_default_tab_is_margin_not_signal(tmp_path):
@@ -200,35 +187,6 @@ _SAMPLE_SH_ROW = {
 }
 
 
-def test_shareholder_table_shows_400_and_1000_tier_columns():
-    """大戶籌碼表要顯示兩層：400張以上（累計 lv12_15_pct，包含1000張以上那層）跟
-    1000張以上（單獨 lv15_pct）。舊版「400張大戶」欄位曾誤用 lv12_shares（只算
-    TDCC level 12 單一級距 400,001~600,000股窄band，不是累計≥400張），已拿掉。"""
-    html = _shareholder_table([_SAMPLE_SH_ROW])
-    assert "400張以上大戶" in html
-    assert "1000張以上大戶" in html
-    assert "1,600" not in html, "lv12_shares 窄band 數字不該再出現（已拿掉這欄）"
-    assert "2,900" in html   # lv15_shares / 1000 = 2,900 張
-    assert "20.0" in html    # lv12_15_pct（400張以上大戶%，主指標）
-    assert "11.6" in html    # lv15_pct（1000張以上大戶%）
-
-
-def test_shareholder_table_handles_missing_lv15_data():
-    """沒有 lv15 分層資料的股票（舊資料，尚未跑過新版 --update-shareholder）要顯示「─」，不能報錯。"""
-    row = dict(_SAMPLE_SH_ROW)
-    row["lv15_shares"] = None
-    row["lv15_pct"] = None
-    row["lv15_chg"] = None
-    html = _shareholder_table([row])
-    assert "─" in html
-
-
-def test_shareholder_table_includes_share_chg_column():
-    html = _shareholder_table([_SAMPLE_SH_ROW])
-    assert "大戶張數變化" in html
-    assert "250" in html  # 250,000 股 = 250 張
-
-
 def test_insider_holdings_table_includes_insider_columns():
     """董監持股已從大戶籌碼表拆成獨立表格（_insider_holdings_table），兩者是不同資料源。"""
     html = _insider_holdings_table([_SAMPLE_SH_ROW])
@@ -248,49 +206,6 @@ def test_insider_holdings_table_handles_missing_insider_data():
     row["major_holder_pledge_pct"] = None
     html = _insider_holdings_table([row])
     assert "─" in html
-
-
-def test_shareholder_table_does_not_include_insider_columns():
-    """大戶籌碼表（TDCC 集保）不該再顯示公司派/大股東欄——已拆成獨立的董監持股表。"""
-    html = _shareholder_table([_SAMPLE_SH_ROW])
-    assert "公司派" not in html
-    assert "大股東" not in html
-
-
-def test_shareholder_table_shows_5d_7d_10d_14d_columns():
-    """近5/7/10/14日累積漲跌幅欄要顯示表頭與數值（紅漲綠跌）。"""
-    row = dict(_SAMPLE_SH_ROW)
-    row["chg_5d"] = 3.21
-    row["chg_7d"] = -1.50
-    row["chg_10d"] = 8.00
-    row["chg_14d"] = -12.34
-    html = _shareholder_table([row])
-    assert "近5日" in html and "近7日" in html and "近10日" in html and "近14日" in html
-    assert "+3.21%" in html    # 正值紅
-    assert "-1.50%" in html    # 負值綠
-    assert "+8.00%" in html
-    assert "-12.34%" in html
-
-
-def test_shareholder_table_5d_7d_missing_shows_dash():
-    """近5日/近7日缺值（資料不足/新股）顯示「─」，不是 0%，也不報錯。"""
-    row = dict(_SAMPLE_SH_ROW)
-    row["chg_5d"] = None
-    row["chg_7d"] = None
-    html = _shareholder_table([row])
-    # 表頭有近5日/近7日，但那兩格是「─」而非某個百分比
-    assert "近5日" in html
-    assert "─" in html
-
-
-def test_shareholder_table_row_td_count_matches_header():
-    """資料列的 <td> 數必須等於表頭 <th> 欄數——防止 _insider_cell/_price_cell 這類
-    『回傳完整 <td> 卻又被外層 <td> 包一次』的雙重 <td> 結構 bug（substring 測試抓不到）。"""
-    html = _shareholder_table([_SAMPLE_SH_ROW])
-    n_th = html.count("<th>")
-    body = html.split("</thead>")[1]   # 只數 tbody 的資料列
-    n_td = body.count("<td")           # <td 前綴涵蓋 <td> 與 <td ...>
-    assert n_td == n_th, f"資料列 <td> 數 {n_td} != 表頭 <th> 數 {n_th}（可能有雙重 <td>）"
 
 
 def test_inst_streak_table_shows_price_cum_pct():
@@ -553,8 +468,8 @@ def test_calc_trend_svg_handles_flat_series_without_division_by_zero():
     assert result["line_points"][1] == "92.0,10.0"
 
 
-def test_holder_card_html_renders_divergent_bar_matching_direction():
-    """週變化為正時發散長條該用up方向(css class)，負時用down。"""
+def test_holder_table_shows_every_card_number():
+    """卡片改表格（2026-12-30 Cody），原本卡片上的每個數字都要在，欄數與表頭一致。"""
     row = {
         "stock_id": "5347", "stock_name": "世界先進", "meta_sector": "晶圓代工",
         "close": 128.5, "change_pct": 1.2,
@@ -565,17 +480,18 @@ def test_holder_card_html_renders_divergent_bar_matching_direction():
             {"date": "2026-07-17", "lv12_15_pct": 68.4},
         ],
     }
-    html = _holder_card_html(row, rank=1, max_abs_week_chg=2.1)
+    html = _holder_table([row])
 
     assert "世界先進" in html
     assert "5347" in html
-    assert 'class="hc-divbar"' in html
-    assert '<span class="up"' in html
-    assert "大戶連增6週" in html  # 標籤要清楚標明是「大戶」在增，不是股價/成交量等其他指標
-    assert "68.4" in html  # 絕對水位
+    for text in ("晶圓代工", "128.5", "+1.2%", "+2.1%", "68.4%", "+412張", "連增6週", "22.6%"):
+        assert text in html, text
+    assert "color:var(--ui-up)'>+2.1%" in html
+    assert html.split("</thead>")[1].count("<td") == html.count("<th>") == 11
+    assert html.count("class='trend-toggle'") == 1 and "<template>" in html   # 走勢圖點開才看
 
 
-def test_holder_card_html_negative_week_chg_uses_down_direction():
+def test_holder_table_negative_week_chg_uses_down_direction():
     row = {
         "stock_id": "8261", "stock_name": "富鼎", "meta_sector": "功率半導體",
         "close": 312.5, "change_pct": -0.5,
@@ -586,14 +502,14 @@ def test_holder_card_html_negative_week_chg_uses_down_direction():
             {"date": "2026-07-17", "lv12_15_pct": 59.3},
         ],
     }
-    html = _holder_card_html(row, rank=1, max_abs_week_chg=2.1)
+    html = _holder_table([row])
 
-    assert '<span class="down"' in html
-    assert "大戶連減2週" in html
+    assert "color:var(--ui-down)'>-0.8%" in html
+    assert "連減2週" in html and "-96張" in html
 
 
-def test_holder_card_html_shows_insufficient_data_when_trend_missing():
-    """trend筆數<2(新股/剛納入追蹤)時，卡片要顯示「資料不足」文字，不能crash、
+def test_holder_table_shows_insufficient_data_when_trend_missing():
+    """trend筆數<2(新股/剛納入追蹤)時，那一格要顯示「資料不足」文字，不能crash、
     不能留空白區塊裝作沒事。"""
     row = {
         "stock_id": "1101", "stock_name": "測試股", "meta_sector": "水泥",
@@ -602,12 +518,12 @@ def test_holder_card_html_shows_insufficient_data_when_trend_missing():
         "share_chg": 1000, "lv15_pct": 5.0,
         "trend": [{"date": "2026-07-17", "lv12_15_pct": 41.5}],
     }
-    html = _holder_card_html(row, rank=1, max_abs_week_chg=2.1)
+    html = _holder_table([row])
 
-    assert "資料不足" in html
+    assert "資料不足" in html and "trend-toggle" not in html
 
 
-def test_holder_card_html_escapes_malicious_stock_name():
+def test_holder_table_escapes_malicious_stock_name():
     row = {
         "stock_id": "9999", "stock_name": "<script>alert(1)</script>", "meta_sector": "測試",
         "close": 10.0, "change_pct": 0.0,
@@ -615,35 +531,18 @@ def test_holder_card_html_escapes_malicious_stock_name():
         "share_chg": 0, "lv15_pct": 0.0,
         "trend": [],
     }
-    html = _holder_card_html(row, rank=1, max_abs_week_chg=1.0)
+    html = _holder_table([row])
 
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
 
 
-def test_holder_column_html_scales_divergent_bar_to_column_max():
-    """發散長條寬度依「這一欄實際出現的最大週變化幅度」動態縮放，不是固定量尺——
-    這一欄最大變化的那檔應該長條寬度撐滿(接近50%的一半寬)，其他檔案按比例縮小。"""
-    rows = [
-        {"stock_id": "A", "stock_name": "甲", "meta_sector": "測試", "close": 10.0,
-         "change_pct": 0.0, "lv12_15_pct": 60.0, "week_chg": 4.0, "streak": 3,
-         "share_chg": 0, "lv15_pct": 0.0, "trend": []},
-        {"stock_id": "B", "stock_name": "乙", "meta_sector": "測試", "close": 10.0,
-         "change_pct": 0.0, "lv12_15_pct": 55.0, "week_chg": 2.0, "streak": 2,
-         "share_chg": 0, "lv15_pct": 0.0, "trend": []},
-    ]
-    html = _holder_column_html(rows, direction="inc")
-
-    assert "width:50.0%" in html  # 甲(4.0)是最大值，長條撐滿50%(發散長條半邊寬度上限)
-    assert "width:25.0%" in html  # 乙(2.0)是甲的一半，長條寬度也是一半
-
-
-def test_holder_column_html_empty_list_shows_no_data_message():
-    html = _holder_column_html([], direction="dec")
+def test_holder_table_empty_list_shows_no_data_message():
+    html = _holder_table([])
     assert "無資料" in html
 
 
-def test_holder_card_html_handles_none_close_and_none_lv12_15_pct():
+def test_holder_table_handles_none_close_and_none_lv12_15_pct():
     """main.py確實會產生close/lv12_15_pct都是None的row（缺行情資料/缺TDCC快照），
     這兩個欄位用.get(key, default)的dict-default trick在key存在但value是None時
     不會fallback，會直接把None格式化進字串或f-string crash。"""
@@ -654,14 +553,13 @@ def test_holder_card_html_handles_none_close_and_none_lv12_15_pct():
         "share_chg": None, "lv15_pct": None,
         "trend": [],
     }
-    html = _holder_card_html(row, rank=1, max_abs_week_chg=1.0)  # should not raise
+    html = _holder_table([row])  # should not raise
     assert "─" in html
     assert "None" not in html
 
 
-def test_build_section8_uses_card_rendering_not_old_table():
-    """Section 8改用卡片渲染後，舊的13欄表格結構(<table class='ct'>那種)不該再出現在
-    大戶持倉區塊，改成.holder-grid卡片。"""
+def test_build_section8_renders_one_row_per_stock():
+    """2026-12-30 Cody：70 張卡片改成一檔一列的表格。"""
     shareholder_data = [
         {"stock_id": "5347", "stock_name": "世界先進", "meta_sector": "晶圓代工",
          "close": 128.5, "change_pct": 1.2, "lv12_15_pct": 68.4, "week_chg": 2.1,
@@ -671,8 +569,8 @@ def test_build_section8_uses_card_rendering_not_old_table():
     ]
     s8_html, s8_note, _ = _build_section8(shareholder_data, [])
 
-    assert "holder-grid" in s8_html
-    assert "holder-card" in s8_html
+    assert "holder-card" not in s8_html
+    assert s8_html.count("class='sid'") == 1 and "holder-table" in s8_html
     assert "大戶連增倉" in s8_html
 
 
@@ -708,7 +606,7 @@ def test_build_holder_weekly_summary_limits_to_top_10_each_direction():
     shareholder_data += [_sh_row(f"{3000+i}", week_chg=float(-i)) for i in range(15)]
     html = _build_holder_weekly_summary(shareholder_data)
 
-    assert html.count("holder-card") == 20  # 增10 + 減10
+    assert html.count("class='sid'") == 20  # 增10 + 減10
 
 
 def test_build_holder_weekly_summary_empty_when_no_week_chg_data():
@@ -867,7 +765,7 @@ def test_generate_shows_evidence_card_in_every_backtested_tab(tmp_path):
     assert 'caution-banner' in tab_insider and "董監持股 · 未分級" in tab_insider
 
 
-def test_nav_badges_match_panel_cards_and_tabs_array_order(tmp_path):
+def test_panels_keep_grade_and_tabs_array_order(tmp_path):
     """單一測試同時鎖住三件事：(1) 每個 tab 按鈕的證據徽章跟同一個 tab 面板的證據卡/banner
     等級一致，不會出現按鈕說「已驗證」但面板卡片說「觀察用」這種漂移；(2) `_tabs` JS 陣列順序
     跟畫面上按鈕的實際順序一致，否則方向鍵/Tab循環會跟視覺順序對不上。"""
@@ -891,8 +789,9 @@ def test_nav_badges_match_panel_cards_and_tabs_array_order(tmp_path):
     for tab, cls, label in tiers:
         btn_match = re.search(rf'id="tab-btn-{tab}".*?</button>', html, re.S)
         assert btn_match, f"找不到 tab-btn-{tab} 按鈕"
-        btn_html = btn_match.group(0)
-        assert cls in btn_html and label in btn_html, f"{tab} 按鈕徽章應為 {cls}/{label}"
+        assert label not in btn_match.group(0)
+        panel = html[html.index(f'id="tab-{tab}"'):][:900]
+        assert label in panel, f"{tab} 面板要標 {label}"
 
     # 按鈕的實際 DOM 順序要跟 tiers 表格一致
     nav_order = re.findall(r'id="tab-btn-([a-z]+)"', html)

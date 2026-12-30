@@ -34,7 +34,7 @@ button,input,select{font-family:inherit}
 .ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
 .ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
 /* 結算日細列（2026-12-16 Cody；JS 讀 settlement.json，讀不到整條隱藏） */
-.ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
+.ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.75rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
 .ui-settle[hidden]{display:none}.ui-settle::-webkit-scrollbar{display:none}
 .ui-settle:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
 .ui-settle[tabindex] .ui-settle-h{position:sticky;left:0;background:var(--ui-bg);padding-right:6px}
@@ -43,10 +43,10 @@ button,input,select{font-family:inherit}
 .ui-settle-item.soon{color:var(--ui-accent);font-weight:700}.ui-settle-item.soon::before{content:"● "}
 .ui-brand{min-width:0;line-height:1.3}
 .ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
-.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
+.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:500;line-height:1.3}
 .ui-date{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-left:auto;font-family:var(--ui-mono);line-height:1.2;font-variant-numeric:tabular-nums}
 .ui-date strong{color:var(--ui-text);font-size:.75rem;font-weight:700}
-.ui-date span{color:var(--ui-ink-3);font-size:.64rem}
+.ui-date span{color:var(--ui-ink-3);font-size:.75rem}
 .ui-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .ui-nav-link,.ui-tools-btn{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ui-ink-2);font:700 .9375rem/1.3 var(--ui-sans);text-decoration:none;white-space:nowrap}
 .ui-nav-link:hover,.ui-tools-btn:hover,.ui-tools-menu a:hover{color:var(--ui-ink);background:var(--ui-panel-2)}
@@ -93,6 +93,58 @@ th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ui-text)}
 # - 不要排序的表加 data-nosort，而且要登記在 tests/test_ui_theme.py 的 NOSORT_ALLOWED（寫理由）。
 # - 數字欄讀得懂 +3.2%、−1,234 張、1.2 億；「—」「─」「-」空白一律排最後。數字第一次點由高到低，文字由小到大。
 # - 展開明細列（被上一列的 aria-controls 指到、或整列只有一格跨欄）跟著上一列一起移動。
+PINNED_HEAD_CSS = """
+/* 表格左右捲動的外框會讓 th 的 sticky 失效，改用 PINNED_HEAD_JS 複製一列表頭，固定在頁首下緣。 */
+.hx-pin{position:sticky;top:max(0px,calc(var(--pin-top,var(--ui-sticky-top)) - 1px));z-index:5;height:0}
+.hx-pin-row{display:none;overflow:hidden;background:var(--ui-surface-2);border-bottom:1px solid var(--ui-border-strong);font-size:.875rem;line-height:1.5;white-space:nowrap}
+.hx-pin.on .hx-pin-row{display:flex}
+.hx-pin-cell{flex:none;padding:8px 7px;overflow:hidden;background:var(--ui-surface-2);color:var(--ui-muted);font-weight:500;cursor:pointer}
+.hx-pin-cell:hover{color:var(--ui-text);text-decoration:underline}
+.hx-pin-cell.stick{position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--ui-line)}
+.hx-pin-cell[data-sort$=ending]{color:var(--ui-text)}
+.hx-pin-cell[data-sort$=ending]::after{content:" ▼";font-size:.75rem}.hx-pin-cell[data-sort=ascending]::after{content:" ▲"}
+"""
+
+PINNED_HEAD_JS = r"""
+// 長表表頭固定（首頁主表、籌碼頁共用）：每個 .hx-scroller 裡放 .hx-wrap（左右捲動的外框）和一張表。複本只給滑鼠用（aria-hidden），點了轉給原本表頭的排序按鈕；鍵盤與報讀走原表頭。
+document.querySelectorAll('.hx-scroller').forEach(box => {
+  const wrap = box.querySelector('.hx-wrap'), head = box.querySelector('thead');
+  const pin = document.createElement('div'), row = document.createElement('div');
+  pin.className = 'hx-pin'; pin.setAttribute('aria-hidden', 'true');
+  row.className = 'hx-pin-row'; pin.append(row); box.prepend(pin);
+  function build() {
+    row.style.width = wrap.clientWidth + 'px';
+    row.style.marginLeft = wrap.clientLeft + 'px';
+    row.replaceChildren(...[...head.rows[0].cells].map(th => {
+      const cell = document.createElement('span');
+      const cs = getComputedStyle(th);
+      cell.className = 'hx-pin-cell' + (cs.position === 'sticky' && cs.left === '0px' ? ' stick' : '');
+      cell.textContent = th.textContent;
+      cell.title = th.title;
+      cell.dataset.sort = th.getAttribute('aria-sort') || '';
+      cell.style.width = th.getBoundingClientRect().width + 'px';
+      cell.style.textAlign = cs.textAlign;
+      cell.onclick = () => { const b = th.querySelector('button'); if (b) b.click(); };
+      return cell;
+    }));
+  }
+  function place() {
+    const top = parseFloat(getComputedStyle(pin).top) || 0;
+    const h = head.getBoundingClientRect(), on = h.top < top && wrap.getBoundingClientRect().bottom > top + h.height * 2;
+    if (on && !pin.classList.contains('on')) build();
+    pin.classList.toggle('on', on);
+    if (on) row.scrollLeft = wrap.scrollLeft;
+  }
+  const refresh = () => { build(); place(); };
+  head.addEventListener('click', () => requestAnimationFrame(refresh));
+  wrap.addEventListener('scroll', place, {passive: true});
+  window.addEventListener('scroll', place, {passive: true});
+  new ResizeObserver(refresh).observe(wrap.querySelector('table'));
+  new ResizeObserver(refresh).observe(wrap);
+});
+"""
+
+
 SORTABLE_TABLE_JS = r"""
 (function(){
   if(window.__uiSortable)return;window.__uiSortable=true;

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import duckdb
 from typing import List, Dict, Any, Optional
+from recommend.data import adjusted_close, share_count_events
 from config import META_SECTORS, get_meta_sector, META_PRIORITY_LIST
 from streak_utils import calc_streak as _streak
 
@@ -466,10 +467,12 @@ def get_margin_divergence(
     margin_thresh: float = 3.0,
     price_thresh: float = 2.0,
     as_of_date: str | None = None,
+    events_path: str | None = None,
 ) -> Dict[str, Any]:
     """
     融資增減趨勢 vs 股價背離警示。
-    比較最近 lookback 個交易日的融資餘額趨勢與股價趨勢。
+    比較最近 lookback 個交易日的融資餘額趨勢與股價趨勢（股價用還原價）。
+    期間內有減資或變更面額的股票不列：股數整批換過，融資張數前後不能比（6870 1 拆 4 被列成融資 +244%）。
 
     回傳 {
         "bearish": [{stock_id, stock_name, meta_sector, margin_pct, price_pct, days}, ...],
@@ -515,12 +518,17 @@ def get_margin_divergence(
         price_df.groupby(["stock_id", "date"])["close"].mean()
         .unstack(level="date").reindex(columns=dates)
     )
+    adj_pivot = (
+        price_df.assign(adj=adjusted_close(price_df, events_path)).groupby(["stock_id", "date"])["adj"].mean()
+        .unstack(level="date").reindex(columns=dates)
+    )
+    resized = share_count_events(dates[0], dates[-1], events_path)
 
     bearish, bullish = [], []
     sid_info = universe.set_index("stock_id")
 
     for sid in margin_pivot.index:
-        if sid not in sid_info.index:
+        if sid not in sid_info.index or sid in resized:
             continue
         m_row = margin_pivot.loc[sid].dropna()
         p_row = price_pivot.loc[sid].dropna() if sid in price_pivot.index else pd.Series(dtype=float)
@@ -537,7 +545,8 @@ def get_margin_divergence(
             continue
 
         margin_pct = (m_end - m_start) / m_start * 100
-        price_pct = (p_end - p_start) / p_start * 100
+        adj = adj_pivot.loc[sid]
+        price_pct = (float(adj[common_dates[-1]]) / float(adj[common_dates[0]]) - 1) * 100
         days = len(common_dates)
 
         row = {

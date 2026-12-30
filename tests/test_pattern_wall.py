@@ -196,3 +196,19 @@ def test_card_notes_adverse_closes_as_plain_fact():
     assert "D+2 · 已 1 天跌破關鍵價</small>" in html(adverse=1, bearish=False)
     assert "D+2 · 已 1 天站上關鍵價</small>" in html(adverse=1, bearish=True)
     assert "關鍵價" not in html(adverse=0, bearish=False) and "關鍵價" not in html()
+
+
+def test_card_numbers_sit_under_their_labels():
+    """2026-12-31 Cody 選 A：四個數字一排，標題在上、數字在下；缺值「—」、0 日不上色。"""
+    from export.pattern_wall import card
+    row = dict(stock_id="2485", stock_name="兆赫", vol_ratio=2.84, inst_streak_foreign=3, inst_streak_trust=-12)
+    def cells(**changes):
+        spans = BeautifulSoup(card(dict(row, **changes)), "html.parser").select(".wall-data > span")
+        assert all(len(s.select("b")) == 1 for s in spans)
+        return [(s.contents[0].strip(), s.b.get_text()) for s in spans], [str(s.b) for s in spans]
+    text, html = cells()
+    assert text == [("量比", "2.8×"), ("外資", "+3 日"), ("投信", "-12 日"), ("大戶週變化", "—")]
+    assert "--ui-up" in html[1] and "--ui-down" in html[2]
+    text, html = cells(inst_streak_foreign=0, inst_streak_trust=None)
+    assert text[1:3] == [("外資", "0 日"), ("投信", "—")]
+    assert "color" not in html[1] + html[2]

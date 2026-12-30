@@ -12,7 +12,7 @@ from datetime import date
 import pandas as pd
 
 from recommend.weekly_chips import FINANCING
-from streak_utils import inst_streak
+from streak_utils import inst_streak, on_days
 
 # 價量籌碼對照使用的期間與文字門檻。
 PRICE_DAYS = 10            # 價漲法人賣、融資追高看的交易日數
@@ -193,7 +193,7 @@ def _margin_block(margin: pd.DataFrame, px: pd.DataFrame, exchange: str, total_s
     return block, m10, rank
 
 
-def _inst_block(inst: pd.DataFrame, end) -> dict:
+def _inst_block(inst: pd.DataFrame, end, days=()) -> dict:
     x = _upto(inst, end) if end is not None else pd.DataFrame()
     if x.empty:
         return {"date": None, "days": [], "foreign_streak": 0, "trust_streak": 0, "foreign_20": None, "trust_20": None}
@@ -205,7 +205,8 @@ def _inst_block(inst: pd.DataFrame, end) -> dict:
         "date": dates[-1],
         "days": [{"date": a, "foreign": b, "trust": c, "dealer": e}
                  for a, b, c, e in list(zip(dates, f, t, d))[-INST_DAYS:]],
-        "foreign_streak": inst_streak(x["foreign_net"]), "trust_streak": inst_streak(x["trust_net"]),
+        "foreign_streak": inst_streak(on_days(x["date"], x["foreign_net"], days)),
+        "trust_streak": inst_streak(on_days(x["date"], x["trust_net"], days)),
         "foreign_20": sum(f[-20:]), "trust_20": sum(t[-20:]),
     }
 
@@ -220,9 +221,10 @@ def _insider_block(insider: pd.DataFrame) -> list:
 
 
 def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFrame, inst: pd.DataFrame,
-                margin: pd.DataFrame, fh: pd.DataFrame, sh: pd.DataFrame, insider: pd.DataFrame) -> dict:
+                margin: pd.DataFrame, fh: pd.DataFrame, sh: pd.DataFrame, insider: pd.DataFrame, inst_days=()) -> dict:
     """一檔股票的完整籌碼 payload（docs/stocks/<代號>.json）。任何一張表沒資料，該區塊就是空的，不丟例外。
-    px 欄位：date, close, aclose, volume, change_pct（date 是 datetime.date）。"""
+    px 欄位：date, close, aclose, volume, change_pct（date 是 datetime.date）。
+    inst_days：該交易所有公布法人資料的日子，這檔沒有列的那天算連買中斷。"""
     px = px.sort_values("date") if px is not None and not px.empty else pd.DataFrame(
         columns=["date", "close", "aclose", "volume", "change_pct"])
     chips_end = inst["date"].max() if inst is not None and not inst.empty else (
@@ -258,7 +260,7 @@ def build_stock(sid: str, name: str, exchange: str, sector: str, px: pd.DataFram
                     # 用取整前的均量判斷（Debugger 12/01：299.95 取整成 300 就不算量少了）
                     "low_volume": is_low_volume(vol20)},
         "holder": {"weeks": weeks[-HOLDER_HISTORY:]},
-        "inst": _inst_block(inst, chips_end),
+        "inst": _inst_block(inst, chips_end, inst_days),
         "foreign_pct": fpct,
         "margin": margin_block,
         "insider": _insider_block(insider),

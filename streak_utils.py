@@ -38,3 +38,25 @@ def inst_streak(shares) -> int:
     （2026-12-30 Cody：研揚 12/10 只買超 15 股也算一天，籌碼排行寫 21 日、個股頁 13 日）。
     籌碼頁排行、首頁側欄、個股籌碼頁都用這支；shares 單位是股，缺值當 0。"""
     return calc_streak([0 if pd.isna(v) or abs(v) < LOT else v for v in shares])
+
+
+def inst_days(dates, stock_ids, exchange_map: dict) -> dict:
+    """{交易所: 該交易所有公布法人資料的日子（舊→新）}。某交易所當天還沒公布，那天就不在它的清單裡，
+    不會把整個市場當成沒買賣。查不到交易所的股票（ETF 等）用 None：只算每個交易所都公布了的日子。"""
+    days = {}
+    for day, sid in zip(dates, stock_ids):
+        ex = exchange_map.get(str(sid))
+        if isinstance(ex, str) and ex:
+            days.setdefault(ex, set()).add(day)
+    common = set.intersection(*days.values()) if days else set()
+    return {**{ex: sorted(v) for ex, v in days.items()}, None: sorted(common)}
+
+
+def on_days(dates, shares, days) -> list:
+    """把一檔股票的買賣超排到 days 上，沒有列的日子＝0（那天沒有法人買賣，或停牌），連買會中斷（2026-12-30 Cody）。
+    days 之前沒有的日子不補；股票自己有、days 沒有的日子照算。"""
+    own = dict(zip(dates, shares))
+    if not own:
+        return []
+    first = min(own)
+    return [own.get(d, 0) for d in sorted(set(own) | {d for d in days if d >= first})]

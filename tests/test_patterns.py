@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
-from screener.patterns import _calc_streak, _calc_vol_price_score, _calc_chips_score
+from screener.patterns import _calc_vol_price_score, _calc_chips_score
+from streak_utils import calc_streak as _calc_streak
 from screener.patterns import print_accumulation_calibration
 
 
@@ -48,21 +49,12 @@ def test_vol_price_score_diverge():
 
 
 def test_chips_score_foreign_streak():
-    inst = pd.DataFrame({
-        'foreign_net': [100_000, 200_000, 150_000],
-        'trust_net': [0, 0, 0],
-    })
-    # 外資連買 3 日 → +3
-    assert _calc_chips_score(inst) == 3
+    assert _calc_chips_score(3, 0) == 3       # 外資連買 3 日 → +3
 
 
 def test_chips_score_both_streaks():
-    inst = pd.DataFrame({
-        'foreign_net': [100_000, 200_000],
-        'trust_net': [50_000, 80_000],
-    })
-    # 外資連買 2 + 投信連買 2 → +4
-    assert _calc_chips_score(inst) == 4
+    assert _calc_chips_score(2, 2) == 4       # 外資連買 2 + 投信連買 2 → +4
+    assert _calc_chips_score(16, -16) == 2    # 上限外資 5、投信 3
 
 
 from screener.patterns import detect_double_bottom, detect_double_top
@@ -852,6 +844,35 @@ def test_print_accumulation_calibration_breaks_down_by_regime():
     out = buf.getvalue()
     assert "60-100分/多頭" in out
     assert "60-100分/空頭" in out
+
+
+def test_streaks_are_complete_and_break_like_the_stock_page(tmp_path, monkeypatch):
+    """2026-12-31 Cody：連買天數不能只算到 10 天；沒有法人買賣、不到 1 張都中斷，跟個股頁一樣。"""
+    import screener.patterns as patterns
+    pool = tmp_path / "pool.csv"
+    pool.write_text("stock_id,stock_name,meta_sector,exchange\n9999,甲,電子,TWSE\n8888,乙,電子,TWSE\n7777,丙,電子,TWSE\n6666,丁,電子,TPEx\n",
+                    encoding="utf-8")
+    monkeypatch.setattr(patterns, "_UNIVERSE_PATH", str(pool))
+    db = tmp_path / "s.db"
+    _seed_scan_and_track_db(db)
+    with duckdb.connect(str(db)) as con:
+        for sid in ("8888", "7777", "6666"):
+            con.execute("INSERT INTO daily_prices SELECT ?,date,open,high,low,close,volume,change_pct FROM daily_prices WHERE stock_id='9999'", [sid])
+            con.execute("INSERT INTO pattern_signals SELECT ?,* EXCLUDE(stock_id) FROM pattern_signals WHERE stock_id='9999'", [sid])
+        days = [str(d.date()) for d in pd.bdate_range(end="2026-07-03", periods=16)]
+        for n, d in enumerate(days):
+            con.execute("INSERT INTO institutional VALUES ('9999', ?, 5000, -3000)", [d])                    # 16 天沒斷
+            con.execute("INSERT INTO institutional VALUES ('8888', ?, ?, 1000)", [d, 15 if n == 13 else 2000])  # 只買 15 股那天斷
+            if n not in (14,):                                                                              # 丙前一天沒有法人買賣
+                con.execute("INSERT INTO institutional VALUES ('7777', ?, 2000, 0)", [d])
+            if n < 15:                                                                                      # 上櫃今天還沒公布
+                con.execute("INSERT INTO institutional VALUES ('6666', ?, 2000, 2000)", [d])
+    wall = {}
+    rows = {r["stock_id"]: r for r in scan_and_track("2026-07-03", str(db), wall=wall)}
+    got = {s: (r["inst_streak_foreign"], r["inst_streak_trust"]) for s, r in rows.items()}
+    assert got == {"9999": (16, -16), "8888": (2, 16), "7777": (1, 0), "6666": (15, 15)}
+    card = {s: (w["inst_streak_foreign"], w["inst_streak_trust"]) for s, w in wall["stocks"].items()}
+    assert card == {**got, "6666": (None, None)}
 
 
 def test_wall_is_separate_from_scan_and_signal_tracking(tmp_path, monkeypatch):

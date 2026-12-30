@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from processors import stock_chips
-from screener import database, institutional
+from screener import database, institutional, patterns
 from streak_utils import inst_days, inst_streak, on_days
 
 
@@ -21,8 +21,13 @@ def test_days_under_one_lot_break_the_streak(shares, days):
     assert inst_streak(shares) == days
 
 
+def test_pattern_page_looks_back_as_far_as_the_stock_page():
+    from export.stock_chips_data import PRICE_LOOKBACK_DAYS
+    assert patterns._INST_LOOKBACK_DAYS == PRICE_LOOKBACK_DAYS
+
+
 def test_ranking_drawer_and_stock_page_share_one_rule():
-    for fn in (institutional.scan_institutional, database.get_chips_trend, stock_chips._inst_block):
+    for fn in (institutional.scan_institutional, database.get_chips_trend, stock_chips._inst_block, patterns._load_chips_context):
         assert "inst_streak(" in inspect.getsource(fn), fn.__name__
 
 

@@ -6,13 +6,14 @@ import duckdb
 import pandas as pd
 import numpy as np
 
-from streak_utils import calc_streak as _calc_streak
+from streak_utils import inst_days, inst_streak, on_days
 from storage.duck import connect_rw
 
 logger = logging.getLogger(__name__)
 
 _DB_PATH = "data/screener.db"
 _UNIVERSE_PATH = "data/stock_universe.csv"
+_INST_LOOKBACK_DAYS = 260   # 法人連買往回看幾天（日曆天），跟個股頁 export/stock_chips_data.PRICE_LOOKBACK_DAYS 一樣長
 
 # Score 門檻常數
 _VOL_UP   = 1.5
@@ -62,18 +63,9 @@ def _calc_vol_price_score(close: pd.Series, volume: pd.Series) -> int:
     return 0
 
 
-def _calc_chips_score(inst_df: pd.DataFrame) -> int:
+def _calc_chips_score(foreign_streak: int, trust_streak: int) -> int:
     """法人連買/連賣得分（外資上限±5，投信上限±3）。"""
-    if inst_df.empty:
-        return 0
-    score = 0
-    if 'foreign_net' in inst_df.columns:
-        streak = _calc_streak(inst_df['foreign_net'])
-        score += max(-5, min(5, streak))
-    if 'trust_net' in inst_df.columns:
-        streak = _calc_streak(inst_df['trust_net'])
-        score += max(-3, min(3, streak))
-    return score
+    return max(-5, min(5, foreign_streak)) + max(-3, min(3, trust_streak))
 
 
 def _local_minima(arr: np.ndarray, radius: int = 3) -> list[int]:
@@ -878,14 +870,14 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
         ORDER BY stock_id, date
     """, [date_str, date_str]).df()
 
-    # Load up to 10 days of institutional data
+    # 法人買賣超：連買天數要算完整，不能只拿最近幾筆（2026-12-31 Cody：2382 投信連買 16 天只寫 10 天）
     inst_df = con.execute("""
         SELECT stock_id, date, foreign_net, trust_net
         FROM institutional
         WHERE date <= ?
-          AND date >= CAST(? AS DATE) - INTERVAL '20 days'
+          AND date >= CAST(? AS DATE) - CAST(? AS INTEGER)
         ORDER BY stock_id, date
-    """, [date_str, date_str]).df()
+    """, [date_str, date_str, _INST_LOOKBACK_DAYS]).df()
 
     # Load latest shareholder data (most recent week)
     sh_df = con.execute("""
@@ -926,9 +918,6 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
         price_df = price_df.groupby("stock_id").tail(65).reset_index(drop=True)
         price_df["date"] = pd.to_datetime(price_df["date"])
 
-    # Keep only last 10 rows of institutional per stock
-    inst_df = inst_df.groupby("stock_id").tail(10).reset_index(drop=True)
-
     # Build lookup maps for shareholder and margin
     sh_map: dict[str, dict] = {}
     if not sh_df.empty:
@@ -943,13 +932,27 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
         for _, r in margin_df.iterrows():
             margin_map[str(r["stock_id"])] = float(r["margin_5d_pct"]) if r["margin_5d_pct"] is not None else 0.0
 
-    inst_by_stock = {sid: grp.reset_index(drop=True)
-                     for sid, grp in inst_df.groupby("stock_id")}
+    # 跟個股頁同一套：不到 1 張、或那天沒有法人買賣都算中斷（2026-12-30 Cody；形態頁 12-31 一起套用）
+    published = inst_days(inst_df["date"], inst_df["stock_id"],
+                          {sid: info.get("exchange") for sid, info in name_map.items()})
+    inst_by_stock = {str(sid): grp for sid, grp in inst_df.groupby("stock_id")}
+
+    def inst_streaks(sid) -> tuple[int, int]:
+        """（外資, 投信）連買賣天數；只有命中型態的股票才算，不用全市場都算一遍。"""
+        grp = inst_by_stock.get(str(sid))
+        if grp is None:
+            return 0, 0
+        days = published.get(name_map.get(str(sid), {}).get("exchange"), published[None])
+        return tuple(inst_streak(on_days(grp["date"], grp[col], days)) for col in ("foreign_net", "trust_net"))
+
+    # 當天已經公布法人資料的交易所：沒公布的，卡片寫「—」，不拿前一天的天數當今天
+    inst_ready = {ex for ex, days in published.items() if days and str(days[-1])[:10] == date_str}
 
     return {
         "price_df": price_df,
         "name_map": name_map,
-        "inst_by_stock": inst_by_stock,
+        "inst_streaks": inst_streaks,
+        "inst_ready": inst_ready,
         "sh_map": sh_map,
         "margin_map": margin_map,
     }
@@ -970,7 +973,7 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
         return []
 
     name_map = ctx["name_map"]
-    inst_by_stock = ctx["inst_by_stock"]
+    inst_streaks = ctx["inst_streaks"]
     sh_map = ctx["sh_map"]
     margin_map = ctx["margin_map"]
     target_date = pd.to_datetime(date_str)
@@ -993,11 +996,9 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
         vol_ratio = round(float(today["volume"]) / vol_ma20, 2) if vol_ma20 > 0 else 1.0
 
         # Chips data
-        stock_inst = inst_by_stock.get(str(sid), pd.DataFrame())
 
         # Scores
         vp_score    = _calc_vol_price_score(grp["close"], grp["volume"])
-        chips_score = _calc_chips_score(stock_inst)
 
         # Pattern detection
         patterns      = []
@@ -1036,13 +1037,11 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
         if not patterns:
             continue
 
+        f_streak, t_streak = inst_streaks(sid)
+        chips_score = _calc_chips_score(f_streak, t_streak)
         total_score = vp_score + chips_score + pattern_score
 
         info = name_map.get(str(sid), {})
-
-        # Streak info for display
-        f_streak = _calc_streak(stock_inst["foreign_net"]) if not stock_inst.empty and "foreign_net" in stock_inst else 0
-        t_streak = _calc_streak(stock_inst["trust_net"])   if not stock_inst.empty and "trust_net"   in stock_inst else 0
 
         # Shareholder & margin data for composite score
         sh_info = sh_map.get(str(sid), {})
@@ -1183,7 +1182,7 @@ def scan_and_track(
         return []
 
     name_map = ctx["name_map"]
-    inst_by_stock = ctx["inst_by_stock"]
+    inst_streaks = ctx["inst_streaks"]
     sh_map = ctx["sh_map"]
     margin_map = ctx["margin_map"]
     target_date = pd.to_datetime(date_str)
@@ -1321,9 +1320,9 @@ def scan_and_track(
         vol_ma20  = grp["volume"].iloc[-21:-1].mean() if len(grp) >= 21 else grp["volume"].iloc[:-1].mean()
         vol_ratio = round(float(today["volume"]) / vol_ma20, 2) if vol_ma20 > 0 else 1.0
 
-        stock_inst  = inst_by_stock.get(sid_grp, pd.DataFrame())
+        f_streak, t_streak = inst_streaks(sid)
         vp_score    = _calc_vol_price_score(grp["close"], grp["volume"])
-        chips_score = _calc_chips_score(stock_inst)
+        chips_score = _calc_chips_score(f_streak, t_streak)
 
         sigs        = stock_to_signals[sid]
         all_patterns = [s["pattern"] for s in sigs]
@@ -1339,9 +1338,6 @@ def scan_and_track(
                 pattern_score -= 2
 
         total_score = vp_score + chips_score + pattern_score
-
-        f_streak  = _calc_streak(stock_inst["foreign_net"]) if not stock_inst.empty and "foreign_net" in stock_inst else 0
-        t_streak  = _calc_streak(stock_inst["trust_net"])   if not stock_inst.empty and "trust_net"   in stock_inst else 0
 
         sh_info   = sh_map.get(sid, {})
         lv_pct    = sh_info.get("lv12_15_pct")
@@ -1372,18 +1368,13 @@ def scan_and_track(
                 signals.append(dict(pattern=pattern, date=day, days=int(sig["days_held"]), drawing=drawing,
                                     adverse=int(sig["consec_below"]), bearish=pattern in _BEARISH_PATTERNS))
 
-            def streak(col, value):
-                if stock_inst.empty or col not in stock_inst:
-                    return None
-                last = stock_inst.iloc[-1]
-                return value if str(last.date)[:10] == date_str and pd.notna(last[col]) else None
-
+            ready = name_map.get(sid, {}).get("exchange") in ctx["inst_ready"]
             valid_volume = len(grp) >= 21 and pd.notna(today.volume) and vol_ma20 > 0 and grp.volume.iloc[-21:-1].notna().all()
             wall["stocks"][sid] = dict(
                 signals=signals,
                 vol_ratio=float(today.volume) / vol_ma20 if valid_volume else None,
-                inst_streak_foreign=streak("foreign_net", f_streak),
-                inst_streak_trust=streak("trust_net", t_streak))
+                inst_streak_foreign=f_streak if ready else None,
+                inst_streak_trust=t_streak if ready else None)
 
         results.append({
             "stock_id":            sid,

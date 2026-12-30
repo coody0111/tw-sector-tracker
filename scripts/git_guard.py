@@ -102,10 +102,16 @@ def _missing_fields(section: str) -> list[str]:
     if not fields and DOCS_ONLY.search(section):
         return []
     done, unverified = set(), set()
+    seen_counts = set()
     counts = {}
     problems = []
     passed = _PASSED.search(section.replace("**", ""))
     for name, value in fields:
+        if name in ("比了幾筆", "差幾筆"):
+            if name in seen_counts:
+                problems.append(f"{name}重複，請合計後填一次")
+                continue
+            seen_counts.add(name)
         if _UNVERIFIED.match(value):
             unverified.add(name)
         elif EVIDENCE_FIELDS[name][0].search(value):
@@ -113,8 +119,6 @@ def _missing_fields(section: str) -> list[str]:
                 count = _COUNT.fullmatch(value)
                 if not count:
                     problems.append(f"{name}請填單一非負整數，例如 1,975 筆（補充放括號）")
-                elif name in counts:
-                    problems.append(f"{name}重複，請合計後填一次")
                 else:
                     try:
                         counts[name] = int(count[1].replace(",", ""))

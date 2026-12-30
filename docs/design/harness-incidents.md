@@ -45,3 +45,4 @@
 | 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
 | 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py`：報告「### 實證」五格沒填滿、或標題認不出來就擋；`tests/test_git_guard.py::test_report_without_real_evidence_is_blocked` |
 | 12-31 | 實證寫比 1 筆差 2 筆，或故意放錯沒抓到卻勾通過 | `scripts/git_guard.py` 核對筆數與反向測試結果；`tests/test_git_guard.py::test_evidence_outcome_and_counts_in_hook` |
+| 12-31 | R1 比對筆數同時填 1,000 與 0，舊檢查忽略零值 | `scripts/git_guard.py` 先按欄名攔重複，再驗值。回歸測試 `test_duplicate_count_rejected_before_validation` 涵蓋兩種順序和三種結論。 |

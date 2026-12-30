@@ -8,7 +8,7 @@ from pathlib import Path
 
 from export.report_dates import dated_copy
 from export.platform_badge import platform_badge
-from export.ui_theme import SHARED_CSS, render_topbar
+from export.ui_theme import PINNED_HEAD_CSS, PINNED_HEAD_JS, SHARED_CSS, render_topbar
 from recommend.exits import MAX_HOLD, STOP, TRAIL
 from recommend.market import ma60_note, margin_note
 from recommend.scorecard import drift_note
@@ -18,6 +18,8 @@ RISK = 0.01                      # 每筆風險＝總資金 1%（規格 §11）
 DEFAULT_CAPITAL = 1_000_000
 CAPITAL_KEY = "tw-recommend-capital-v1"
 STRATEGY = "突破策略"
+DETAIL_ROWS = 20                 # 成績單明細先列幾筆，其餘按鈕展開（2026-12-30 Cody）
+LAG_R = 0.1                      # 每筆平均跟回測差這麼多以內，不標「低於回測」（同上）
 # 回測對照：成交值 ≥ 1 億＋還原價＋加權季線上才推薦（規格 13.18，2025-01～2026-12 已出場 2,019 筆；2026-12-08）
 BACKTEST_REF = {"win_rate": 0.27, "payoff": 5.80, "mean_r": 1.17, "pf": 2.13}
 # 股數用的每股虧損：停損看收盤、突破股常一天跌超過 6%，回測停損平均虧 8.8%（13.18）→ 照 9% 算，每次停損平均虧總資金 1%
@@ -59,17 +61,20 @@ def _alerts(c: dict) -> str:
 # ── 頁首大盤條 ─────────────────────────────────────────────
 
 def _market(header: dict, taiex_above, taiex_gap, note: str | None = None, margin: str | None = None,
-            drift: str | None = None) -> str:
+            drift: str | None = None, ma60_above=None, ma60_gap=None) -> str:
     h = header or {}
     fail = h.get("fail_rate")
     fail_html = (f'<strong class="num">{_ratio(fail)}</strong><small>近 10 日 <span class="num">{h.get("fail_n", 0)}</span> 筆訊號</small>'
                  if fail is not None else f'<strong class="muted">樣本不足</strong><small><span class="num">{h.get("fail_n", 0)}</span> 筆</small>')
-    if taiex_above is None:
+    ma20 = "" if taiex_gap is None else f'距 MA20 {_signed(taiex_gap * 100)}'
+    if ma60_above is not None and ma60_gap is not None:      # 擋推薦的是季線，放大的要是它（2026-12-30 Cody）
+        pause = "" if ma60_above else "暫停新倉・"
+        taiex_html = (f'<strong>季線{"上" if ma60_above else "下"} <span class="num">{abs(ma60_gap) * 100:.1f}%</span></strong>'
+                      f'<small>{pause}{ma20}</small>')
+    elif taiex_above is None:
         taiex_html = '<strong class="muted">—</strong><small>資料不足</small>'
     else:
-        gap = "" if taiex_gap is None else f'<small class="num">距 MA20 {_signed(taiex_gap * 100)}</small>'
-        taiex_html = (f'<strong>在 MA20 之{"上" if taiex_above else "下"}</strong>'
-                      + gap)
+        taiex_html = f'<strong>在 MA20 之{"上" if taiex_above else "下"}</strong><small>{ma20}</small>'
     return (
         '<div class="market" aria-label="大盤資訊">'
         # 12/21 Cody：「股票池站上 MA20」拿掉（只顯示；報告、Telegram 的大盤語氣仍用這個數）
@@ -182,11 +187,11 @@ def _streak_section(rows: list) -> str:
     if not rows:
         return f'<section aria-labelledby="streak-h">{head}<div class="ui-empty">今天沒有族群連漲 3 天以上又帶量上漲的股票。</div></section>'
     return (
-        f'<section aria-labelledby="streak-h">{head}<div class="table-wrap"><table class="sortable"><thead><tr>'
+        f'<section aria-labelledby="streak-h">{head}<div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="sortable s1"><thead><tr>'
         '<th>股票</th><th>族群</th><th class="r" data-sort>族群連漲</th><th class="r" data-sort>族群今天</th>'
         '<th class="r" data-sort>今天漲幅</th><th class="r" data-sort title="今天量 ÷ 前 20 日均量">量比</th>'
         '<th class="r" data-sort>收盤</th></tr></thead>'
-        f'<tbody>{"".join(_streak_row(r) for r in rows)}</tbody></table></div></section>'
+        f'<tbody>{"".join(_streak_row(r) for r in rows)}</tbody></table></div></div></section>'
     )
 
 
@@ -210,11 +215,11 @@ def _one_word_section(rows: list) -> str:
     if not rows:
         return f'<section aria-labelledby="lock-h">{head}<div class="ui-empty">近 10 個交易日沒有一字鎖。</div></section>'
     return (
-        f'<section aria-labelledby="lock-h">{head}<div class="table-wrap"><table class="sortable"><thead><tr>'
+        f'<section aria-labelledby="lock-h">{head}<div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="sortable s1"><thead><tr>'
         '<th>股票</th><th>族群</th><th data-sort>最後一次</th><th class="r" data-sort>次數</th>'
         '<th class="r" data-sort title="最後一次往回數，連續幾個交易日都是一字鎖">連續</th><th class="r" data-sort>收盤</th>'
         '<th class="r" data-sort>當天量（張）</th><th class="r" data-sort>20 日均成交值（億）</th></tr></thead>'
-        f'<tbody>{"".join(_one_word_row(r) for r in rows)}</tbody></table></div></section>'
+        f'<tbody>{"".join(_one_word_row(r) for r in rows)}</tbody></table></div></div></section>'
     )
 
 
@@ -241,9 +246,9 @@ def _active_section(active: list, invalid: list) -> str:
             f'<td class="r num shares">{_shares(float(c["close"])):,}</td>'
             f'<td class="r num stop">{float(c["close"]) * (1 - STOP):.2f}</td><td>{_alerts(c)}</td></tr>'
             for c in active)
-        table = ('<div class="table-wrap"><table><thead><tr><th>推薦日</th><th>股票</th><th>型態</th>'
+        table = ('<div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="s2"><thead><tr><th>推薦日</th><th>股票</th><th>型態</th>'
                  '<th class="r">推薦日收盤</th><th class="r">現價</th><th class="r">推薦後</th><th class="r">買幾股</th>'
-                 f'<th class="r">停損價</th><th>提醒</th></tr></thead><tbody>{rows}</tbody></table></div>')
+                 f'<th class="r">停損價</th><th>提醒</th></tr></thead><tbody>{rows}</tbody></table></div></div>')
     else:
         table = '<div class="ui-empty">前兩天的推薦都已失效或沒有推薦。</div>'
     inv = ""
@@ -253,8 +258,8 @@ def _active_section(active: list, invalid: list) -> str:
             f'<td class="r num">{_sig_close(c)}</td><td class="r num">{_price(c["close"])}</td>'
             f'<td class="r num">{_signed(c.get("since_signal_pct"))}</td></tr>' for c in invalid)
         inv = (f'<details class="invalid"><summary>已失效 {len(invalid)} 檔（跌破推薦日收盤 −{STOP:.0%}）</summary>'
-               '<div class="table-wrap"><table><thead><tr><th>推薦日</th><th>股票</th><th class="r">推薦日收盤</th>'
-               f'<th class="r">現價</th><th class="r">推薦後</th></tr></thead><tbody>{rows}</tbody></table></div></details>')
+               '<div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="s2"><thead><tr><th>推薦日</th><th>股票</th><th class="r">推薦日收盤</th>'
+               f'<th class="r">現價</th><th class="r">推薦後</th></tr></thead><tbody>{rows}</tbody></table></div></div></details>')
     return f'<section aria-labelledby="active-h">{head}{table}{inv}</section>'
 
 
@@ -310,13 +315,13 @@ def _leaders_section(lead: dict) -> str:
     stk_rows = "".join(_leader_stock_row(r) for r in stocks)
     return (
         f'<section aria-labelledby="lead-h">{head}<div class="split lead-tables">'
-        f'<div><h3>族群 前 {len(sectors)}</h3><div class="table-wrap"><table class="sectors"><thead><tr><th>#</th><th>族群</th>'
+        f'<div><h3>族群 前 {len(sectors)}</h3><div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="sectors s2"><thead><tr><th>#</th><th>族群</th>'
         '<th class="r">21 日</th><th class="r" title="今天收盤 ÷ 近 21 個交易日最高收盤 − 1（用收盤價）；0.0% ＝ 收在 21 日新高">離 21 日高</th><th class="r">5 日區間</th><th>狀態</th></tr></thead>'
-        f'<tbody>{sec_rows}</tbody></table></div><p class="score-note">點族群名稱展開成員個股排行。</p></div>'
-        f'<div><h3>個股 前 {len(stocks)}</h3><div class="table-wrap"><table class="sortable"><thead><tr>'
+        f'<tbody>{sec_rows}</tbody></table></div></div><p class="score-note">點族群名稱展開成員個股排行。</p></div>'
+        f'<div><h3>個股 前 {len(stocks)}</h3><div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="sortable s2"><thead><tr>'
         '<th data-sort>#</th><th>股票</th><th>族群</th><th class="r" data-sort>21 日</th><th class="r" data-sort title="今天收盤 ÷ 近 21 個交易日最高收盤 − 1（用收盤價）；0.0% ＝ 收在 21 日新高">離 21 日高</th>'
         '<th class="r" data-sort>5 日區間</th><th class="r" data-sort>量比 5/20</th><th>狀態</th></tr></thead>'
-        f'<tbody>{stk_rows}</tbody></table></div><p class="score-note">點欄位標題可排序。</p></div>'
+        f'<tbody>{stk_rows}</tbody></table></div></div><p class="score-note">點欄位標題可排序。</p></div>'
         '</div></section>'
     )
 
@@ -348,7 +353,8 @@ def _score_tiles(s: dict) -> str:
             return ("—" if v is None else fmt(v)), f"{tag} —{full}", False
         if v is None:
             return "—", f"{tag} {fmt(rv)}{full}", False
-        lag = enough and v < rv
+        # 畫面上數字相同（1.9% 對 2.0% 都寫 2%）或每筆平均只差 0.1R 以內，不算低
+        lag = enough and v < rv and fmt(v) != fmt(rv) and not (key == "mean_r" and round(rv - v, 2) <= LAG_R)
         return fmt(v), f"{tag} {fmt(rv)}{full}{'（低於回測）' if lag else ''}", lag
 
     tiles = [_tile("推薦筆數", f'{n + (s.get("open_n") or 0) + (s.get("unfilled_n") or 0)}',
@@ -386,10 +392,10 @@ def _score_tables(s: dict) -> str:
     peak = max([abs(r["mean_r"]) for r in months if r.get("mean_r") is not None] or [1]) or 1
     by_month = "".join(_month_row(r, peak) for r in months)
     return (
-        '<div class="split"><div><h3>分型態</h3><div class="table-wrap"><table><thead><tr><th>型態</th><th class="r">筆數</th>'
-        f'<th class="r">每筆</th><th class="r">PF</th></tr></thead><tbody>{by_type}</tbody></table></div></div>'
-        '<div><h3>按月（推薦月份）</h3><div class="table-wrap"><table><thead><tr><th>月份</th><th class="r">筆數</th>'
-        f'<th class="r">勝率</th><th class="r">每筆</th><th class="r">PF</th></tr></thead><tbody>{by_month}</tbody></table></div></div></div>'
+        '<div class="split"><div><h3>分型態</h3><div class="hx-scroller"><div class="hx-wrap table-wrap"><table><thead><tr><th>型態</th><th class="r">筆數</th>'
+        f'<th class="r">每筆</th><th class="r">PF</th></tr></thead><tbody>{by_type}</tbody></table></div></div></div>'
+        '<div><h3>按月（推薦月份）</h3><div class="hx-scroller"><div class="hx-wrap table-wrap"><table><thead><tr><th>月份</th><th class="r">筆數</th>'
+        f'<th class="r">勝率</th><th class="r">每筆</th><th class="r">PF</th></tr></thead><tbody>{by_month}</tbody></table></div></div></div></div>'
     )
 
 
@@ -420,10 +426,12 @@ def _detail_table(rows: list) -> str:
     if not rows:
         return ""
     return (
-        f'<h3 class="detail-h">明細（{len(rows)} 筆，點欄位標題可排序）</h3><div class="table-wrap"><table class="sortable"><thead><tr>'
+        f'<h3 class="detail-h">明細（{len(rows)} 筆，點欄位標題可排序）</h3><div class="hx-scroller"><div class="hx-wrap table-wrap"><table class="sortable s2" id="score-detail"><thead><tr>'
         '<th data-sort>推薦日</th><th>股票</th><th>型態</th><th class="r">進場</th><th class="r">出場</th><th>原因</th>'
         '<th class="r" data-sort>報酬</th><th class="r" data-sort>R</th><th class="r" data-sort>最高曾漲</th></tr></thead>'
-        f'<tbody>{"".join(_detail_row(r) for r in rows)}</tbody></table></div>'
+        f'<tbody>{"".join(_detail_row(r) for r in rows)}</tbody></table></div></div>'
+        + (f'<button type="button" class="more-rows" id="score-more" aria-controls="score-detail" hidden>顯示全部 {len(rows)} 筆</button>'
+           if len(rows) > DETAIL_ROWS else "")
     )
 
 
@@ -433,7 +441,7 @@ def _score_section(summary: dict, rows: list) -> str:
     s = summary or {}
     if not s.get("n") and not s.get("open_n") and not rows:
         return f'<section aria-labelledby="score-h">{head}<div class="ui-empty">還沒有推薦紀錄。</div></section>'
-    note = ('<p class="score-note">已出場滿 20 筆才比較高低。實際明顯比回測差時，要回頭檢查規則是否過度擬合，'
+    note = (f'<p class="score-note">已出場滿 20 筆才比較高低；顯示的數字相同，或每筆平均差 {LAG_R}R 以內，不標「低於回測」。實際明顯比回測差時，要回頭檢查規則是否過度擬合，'
             '或市場是否改變。回測採官方行情（2025-01～2026-12，未分級）。</p>')
     return f'<section aria-labelledby="score-h">{head}{_score_tiles(s)}{note}{_score_tables(s)}{_detail_table(rows)}</section>'
 
@@ -443,88 +451,95 @@ def _score_section(summary: dict, rows: list) -> str:
 PAGE_CSS = r"""
 *{box-sizing:border-box}
 .num{font-family:var(--ui-mono);font-variant-numeric:tabular-nums}
-.up{color:var(--ui-up)}.down{color:var(--ui-down)}.muted{color:var(--ui-ink-2)}.small{font-size:.72rem}
+.up{color:var(--ui-up)}.down{color:var(--ui-down)}.muted{color:var(--ui-ink-2)}.small{font-size:.75rem}
 .market{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ui-border);border:1px solid var(--ui-border);border-radius:var(--ui-radius);overflow:hidden}
 .mcell{padding:10px 14px;background:var(--ui-panel);min-width:0}
-.mcell label{display:block;color:var(--ui-ink-3);font-size:.66rem;letter-spacing:.06em}
-.mcell strong{display:block;margin-top:2px;font-size:1.05rem}
-.mcell small{color:var(--ui-ink-3);font-size:.68rem}
-.market-note{margin:6px 0 0;color:var(--ui-ink-3);font-size:.7rem}
-.ma60-note{margin:8px 0 0;color:var(--ui-ink);font-size:.82rem;font-weight:700}
-.margin-note{margin:6px 0 0;color:var(--ui-ink-2);font-size:.78rem}
-.capital{position:sticky;top:var(--ui-sticky-top);z-index:5;margin-top:16px;background:var(--ui-bg);border-bottom:1px solid var(--ui-border)}
+.mcell label{display:block;color:var(--ui-ink-3);font-size:.75rem;letter-spacing:.06em}
+.mcell strong{display:block;margin-top:2px;font-size:1rem}
+.mcell small{color:var(--ui-ink-3);font-size:.75rem}
+.market-note{margin:6px 0 0;color:var(--ui-ink-3);font-size:.75rem}
+.ma60-note{margin:8px 0 0;color:var(--ui-ink);font-size:.8125rem;font-weight:700}
+.margin-note{margin:6px 0 0;color:var(--ui-ink-2);font-size:.75rem}
+.capital{margin-top:16px;border-bottom:1px solid var(--ui-border)}
 .capital-inner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding-block:10px}
 .capital-field{display:flex;align-items:center;gap:10px}
-.capital label{color:var(--ui-ink-2);font-size:.78rem;font-weight:600}
-.capital input{width:150px;min-height:40px;padding:6px 10px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:var(--ui-panel-2);color:var(--ui-ink);font:600 1rem var(--ui-mono)}
+.capital label{color:var(--ui-ink-2);font-size:.75rem;font-weight:500}
+.capital input{width:150px;min-height:40px;padding:6px 10px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-panel-2);color:var(--ui-ink);font:500 1rem var(--ui-mono)}
 .capital input:focus-visible{outline:2px solid var(--ui-muted);outline-offset:1px}
-.rule{display:flex;gap:16px;flex-wrap:wrap;color:var(--ui-ink-2);font-size:.78rem}.rule b{color:var(--ui-ink)}
-.capital-hint{flex-basis:100%;margin-top:-4px;color:var(--ui-ink-3);font-size:.7rem}
-section{margin-top:28px}
+.rule{display:flex;gap:16px;flex-wrap:wrap;color:var(--ui-ink-2);font-size:.75rem}.rule b{color:var(--ui-ink)}
+.capital-hint{flex-basis:100%;margin-top:-4px;color:var(--ui-ink-3);font-size:.75rem}
+section{margin-top:24px}
 .sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.sec-head h2{margin:0;font-size:1.125rem;font-weight:800}
-.sec-head .count{color:var(--ui-muted);font:700 .78rem var(--ui-mono)}
-.sec-head .hint{color:var(--ui-ink-3);font-size:.72rem}
+.sec-head h2{margin:0;font-size:1.125rem;font-weight:700}
+.sec-head .count{color:var(--ui-muted);font:700 .75rem var(--ui-mono)}
+.sec-head .hint{color:var(--ui-ink-3);font-size:.75rem}
 .sector{margin-top:14px}
-.sector-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;color:var(--ui-ink-2);font-size:.8rem;font-weight:700}
+.sector-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;color:var(--ui-ink-2);font-size:.8125rem;font-weight:700}
 .sector-head .n{color:var(--ui-ink);font-family:var(--ui-mono)}
 .sector-head::after{content:"";flex:1;height:1px;background:var(--ui-border)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
 .card{display:grid;gap:10px;padding:14px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius);min-width:0;transition:border-color .15s}
 .card:hover{border-color:var(--ui-border-strong)}
 .c-head{display:flex;align-items:baseline;gap:8px;min-width:0}
-.c-id{color:var(--ui-ink-3);font:700 .78rem var(--ui-mono)}
-.c-name{font-size:1.125rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.type{margin-left:auto;padding:1px 8px;border:1px solid var(--ui-border-strong);border-radius:4px;font-size:.7rem;font-weight:700;white-space:nowrap}
+.c-id{color:var(--ui-ink-3);font:700 .75rem var(--ui-mono)}
+.c-name{font-size:1.125rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.type{margin-left:auto;padding:1px 8px;border:1px solid var(--ui-border-strong);border-radius:999px;font-size:.75rem;font-weight:700;white-space:nowrap}
 .type.box{color:var(--ui-ink)}.type.run{color:var(--ui-muted)}
 .price{display:flex;align-items:baseline;gap:10px}
-.price .close{font-size:1.3rem;font-weight:700}.price .chg{font-size:.9rem;font-weight:700}
+.price .close{font-size:1.125rem;font-weight:700}.price .chg{font-size:.875rem;font-weight:700}
 .routes{display:flex;flex-wrap:wrap;gap:5px}
-.route{padding:1px 7px;border-radius:4px;font-size:.7rem;border:1px solid var(--ui-border);color:var(--ui-ink-3)}
+.route{padding:1px 7px;border-radius:999px;font-size:.75rem;border:1px solid var(--ui-border);color:var(--ui-ink-3)}
 .route.hit{color:var(--ui-ink);border-color:var(--ui-border-strong);background:var(--ui-panel-2)}
-.order{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ui-border);border:1px solid var(--ui-border);border-radius:5px;overflow:hidden}
+.order{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ui-border);border:1px solid var(--ui-border);border-radius:6px;overflow:hidden}
 .order div{padding:7px 9px;background:var(--ui-panel-2);min-width:0}
-.order label{display:block;color:var(--ui-ink-3);font-size:.64rem;letter-spacing:.04em}
-.order strong{display:block;font-size:.92rem;font-weight:700}
-.order small{color:var(--ui-ink-3);font:.68rem var(--ui-mono)}
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--ui-ink-3);font-size:.72rem}
-.alert{padding:1px 7px;border-radius:4px;font-size:.7rem;font-weight:700;color:var(--ui-ink);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2)}
-.chip-cons{padding:1px 7px;border-radius:4px;font-size:.7rem;font-weight:700;color:var(--ui-muted);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2);white-space:nowrap}
+.order label{display:block;color:var(--ui-ink-3);font-size:.75rem;letter-spacing:.04em}
+.order strong{display:block;font-size:.875rem;font-weight:700}
+.order small{color:var(--ui-ink-3);font:.75rem var(--ui-mono)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--ui-ink-3);font-size:.75rem}
+.alert{padding:1px 7px;border-radius:999px;font-size:.75rem;font-weight:700;color:var(--ui-ink);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2)}
+.chip-cons{padding:1px 7px;border-radius:999px;font-size:.75rem;font-weight:700;color:var(--ui-muted);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2);white-space:nowrap}
 .table-wrap{overflow-x:auto;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
 table{width:100%;border-collapse:collapse;font-size:.875rem}
 th,td{padding:8px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--ui-border)}
-th{color:var(--ui-ink-3);font-size:.68rem;font-weight:600;letter-spacing:.04em;background:var(--ui-panel)}
+th{color:var(--ui-ink-3);font-size:.75rem;font-weight:500;letter-spacing:.04em;background:var(--ui-panel)}
 th[data-sort]{cursor:pointer;user-select:none}th[data-sort]:hover{color:var(--ui-ink)}
 th[aria-sort=ascending]::after{content:" ▲"}th[aria-sort=descending]::after{content:" ▼"}
 td.r,th.r{text-align:right}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:var(--ui-panel)}
-.dayn{display:inline-block;padding:0 6px;border-radius:4px;background:var(--ui-panel-2);color:var(--ui-ink-2);font-size:.7rem}
+/* 左右捲動時股票（族群）名稱留在左邊：s1＝第 1 欄、s2＝第 2 欄 */
+.s1>thead>tr>th:first-child,.s1>tbody>tr>td:first-child,.s2>thead>tr>th:nth-child(2),.s2>tbody>tr>td:nth-child(2){position:sticky;left:0;z-index:1}
+.s1>tbody>tr>td:first-child,.s2>tbody>tr>td:nth-child(2){background:var(--ui-bg)}
+.s1>tbody>tr:hover>td:first-child,.s2>tbody>tr:hover>td:nth-child(2){background:var(--ui-panel)}
+.hx-pin-cell{padding:8px 10px}
+.more-rows{margin-top:12px;min-height:44px;padding:0 16px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-panel-2);color:var(--ui-ink);font-size:13px;cursor:pointer}
+.more-rows:hover{background:var(--ui-panel)}.more-rows:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
+.dayn{display:inline-block;padding:0 6px;border-radius:999px;background:var(--ui-panel-2);color:var(--ui-ink-2);font-size:.75rem}
 details.invalid{margin-top:10px}
-details.invalid summary{cursor:pointer;color:var(--ui-ink-2);font-size:.82rem;min-height:36px;display:flex;align-items:center}
+details.invalid summary{cursor:pointer;color:var(--ui-ink-2);font-size:.8125rem;min-height:36px;display:flex;align-items:center}
 details.invalid summary:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
 details.invalid table{color:var(--ui-ink-3)}
 .score{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .tile{padding:10px 12px;background:var(--ui-panel);border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
-.tile label{display:block;color:var(--ui-ink-3);font-size:.66rem;letter-spacing:.05em}
-.tile strong{display:block;font-size:1.2rem;font-weight:700}
-.tile small{display:block;color:var(--ui-ink-3);font:.7rem var(--ui-mono)}.tile small.lag{color:var(--ui-ink)}
-.score-note{margin:8px 0 0;color:var(--ui-ink-3);font-size:.72rem}
+.tile label{display:block;color:var(--ui-ink-3);font-size:.75rem;letter-spacing:.05em}
+.tile strong{display:block;font-size:1.125rem;font-weight:700}
+.tile small{display:block;color:var(--ui-ink-3);font:.75rem var(--ui-mono)}.tile small.lag{color:var(--ui-ink)}
+.score-note{margin:8px 0 0;color:var(--ui-ink-3);font-size:.75rem}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;margin-top:14px}
-.lead-tables{grid-template-columns:minmax(490px,1fr) minmax(0,1.8fr)}
+.lead-tables{grid-template-columns:minmax(504px,1fr) minmax(0,1.8fr)}
 @media(max-width:1200px){.lead-tables{grid-template-columns:minmax(0,1fr)}}
-.split h3,.detail-h{margin:0 0 6px;color:var(--ui-ink-2);font-size:.78rem;font-weight:700}.detail-h{margin-top:18px}
+.split h3,.detail-h{margin:0 0 6px;color:var(--ui-ink-2);font-size:.75rem;font-weight:700}.detail-h{margin-top:18px}
 .sec-toggle{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin-block:-6px;padding:0;border:0;background:none;color:var(--ui-ink);font:inherit;cursor:pointer;text-align:left}
-.sec-toggle::before{content:"▸";display:inline-block;color:var(--ui-ink-2);font-size:.85rem;line-height:1;transition:transform .15s}
+.sec-toggle::before{content:"▸";display:inline-block;color:var(--ui-ink-2);font-size:.875rem;line-height:1;transition:transform .15s}
 .sec-toggle[aria-expanded=true]::before{transform:rotate(90deg)}
 .sec-toggle:hover{text-decoration:underline}.sec-toggle:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
 tr.sec-members>td{padding:0 0 10px 18px;background:var(--ui-panel);white-space:normal}
-table.mini{font-size:.76rem}table.mini th,table.mini td{padding:5px 8px}table.mini th{background:transparent}
-.bar{display:inline-block;height:6px;border-radius:3px;vertical-align:middle;margin-left:6px;background:var(--ui-muted)}
-.withdrawn{margin-bottom:12px;padding:10px 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:var(--ui-surface-2);color:var(--ui-ink-2);font-size:.8rem}
+table.mini{font-size:.75rem}table.mini th,table.mini td{padding:5px 8px}table.mini th{background:transparent}
+.bar{display:inline-block;height:6px;border-radius:999px;vertical-align:middle;margin-left:6px;background:var(--ui-muted)}
+.withdrawn{margin-bottom:12px;padding:10px 14px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:var(--ui-surface-2);color:var(--ui-ink-2);font-size:.8125rem}
 .withdrawn strong{color:var(--ui-ink)}.withdrawn ul{margin:6px 0 0;padding-left:18px}.withdrawn li{margin:2px 0}
-.page-foot{margin-top:40px;color:var(--ui-ink-3);font-size:.7rem}
-@media(max-width:760px){.market{grid-template-columns:repeat(2,minmax(0,1fr))}.market .mcell:last-child{grid-column:1/-1}.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.capital{position:static}}
+.page-foot{margin-top:40px;color:var(--ui-ink-3);font-size:.75rem}
+@media(max-width:760px){.market{grid-template-columns:repeat(2,minmax(0,1fr))}.market .mcell:last-child{grid-column:1/-1}.cards{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 """
 
@@ -574,23 +589,33 @@ PAGE_JS = r"""
     th.addEventListener("click",sort);
     th.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();sort()}});
   });
+  var more=document.getElementById("score-more");
+  if(more){                                    // 明細先列前幾筆；排序後照新順序取前幾筆
+    var tb=document.getElementById("score-detail").tBodies[0], all=false;
+    var limit=function(){Array.prototype.forEach.call(tb.rows,function(tr,i){tr.hidden=!all&&i>=%ROWS%})};
+    more.dataset.label=more.textContent; more.hidden=false; more.setAttribute("aria-expanded","false");
+    more.addEventListener("click",function(){all=!all;limit();more.textContent=all?"只看前 %ROWS% 筆":more.dataset.label;more.setAttribute("aria-expanded",String(all))});
+    new MutationObserver(limit).observe(tb,{childList:true}); limit();
+  }
 })();
 """
 
 
 def render(payload: dict) -> str:
     p = payload
-    js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%LOSS%", str(SIZE_LOSS)))
+    js = (PAGE_JS.replace("%KEY%", f'"{CAPITAL_KEY}"').replace("%RISK%", str(RISK)).replace("%LOSS%", str(SIZE_LOSS))
+          .replace("%ROWS%", str(DETAIL_ROWS)) + PINNED_HEAD_JS)
     body = (
         _market(p.get("header"), p.get("taiex_above_ma20"), p.get("taiex_ma20_gap"),
                 " ".join(x for x in (pause_note(p), ma60_note(p)) if x) or None, margin_note(p),
-                drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]))
+                drift_note((p.get("scorecard") or {}).get(STRATEGY), BACKTEST_REF["mean_r"]),
+                p.get("taiex_above_ma60"), p.get("taiex_ma60_gap"))
         + _capital()
         + _new_section(p.get("new") or [], p.get("withdrawn"), p.get("shareholder_date"), p.get("paused_n") or 0,
                        bool((p.get("strategy_pause") or {}).get("paused")), p.get("strategy_paused_n") or 0)
+        + _active_section(p.get("active") or [], p.get("invalid") or [])      # 推薦的兩塊排一起，觀察名單放後面（2026-12-30 Cody）
         + _streak_section(p.get("streak_watch") or [])
         + _one_word_section(p.get("one_word") or [])
-        + _active_section(p.get("active") or [], p.get("invalid") or [])
         + _leaders_section(p.get("leaders"))
         + _score_section((p.get("scorecard") or {}).get(STRATEGY), (p.get("scorecard_rows") or {}).get(STRATEGY) or [])
         + f'<p class="page-foot">R＝報酬 ÷ 停損 {STOP:.0%}。成績已扣手續費與證交稅。這是研究工具的訊號整理，買賣請自行判斷。</p>'
@@ -598,7 +623,7 @@ def render(payload: dict) -> str:
     return (
         '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f'<title>個股推薦 {_e(p.get("trade_date"))}</title><style>{SHARED_CSS}{PAGE_CSS}</style></head><body>'
+        f'<title>個股推薦 {_e(p.get("trade_date"))}</title><style>{SHARED_CSS}{PINNED_HEAD_CSS}{PAGE_CSS}</style></head><body>'
         f'{render_topbar("個股推薦", "recommend.html", p.get("trade_date"))}'
         f'<main class="ui-main">{dated_copy(body, p.get("trade_date"))}</main><script>{js}</script></body></html>'
     )

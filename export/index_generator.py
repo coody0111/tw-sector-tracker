@@ -1166,7 +1166,7 @@ const DEFAULT_SECTOR_VIEW = {{
   tier:'', minVol:1.5, minRank:10, foreign:false, trust:false
 }};
 let sectorView = {{...DEFAULT_SECTOR_VIEW}};
-let _drawerReturnFocus = null, _drawerClear = 0, _pressTarget = null, _finishCardClose = null;
+let _drawerReturnFocus = null, _drawerClear = 0, _pressTarget = null, _releaseTarget = null, _finishCardClose = null;
 
 function loadSectorView() {{
   try {{
@@ -1766,9 +1766,10 @@ function closeStockCard() {{
 
 // 點外面就關（12/30 Cody）：一次關最上面那一層。按下跟放開都要在外面，從裡面拖曳選字到外面不算。
 document.addEventListener('pointerdown', event => {{ _pressTarget = event.target; }}, true);
+document.addEventListener('pointerup', event => {{ _releaseTarget = event.target; }}, true);
 document.addEventListener('click', event => {{
   const target = event.target;
-  if (target !== _pressTarget) return;
+  if (target !== _pressTarget || target !== _releaseTarget) return;   // 拖曳時 click 會算在共同外層，要兩端都比
   if (target.id === 'stockCardBackdrop') closeStockCard();
   else if (target.id === 'indicatorDialog') closeIndicatorHelp();
   else if (target === document.body && document.body.classList.contains('drawer-open')) closeSectorDrawer();

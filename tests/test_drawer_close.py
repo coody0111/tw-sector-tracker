@@ -20,19 +20,19 @@ def html(tmp_path):
 def test_click_outside_closes_only_the_top_layer(html):
     listeners = html.split("document.addEventListener('pointerdown'", 1)[1].split("let _panelStocks", 1)[0]
     script = """
-    let _pressTarget=null, open=true; const on={}, calls=[];
+    let _pressTarget=null, _releaseTarget=null, open=true; const on={}, calls=[];
     const body={classList:{contains:()=>open}}, inner={id:''}, card={id:'stockCardBackdrop'}, help={id:'indicatorDialog'};
     const document={body,addEventListener:(name,fn)=>on[name]=fn};
     const closeStockCard=()=>calls.push('card'), closeIndicatorHelp=()=>calls.push('help'), closeSectorDrawer=()=>calls.push('drawer');
     document.addEventListener('pointerdown'""" + listeners + """
-    const run=(down,up)=>{calls.length=0;on.pointerdown({target:down});on.click({target:up});return calls.join()};
-    const out=[run(body,body),run(card,card),run(help,help),run(inner,inner),run(inner,body),run(inner,card)];
+    const run=(down,up,click=up)=>{calls.length=0;on.pointerdown({target:down});on.pointerup({target:up});on.click({target:click});return calls.join()};
+    const out=[run(body,body),run(card,card),run(help,help),run(inner,inner),run(inner,inner,body),run(inner,body),run(inner,card,card),run(body,inner,body),run(card,inner,card)];
     open=false; out.push(run(body,body)); console.log(JSON.stringify(out));
     """
     result = subprocess.run(["node", "-"], input=script, text=True, encoding="utf-8", capture_output=True)
     assert result.returncode == 0, result.stderr
-    # 裡面點、從裡面拖到外面、側欄沒開：都不關
-    assert json.loads(result.stdout) == ["drawer", "card", "help", "", "", "", ""]
+    # 裡面點、從裡拖到外、從外拖到裡（click 算在共同外層）、側欄沒開：都不關
+    assert json.loads(result.stdout) == ["drawer", "card", "help"] + [""] * 7
 
 
 def test_drawer_content_stays_until_it_has_slid_out(html):

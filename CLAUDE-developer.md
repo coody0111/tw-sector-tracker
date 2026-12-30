@@ -291,6 +291,8 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-29 | 10/27 起 42 天的收盤檔存的是即時報價，沒有最後成交價的股票存成買價（12/29 有 78 檔跟官方不同）。8/31 只夾回高低價之間，錯價變得更難發現；12/28 Debugger 抓到上市部分只列建議，沒有往上報 | 收盤那輪只寫官方收盤，沒公布就重試；盤中不能蓋掉官方收盤：`tests/test_quote_date.py::test_close_run_*`、`test_realtime_run_never_overwrites_official_close`；`healthcheck.py`「收盤來源」。**看到官方數字對不上，一律當數據問題處理，不列建議** |
 | 12-30 | 收盤那輪沒跑成時，晚上推薦照用 14:59 的盤中報價（11/30、12/01 發生過） | 發布前 `main._ensure_official_close`：不是官方收盤就補抓，補不到連期限過了也不發；`tests/test_main.py::test_publish_never_uses_intraday_prices_even_after_deadline` |
 | 12-30 | 備援 API 除權息日把漲跌補成 0，被當成有參考價；補正指令拿前一筆收盤猜除權息基準（6230 +1.18% 變 +2.38%） | 只認即時來源自帶的參考價 `official_prices.live_refs`，沒有就不寫並警告；`test_close_run_does_not_trust_fallback_change_on_ex_dividend_day`、`test_backfill_uses_live_reference_already_in_the_file`。**改正式資料前，先在複本完整試跑並比對** |
+| 12-30 | 上櫃減資、變更面額不在事件表，騰雲 1 拆 4 被當成大跌 75%、融資暴增 244%；近 N 日漲跌用原始收盤 | 事件表補兩張官方表；多日漲跌一律用 `recommend.data.adjusted_close`；`tests/test_close_check.py`。參考價跳動超過 5% 又沒有事件，收盤 Telegram 會提醒 |
+| 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
 
 ---
 

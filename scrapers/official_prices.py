@@ -20,6 +20,7 @@
 """
 import logging
 import re
+import shutil
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 TWSE_MI_INDEX_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
 TPEX_DAILY_QUOTES_URL = "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
 SOURCE_TAG = "official"
+MAX_MISSING = 0.03     # 平常每天沒成交的約 1%；2020 年以來最多 1.52%（2020-04-06）
 
 
 def _num(val) -> float | None:
@@ -180,10 +182,14 @@ def _base_from_csv(path: Path) -> dict:
     return base
 
 
+def _previous_csv(output_dir: Path, before: date) -> Path | None:
+    return max((p for p in output_dir.glob("*.csv") if p.stem < before.isoformat()), default=None)
+
+
 def _prev_bases(output_dir: Path, before: date) -> dict:
     """續跑時：取 before 之前最近一個 CSV，當除權息日算漲跌的基準。"""
-    earlier = sorted(p for p in output_dir.glob("*.csv") if p.stem < before.isoformat())
-    return _base_from_csv(earlier[-1]) if earlier else {}
+    earlier = _previous_csv(output_dir, before)
+    return _base_from_csv(earlier) if earlier else {}
 
 
 def _bases_from_rows(rows: list) -> dict:
@@ -200,10 +206,14 @@ def finalize_rows(rows: list, prev_base: dict, universe: set, day_refs: dict | N
             continue
         change = r["change"]
         prev = prev_base.get(r["stock_id"])
-        if r["stock_id"] in day_refs:
+        # 上櫃（有次日參考價欄）官方自己給了漲跌就用官方的：減資、變更面額當天官方以開始交易基準價計算
+        if r["stock_id"] in day_refs and (change is None or r.get("next_ref") is None):
             change = round(r["close"] - day_refs[r["stock_id"]], 2)
-        elif change is None:
-            change = round(r["close"] - prev, 2) if prev else 0.0
+        elif change is None and prev:
+            change = round(r["close"] - prev, 2)
+        elif change is None:      # 沒有任何基準：不寫，不能寫成 0%（6230 2026-12-29）
+            logger.warning("%s 算不出漲跌（官方沒給、也沒有參考價），這檔不寫", r["stock_id"])
+            continue
         base = r["close"] - change
         out.append({
             **r,
@@ -214,9 +224,31 @@ def finalize_rows(rows: list, prev_base: dict, universe: set, day_refs: dict | N
     return out
 
 
+def _auction_bases(day: date, rows: list, known) -> dict:
+    """官方沒給漲跌、手上也沒有參考價的上市股：查證交所當天的開盤競價基準（TWT84U）。查不到就沒有。"""
+    from scrapers.twse_events import fetch_outlier_bases
+
+    targets = [(day.isoformat(), r["stock_id"]) for r in rows if r["change"] is None and r["stock_id"] not in known]
+    if not targets:
+        return {}
+    try:
+        return {r["stock_id"]: r["base"] for r in fetch_outlier_bases(targets, sleep_sec=0)}
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:      # 官方改格式：當成查不到，由呼叫端決定停或略過
+        raise ValueError(f"開盤競價基準格式不對：{type(exc).__name__}: {exc}") from exc
+
+
+def _is_partial(ids: set, reference: Path | None, universe: set) -> bool:
+    """官方只回一部分：對照的收盤檔（原檔，沒有就前一個收盤檔）裡的股票少了 MAX_MISSING 以上。"""
+    if reference is None:
+        return False
+    want = set(pd.read_csv(reference, dtype={"stock_id": str})["stock_id"]) & universe
+    return bool(want) and len(want - ids) > len(want) * MAX_MISSING
+
+
 def live_refs(quotes: pd.DataFrame) -> dict:
-    """即時報價自帶的參考價 {股號: close − change}。只認即時來源（有 time 欄），其他來源的漲跌不可靠，回空的。"""
-    if "time" not in quotes.columns:
+    """報價自帶的參考價 {股號: close − change}。只認即時來源（有 time 欄）與已存的官方收盤檔（有 source 欄），
+    其他來源的漲跌不可靠，回空的。"""
+    if not {"time", "source"} & set(quotes.columns):
         return {}
     known = quotes.dropna(subset=["close", "change"])
     return dict(zip(known["stock_id"], (known["close"] - known["change"]).round(4)))
@@ -235,6 +267,11 @@ def fetch_official_close(trade_date: date, quotes: pd.DataFrame, universe: set,
     refs = live_refs(quotes)
     known = refs.keys() | (day_refs or {}).keys()
     rows = [r for market in markets for r in market if r["stock_id"] in universe]
+    try:
+        refs = {**refs, **_auction_bases(trade_date, [r for r in markets[0] if r["stock_id"] in universe], known)}
+    except (TWSEBlockedError, requests.RequestException, ValueError) as exc:
+        logger.warning("開盤競價基準查不到：%s: %s", type(exc).__name__, exc)
+    known = refs.keys() | (day_refs or {}).keys()
     unknown = [r["stock_id"] for r in rows if r["change"] is None and r["stock_id"] not in known]
     if unknown:
         logger.warning("除權息日沒有參考價，算不出漲跌，這輪不寫：%s", "、".join(unknown))
@@ -285,6 +322,14 @@ def repair_event_changes(event_refs: dict, output_dir: str = "data/daily_prices"
     return stats
 
 
+def _keep_replaced(path: Path) -> None:
+    """覆寫前把原檔留底。已有官方檔時 backup_price_csvs 不會再整份備份（2026-12-30 補正前才發現）。"""
+    if path.exists():
+        kept = path.parent.with_name(path.parent.name + "_replaced")
+        kept.mkdir(exist_ok=True)
+        shutil.copy2(path, kept / f"{path.stem}.{time.strftime('%Y%m%d%H%M%S')}.csv")
+
+
 def backfill_official_prices(
     stock_ids: list,
     start: date,
@@ -292,8 +337,11 @@ def backfill_official_prices(
     output_dir: str = "data/daily_prices",
     sleep_sec: float = 4.0,
     event_refs: dict | None = None,
+    refetch: bool = False,
 ) -> dict:
-    """由 start 到 end 逐日抓官方全市場行情寫 CSV。event_refs＝上市事件參考價（scrapers.twse_events.load_event_refs）。
+    """refetch：已是官方的收盤檔也重抓（隔天核對發現官方更正、或缺股票時用）。
+    覆寫前會把原檔留一份在 <output_dir>_replaced/。比原檔（沒有就前一個收盤檔）少 3% 以上的股票＝官方只回一部分，這天不寫。
+    由 start 到 end 逐日抓官方全市場行情寫 CSV。event_refs＝上市事件參考價（scrapers.twse_events.load_event_refs）。
     回傳 {"written", "skipped", "holidays", "partial", "stopped"}。"""
     from config import is_trading_day
     from scrapers.backfill import backup_price_csvs
@@ -316,7 +364,7 @@ def backfill_official_prices(
         if d.weekday() >= 5:
             d += timedelta(days=1)
             continue
-        if is_official_csv(path):
+        if is_official_csv(path) and not refetch:
             prev_close.update(_base_from_csv(path))
             stats["skipped"] += 1
             d += timedelta(days=1)
@@ -345,10 +393,22 @@ def backfill_official_prices(
             logger.warning("%s 只有%s有資料，這天先不寫，重跑時再抓", d.isoformat(), "上櫃" if twse is None else "上市")
             prev_close.update(_bases_from_rows(twse or tpex))
             stats["partial"] += 1
+        elif _is_partial({r["stock_id"] for r in twse + tpex}, path if path.exists() else _previous_csv(out_dir, d), universe):
+            logger.warning("%s 官方只回一部分（上市 %d、上櫃 %d 檔），這天先不寫", d.isoformat(), len(twse), len(tpex))
+            stats["partial"] += 1
         else:
             # 原檔是即時報價時，用它當天的參考價當基準，比前一筆收盤準（6230 2026-12-29：+1.18%，用前收會變 +2.38%）
             day_refs = live_refs(pd.read_csv(path, dtype={"stock_id": str})) if path.exists() else {}
-            rows = finalize_rows(twse + tpex, {**prev_close, **day_refs}, universe, refs_by_day.get(d.isoformat()))
+            events = refs_by_day.get(d.isoformat(), {})
+            try:
+                day_refs.update(_auction_bases(d, [r for r in twse if r["stock_id"] in universe],
+                                               day_refs.keys() | events.keys()))
+            except (TWSEBlockedError, requests.RequestException, ValueError) as exc:
+                logger.error("官方行情停在 %s（開盤競價基準查不到，重跑會接著做）：%s: %s", d.isoformat(), type(exc).__name__, exc)
+                stats["stopped"] = d.isoformat()
+                break
+            rows = finalize_rows(twse + tpex, {**prev_close, **day_refs}, universe, events)
+            _keep_replaced(path)
             pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8-sig")
             prev_close.update(_bases_from_rows(rows))
             stats["written"] += 1

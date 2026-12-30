@@ -381,6 +381,8 @@ def send_preopen_message(summary: dict, site_url: str) -> None:
     rec = summary.get("recommend")
     if not rec:
         logger.info("推薦發布：沒有發布（等待資料：%s）", "、".join(summary.get("waiting") or []) or "無／已發布過")
+        if summary.get("price_blocked"):
+            send_telegram_message("個股推薦沒有發布：一直抓不到官方收盤價。\n請看 logs/run.log，或手動重跑收盤。")
         return
     if summary.get("first"):
         send_recommend_message(summary, site_url)

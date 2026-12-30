@@ -16,7 +16,8 @@
 - 12-30｜Debugger 複驗｜🔴 0、🟡 0，通過（報告 `e6eb633e6`）｜推 `laptop`，等桌電收件
 
 ## 桌電收件時必驗（任務 K、P 一起收）
-- 個股 JSON 的 `v` 必須是 8、`_kell.json` 版本 3。兩邊都用過 7，不能留 7。
+- **個股資料版本 `SCHEMA_VERSION` 合併後改成 9**（測試裡的數字一起改）。桌電 12-30 晚上也用了 8，留 8 的話 Kell 新規則不會重產。合併當下桌電若又往上加，就用比兩邊都大的數字。`_kell.json` 版本是 3。
+- 預期衝突只有 `bug-reports.md`、`debug-tasks.md`（兩段都留）、`export/stock_chips_data.py`（只有版本號那行）。
 - 用正式 DB 全歷史重產：進場階段名單＝「階段」列符合的股票；收在兩條 EMA 下的 0 檔；摘要、階段、延伸互不矛盾。12/30 用一年日線算是 53 檔、有關鍵價 35 檔，全歷史可能略有不同。
 - 真實加權紅燈那一行、三角形／楔型的真圖、重產後的我的研究頁。
 - 任務 K 的其他必驗見 `2026-12-29-K-kell-definitions.md`。
@@ -27,6 +28,6 @@
 - 目前步驟：筆電驗證通過，推 `laptop`，等桌電收件。還沒上線。
 - 已交給：筆電 Claude Debugger（對話 `tw-sector-tracker-debug-worktree-ae`）。沒有交給 Codex Debugger 或 Codex Dev。
 - 分工（Cody 12-30，PM 轉達）：Cody 直接向 Claude Dev 提需求；Codex PM 跟進與轉達；Codex Dev 討論邏輯完整性；Claude Debugger 驗功能；Codex Debugger 獨立驗證與回測。已交辦的不重派，不啟動正式回測。
-- 待轉達：①桌電還沒收任務 K（`c0b9c60d0`），P 通過並推送後一起收；②桌電 12-30 的個股資料版本也是 7，收件後必須是 8，否則 Kell 新規則不會重產；③發佈前要 Cody 同意。
+- 待轉達：①桌電還沒收任務 K（`c0b9c60d0`），P 通過並推送後一起收；②桌電 12-30 晚上的個股資料版本也是 8，合併後必須是 9，否則 Kell 新規則不會重產；③發佈前要 Cody 同意。
 - 阻礙：無。
 - 待確認：`CLAUDE-*.md`、`2026-12-23-workflow-v2.md` 的未提交修改由誰提交。

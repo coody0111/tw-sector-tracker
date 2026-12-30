@@ -122,7 +122,7 @@ def _e(v) -> str:
     return escape("" if v is None else str(v))
 
 
-def _signed(v, suffix: str = "%", nd: int = 1, color: bool = True) -> str:
+def _signed(v, suffix: str = "%", nd: int = 1) -> str:
     if v is None:
         return '<span class="muted">—</span>'
     v = float(v)
@@ -130,7 +130,7 @@ def _signed(v, suffix: str = "%", nd: int = 1, color: bool = True) -> str:
         v = Decimal(str(v)).to_integral_value(rounding=ROUND_HALF_UP)
     cls = "up" if v > 0 else "down" if v < 0 else "muted"
     text = f'{"+" if v > 0 else "−" if v < 0 else ""}{abs(v):.{nd}f}{suffix}'
-    return f'<span class="{cls}">{text}</span>' if color else text
+    return f'<span class="{cls}">{text}</span>'
 
 
 def _ratio(v) -> str:
@@ -278,7 +278,7 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     ret.insert(1, breadth)
     # 共用排序器只讀十進位數字，微幅變化也不能輸出科學記號。
     volumes = "".join(
-        f'<td class="r tabular" data-sort-value="{Decimal(str(v)):f}">{_signed(v, nd=0, color=False)}</td>'
+        f'<td class="r tabular" data-sort-value="{Decimal(str(v)):f}">{_signed(v, nd=0)}</td>'
         if v is not None else na for v in (r.get("volume", {}).get(n) for n in VOLUME_DAYS)
     )
     chip_cells = (

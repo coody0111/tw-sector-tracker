@@ -1517,7 +1517,8 @@ function _dailyChange(v) {{
 function _volumeChangeTd(v) {{
   if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
   const rounded = Math.sign(v) * Math.round(Math.abs(v));
-  return `<td class="num tabular">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
+  const color = rounded > 0 ? 'var(--up)' : rounded < 0 ? 'var(--down)' : 'var(--ink-3)';
+  return `<td class="num tabular" style="color:${{color}}">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
 }}
 
 function renderStockListItem(s) {{

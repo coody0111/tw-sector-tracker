@@ -94,12 +94,13 @@ def test_heat_formula_is_written_once_and_tooltip_matches(tmp_path):
     assert heat_section.HEAT_FORMULA in re.search(r'class="hx-lead">(.*?)</p>', html, re.S)[1]
 
 
-def test_volume_columns_are_not_red_or_green(tmp_path):
+def test_volume_columns_stay_red_and_green(tmp_path):
+    """2026-12-30 Cody 看過對照圖後決定：量 3／5／7 日維持紅綠，主表與側欄一致。"""
     row = heat_section._row("甲", None, {"rank": 1, "pct": 1.0, "volume": {3: 12.0, 5: -7.0, 7: None}}, "", {})
     cells = re.findall(r'<td class="r tabular" data-sort-value="[^"]+">([^<]*(?:<span[^>]*>[^<]*</span>)?)</td>', row)
-    assert cells[:2] == ["+12%", "−7%"]
+    assert cells[:2] == ['<span class="up">+12%</span>', '<span class="down">−7%</span>']
     js = _page(tmp_path).read_text(encoding="utf-8").split("function _volumeChangeTd", 1)[1].split("function renderStockListItem", 1)[0]
-    assert "--up" not in js and "--down" not in js
+    assert "--up" in js and "--down" in js
 
 
 def test_table_header_can_be_pinned_under_the_topbar(tmp_path):

@@ -1,5 +1,6 @@
 """每日報告：多空判定、今日重點、暫定發布期限、頁面與 Telegram。"""
 import inspect
+import re
 from datetime import date, datetime
 
 from export.recommend_generator import render as render_recommend
@@ -33,12 +34,13 @@ def test_market_tone_rule():
     assert market_tone(True, True) == "偏多"
 
 
-def test_title_says_bearish_below_ma60_and_page_badge_is_bear():
+def test_title_says_bearish_below_ma60_and_page_does_not_repeat_it():
     from export.report_generator import _head
     r = build_report(_payload(taiex_above_ma20=True, taiex_above_ma60=False, taiex_ma60_gap=-0.084), CHIPS)
     assert r["title"].startswith("大盤偏空（季線下）") and r["points"][0].startswith("加權在季線下")
     assert "新倉位要保守" not in " ".join(r["watch"])
-    assert 'class="tone bear">大盤偏空（季線下）' in _head(r)
+    assert _head(r).count("大盤偏空") == 1 and 'class="tone' not in _head(r)      # 標題已經寫了，不再放一樣的標籤（2026-12-31 Cody）
+    assert 'class="tone provisional">暫定：缺融資' in _head({**r, "missing": ["融資"]})
     from recommend.telegram_format import compose_report_message
     assert "（大盤偏空・季線下）" in compose_report_message(r, "https://x/report.html").splitlines()[0]
 
@@ -126,3 +128,12 @@ def test_publish_wiring():
     assert "past_deadline(datetime.now(), day, is_trading_day)" in source
     assert 'prev.get("missing") == waiting' in source
     assert '"docs/reports"' in inspect.getsource(main._push_html)
+
+
+def test_empty_side_says_so_and_minus_signs_match():
+    """全部族群都賣超時左邊不可整塊空白；負號全頁用同一種（2026-12-31）。"""
+    html = render({**build_report(_payload(), {**CHIPS, "buy": []}), "weekly": None}, ["2026-10-30"])
+    main = html[html.index("<main"):html.index("</main>")]
+    assert "沒有買超的族群。" in main and "沒有賣超的族群。" not in main
+    text = re.sub(r"<[^>]+>", " ", main)
+    assert "−1,080 億" in text and "−213.3" in text and not re.search(r"(?<![\d-])-\d", text)

@@ -247,6 +247,7 @@ def test_topbar_is_border_box_on_every_page():
 NOSORT_ALLOWED: dict = {
     # 左右並排的「增加｜減少」對照表（融資、族群大戶）：一列是兩份名單各一名，點排序會打亂另一半（2026-12-05 Cody 選 A）
     "weekly_chips_generator.py": "左右並排對照表",
+    "report_styles.py": "只有樣式選擇器，替上面那種表對齊；這個檔不產生表格",
 }
 
 # weekly_chips_generator 2026-12-06 起只產每日報告裡的段落，不是獨立頁面

@@ -297,7 +297,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-30 | 備援 API 除權息日把漲跌補成 0，被當成有參考價；補正指令拿前一筆收盤猜除權息基準（6230 +1.18% 變 +2.38%） | 只認即時來源自帶的參考價 `official_prices.live_refs`，沒有就不寫並警告；`test_close_run_does_not_trust_fallback_change_on_ex_dividend_day`、`test_backfill_uses_live_reference_already_in_the_file`。**改正式資料前，先在複本完整試跑並比對** |
 | 12-30 | 上櫃減資、變更面額不在事件表，騰雲 1 拆 4 被當成大跌 75%、融資暴增 244%；近 N 日漲跌用原始收盤 | 事件表補兩張官方表；多日漲跌一律用 `recommend.data.adjusted_close`；`tests/test_close_check.py`。參考價跳動超過 5% 又沒有事件，收盤 Telegram 會提醒 |
 | 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
-| 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py` 擋沒有「### 實證」、或實證只有 pytest／編譯／log 的報告；`tests/test_git_guard.py::test_reports_missing_evidence` |
+| 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py`：報告「### 實證」五格沒填滿、或標題認不出來就擋；`tests/test_git_guard.py::test_report_without_real_evidence_is_blocked` |
 
 ---
 

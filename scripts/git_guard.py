@@ -9,7 +9,7 @@ githooks/pre-commit、githooks/pre-push 是轉接檔，實際規則在這裡：
      合併中（MERGE_HEAD）不檢查：兩邊各自 append，合起來本來就不是單純接在後面。
   4. debug-tasks.md 新加的交接要有「實際產出」（2026-12-06：收盤摘要單元測試全過，用真 DB 組一次才看到 ETF 沒名字、
      成交值少乘 1000、倍數用詞錯）。只改文件／流程的交接寫「實際產出：無（只改文件）」。
-  5. bug-reports.md 新加的報告要有「實證」段落，而且不能只有 pytest／編譯／log（2026-12-30 Cody：
+  5. bug-reports.md 新加的報告，實證五格（拿什麼比／比了幾筆／差幾筆／實際數字／故意放錯）都要填（2026-12-30 Cody：
      別拿編譯、log 敷衍，要有實證證明沒錯才算數）。只改文件的寫「實證：無（只改文件）」。
 - pre-push：dev、debug、laptop-debug 不能 push（未驗證的程式不進 public repo）。
 
@@ -72,28 +72,43 @@ def handoffs_missing_live_output(old: str | None, new: str | None) -> list[str]:
     return ["## [" + s.splitlines()[0] for s in _added_sections(old, new) if LIVE_OUTPUT not in s]
 
 
-EVIDENCE_LINE = re.compile(r"^(?:[-*]\s+)?實證[：:]\s*(\S.*)$")
-EVIDENCE_HEADING = re.compile(r"^#{3,6}\s+.*實證")
-# 只說「沒報錯」的行：可以寫，但不能當唯一的證據
-NOT_EVIDENCE = re.compile(r"pytest|\d+ passed|編譯|compile|\blog\b|結束碼|exit code|沒(?:有)?報錯|沒有錯誤", re.IGNORECASE)
+# 實證欄位：正面表列、每格都要填（12-30 第一版用黑名單擋「pytest／log」字眼，換個說法就繞過，還誤擋真的有比對的）
+_KINDS = ("官方資料", "另外算", "正式資料複本", "線上頁面", "實際操作")
+EVIDENCE_FIELDS = {
+    "拿什麼比": (re.compile("|".join(_KINDS)), "要寫明是" + "／".join(_KINDS) + "哪一種"),
+    "比了幾筆": (re.compile(r"\d"), "要有數字"),
+    "差幾筆": (re.compile(r"\d"), "要有數字，沒差寫 0"),
+    "實際數字": (re.compile(r"\d"), "至少一個實際的值"),
+    "故意放錯": (re.compile(r"[^\s→].*→\s*\S"), "寫成「放了什麼 → 結果」"),
+}
+DOCS_ONLY = re.compile(r"^(?:[-*]\s+)?實證[：:]\s*無（只改文件）$", re.MULTILINE)
+_FIELD_LINE = re.compile(r"^(?:[-*]\s+|\d+[.、]\s*)?(" + "|".join(EVIDENCE_FIELDS) + r")[^：:]*[：:](.*)$")
+_REPORT_TITLE = re.compile(r"^#{1,6}\s*\[?\s*20\d\d-\d\d-\d\d")
 
 
-def _has_evidence(section: str) -> bool:
-    lines, reading = [], False
-    for raw in section.splitlines()[1:]:
-        line = raw.strip()
-        if m := EVIDENCE_LINE.match(line):
-            lines.append(m.group(1))
-        elif re.match(r"^#{1,6}\s", line):
-            reading = bool(EVIDENCE_HEADING.match(line))
-        elif reading and line.strip("-*`| "):
-            lines.append(line)
-    return any(not NOT_EVIDENCE.search(ln) for ln in lines)
+def _missing_fields(section: str) -> list[str]:
+    if DOCS_ONLY.search(section):
+        return []
+    done = set()
+    for raw in section.splitlines():
+        if (m := _FIELD_LINE.match(raw.strip().replace("**", ""))) and EVIDENCE_FIELDS[m.group(1)][0].search(m.group(2)):
+            done.add(m.group(1))
+    return [f"{name}（{hint}）" for name, (_, hint) in EVIDENCE_FIELDS.items() if name not in done]
 
 
 def reports_missing_evidence(old: str | None, new: str | None) -> list[str]:
-    """bug-reports.md 這次新加的報告裡，沒有「實證」段落、或段落裡只有 pytest／編譯／log 的標題。"""
-    return ["## [" + s.splitlines()[0] for s in _added_sections(old, new) if not _has_evidence(s)]
+    """bug-reports.md 這次新加的報告裡，實證欄位沒填齊的標題＋缺哪幾格。"""
+    return [f"## [{s.splitlines()[0]}｜缺：{'、'.join(bad)}" for s in _added_sections(old, new) if (bad := _missing_fields(s))]
+
+
+def malformed_report_titles(old: str | None, new: str | None) -> list[str]:
+    """這次新加的內容不是以「## [日期]」開頭、或有報告標題沒照格式：認不出是報告就檢查不到，一律擋。"""
+    if new is None:
+        return []
+    added = new.replace("\r\n", "\n")[len((old or "").replace("\r\n", "\n")):]
+    lines = [ln for ln in added.splitlines() if ln.strip()]
+    return [ln for n, ln in enumerate(lines)
+            if not ln.startswith("## [") and (n == 0 or _REPORT_TITLE.match(ln))]
 
 
 def pushed_protected_branches(stdin_lines: list[str]) -> list[str]:
@@ -137,11 +152,14 @@ def pre_commit() -> int:
                                                                              _show(":debug-tasks.md"))):
             errors.append("❌ 交接沒寫「實際產出」：" + "、".join(bad))
             errors.append("   → 用 master 真的 DB／網站跑一次，把實際的訊息或頁面重點貼進交接（只改文件就寫「實際產出：無（只改文件）」）。")
-        if "bug-reports.md" in paths and (bad := reports_missing_evidence(_show("HEAD:bug-reports.md"),
-                                                                          _show(":bug-reports.md"))):
-            errors.append("❌ 報告沒有實證：" + "、".join(bad))
-            errors.append("   → 加「### 實證」：拿什麼比、比幾筆、差幾筆、實際數字。pytest／編譯／log 沒報錯不算"
-                          "（只改文件就寫「實證：無（只改文件）」）。")
+        if "bug-reports.md" in paths:
+            old, new = _show("HEAD:bug-reports.md"), _show(":bug-reports.md")
+            if bad := malformed_report_titles(old, new):
+                errors.append("❌ 報告標題要寫成「## [YYYY-MM-DD] 報告 - 任務名稱」，這些不是：" + "、".join(bad))
+            if bad := reports_missing_evidence(old, new):
+                errors.append("❌ 報告沒有實證：\n   " + "\n   ".join(bad))
+                errors.append("   → 照 CLAUDE-debugger.md 範本填滿「### 實證」五格。pytest／編譯／log 沒報錯不算"
+                              "（只改文件就寫「實證：無（只改文件）」）。")
     if errors:
         print("\n".join(errors + [BYPASS_HINT]))
         return 1

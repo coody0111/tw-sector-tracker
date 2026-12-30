@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from scripts.git_guard import (
-    forbidden_paths, handoffs_missing_live_output, is_append_only, master_non_docs, pre_commit, pre_push,
+    EVIDENCE_FIELDS, forbidden_paths, handoffs_missing_live_output, is_append_only, malformed_report_titles,
+    master_non_docs, pre_commit, pre_push,
     pushed_protected_branches, reports_missing_evidence,
 )
 
@@ -119,30 +120,71 @@ def test_pre_commit_blocks_handoff_without_live_output(repo, capsys):
     assert "交接沒寫「實際產出」：## [2] 新交接" in capsys.readouterr().out
 
 
-REAL_EVIDENCE = "### 實證\n- 官方收盤 vs 正式檔：1,975 檔，0 檔不同；2330 都是 2140\n"
+EVIDENCE = """### 實證
+- 拿什麼比（官方資料／另外算／正式資料複本／線上頁面／實際操作）：官方資料，MI_INDEX 對正式資料複本
+- 比了幾筆：1,975 檔
+- 差幾筆：0
+- 實際數字：2330 兩邊都是 2140
+- 故意放錯：複本 2330 +20 改 +10 → 核對有報，結束碼 1，log 也有
+"""
 
 
-@pytest.mark.parametrize("body,ok", [
-    (REAL_EVIDENCE, True),
-    ("### 實證（真資料）\n- 全套 pytest：2073 passed\n- 手算 3040 近 10 日 −17.8%，頁面相同\n", True),
-    ("實證：無（只改文件）\n", True),
-    ("### ✅ 驗證通過\n- 都正常\n", False),                                        # 沒寫
-    ("### 實證\n\n### 結論\n- 官方比對 100 檔\n", False),                          # 標題底下是空的
-    ("### 實證\n- 全套 pytest：2073 passed, 1 skipped\n- 編譯通過\n- run.log 沒有錯誤\n", False),
-    ("### 實證\n- py_compile OK\n- 結束碼 0\n- 沒報錯\n", False),
-    ("### ✅ 驗證通過\n- 這次沒有附實證：之後補\n", False),                          # 內文提到不算
+def _swap(name, value):
+    return "\n".join(f"- {name}：{value}" if ln.startswith(f"- {name}") else ln for ln in EVIDENCE.splitlines())
+
+
+@pytest.mark.parametrize("body", [
+    EVIDENCE,
+    EVIDENCE + "- 全套 pytest：2073 passed\n",
+    EVIDENCE.replace("- 比了", "#### 細節\n1. 比了"),
+    EVIDENCE.replace("- 差幾筆：", "**差幾筆**："),
+    "實證：無（只改文件）\n",
 ])
-def test_reports_missing_evidence(body, ok):
+def test_report_with_evidence_passes(body):
+    assert reports_missing_evidence("", "## [2] 報告 - 新的\n\n" + body) == []
+
+
+@pytest.mark.parametrize("body", [
+    "### ✅ 驗證通過\n- 都正常\n",
+    "### 實證\n- 全套 pytest：2073 passed\n- 編譯通過\n- run.log 沒有錯誤\n",
+    "### 實證\n- 全部測試通過\n- 測試 2073 項全過\n- 看過程式沒問題\n- build 成功\n",
+    "### 實證\n```bash\npytest -q\n2073 passed\n```\n",
+    "### 實證\n- 一切正常\n", "### 沒有實證\n", "實證：之後補\n", "實證：無\n",
+    _swap("拿什麼比", "pytest"), _swap("拿什麼比", ""), _swap("比了幾筆", "很多"), _swap("差幾筆", "無"),
+    _swap("實際數字", "正常"), _swap("故意放錯", "待補"), _swap("故意放錯", "改錯 →"),
+])
+def test_report_without_real_evidence_is_blocked(body):
     """2026-12-30 Cody：別拿編譯、log 敷衍，要有實證證明沒錯才算數。"""
-    old = "## [1] 舊報告\n"
-    assert reports_missing_evidence(old, old + "\n## [2] 報告 - 新的\n\n" + body) == ([] if ok else ["## [2] 報告 - 新的"])
+    assert reports_missing_evidence("", "## [2] 報告 - 新的\n\n" + body)
+
+
+def test_debugger_template_is_blocked_until_filled():
+    """範本原封不動貼上不能過；範本的欄位名稱要跟檢查一致。"""
+    doc = (ROOT / "CLAUDE-debugger.md").read_text(encoding="utf-8")
+    template = doc.split("## [YYYY-MM-DD] 報告 - 任務名稱", 1)[1].split("```", 1)[0]
+    [msg] = reports_missing_evidence("", "## [YYYY-MM-DD] 報告 - 任務名稱" + template)
+    for name in EVIDENCE_FIELDS:
+        assert f"- {name}" in template and name in msg
+
+
+@pytest.mark.parametrize("title,ok", [
+    ("## [2026-12-30] 報告 - 新的", True), ("## 2026-12-30 報告 - 新的", False),
+    ("### [2026-12-30] 報告 - 新的", False), ("補一行", False),
+])
+def test_unrecognised_report_title_is_blocked(title, ok):
+    old = "## [1] 舊\n"
+    assert (malformed_report_titles(old, old + "\n" + title + "\n" + EVIDENCE) == []) is ok
+    both = old + "\n## [2026-12-29] 報告\n" + EVIDENCE + "\n### [2026-12-30] 第二份\n"
+    assert malformed_report_titles(old, both) == ["### [2026-12-30] 第二份"]
 
 
 def test_pre_commit_blocks_report_without_evidence(repo, capsys):
     _stage(repo, "bug-reports.md", "## [2] 報告 - 新的\n\n### ✅ 驗證通過\n- 全套 pytest 通過\n")
     assert pre_commit() == 1
-    assert "報告沒有實證：## [2] 報告 - 新的" in capsys.readouterr().out
-    _stage(repo, "bug-reports.md", "## [2] 報告 - 新的\n\n" + REAL_EVIDENCE)
+    assert "## [2] 報告 - 新的｜缺：拿什麼比" in capsys.readouterr().out
+    _stage(repo, "bug-reports.md", "### [2] 報告 - 新的\n\n" + EVIDENCE)
+    assert pre_commit() == 1
+    _stage(repo, "bug-reports.md", "## [2] 報告 - 新的\n\n" + EVIDENCE)
     assert pre_commit() == 0
 
 

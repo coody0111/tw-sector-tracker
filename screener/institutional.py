@@ -17,6 +17,8 @@ from typing import Any, Dict, List
 import duckdb
 import pandas as pd
 
+from streak_utils import LOT, inst_streak
+
 logger = logging.getLogger(__name__)
 
 # 「法人同步買超觀察」採用可解釋、可回測的固定門檻。volume 在 daily_prices 以張為單位，
@@ -144,17 +146,6 @@ def _load_exchange_map() -> dict:
         return df.set_index("stock_id")["exchange"].to_dict()
     except Exception:
         return {}
-
-
-def _calc_streak(series: pd.Series) -> int:
-    """回傳序列尾端連續正值天數（序列應按日期升序排列）。"""
-    streak = 0
-    for v in reversed(series.tolist()):
-        if v is not None and v > 0:
-            streak += 1
-        else:
-            break
-    return streak
 
 
 def _calc_cum_pct(change_pcts: list) -> float:
@@ -333,14 +324,14 @@ def scan_institutional(
         # ── 連買天數（只用 lookback 窗口內的資料，到該股自己的最新日為止）──
         window = grp.tail(lookback)
 
-        f_streak = _calc_streak(window["foreign_net"])
-        t_streak = _calc_streak(window["trust_net"])
+        f_streak = max(0, inst_streak(window["foreign_net"]))
+        t_streak = max(0, inst_streak(window["trust_net"]))
 
-        # both_streak：外資+投信同日皆買超的連續天數
+        # both_streak：外資+投信同日皆買超（各滿 1 張）的連續天數
         b_streak = 0
         for _, row in window.iloc[::-1].iterrows():
-            if row["foreign_net"] is not None and row["foreign_net"] > 0 \
-               and row["trust_net"] is not None and row["trust_net"] > 0:
+            if row["foreign_net"] is not None and row["foreign_net"] >= LOT \
+               and row["trust_net"] is not None and row["trust_net"] >= LOT:
                 b_streak += 1
             else:
                 break

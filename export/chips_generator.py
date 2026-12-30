@@ -1075,19 +1075,19 @@ def _build_section6(inst_scan: list) -> tuple[str, str, str]:
     s6a_html = f"""
 <div class="chips-section">
   <div class="cs-title">法人同步買超觀察{f' · 資料日 {strong_date}' if strong_date else ''}</div>
-  <p class="cs-description">同步連買 &ge;2 日、成交量 &ge;500 張、外資＋投信占量 &ge;0.1%、10 日原始價日漲跌幅累計不低於 0%。此為籌碼確認條件，不代表買進建議。</p>
+  <p class="cs-description">同步連買 &ge;2 日（單日不到 1 張不算）、成交量 &ge;500 張、外資＋投信占量 &ge;0.1%、10 日原始價日漲跌幅累計不低於 0%。此為籌碼確認條件，不代表買進建議。</p>
   {_inst_strong_table(strong)}
 </div>"""
 
     s6_foreign_html = f"""
 <div class="chips-section">
-  <div class="cs-title">外資持續買進 Top 15（連買 &ge;3 日 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {foreign_date}' if foreign_date else ''}</div>
+  <div class="cs-title">外資持續買進 Top 15（連買 &ge;3 日，單日不到 1 張不算 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {foreign_date}' if foreign_date else ''}</div>
   {_inst_streak_table(top_foreign, 'foreign_streak', 'foreign_net', 'cum_foreign', '外資')}
 </div>"""
 
     s6_trust_html = f"""
 <div class="chips-section">
-  <div class="cs-title">投信持續買進 Top 15（連買 &ge;5 日 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {trust_date}' if trust_date else ''}</div>
+  <div class="cs-title">投信持續買進 Top 15（連買 &ge;5 日，單日不到 1 張不算 + 10日漲幅 &ge;5%，原始價日漲跌幅累計，綜合排序）{f' · 資料日 {trust_date}' if trust_date else ''}</div>
   {_inst_streak_table(top_trust, 'trust_streak', 'trust_net', 'cum_trust', '投信')}
 </div>"""
     return s6a_html, s6_foreign_html, s6_trust_html

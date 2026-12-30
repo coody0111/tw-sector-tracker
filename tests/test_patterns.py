@@ -764,11 +764,11 @@ def _make_full_accumulation_db(tmp_path):
     con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume BIGINT, change DOUBLE, change_pct DOUBLE)")
 
     inst_rows = [
-        ("2330", "2026-05-04", 1000, -500),
-        ("2330", "2026-05-05", 1000, -500),
-        ("2330", "2026-05-06", 1000, 800),
-        ("2330", "2026-05-07", 1000, 800),
-        ("2330", "2026-05-08", 1000, 800),
+        ("2330", "2026-05-04", 1000, -5000),
+        ("2330", "2026-05-05", 1000, -5000),
+        ("2330", "2026-05-06", 1000, 8000),
+        ("2330", "2026-05-07", 1000, 8000),
+        ("2330", "2026-05-08", 1000, 8000),
     ]
     con.executemany(
         "INSERT INTO institutional VALUES (?, ?, ?, ?, 0, ?)",

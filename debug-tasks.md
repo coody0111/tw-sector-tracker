@@ -11209,3 +11209,33 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 
 ### 特別注意
 - 無
+
+## [2026-12-30] 外資／投信連買：單日不到 1 張不算
+
+### 改了什麼
+- 規格 `docs/design/specs/2026-12-30-inst-streak-one-lot.md`。
+- 異動檔案：`streak_utils.py`（新增 `inst_streak`）、`screener/institutional.py`（刪 `_calc_streak`）、`screener/database.py`、`processors/stock_chips.py`（刪 `streak`）、`export/chips_generator.py`（三處說明文字）、測試四檔
+- 盤點：原本三種算法——排行與側欄買 1 股就算、個股頁四捨五入到張。`screener/patterns.py` 會進分數，沒動。
+- 連帶：`screener/backtest.py` 與 `scan_accumulation_score` 用 `scan_institutional`，以後重跑回測天數會跟著變；頁面上的研究數字是 2026-08-25 的固定文字，沒變。
+
+### 資料來源相關
+- 上市／上櫃來源不變，`institutional` 表單位都是股。
+
+### 實際產出
+- 用 master 真 DB（只讀）產 12/30 籌碼頁：外資 Top 15 聰泰 5474、巨漢 6903 退出，漢科 3402、元晶 6443 進入；投信 Top 15 與法人同步觀察 8 檔名單不變。
+
+### 實證
+- 拿什麼比：三處程式輸出對另外寫的 SQL（不用程式裡的函式），正式 DB 只讀
+- 比了幾筆：籌碼頁外資、投信各 2,160 檔；側欄各 971 檔；個股頁各 2,160 檔
+- 差幾筆：籌碼頁 0；側欄外資 14、投信 0；個股頁 0（5703 另用完整 80 筆資料重算是 10 日，與 SQL 相同）
+- 實際數字：研揚 6579 三處與 SQL 都是 13 日（原本排行與側欄 21）；側欄 14 檔的差別在「沒有法人列的日子」算中斷，例 6722 側欄 1 日、SQL 2 日
+- 故意放錯：同一支比對跑舊程式 → 籌碼頁外資差 27、投信差 3，個股頁外資差 25、投信差 3
+- 全套 pytest 在 dev 跑：2134 passed, 1 skipped（只當基本檢查）
+
+### 請 Debugger 驗證
+- [ ] 三處天數用你自己的算法核對，含 999／1000 股、連賣、缺值
+- [ ] 發佈後 `docs/stocks/*.json` 會因版本號 7 全部重產，在複本確認
+- [ ] 外資、投信 Top 15 與法人同步觀察的名單變化只來自這條規則
+
+### 特別注意
+- `export/stock_chips_data.py` 的 `SCHEMA_VERSION` 6 → 7：資料日期沒變也會重產一次個股 JSON（約 1,000 多檔）。

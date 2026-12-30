@@ -386,7 +386,7 @@ def _margin_divergence_table(rows: list, divergence_type: str) -> str:
     else:
         thead = "<thead><tr><th>#</th><th>股票</th><th>族群</th><th>收盤</th><th>融資減幅</th><th>股價漲幅</th><th>天數</th></tr></thead>"
     dates, mixed = _margin_dates(rows)
-    html = f"<table class='ct ct-stock'><caption>{_esc(dates)} · 原始價</caption>{thead}<tbody>"
+    html = f"<table class='ct ct-stock'><caption>{_esc(dates)} · 漲跌幅用還原價</caption>{thead}<tbody>"
     for i, s in enumerate(rows, 1):
         stamp = f"<small>{_esc(_margin_dates([s])[0])}</small>" if mixed else ""
         mpct = s["margin_pct"]
@@ -584,7 +584,7 @@ def _shareholder_table(rows: list) -> str:
     html = (
         "<table class='ct ct-stock'><thead><tr>"
         "<th>#</th><th>股票</th><th>族群</th><th>收盤(週漲跌)</th>"
-        "<th>近5日（原始價）</th><th>近7日（原始價）</th><th>近10日（原始價）</th><th>近14日（原始價）</th>"
+        "<th>近5日（還原價）</th><th>近7日（還原價）</th><th>近10日（還原價）</th><th>近14日（還原價）</th>"
         "<th>400張以上大戶%</th><th>週變化</th><th>大戶張數變化</th><th>連增週</th>"
         "<th>1000張以上大戶</th>"
         "</tr></thead><tbody>"

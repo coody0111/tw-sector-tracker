@@ -28,7 +28,7 @@ import pandas as pd
 from export.sector_secondary import load_secondary, related_stocks
 from export.heat_section import HEAT_SECTION_CSS, HEAT_TINT_CAPS, HEAT_TINT_RGB, RETURN_COLUMNS, heat_tint
 from export.heat_section import render_section as render_heat_section, returns_rows, drawer_rank_labels, table_dates
-from export.heat_section import TILE_HEAT_SLOT, apply_tile_heat
+from export.heat_section import HEAT_PIN_JS, TILE_HEAT_SLOT, apply_tile_heat
 from export.stock_chart_js import STOCK_CHART_CSS, STOCK_CHART_JS
 from export.stock_chips_view import CHIPS_RENDER_JS, STOCK_CARD_CSS, STOCK_CARD_JS
 from export.ui_theme import SHARED_CSS, render_topbar
@@ -150,27 +150,21 @@ def _market_regime_html(market_regime: Optional[Dict[str, Any]]) -> str:
         hw_color = "var(--up)" if (hw or 0) >= 0 else "var(--down)"
         broad_color = "var(--up)" if (broad or 0) >= 0 else "var(--down)"
         conc_html = (
-            '<div class="regime-conc">'
             f'{head}'
-            '<div class="regime-conc-vals">'
             f'<span>權值股（前{market_regime.get("heavyweight_count", 20)}大）：'
             f'<b class="tabular" style="color:{hw_color}">{hw:+.2f}%</b></span>'
             f'<span>非權值股：<b class="tabular" style="color:{broad_color}">{broad:+.2f}%</b></span>'
             f'<span>落差：<b class="tabular">{div_txt} 個百分點</b></span>'
-            '</div></div>'
         )
 
     return (
-        '<div class="market-regime">'
-        '<div class="regime-label">大盤現況</div>'
-        '<div class="regime-head">'
+        '<section class="market-section" aria-label="市場現況"><div class="market-regime">'
+        '<div class="regime-head"><span class="regime-label">大盤現況</span>'
         f'<span class="regime-tier">{_esc(tier)}</span>'
         f'<span class="regime-pct">加權指數 <span class="tabular" style="color:{style["color"]}">{pct_txt}</span></span>'
-        f'{breadth_html}'
-        '</div>'
-        f'<div class="regime-tip">{_esc(style["tip"])}</div>'
-        f'{conc_html}'
-        '</div>'
+        f'{breadth_html}{conc_html}</div>'
+        f'<div class="regime-tip">{_esc(style["tip"])}<small>未回測</small></div>'
+        '</div></section>'
     )
 
 
@@ -649,91 +643,62 @@ a{color:inherit}
 .skip-link:focus{left:8px;top:8px}
 
 
-.section-head{display:flex;align-items:baseline;gap:12px;padding:26px 26px 8px}
+.section-head{display:flex;align-items:baseline;gap:12px}
 .section-head h2{font-size:1.125rem;font-weight:700;color:var(--ink);margin:0}
-.section-head .count{font-family:var(--mono);font-size:.7rem;color:var(--ink-3)}
-.section-rule{height:1px;background:linear-gradient(to right,var(--ink) 0%,var(--border) 45%,transparent 100%);margin:0 26px 4px}
-.section-sub{padding:0 26px 14px;font-size:.76rem;color:var(--ink-2);max-width:720px}
-
-.market-regime{margin:0 26px 20px;padding:16px 18px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--ink-3);border-radius:8px}
-.regime-label{font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
-.regime-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:12px}
-.regime-tier{font-size:1.3rem;font-weight:800}
-.regime-pct{font-size:1rem;font-weight:700}
-.regime-breadth{color:var(--ink-2);font-size:.8rem}
-.regime-breadth b{color:var(--ink)}
-.regime-tip{margin-top:8px;font-size:.86rem;color:var(--ink-2)}
-.regime-conc{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:.82rem}
-.regime-conc-head{font-weight:700;color:var(--ink-2)}
-.regime-conc-head.warn{color:var(--ink-2)}
-.regime-conc-vals{display:flex;gap:18px;margin-top:6px;color:var(--ink-2);flex-wrap:wrap}
-.regime-conc-vals b{color:var(--ink)}
-
-.vol-turnover{margin:18px 0 0;padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
-table.vt-table{width:100%;border-collapse:collapse}
-.vt-table th{text-align:left;padding:4px 8px;font-size:.65rem;color:var(--ink-3);border-bottom:1px solid var(--border)}
-.vt-table td{padding:6px 8px;font-size:.8rem;border-bottom:1px solid var(--border)}
-.vt-sector{color:var(--ink-3);font-size:.72rem;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-.heatgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:8px;padding:0 26px}
-.heat-tile{
-  border-radius:5px;padding:13px 14px;cursor:pointer;transition:transform .15s,box-shadow .15s;
-  position:relative;border:1px solid var(--border);background:var(--panel);
-}
-.heat-tile:hover{transform:translateY(-2px);box-shadow:var(--shadow-2);z-index:2}
-.heat-tile.active{outline:2px solid var(--ink-2);outline-offset:-2px}
-
-/* 信心分層(docs/adr/0005)：真數字(排名/%/連漲跌天數/週對比等)維持實色強調；未回測的
-   草案分類(五級動能/溫度/族群近況5組門檻/轉折點/排名進出榜)一律用這個降噪樣式──
-   虛線框+透明底+比真數字小一號字級，標籤文字統一加「（草案）」字樣誠實揭露信心等級。
-   是chips.html既有.evid-weak的精簡延伸(空間小的場景不放完整證據卡/banner)。*/
-.badge-weak{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9px;
-  font-size:.6rem;font-weight:600;background:transparent;border:1px dashed var(--border-2);
-  color:var(--ink-3)}
+.section-head .count{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.market-regime{display:grid;gap:8px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--ink-3);border-radius:var(--ui-radius);font-size:.8125rem;color:var(--ink-2)}
+.regime-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 20px}
+.regime-label{color:var(--ink-3);font-size:.75rem}
+.regime-tier{font-size:1.125rem;font-weight:700;color:var(--ink)}
+.regime-pct{font-size:.875rem;font-weight:700;color:var(--ink)}
+.regime-head b{color:var(--ink);font-weight:700}
+.regime-conc-head{font-weight:700}
+.regime-tip{color:var(--ink)}
+.regime-tip small{margin-left:8px;color:var(--ink-3);font-size:.75rem}
 
 .detail-panel{
-  margin:20px 26px 0;background:var(--panel);border:1px solid var(--ink-2);border-radius:5px;
+  margin:20px 26px 0;background:var(--panel);border:1px solid var(--ink-2);border-radius:8px;
   padding:22px 26px;box-shadow:var(--shadow-2);scroll-margin-top:20px;
   animation:expandIn .22s ease-out;
 }
 @keyframes expandIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 .detail-head{display:flex;align-items:baseline;gap:12px;margin-bottom:2px}
-.detail-head h3{font-family:var(--sans);font-size:1.22rem;font-weight:700;margin:0;color:var(--ink)}
-.detail-head .dpct{font-family:var(--mono);font-size:.98rem;font-weight:700}
-.detail-close{margin-left:auto;font-family:var(--mono);font-size:.68rem;background:none;border:1px solid var(--border);color:var(--ink-3);padding:4px 10px;border-radius:4px;cursor:pointer}
+.detail-head h3{font-family:var(--sans);font-size:1.125rem;font-weight:700;margin:0;color:var(--ink)}
+.detail-head .dpct{font-family:var(--mono);font-size:1rem;font-weight:700}
+.detail-close{margin-left:auto;font-family:var(--mono);font-size:.75rem;background:none;border:1px solid var(--border);color:var(--ink-3);padding:4px 10px;border-radius:6px;cursor:pointer}
 .detail-sub{font-size:.75rem;color:var(--ink-3);margin-bottom:8px;font-family:var(--mono)}
 .detail-three-col{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:12px;margin:10px 0 14px}
 @media (max-width:768px){.detail-three-col{grid-template-columns:1fr}}
-.tc-box{background:var(--panel-2);border-radius:5px;padding:10px 12px}
+.tc-box{background:var(--panel-2);border-radius:8px;padding:10px 12px}
 .meta-sparkline{margin:0;line-height:0}
 .meta-sparkline svg{width:100%;height:auto;display:block}
-.chips-summary{display:flex;flex-direction:column;gap:6px;flex-wrap:wrap;margin:0;padding:0;background:none;font-size:.76rem}
+.chips-summary{display:flex;flex-direction:column;gap:6px;flex-wrap:wrap;margin:0;padding:0;background:none;font-size:.75rem}
 .cs-row{display:flex;align-items:center;gap:6px}
 .cs-row .cs-label{color:var(--ink-3)}
-.cs-row .cs-sub{color:var(--ink-3);font-size:.68rem}
-.cs-row .cs-streak-up{color:var(--ink-2);font-size:.68rem}
-.cs-row .cs-streak-dn{color:var(--ink-2);font-size:.68rem}
-.cs-row .cs-alert{color:var(--ink-2);font-size:.68rem;font-weight:700}
+.cs-row .cs-sub{color:var(--ink-3);font-size:.75rem}
+.cs-row .cs-streak-up{color:var(--ink-2);font-size:.75rem}
+.cs-row .cs-streak-dn{color:var(--ink-2);font-size:.75rem}
+.cs-row .cs-alert{color:var(--ink-2);font-size:.75rem;font-weight:700}
 .cs-row.cs-week{width:100%;border-top:1px solid var(--border);padding-top:8px;margin-top:2px;gap:14px}
 .overflow-wrap{overflow-x:auto}
 table.stock-list-table{width:100%;border-collapse:collapse}
 .stock-list-table thead th{text-align:left;padding:0 12px 10px;border-bottom:1px solid var(--border-2);white-space:nowrap}
 .stock-list-table thead th.num{text-align:right}
 .stock-list-table .sort-button{display:inline-flex;align-items:center;gap:4px;background:none;border:0;
-  padding:0;font-family:var(--mono);font-size:.74rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  padding:0;font-family:var(--mono);font-size:.75rem;font-weight:700;
   color:var(--ink-3);cursor:pointer}
 .stock-list-table thead th.num .sort-button{margin-left:auto}
-.stock-list-table .sort-button::after{content:"↕";color:var(--ink-3);font-size:.7rem}
+.stock-list-table .sort-button::after{content:"↕";color:var(--ink-3);font-size:.75rem}
 .stock-list-table th[aria-sort="ascending"] .sort-button::after{content:"↑";color:var(--ink-2)}
 .stock-list-table th[aria-sort="descending"] .sort-button::after{content:"↓";color:var(--ink-2)}
-.stock-list-table tbody td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:.95rem}
+.stock-list-table tbody td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:.875rem}
 .stock-item{cursor:pointer;transition:background .15s}
 .stock-item:hover{background:var(--panel-2)}
 .stock-item:focus-visible{outline:2px solid var(--ink-2);outline-offset:-2px}
 .stock-item.no-data{opacity:.5;cursor:default}
-.stock-item .si-id{font-family:var(--mono);color:var(--ink-3);font-size:.8rem;margin-right:8px}
-.stock-item .si-name{font-family:var(--sans);font-weight:650;color:var(--ink);font-size:.94rem}
-.watchlist-button{margin-right:8px;padding:3px 7px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--ink-3);font:700 .62rem var(--mono);cursor:pointer}
+.stock-item .si-id{font-family:var(--mono);color:var(--ink-3);font-size:.8125rem;margin-right:8px}
+.stock-item .si-name{font-family:var(--sans);font-weight:700;color:var(--ink);font-size:.875rem}
+.watchlist-button{margin-right:8px;padding:3px 7px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--ink-3);font:700 .75rem var(--mono);cursor:pointer}
 .watchlist-button:hover,.watchlist-button.active{color:var(--ink-2);border-color:var(--ink-2);background:color-mix(in srgb,var(--ink-2) 10%,transparent)}
 /* 代號+名稱同一列不折行：14 欄擠在 min-width:1120px 時，第一欄只分到約 80px，
    連 4 字中文名都會被折成兩行。表頭縮短後把寬度讓給這一欄，這裡再鎖住不換行。 */
@@ -746,116 +711,100 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 .stock-card-modal{background:var(--panel);border:1px solid var(--border-2);border-radius:8px;
   padding:22px 24px;box-shadow:var(--shadow-2);max-width:920px;width:100%;max-height:88vh;overflow-y:auto}
 .stock-card-modal .sc-header{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
-.stock-card-modal .sc-id{font-family:var(--mono);color:var(--ink-3);font-size:.72rem}
-.stock-card-modal .sc-name{font-family:var(--sans);font-weight:700;color:var(--ink);font-size:1.05rem;flex:1;min-width:0}
+.stock-card-modal .sc-id{font-family:var(--mono);color:var(--ink-3);font-size:.75rem}
+.stock-card-modal .sc-name{font-family:var(--sans);font-weight:700;color:var(--ink);font-size:1rem;flex:1;min-width:0}
 .stock-card-modal .sc-body{display:flex;align-items:baseline;gap:12px;font-family:var(--mono);font-variant-numeric:tabular-nums;margin-bottom:10px}
 .stock-card-modal .sc-price{font-size:1rem;color:var(--ink-2)}
 .stock-card-modal .sc-pct{font-size:1rem;font-weight:700}
-.sc-volume-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.76rem;color:var(--ink-3);flex-wrap:wrap}
+.sc-volume-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.75rem;color:var(--ink-3);flex-wrap:wrap}
 .vol-ratio{color:var(--ink-3)}
 .vol-ratio.strong{color:var(--ink-2);font-weight:700}
-.vol-burst-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.68rem;font-weight:700;
+.vol-burst-badge{display:inline-block;padding:1px 5px;border-radius:999px;font-size:.75rem;font-weight:700;
   background:color-mix(in srgb, var(--ink-2) 20%, transparent);color:var(--ink-2);vertical-align:middle}
-.maint-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.68rem;font-weight:700;
-  background:var(--panel-2);color:var(--ink-2);vertical-align:middle;margin-left:3px}
-.asof-note{font-size:.68rem;color:var(--ink-3);margin:6px 0 0;font-family:var(--mono)}
-.sc-spark-empty{display:block;margin-bottom:10px;font-size:.76rem;color:var(--ink-3);font-family:var(--serif)}
+.asof-note{font-size:.75rem;color:var(--ink-3);margin:6px 0 0;font-family:var(--mono)}
 .sc-sparkline{margin-bottom:10px;line-height:0}
 .sc-sparkline svg{width:100%;height:auto;display:block}
 
-.sc-roll{display:flex;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap}
+.sc-roll{display:flex;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:.75rem;flex-wrap:wrap}
 .sc-roll-item .lbl{color:var(--ink-3);margin-right:3px}
-.sc-chips{display:flex;gap:10px;font-family:var(--mono);font-size:.72rem;flex-wrap:wrap;color:var(--ink-3)}
+.sc-chips{display:flex;gap:10px;font-family:var(--mono);font-size:.75rem;flex-wrap:wrap;color:var(--ink-3)}
 /* 基本面區塊(spec §6)。沿用 modal 既有 token(--panel-2/--mono/.sc-roll 的 lbl 慣例)，
    不新增視覺語言——這是刻意的，本輪只是在已定案的 modal 裡多一個區塊。 */
-.sc-fund{margin-top:12px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:5px}
-.sc-fund-head{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-family:var(--mono);font-size:.66rem;color:var(--ink-3);flex-wrap:wrap}
-.sc-fund-head b{color:var(--ink);font-size:.72rem;font-weight:700}
-.sc-fund-row{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:.72rem}
+.sc-fund{margin-top:12px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px}
+.sc-fund-head{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-family:var(--mono);font-size:.75rem;color:var(--ink-3);flex-wrap:wrap}
+.sc-fund-head b{color:var(--ink);font-size:.75rem;font-weight:700}
+.sc-fund-row{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:.75rem}
 .sc-fund-row+.sc-fund-row{margin-top:6px}
 .sc-fund-item .lbl{color:var(--ink-3);margin-right:4px}
-.sc-fund-item em{font-style:normal;color:var(--ink-3);font-size:.6rem;margin-left:2px}
+.sc-fund-item em{font-style:normal;color:var(--ink-3);font-size:.75rem;margin-left:2px}
 .fund-label{color:var(--ink-2);font-weight:700}
 .sc-fund-item .fund-spark{width:68px;height:18px;margin-left:5px;vertical-align:middle;opacity:.85}
-.sc-fund-toggle{margin-top:9px;padding:3px 9px;border:1px solid var(--border);border-radius:3px;background:var(--panel);color:var(--ink-3);font-family:var(--mono);font-size:.64rem;cursor:pointer}
+.sc-fund-toggle{margin-top:9px;padding:3px 9px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--ink-3);font-family:var(--mono);font-size:.75rem;cursor:pointer}
 .sc-fund-toggle:hover{color:var(--ink);border-color:var(--ink-3)}
 .sc-fund-table[hidden]{display:none}
 .sc-fund-table{margin-top:8px;overflow-x:auto}
-.sc-fund-table table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.68rem}
+.sc-fund-table table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.75rem}
 .sc-fund-table th{text-align:left;padding:4px 8px;color:var(--ink-3);border-bottom:1px solid var(--border-2);white-space:nowrap;font-weight:500}
 .sc-fund-table th.num,.sc-fund-table td.num{text-align:right}
 .sc-fund-table td{padding:4px 8px;border-bottom:1px solid var(--border);color:var(--ink-2);white-space:nowrap}
-.sc-fund-note{margin:6px 0 0;font-size:.62rem;color:var(--ink-3);line-height:1.55}
-.detail-empty{color:var(--ink-3);font-size:.86rem;padding:20px 0;font-family:var(--serif)}
+.sc-fund-note{margin:6px 0 0;font-size:.75rem;color:var(--ink-3);line-height:1.55}
+.detail-empty{color:var(--ink-3);font-size:.875rem;padding:20px 0;font-family:var(--serif)}
 
 .ht-top{display:flex;align-items:baseline;gap:8px}
-.ht-rank{font-family:var(--mono);font-size:.6rem;color:var(--ink-3);flex-shrink:0}
-.ht-name{font-family:var(--serif);font-weight:700;font-size:.96rem;color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.01em}
-.ht-pct{font-family:var(--mono);font-weight:700;font-size:1.0rem;flex-shrink:0}
-.ht-status-row{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
-.badge{font-family:var(--mono);font-size:.58rem;font-weight:700;padding:2px 6px;border-radius:3px;display:inline-flex;align-items:center;gap:3px}
-.badge.foreign{background:var(--panel-2);color:var(--ink-2);border:1px solid var(--border)}
-.ht-rank-delta{font-size:.6rem;font-weight:700}
+.ht-rank{font-family:var(--mono);font-size:.75rem;color:var(--ink-3);flex-shrink:0}
+.ht-name{font-family:var(--serif);font-weight:700;font-size:1rem;color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.01em}
+.ht-pct{font-family:var(--mono);font-weight:700;font-size:1rem;flex-shrink:0}
+.ht-rank-delta{font-size:.75rem;font-weight:700}
 .ht-rank-delta.up{color:var(--up)}
 .signal-chip.stale{border-style:dashed;color:var(--ink-3)}
 .ht-rank-delta.down{color:var(--down)}
 .history-wrap{margin-top:16px}
-.history-summary{font-family:var(--serif);font-size:.92rem;color:var(--ink);margin-bottom:10px;
-  padding:9px 13px;background:var(--panel-2);border-left:3px solid var(--ink-2);border-radius:0 4px 4px 0}
+.history-summary{font-family:var(--serif);font-size:.875rem;color:var(--ink);margin-bottom:10px;
+  padding:9px 13px;background:var(--panel-2);border-left:3px solid var(--ink-2)}
 .history-summary b{color:var(--ink-2)}
-.history-weekline-label{font-family:var(--mono);font-size:.6rem;font-weight:700;color:var(--ink-3);
-  letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.history-weekline-label{font-family:var(--mono);font-size:.75rem;font-weight:700;color:var(--ink-3);margin-bottom:6px}
 .history-weekline{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.history-week{border:1px solid var(--border);border-radius:5px;padding:7px 8px;background:var(--panel-3);
-  font-family:var(--mono);font-size:.64rem;color:var(--ink-2);text-align:center}
+.history-week{border:1px solid var(--border);border-radius:8px;padding:7px 8px;background:var(--panel-3);
+  font-family:var(--mono);font-size:.75rem;color:var(--ink-2);text-align:center}
 .history-week .hw-label{display:block;color:var(--ink-3)}
-.history-week .hw-rank{display:block;margin-top:3px;font-size:.86rem;font-weight:700;color:var(--ink)}
-.history-week .hw-pct{display:block;margin-top:2px;font-size:.62rem;font-weight:600}
+.history-week .hw-rank{display:block;margin-top:3px;font-size:.875rem;font-weight:700;color:var(--ink)}
+.history-week .hw-pct{display:block;margin-top:2px;font-size:.75rem;font-weight:500}
 .history-week.in-top10{border-color:color-mix(in srgb, var(--ink-2) 45%, var(--border))}
 .history-week.in-top10 .hw-rank{color:var(--ink-2)}
 
 /* 2026-09 desktop research workspace */
 :focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
 [hidden]{display:none!important}
-.page-shell{max-width:1560px;margin:0 auto;padding:20px 26px 48px}
-.market-section .market-regime{margin:0}
-.data-error{max-width:1560px;margin:14px auto 0;padding:12px 26px;background:var(--panel-2);border-block:1px solid var(--border);font-size:.76rem;color:var(--ink)}
+.page-shell{padding:24px 26px 48px}
+.page-shell>section~section{margin-top:24px}
+.data-error{margin:16px 0 0;padding:12px 26px;background:var(--panel-2);border-block:1px solid var(--border);font-size:.75rem;color:var(--ink)}
 .data-error span{display:block;margin-top:3px;color:var(--ink-3)}
-.vol-turnover{margin:14px 0 24px;padding:0;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--ink-2);border-radius:5px;overflow:hidden}
-.event-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px}
-.event-head h2{margin:0;font-family:var(--serif);font-size:1rem;color:var(--ink)}
-.event-count{font-size:.7rem;color:var(--ink-3)}
-.vol-turnover .overflow-wrap{padding:0 16px 14px}
-.vt-empty{text-align:center!important;padding:18px!important;color:var(--ink-3)!important}
-.ranking-section{background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
-.ranking-section{padding:0 16px 18px}
-.section-head.ranking-head,.section-head.compact{padding:18px 0 12px;align-items:flex-end}
-.section-head.ranking-head h2,.section-head.compact h2{font-size:1.125rem}
-.ranking-toolbar{display:flex;align-items:flex-end;gap:8px;padding:10px 0 14px;border-top:1px solid var(--border);flex-wrap:wrap}
-.control-field{display:flex;flex-direction:column;gap:5px;min-width:140px;font-size:.62rem;color:var(--ink-3)}
+.ranking-section{padding:0 16px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+.section-head.ranking-head{padding:16px 0 12px;align-items:flex-end}
+.ranking-toolbar{display:flex;align-items:flex-end;gap:8px;padding:12px 0 16px;border-top:1px solid var(--border);flex-wrap:wrap}
+.control-field{display:flex;flex-direction:column;gap:5px;min-width:140px;font-size:.75rem;color:var(--ink-3)}
 .control-field.compact{min-width:128px}.control-field.grow{flex:1;min-width:180px;max-width:320px}
-.control-field input,.control-field select{height:38px;min-width:0;padding:0 10px;border:1px solid var(--border);border-radius:4px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:.76rem}
-.toolbar-button,.icon-button,.segment{min-height:44px;padding:0 12px;border:1px solid var(--ui-button-border,var(--border));border-radius:6px;background:var(--ui-button-bg,var(--panel-2));color:var(--ui-button-text,var(--ink-2));font-family:var(--mono);font-size:.67rem;cursor:pointer;transition:background .18s,color .18s,border-color .18s}
+.control-field input,.control-field select{height:44px;min-width:0;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:.8125rem}
+.toolbar-button,.icon-button,.segment{min-height:44px;padding:0 12px;border:1px solid var(--ui-button-border,var(--border));border-radius:6px;background:var(--ui-button-bg,var(--panel-2));color:var(--ui-button-text,var(--ink-2));font-family:var(--sans);font-size:.8125rem;cursor:pointer;transition:background .18s,color .18s,border-color .18s}
 .toolbar-button:not(.btn-primary):hover,.icon-button:hover,.segment:hover{background:var(--panel);color:var(--ink);border-color:var(--ink-3)}
 .toolbar-button.btn-primary:hover{text-decoration:underline}
 .segment.active{background:var(--panel);color:var(--ink);border-color:var(--border-2)}
-.toolbar-button.quiet{background:transparent}.icon-button{width:38px;padding:0;font-size:.82rem;font-weight:700}
-.segmented{display:flex;align-items:center}.segmented .segment{border-radius:0}.segmented .segment:first-child{border-radius:4px 0 0 4px}.segmented .segment:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
-.advanced-filters{display:flex;align-items:flex-end;gap:12px;padding:14px;margin:0 0 14px;background:var(--panel-2);border:1px solid var(--border);border-radius:5px;flex-wrap:wrap}
-.advanced-filters .control-field{min-width:120px}.advanced-filters .check-field{display:flex;align-items:center;min-height:38px;gap:7px;font-size:.72rem;color:var(--ink-2)}
-.advanced-filters input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink-2)}
-.heatgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0}
+.toolbar-button.quiet{background:transparent}.icon-button{width:44px;padding:0;font-size:.8125rem;font-weight:700}
+.segmented{display:flex;align-items:center}.segmented .segment{border-radius:0}.segmented .segment:first-child{border-radius:6px 0 0 6px}.segmented .segment:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.advanced-filters{display:flex;align-items:flex-end;gap:12px;padding:14px;margin:0 0 14px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;flex-wrap:wrap}
+.advanced-filters .control-field{min-width:120px}.advanced-filters .check-field{display:flex;align-items:center;min-height:44px;gap:8px;font-size:.8125rem;color:var(--ink-2)}
+.advanced-filters input[type=checkbox]{width:16px;height:16px;font-size:inherit;accent-color:var(--ink-2)}
+.heatgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
 .heat-tile{
   --up:color-mix(in srgb,var(--ui-up) 88%,var(--ui-text));
   --ink-2:color-mix(in srgb,var(--ui-muted) 60%,var(--ui-text));--ink-3:var(--ink-2);
-  display:flex;flex-direction:column;min-height:104px;padding:14px 13px;border-radius:var(--ui-radius);
-  box-shadow:none;transition:transform .18s,box-shadow .18s,opacity .18s
+  position:relative;display:flex;flex-direction:column;min-height:104px;padding:12px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius);transition:border-color .15s
 }
-.heat-tile:hover{transform:translateY(-1px)}
+.heat-tile:hover{border-color:var(--ui-muted)}
 .heat-tile.active{outline:2px solid var(--ink-2);outline-offset:2px}
-.ht-top{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.ht-name{font-size:.92rem}.ht-pct{font-size:.9rem}
-.ht-status-row{margin-top:auto;padding-top:20px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.signal-chip{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border:1px solid var(--border);border-radius:999px;font-size:.62rem;font-weight:700;background:color-mix(in srgb,var(--panel) 72%,transparent)}
+.ht-status-row{margin-top:auto;padding-top:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.signal-chip{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border:1px solid var(--border);border-radius:999px;font-size:.75rem;font-weight:700;background:color-mix(in srgb,var(--panel) 72%,transparent)}
 .signal-chip.temp.hot{color:var(--ink-2)}.signal-chip.temp.cold{color:var(--ink-2)}.signal-chip.muted{color:var(--ink-3)}
 .filter-empty{padding:28px;text-align:center;color:var(--ink-3);font-family:var(--serif)}
 .sector-drawer{position:fixed;z-index:80;inset:0 0 0 auto;width:min(1400px,calc(100vw - 48px));padding:16px 24px 28px;background:var(--bg);border-left:1px solid var(--border);box-shadow:-18px 0 50px rgba(0,0,0,.38);overflow:auto;font-family:var(--sans);transform:translateX(102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s linear .22s}
@@ -863,12 +812,12 @@ body:has(#stockCardBackdrop[open]){overflow:hidden}
 /* 12/21 Cody「族群頁比例怪」：關閉鈕浮在標題列右邊，不再獨佔一整列；字級一律 12／13／16／18／24px */
 body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.55)}
 .drawer-top{position:sticky;top:0;z-index:3;height:0}.drawer-top .drawer-close{position:absolute;right:0;top:0}
-.drawer-close{min-height:38px;padding:0 12px;border:1px solid var(--border);border-radius:4px;background:var(--panel-2);color:var(--ink-2);cursor:pointer}
+.drawer-close{min-height:44px;font-size:.8125rem;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2);color:var(--ink-2);cursor:pointer}
 .sector-drawer .detail-panel{display:block;margin:0;padding:0;border:0;border-radius:0;background:transparent}
 .sector-drawer .detail-head{min-height:44px;align-items:center;padding-right:88px;flex-wrap:wrap;row-gap:2px}.sector-drawer .detail-head h3{font-size:24px;line-height:1.25}.sector-drawer .detail-head .dpct{font-size:18px}
 .sector-drawer .detail-sub{font-size:13px;margin-bottom:12px}
 .drawer-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
-.drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:4px}.drawer-summary b{font-size:12px;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:18px;line-height:1.3;color:var(--ink);font-weight:700}
+.drawer-summary span{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px}.drawer-summary b{font-size:12px;color:var(--ink-3);font-weight:500}.drawer-summary strong{font-size:18px;line-height:1.3;color:var(--ink);font-weight:700}
 /* 12/21 Cody「族群上面 K 棒跟數據排版調整」：長條、法人、近 5 週排名並排成一列等高（窄螢幕 2＋1、手機 1 欄） */
 .sector-drawer .detail-three-col{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;margin:0 0 14px}.sector-drawer .detail-three-col .tc-box{display:flex;flex-direction:column;min-width:0}
 @media (max-width:1180px){.sector-drawer .detail-three-col{grid-template-columns:1fr 1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:1/-1}}
@@ -885,15 +834,15 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 .sector-drawer .stock-list-table tr:hover td:first-child{background:var(--panel-2)}
 .sector-drawer .stock-item.no-data{opacity:1;color:var(--ink-3)}
 .sector-drawer .stock-item .si-name{display:inline-block;width:6em;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
-.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge,.sector-drawer .maint-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{min-width:44px;min-height:44px;justify-content:flex-end;letter-spacing:0}.sector-drawer .watchlist-button{box-sizing:border-box;width:calc(var(--watch-space) - 8px);margin-right:8px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .table-dates{font-size:13px}
+.sector-drawer .stock-list-table tbody td{white-space:nowrap;padding:10px 8px}.sector-drawer .stock-list-table thead th{padding:0 8px}.sector-drawer .stock-list-table .sort-button,.sector-drawer .stock-list-table .sort-button::after,.sector-drawer .watchlist-button,.sector-drawer .vol-burst-badge{font-size:12px}.sector-drawer .stock-list-table .sort-button{min-width:44px;min-height:44px;justify-content:flex-end;letter-spacing:0}.sector-drawer .watchlist-button{box-sizing:border-box;width:calc(var(--watch-space) - 8px);margin-right:8px;padding:2px 6px}.sector-drawer .stock-item .si-id{font-size:13px}.sector-drawer .table-dates{font-size:13px}
 .sector-drawer .tc-box{padding:12px 14px}.sector-drawer .tc-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);margin-bottom:10px}.sector-drawer .tc-title b{font-family:var(--mono);font-size:14px}
 .sector-drawer .meta-sparkline{margin-top:auto}.sector-drawer .spark-axis{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}.sector-drawer .meta-sparkline svg{height:72px}.sector-drawer .chips-summary{font-size:14px}.sector-drawer .cs-row .cs-sub,.sector-drawer .cs-row .cs-streak-up,.sector-drawer .cs-row .cs-streak-dn,.sector-drawer .cs-row .cs-alert{font-size:12px}
 .sector-drawer .history-wrap{margin-top:0;display:flex;flex-direction:column;height:100%}.sector-drawer .history-summary{font-size:14px;padding:0 0 0 10px;margin-bottom:12px;background:none}.sector-drawer .history-weekline{gap:4px;margin-top:auto}.sector-drawer .history-weekline-label{font-size:12px;letter-spacing:0;font-weight:500}.sector-drawer .history-week{padding:8px 2px;font-size:12px}.sector-drawer .history-week .hw-rank{font-size:16px}.sector-drawer .history-week .hw-pct{font-size:12px}.sector-drawer .asof-note{font-size:12px}
 .stock-card-backdrop::backdrop{background:rgba(0,0,0,.55)}
-.indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
+.indicator-dialog{width:min(620px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow-2)}
 .indicator-dialog::backdrop{background:rgba(0,0,0,.58)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:1rem}
-.indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.76rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.74rem;line-height:1.65;color:var(--ink-2)}
+.indicator-dialog dl{margin:0;padding:8px 16px 18px}.indicator-dialog dt{margin-top:12px;font-size:.75rem;font-weight:700;color:var(--ink-2)}.indicator-dialog dd{margin:4px 0 0;font-size:.75rem;line-height:1.65;color:var(--ink-2)}
 @media (max-width:1180px){.heatgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.page-shell{padding-inline:18px}}
 @media (max-width:820px){body.drawer-open{overflow:hidden}.page-shell{padding:12px}.heatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.sector-drawer{width:100vw;padding-inline:12px}.sector-drawer .detail-three-col{grid-template-columns:1fr}.sector-drawer .detail-three-col .tc-box:last-child{grid-column:auto}.drawer-summary{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}.ranking-toolbar>*{flex:1 1 140px}.ranking-toolbar .icon-button{flex:0 0 44px}.toolbar-button,.icon-button,.segment,.drawer-close,.control-field input,.control-field select{min-height:44px}.stock-card-backdrop{padding:10px}.stock-card-modal{padding:18px 14px;max-height:94vh}}
 @media (max-width:520px){
@@ -905,18 +854,18 @@ body.drawer-open::after{content:'';position:fixed;inset:0;z-index:79;background:
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
 """
 
+# 個股卡片與走勢圖樣式是首頁、籌碼頁、我的研究共用；只在首頁對齊字級，不動其他頁。
+INDEX_CARD_CSS = """
+.sc-mini-head b{font-size:.875rem}.sc-mini-row{border-radius:8px}.sc-mini-row>b{font-size:.8125rem}
+.sc-mini-head small,.sc-mini-row>div:last-child,.sc-mini-loading,.tv-chart-note,.tv-chart-macd-legend{font-size:.75rem}
+.tv-chart-shell,.tv-chart-macd-legend{border-radius:8px}
+.tv-chart-ranges button,.tv-chart-history-status,.tv-chart-status,.tv-macd-params,.tv-chart-caption{font-size:.8125rem}
+.hx-table .ui-sort::after{font-size:.75rem!important}
+"""
+
 
 def _pct_str(pct: float) -> str:
     return f"{pct:+.2f}%"
-
-
-_TIER_HELP = {
-    "super": "超強：連漲且近 5 日動能持續加速",
-    "strong": "強：連漲且動能維持穩定",
-    "mid": "整理：目前方向不明確",
-    "weak": "弱：下跌且動能仍在減弱",
-    "superweak": "超弱：連跌至少 5 日",
-}
 
 
 def _filter_attrs(card: Dict[str, Any]) -> str:
@@ -964,7 +913,6 @@ def _mark_stale_cards(cards: List[Dict[str, Any]], universe_df, stale_quotes: Op
 def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
     tiles = []
     for card in cards:
-        tier = card.get("tier")
         temp = card.get("temp")
         rank_delta = card.get("rank_delta")
         rank_change = ""
@@ -973,16 +921,10 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
             arrow = "↑" if rank_delta > 0 else "↓"
             rank_change = f'<span class="ht-rank-delta {direction}">{arrow}{abs(rank_delta)}</span>'
 
-        if tier:
-            tier_html = (f'<span class="signal-chip tier" title="{_esc(_TIER_HELP[tier["key"]])}">'
-                         f'{tier["label"]}</span>')
-        else:
-            tier_html = '<span class="signal-chip tier muted">資料不足</span>'
-
-        temp_html = ""
+        # 狀態與熱度都由 apply_tile_heat 填，晚上只更新熱度那一輪才會跟主表一致
+        chips_html = TILE_HEAT_SLOT
         if temp:
-            temp_html = f'<span class="signal-chip temp {temp["key"]}">{_esc(temp["label"])}</span>'
-        temp_html += TILE_HEAT_SLOT
+            chips_html += f'<span class="signal-chip temp {temp["key"]}">{_esc(temp["label"])}</span>'
 
         safe_name = _esc(card["meta_name"])
         pct_color = "var(--up)" if card["pct"] > 0 else "var(--down)" if card["pct"] < 0 else "var(--ink)"
@@ -990,7 +932,7 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
         tile_style = f' style="background-color:{tint}"' if tint else ""
         if card.get("stale_n"):
             when = card.get("stale_time") or "前一輪"
-            temp_html += (f'<span class="signal-chip stale" title="這輪即時行情沒抓到 {card["stale_n"]} 檔，'
+            chips_html += (f'<span class="signal-chip stale" title="這輪即時行情沒抓到 {card["stale_n"]} 檔，'
                           f'沿用今天 {_esc(when)} 的報價">{_esc(when)} 報價</span>')
         attrs = _filter_attrs(card)
         tiles.append(
@@ -1001,7 +943,7 @@ def _heatgrid_html(cards: List[Dict[str, Any]]) -> str:
             f'<div class="ht-top"><span class="ht-rank tabular"><span class="rank-value">#{card["rank"]}</span> {rank_change}</span>'
             f'<span class="ht-name" title="{safe_name}">{safe_name}</span>'
             f'<span class="ht-pct tabular" style="color:{pct_color}">{_pct_str(card["pct"])}</span></div>'
-            f'<div class="ht-status-row">{tier_html}{temp_html}</div>'
+            f'<div class="ht-status-row">{chips_html}</div>'
             f'</article>'
         )
     return "".join(tiles)
@@ -1145,7 +1087,7 @@ def generate(
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>族群總覽 {date_str}</title>
-<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{STOCK_CHART_CSS}</style>
+<style>{SHARED_CSS}{_CSS}{HEAT_SECTION_CSS}{STOCK_CARD_CSS}{STOCK_CHART_CSS}{INDEX_CARD_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要內容</a>
@@ -1153,10 +1095,8 @@ def generate(
 <main id="main-content">
 {update_error_html}
 <div class="page-shell">
+  {_market_regime_html(market_regime)}
   {render_heat_section(heat, table_rows, is_intraday, quote_date=date_str, sector_names=list(member_counts))}
-  <section class="market-section" aria-label="市場現況">
-    {_market_regime_html(market_regime)}
-  </section>
 
   <section class="ranking-section" aria-labelledby="sector-rank-title">
     <div class="section-head ranking-head">
@@ -1182,7 +1122,7 @@ def generate(
       <button type="button" class="toolbar-button quiet" onclick="resetSectorView()">重設</button>
     </div>
     <div class="advanced-filters" id="advancedFilters" hidden>
-      <label class="control-field"><span>動能等級</span>
+      <label class="control-field"><span>動能（草案）</span>
         <select id="tierFilter"><option value="">全部</option><option value="super">超強</option><option value="strong">強</option><option value="mid">整理</option><option value="weak">弱</option><option value="superweak">超弱</option></select>
       </label>
       <label class="control-field"><span>最低量比</span><input id="minVolFilter" type="number" min="0" step="0.1" value="1.5"></label>
@@ -1207,7 +1147,7 @@ def generate(
 <dialog class="indicator-dialog" id="indicatorDialog" aria-labelledby="indicatorTitle">
   <div class="dialog-head"><h2 id="indicatorTitle">指標說明</h2><button type="button" class="drawer-close" onclick="closeIndicatorHelp()">關閉</button></div>
   <dl>
-    <dt>動能等級</dt><dd>由連漲／連跌天數，以及近 5 日相對前 5 日的加速度分類；目前門檻尚未回測。</dd>
+    <dt>動能（草案）</dt><dd>由連漲／連跌天數，以及近 5 日相對前 5 日的加速度分類；目前門檻尚未回測。</dd>
     <dt>增溫／退燒</dt><dd>近 5 日報酬相對前 5 日增加或減少至少 5 個百分點。</dd>
   </dl>
 </dialog>
@@ -1577,8 +1517,7 @@ function _dailyChange(v) {{
 function _volumeChangeTd(v) {{
   if (!Number.isFinite(v)) return '<td class="num tabular">—</td>';
   const rounded = Math.sign(v) * Math.round(Math.abs(v));
-  const color = rounded > 0 ? 'var(--up)' : rounded < 0 ? 'var(--down)' : 'var(--ink-3)';
-  return `<td class="num tabular" style="color:${{color}}">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
+  return `<td class="num tabular">${{rounded > 0 ? '+' : rounded < 0 ? '−' : ''}}${{Math.abs(rounded)}}%</td>`;
 }}
 
 function renderStockListItem(s) {{
@@ -1749,7 +1688,7 @@ function openStockCard(sid, trigger=document.activeElement) {{
       const c = v >= 0 ? 'var(--up)' : 'var(--down)';
       return `<span class="sc-roll-item"><span class="lbl">${{lbl}}</span><span class="tabular" style="color:${{c}}">${{v>=0?'+':''}}${{v.toFixed(2)}}%</span></span>`;
     }}).join('');
-  const rollHtml = rollItems ? `<div class="sc-roll"><span>原始價截至 ${{escHtml(s.roll_date || '{date_str}')}}</span>${{rollItems}}</div>` : '';
+  const rollHtml = rollItems ? `<div class="sc-roll"><span>還原價截至 ${{escHtml(s.roll_date || '{date_str}')}}</span>${{rollItems}}</div>` : '';
   const volHtml = s.volume !== null && s.volume !== undefined
     ? `<span class="sc-vol">今日（{trade_date:%m/%d}） ${{s.volume.toLocaleString()}} 張</span>`
     : '';
@@ -1946,7 +1885,7 @@ function selectGroup(name, toggle) {{
         <div class="tc-box">${{historyRecord}}</div>
       </div>
       ${{asofNote}}
-      <div class="table-dates" id="drawerTableDates">{table_dates(date_str, volume_date)}（原始價）</div>
+      <div class="table-dates" id="drawerTableDates">{table_dates(date_str, volume_date)}（近 N 日漲幅用還原價）</div>
       <div class="overflow-wrap"><table class="stock-list-table" aria-describedby="drawerTableDates" aria-label="個股區間漲跌與籌碼">
         <thead><tr>
           <th aria-sort="none"><button type="button" class="sort-button" onclick="sortStockList(this.parentElement,'id')">股票</button></th>
@@ -2015,6 +1954,7 @@ function closeSectorDrawer() {{
 // chips.html的外資/投信連買族群連結會產生 index.html#meta=族群名（見
 // export/chips_generator.py），舊版html_generator.py靠這段IIFE在載入時自動展開對應面板，
 // 這次改版漏掉了，造成從chips.html點連結進來會停在空白頁——補回同等行為。
+{HEAT_PIN_JS}
 (function() {{
   loadSectorView();
   if (DATA_MODE !== 'intraday') sectorView.rankMode = 'live';

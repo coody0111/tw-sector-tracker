@@ -34,7 +34,7 @@ button,input,select{font-family:inherit}
 .ui-topbar{position:sticky;top:0;z-index:20;padding:0 var(--ui-gutter);border-bottom:1px solid var(--ui-border);background:var(--ui-bg)}
 .ui-topbar-inner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;min-height:var(--ui-topbar-h);padding:7px 0}
 /* 結算日細列（2026-12-16 Cody；JS 讀 settlement.json，讀不到整條隱藏） */
-.ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
+.ui-settle{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 0 6px;border-top:1px solid var(--ui-border);color:var(--ui-ink-2);font-size:.75rem;line-height:1.3;font-variant-numeric:tabular-nums;scrollbar-width:none}
 .ui-settle[hidden]{display:none}.ui-settle::-webkit-scrollbar{display:none}
 .ui-settle:focus-visible{outline:2px solid var(--ui-ink-2);outline-offset:-2px}
 .ui-settle[tabindex] .ui-settle-h{position:sticky;left:0;background:var(--ui-bg);padding-right:6px}
@@ -43,10 +43,10 @@ button,input,select{font-family:inherit}
 .ui-settle-item.soon{color:var(--ui-accent);font-weight:700}.ui-settle-item.soon::before{content:"● "}
 .ui-brand{min-width:0;line-height:1.3}
 .ui-wordmark{color:var(--ui-ink);font-size:.9375rem;font-weight:700}
-.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:600;line-height:1.3}
+.ui-title{margin:0;color:var(--ui-ink-2);font-size:.75rem;font-weight:500;line-height:1.3}
 .ui-date{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-left:auto;font-family:var(--ui-mono);line-height:1.2;font-variant-numeric:tabular-nums}
 .ui-date strong{color:var(--ui-text);font-size:.75rem;font-weight:700}
-.ui-date span{color:var(--ui-ink-3);font-size:.64rem}
+.ui-date span{color:var(--ui-ink-3);font-size:.75rem}
 .ui-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .ui-nav-link,.ui-tools-btn{display:inline-flex;align-items:center;min-height:44px;padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ui-ink-2);font:700 .9375rem/1.3 var(--ui-sans);text-decoration:none;white-space:nowrap}
 .ui-nav-link:hover,.ui-tools-btn:hover,.ui-tools-menu a:hover{color:var(--ui-ink);background:var(--ui-panel-2)}

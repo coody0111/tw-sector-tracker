@@ -289,8 +289,8 @@ def test_dates_for_report_recommend_weekly_and_price_source(tmp_path):
         assert f"今天（{today}）沒有新訊號" in daily and opening[-7:] in daily
         assert day in BeautifulSoup(legacy_section(day),'html.parser').h2.text
     html = homepage.__wrapped__(tmp_path)
-    assert "原始價截至" in html
-    assert 'id="drawerTableDates">漲幅 12/04・量能算到 —（原始價）' in html
+    assert "還原價截至" in html and "原始價截至" not in html   # 12/30 起近 N 日漲跌用還原收盤
+    assert 'id="drawerTableDates">漲幅 12/04・量能算到 —（近 N 日漲幅用還原價）' in html
 
 
 def test_heat_uses_quote_date_independent_of_heat_and_patch(tmp_path):
@@ -324,5 +324,14 @@ def test_price_basis_and_date_are_visible_by_the_numbers(tmp_path):
     assert '今日（12/17）族群型態熱區' in pattern_page(tmp_path).text
     assert '今日（12/04）漲跌' in homepage.__wrapped__(tmp_path)
     assert '還原價' in recommend_generator._leaders_section({})
-    assert '原始價' in chips_generator._margin_divergence_table(
-        [dict(ROW, margin_pct=4,price_pct=-8,days=10)], "bearish")
+    divergence = chips_generator._margin_divergence_table([dict(ROW, margin_pct=4,price_pct=-8,days=10)], "bearish")
+    assert '漲跌幅用還原價' in divergence and '原始價' not in divergence
+
+
+def test_shareholder_table_labels_returns_as_adjusted():
+    """近 N 日漲跌 2026-12-30 起由 get_rolling_returns 用還原收盤算，欄名不可再寫原始價。"""
+    import inspect
+    from export import chips_generator
+    source = inspect.getsource(chips_generator)
+    for n in (5, 7, 10, 14):
+        assert f"近{n}日（還原價）" in source and f"近{n}日（原始價）" not in source

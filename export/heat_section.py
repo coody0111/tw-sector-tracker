@@ -25,17 +25,19 @@ _TILE_RE = re.compile(r'(<article class="heat-tile"[^>]*? data-meta-name="([^"]*
 _HEAT_OPTION_RE = re.compile(r'(<option value="heat">)[^<]*(</option>)')
 HEAT_GRADE_PATH = Path(__file__).resolve().parents[1] / "research" / "results" / "heat_v2_grade.json"
 
+# 頁首說明與 Top 10 方塊提示共用這一句
+HEAT_FORMULA = "法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%"
+
 HEAT_SECTION_CSS = r"""
-.hx{margin:0 0 8px;padding:0 0 8px}
-.hx .section-head{padding:18px 0 6px;align-items:flex-end}
+.hx .section-head{padding:0 0 8px;align-items:flex-end}
 .hx .up{color:var(--up)}.hx .down{color:var(--down)}.hx .muted{color:var(--ink-3)}
 .hx-table td[style] .up{color:color-mix(in srgb,var(--up) 88%,var(--ui-text))}
-.hx-brief{display:grid;gap:8px;margin:0 0 10px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius);font-size:.8125rem;color:var(--ink-2);line-height:1.5}
-.hx-lead{margin:0;color:var(--ink)}.hx-lead b{font-weight:650}
+.hx-brief{display:grid;gap:8px;margin:0 0 12px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius);font-size:.8125rem;color:var(--ink-2);line-height:1.5}
+.hx-lead{margin:0;color:var(--ink)}.hx-lead b{font-weight:700}
 .hx-mv{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .hx-mv-k{min-width:4.5em;color:var(--ink-3);font-size:.75rem}
 .hx-chip{padding:1px 8px;border:1px solid var(--border-2);border-radius:999px;color:var(--ink);white-space:nowrap}
-.hx-chip small{margin-left:4px;color:var(--ink-3);font-size:.72rem}
+.hx-chip small{margin-left:4px;color:var(--ink-3);font-size:.75rem}
 .hx-how summary{cursor:pointer;color:var(--ink-3);font-size:.75rem;width:max-content}
 .hx-how summary:hover,.hx-how summary:focus-visible{color:var(--ink)}
 .hx-how ul{margin:6px 0 0;padding-left:1.2em}
@@ -46,37 +48,89 @@ HEAT_SECTION_CSS = r"""
 .hx-table .hx-name{display:inline-block;width:7.5rem;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 .hx-table .hx-name .muted{white-space:nowrap}
 .hx-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.875rem;line-height:1.5;white-space:nowrap}
-.hx-table th{position:sticky;top:0;padding:8px 7px;background:var(--panel-2);color:var(--ink-2);font-weight:600;text-align:left;border-bottom:1px solid var(--border)}
+.hx-table th{padding:8px 7px;background:var(--panel-2);color:var(--ink-2);font-weight:500;text-align:left;border-bottom:1px solid var(--border)}
 .hx-table td{padding:7px;border-bottom:1px solid var(--border)}
 .hx-table .r{text-align:right}
 .hx-table tbody tr:hover>td{background:var(--panel-2)}
 .hx-score{color:var(--ink)}
 .hx-score[tabindex]{position:relative}
 .hx-score:focus-visible{outline:2px solid var(--ui-muted);outline-offset:-2px;z-index:4}
-.hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.78125rem;font-weight:400;box-shadow:var(--shadow-2)}
+.hx-score:focus-visible::after{content:attr(title);position:absolute;inset-block-start:100%;inset-inline-end:0;width:14rem;max-width:50vw;padding:8px 10px;border:1px solid var(--border-2);border-radius:var(--ui-radius);background:var(--panel-2);color:var(--ink);text-align:left;white-space:normal;font-size:.75rem;font-weight:400;box-shadow:var(--shadow-2)}
 .hx-table tr:nth-last-child(-n+2) .hx-score:focus-visible::after{inset-block:auto 100%}
 /* 短表上下都放不下完整提示時，讓提示在儲存格內撐開該列。 */
 .hx-table tr:nth-child(-n+2):nth-last-child(-n+2) .hx-score:focus-visible::after{position:static;display:block;margin-inline-start:auto}
-.hx-name{all:unset;cursor:pointer;font-weight:650;color:var(--ink);white-space:nowrap}
+.hx-name{all:unset;cursor:pointer;font-weight:700;color:var(--ink);white-space:nowrap}
 button.hx-name:hover,button.hx-name:focus-visible{color:var(--ink);text-decoration:underline}
 .hx-name.off{cursor:default;color:var(--ink-2)}
-.hx-name.off small{display:block;white-space:nowrap;color:var(--ink-3);font-size:.68rem;font-weight:400}
+.hx-name.off small{display:block;white-space:nowrap;color:var(--ink-3);font-size:.75rem;font-weight:400}
 .hx-pull{color:var(--ink-2)}
-.hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:6px}
+.hx-empty{padding:18px;color:var(--ink-3);background:var(--panel);border:1px solid var(--border);border-radius:var(--ui-radius)}
+/* 表格左右捲動的外框會讓 th 的 sticky 失效，改用 HEAT_PIN_JS 複製一列表頭，固定在頁首下緣。 */
+.hx-pin{position:sticky;top:max(0px,calc(var(--ui-sticky-top) - 1px));z-index:5;height:0}
+.hx-pin-row{display:none;overflow:hidden;background:var(--panel-2);border-bottom:1px solid var(--border-2);font-size:.875rem;line-height:1.5;white-space:nowrap}
+.hx-pin.on .hx-pin-row{display:flex}
+.hx-pin-cell{flex:none;padding:8px 7px;overflow:hidden;background:var(--panel-2);color:var(--ink-2);font-weight:500;cursor:pointer}
+.hx-pin-cell:hover{color:var(--ink);text-decoration:underline}
+.hx-pin-cell:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--border)}
+.hx-pin-cell[data-sort$=ending]{color:var(--ink)}
+.hx-pin-cell[data-sort$=ending]::after{content:" ▼";font-size:.75rem}.hx-pin-cell[data-sort=ascending]::after{content:" ▲"}
+.hx-name,.hx-score{scroll-margin-top:calc(var(--ui-sticky-top) + 48px)}
+@media(min-width:1440px){.hx-table .hx-name{width:auto;white-space:nowrap}.hx-table .hx-name.off small{display:inline;margin-left:4px}}
+"""
+
+HEAT_PIN_JS = r"""
+// 主表表頭固定：複本只給滑鼠用（aria-hidden），點了轉給原本表頭的排序按鈕；鍵盤與報讀走原表頭。
+(function() {
+  const box = document.querySelector('.hx-scroller');
+  if (!box) return;
+  const wrap = box.querySelector('.hx-wrap'), head = box.querySelector('thead');
+  const pin = document.createElement('div'), row = document.createElement('div');
+  pin.className = 'hx-pin'; pin.setAttribute('aria-hidden', 'true');
+  row.className = 'hx-pin-row'; pin.append(row); box.prepend(pin);
+  function build() {
+    row.style.width = wrap.clientWidth + 'px';
+    row.style.marginLeft = wrap.clientLeft + 'px';
+    row.replaceChildren(...[...head.rows[0].cells].map(th => {
+      const cell = document.createElement('span');
+      cell.className = 'hx-pin-cell' + (th.classList.contains('r') ? ' r' : '');
+      cell.textContent = th.textContent;
+      cell.title = th.title;
+      cell.dataset.sort = th.getAttribute('aria-sort') || '';
+      cell.style.width = th.getBoundingClientRect().width + 'px';
+      cell.style.textAlign = getComputedStyle(th).textAlign;
+      cell.onclick = () => { const b = th.querySelector('button'); if (b) b.click(); };
+      return cell;
+    }));
+  }
+  function place() {
+    const top = parseFloat(getComputedStyle(pin).top) || 0;
+    const h = head.getBoundingClientRect(), on = h.top < top && wrap.getBoundingClientRect().bottom > top + h.height * 2;
+    if (on && !pin.classList.contains('on')) build();
+    pin.classList.toggle('on', on);
+    if (on) row.scrollLeft = wrap.scrollLeft;
+  }
+  const refresh = () => { build(); place(); };
+  head.addEventListener('click', () => requestAnimationFrame(refresh));
+  wrap.addEventListener('scroll', place, {passive: true});
+  window.addEventListener('scroll', place, {passive: true});
+  new ResizeObserver(refresh).observe(wrap.querySelector('table'));
+  new ResizeObserver(refresh).observe(wrap);
+})();
 """
 
 def _e(v) -> str:
     return escape("" if v is None else str(v))
 
 
-def _signed(v, suffix: str = "%", nd: int = 1) -> str:
+def _signed(v, suffix: str = "%", nd: int = 1, color: bool = True) -> str:
     if v is None:
         return '<span class="muted">—</span>'
     v = float(v)
     if nd == 0:
         v = Decimal(str(v)).to_integral_value(rounding=ROUND_HALF_UP)
     cls = "up" if v > 0 else "down" if v < 0 else "muted"
-    return f'<span class="{cls}">{"+" if v > 0 else "−" if v < 0 else ""}{abs(v):.{nd}f}{suffix}</span>'
+    text = f'{"+" if v > 0 else "−" if v < 0 else ""}{abs(v):.{nd}f}{suffix}'
+    return f'<span class="{cls}">{text}</span>' if color else text
 
 
 def _ratio(v) -> str:
@@ -224,7 +278,7 @@ def _row(name: str, h: dict | None, r: dict | None, heat_date: str, member_count
     ret.insert(1, breadth)
     # 共用排序器只讀十進位數字，微幅變化也不能輸出科學記號。
     volumes = "".join(
-        f'<td class="r tabular" data-sort-value="{Decimal(str(v)):f}">{_signed(v, nd=0)}</td>'
+        f'<td class="r tabular" data-sort-value="{Decimal(str(v)):f}">{_signed(v, nd=0, color=False)}</td>'
         if v is not None else na for v in (r.get("volume", {}).get(n) for n in VOLUME_DAYS)
     )
     chip_cells = (
@@ -292,7 +346,7 @@ def _backtest_item() -> str:
 
 
 def _brief(rows) -> str:
-    lead = ('<p class="hx-lead">2026-12 起用新分類。名次依 21 日等權漲幅，與 5 個交易日前比較。<b>熱度 0～100</b>＝法人買超占比 50%＋21 日漲幅中位數 25%＋上漲家數比例 25%，越高代表近 21 日漲得越廣、法人買得越多。'
+    lead = ('<p class="hx-lead">2026-12 起用新分類。名次依 21 日等權漲幅，與 5 個交易日前比較。<b>熱度 0～100</b>＝' + HEAT_FORMULA + '，越高代表近 21 日漲得越廣、法人買得越多。'
             '</p>')
     return f'<div class="hx-brief">{lead}{_movers(rows)}{HOW}{_backtest_item()}</ul></details></div>'
 
@@ -322,14 +376,14 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
         body = (
             _brief(list(by_ret.values()))
             + f'<div class="table-dates">{table_dates(quote_date, volume_date)}</div>'
-            + '<div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th>'
+            + '<div class="hx-scroller"><div class="hx-wrap"><table class="hx-table"><thead><tr><th>#</th><th>族群</th>'
             '<th class="r">名次變化</th><th class="r">今日</th>'
             '<th class="r" title="今天收漲的成分股／全部成分股">上漲家數</th>'
             f'{ret_head}{vol_head}<th class="r">熱度</th>'
             '<th class="r" title="近 5 日外資＋投信買超金額 ÷ 族群總市值">法人買超占比</th>'
             '<th class="r" title="外資持股比例 5 日變化（市值加權）">外資變化</th>'
             '<th class="r" title="集保 400 張以上大戶週變化（市值加權）">大戶週增</th><th>狀態</th></tr></thead>'
-            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div>'
+            f'<tbody>{"".join(_row(n, by_heat.get(n), by_ret.get(n), d, member_counts) for n in names)}</tbody></table></div></div>'
         )
     snapshot = json.dumps({"day": quote_date, "mode": "intraday" if is_intraday else "close",
                            "rows": returns or [], "sector_names": sector_names}, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -337,16 +391,18 @@ def render_section(heat: dict | None, returns: list | None = None, is_intraday: 
 
 
 def apply_tile_heat(html: str, heat: dict | None) -> str:
-    """填 Top 10 方塊的熱度、排序值與日期。整頁產生與 patch_index 共用，表格和方塊才不會各停在不同天。"""
+    """填 Top 10 方塊的狀態、熱度、排序值與日期。整頁產生與 patch_index 共用，表格和方塊才不會各停在不同天。"""
     heat = heat or {}
-    scores = {escape(s["sector"]): s["score"] for s in heat.get("sectors") or []}
+    sectors = {escape(s["sector"]): s for s in heat.get("sectors") or []}
     d = heat.get("date") or ""
 
     def fill(m: re.Match) -> str:
-        score = scores.get(m[2])
-        chip = "" if score is None else (
-            '<span class="signal-chip heat" title="族群熱度：近 21 日漲幅＋法人買超占比的百分位平均（0～100）">'
-            f'熱度 <span class="hx-score">{score:.0f}</span></span>')
+        row = sectors.get(m[2]) or {}
+        score = row.get("score")
+        chip = (f'<span class="signal-chip status" title="跟主表的狀態欄相同">{_e(row.get("status") or "—")}</span>')
+        if score is not None:
+            chip += (f'<span class="signal-chip heat" title="族群熱度 0～100：{HEAT_FORMULA}">'
+                     f'熱度 <span class="hx-score">{score:.0f}</span></span>')
         return f'{m[1]}{"" if score is None else score}{m[3]}{chip}{m[4]}'
 
     label = f"熱度（{d[5:7]}/{d[8:10]}）" if d else "熱度"

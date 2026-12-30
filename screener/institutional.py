@@ -17,7 +17,7 @@ from typing import Any, Dict, List
 import duckdb
 import pandas as pd
 
-from streak_utils import LOT, inst_streak
+from streak_utils import inst_days, inst_streak, on_days
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +298,7 @@ def scan_institutional(
     name_map = _load_name_map()
     meta_map = _load_meta_map()
     exchange_map = _load_exchange_map()
+    days = inst_days(inst_df["date"], inst_df["stock_id"], exchange_map)
     results = []
 
     for sid, grp in inst_df.groupby("stock_id"):
@@ -323,20 +324,14 @@ def scan_institutional(
         if min_total_net and (tot is None or tot < min_total_net):
             continue
 
-        # ── 連買天數（只用 lookback 窗口內的資料，到該股自己的最新日為止）──
+        # ── 連買天數（只用 lookback 窗口內的資料；沒有法人買賣的日子算中斷）──
         window = grp.tail(lookback)
-
-        f_streak = max(0, inst_streak(window["foreign_net"]))
-        t_streak = max(0, inst_streak(window["trust_net"]))
-
-        # both_streak：外資+投信同日皆買超（各滿 1 張）的連續天數
-        b_streak = 0
-        for _, row in window.iloc[::-1].iterrows():
-            if row["foreign_net"] is not None and row["foreign_net"] >= LOT \
-               and row["trust_net"] is not None and row["trust_net"] >= LOT:
-                b_streak += 1
-            else:
-                break
+        ex_days = days.get(exchange_map.get(str(sid)), days[None])
+        f_all, t_all = (on_days(window["date"], window[k], ex_days) for k in ("foreign_net", "trust_net"))
+        f_streak = max(0, inst_streak(f_all))
+        t_streak = max(0, inst_streak(t_all))
+        # both_streak：外資+投信同日皆買超的連續天數＝兩者連買天數較短的那個
+        b_streak = min(f_streak, t_streak)
 
         if foreign_streak and f_streak < foreign_streak:
             continue

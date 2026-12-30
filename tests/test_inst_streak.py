@@ -7,7 +7,7 @@ import pytest
 
 from processors import stock_chips
 from screener import database, institutional
-from streak_utils import inst_streak
+from streak_utils import inst_days, inst_streak, on_days
 
 
 @pytest.mark.parametrize("shares, days", [
@@ -44,3 +44,35 @@ def test_null_in_database_does_not_stop_the_run(tmp_path):
     a, b = rows["1111"], rows["2222"]
     assert (a["foreign_streak"], a["trust_streak"], a["both_streak"], a["cum_foreign"], a["trust_net"]) == (2, 0, 0, 9000, None)
     assert (b["foreign_net"], b["foreign_streak"], b["cum_foreign"]) == (None, 0, 0)
+
+
+def test_day_without_institutional_trades_breaks_the_streak():
+    """6722：12/30、12/21 有買超，中間幾天沒有法人列 → 連買 1 日，不是 2 日（2026-12-30 Cody）。"""
+    assert inst_streak(on_days([21, 30], [6000, 1000], [18, 21, 22, 30])) == 1
+    assert inst_streak(on_days([28, 29], [6000, 1000], [28, 29, 30])) == 0      # 交易所已公布 30 日，這檔當天沒有
+    assert inst_streak(on_days([29, 30], [6000, 1000], [28, 29, 30])) == 2      # 開始有資料之前不補 0
+    assert on_days([], [], [1, 2]) == []
+
+
+def test_exchange_that_has_not_published_yet_is_not_a_zero_day():
+    """上市已公布 30 日、上櫃還停在 29 日：上櫃與查不到交易所的股票不可以整批歸零。"""
+    days = inst_days([29, 30, 29, 29, 30], ["1", "1", "2", "9", "9"], {"1": "TWSE", "2": "TPEx", "9": float("nan")})
+    assert days == {"TWSE": [29, 30], "TPEx": [29], None: [29]}
+    assert inst_streak(on_days([29], [5000], days["TPEx"])) == 1 and inst_streak(on_days([29], [5000], days[None])) == 1
+    assert inst_streak(on_days([29], [5000], days["TWSE"])) == 0
+    assert inst_days([], [], {}) == {None: []}
+
+
+def test_ranking_uses_exchange_days(tmp_path, monkeypatch):
+    path = str(tmp_path / "t.db")
+    con = duckdb.connect(path)
+    con.execute("CREATE TABLE institutional (stock_id VARCHAR, date DATE, foreign_net BIGINT, trust_net BIGINT, dealer_net BIGINT, total_net BIGINT)")
+    con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, close DOUBLE, change_pct DOUBLE, volume BIGINT)")
+    rows = [("1111", d) for d in (28, 29, 30)] + [("2222", d) for d in (28, 30)] + [("3333", d) for d in (28, 29)]
+    for sid, day in rows:                       # 2222 缺 29 日；3333 是上櫃，30 日還沒公布
+        con.execute("INSERT INTO institutional VALUES (?, ?, 5000, 5000, 0, 10000)", [sid, f"2026-12-{day}"])
+    con.close()
+    monkeypatch.setattr(institutional, "_load_exchange_map", lambda: {"1111": "TWSE", "2222": "TWSE", "3333": "TPEx"})
+    got = {r["stock_id"]: (r["foreign_streak"], r["both_streak"], r["cum_foreign"])
+           for r in institutional.scan_institutional("2026-12-30", db_path=path)}
+    assert got == {"1111": (3, 3, 15000), "2222": (1, 1, 10000), "3333": (2, 2, 10000)}

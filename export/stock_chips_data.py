@@ -24,11 +24,12 @@ from processors.kell_scan import add_stock, market_change
 from processors.kell_stages import build as kell_stages
 from processors.stock_chips import HOLDER_HISTORY, build_stock, sector_rows
 from recommend.data import DB_PATH, EVENTS_PATH, UNIVERSE_PATH, adj_multiplier, event_factors
+from streak_utils import inst_days
 
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 7  # 連買天數：單日不到 1 張不算（加 1 讓全部個股重產）
+SCHEMA_VERSION = 8  # 連買天數：不到 1 張、沒有法人買賣都算中斷（加 1 讓全部個股重產）
 EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
@@ -314,7 +315,9 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
         dates = [date.fromisoformat(key[k].split(":")[0]) for k, _ in _KEY_TABLES if key.get(k)]
         price_day = key["price"][:10] if key["price"] else None
         events = _read_events(raw, price_day)
-        tables = {name: _by_stock(df) for name, df in _load(con, max(dates) if dates else None, events).items()}
+        loaded = _load(con, max(dates) if dates else None, events)
+        days = inst_days(loaded["inst"]["date"], loaded["inst"]["stock_id"], dict(zip(uni["stock_id"], uni["exchange"])))
+        tables = {name: _by_stock(df) for name, df in loaded.items()}
         context = snapshot = None
         last_day = date.fromisoformat(price_day) if price_day else None
         trading_days = [r[0] for r in con.execute(
@@ -351,7 +354,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
             continue
         sector = r.meta_sector if isinstance(r.meta_sector, str) else ""
         payload = build_stock(sid, r.stock_name, r.exchange, sector,
-                              *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")))
+                              *(tables[t].get(sid, empty) for t in ("px", "inst", "margin", "fh", "sh", "insider")),
+                              inst_days=days.get(r.exchange, days[None]))
         if sid in secondary:
             payload["secondary"] = secondary[sid]
         payload["v"] = SCHEMA_VERSION

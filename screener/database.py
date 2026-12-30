@@ -735,11 +735,11 @@ def get_chips_today(trade_date: str) -> pd.DataFrame:
 def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchange_map: dict | None = None) -> pd.DataFrame:
     """族群抽屜個股表的籌碼趨勢（2026-12-22 Cody「用動能看籌碼」）。
     交易日曆＝daily_prices 有的日期；各交易所（exchange_map：stock_id → TWSE／TPEx，沒給就全部一組）各自以
-    「該交易所法人表最新一天」為錨，往回 lookback 個交易日對齊。法人表沒那一列＝那天買賣超 0（只有有法人交易才有列，
+    「該交易所法人資料過半股票都有的最新一天」（streak_utils.inst_days）為錨，往回 lookback 個交易日對齊。法人表沒那一列＝那天買賣超 0（只有有法人交易才有列，
     Debugger 12/22 🔴：直接跳過會沿用舊資料）。錨那天沒有行情（停牌）→ 全部 NaN，前端顯示「─」。
     foreign_streak／trust_streak：末端連買(+)／連賣(−)天數（不到 1 張當 0，中斷）；foreign_5d／trust_5d：最近 window 個交易日外資／投信合計（張）；
     margin_5d：融資餘額錨日 − window 個交易日前（張），任一天沒有融資列 → NaN；margin_date：融資錨日（ISO）。"""
-    from streak_utils import inst_streak
+    from streak_utils import inst_days, inst_streak
     from scrapers.trading_calendar import confirmed_tail
     con = get_conn()
     try:
@@ -771,7 +771,9 @@ def get_chips_trend(trade_date: str, lookback: int = 30, window: int = 5, exchan
         days = [d for d in cal if d <= anchor]
         return days[-n:]
 
-    inst_anchor, mar_anchor = anchors(inst), anchors(mar)
+    published = inst_days(inst["date"], inst["stock_id"], ex or dict.fromkeys(inst["stock_id"], "_"))
+    inst_anchor = {k or "_": v[-1] for k, v in published.items() if v}     # 查不到交易所的（None）排最後，歸到 "_"
+    mar_anchor = anchors(mar)
     trust_ready = {anchor for anchor in set(inst_anchor.values())
                    if confirmed_tail([d.date() for d in days_to(anchor, window)],
                                      anchor.date(), window) == window}

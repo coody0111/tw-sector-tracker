@@ -205,3 +205,10 @@ def test_page_type_scale_and_pinned_heads():
     html = render(_payload())
     assert html.count('class="hx-scroller"') == html.count("hx-wrap table-wrap") == 7
     assert ".capital{position:sticky" not in html
+
+
+def test_sticky_name_column_keeps_row_lines():
+    """合併框線會被固定欄的底色蓋掉，手機左右捲的表格要用 separate（2026-12-30 Debugger 🟡）。"""
+    from export import momentum_generator, recommend_generator
+    for css in (recommend_generator.PAGE_CSS, momentum_generator._CSS.split("*{box-sizing:border-box}", 1)[1]):
+        assert "border-collapse:separate;border-spacing:0" in css and "border-collapse:collapse" not in css

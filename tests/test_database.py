@@ -577,13 +577,19 @@ def test_get_chips_trend_streaks_5day_sums_and_margin_change(tmp_path, monkeypat
     for d in days[:3]:
         con.execute("INSERT INTO institutional VALUES ('HALT', ?, 9000, 0)", [d])
     for d in days[:-1]:                                               # 上櫃法人表只到 12/18
-        con.execute("INSERT INTO institutional VALUES ('OTCC', ?, 2000, 0)", [d])
+        for sid in ("OTCC", "OTC2"):
+            con.execute("INSERT INTO institutional VALUES (?, ?, 2000, 0)", [sid, d])
+    for sid in ("TWS1", "TWS2"):                                      # 上市過半股票有 12/21 的資料，才算已公布
+        for d in days:
+            con.execute("INSERT INTO institutional VALUES (?, ?, 0, 0)", [sid, d])
+    con.execute("INSERT INTO institutional VALUES ('MOVE', '2026-12-21', 5000, 0)")   # 標成上櫃、其實已轉上市：不可讓上櫃歸零
     for d, m in zip(days, [100, 110, 120, 130, 140, 150, 160]):
         con.execute("INSERT INTO margin VALUES ('AAAA', ?, ?)", [d, m])
     con.execute("INSERT INTO margin VALUES ('GAPP', '2026-12-21', 10)")
     con.close()
     monkeypatch.setattr("scrapers.trading_calendar.calendar_status", lambda d: d.weekday() < 5)
-    ex = {"AAAA": "TWSE", "GAPP": "TWSE", "HALT": "TWSE", "OTCC": "TPEx"}
+    ex = {"AAAA": "TWSE", "GAPP": "TWSE", "HALT": "TWSE", "TWS1": "TWSE", "TWS2": "TWSE",
+          "OTCC": "TPEx", "OTC2": "TPEx", "MOVE": "TPEx"}
     df = db_mod.get_chips_trend("2026-12-21", exchange_map=ex).set_index("stock_id")
     a = df.loc["AAAA"]
     assert a["foreign_streak"] == 6            # 12/14～12/21 連 6 天買超

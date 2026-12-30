@@ -298,6 +298,7 @@ Cody 要求：要驗證就直接交給 Debugger，不用他在兩個 terminal �
 | 12-30 | 上櫃減資、變更面額不在事件表，騰雲 1 拆 4 被當成大跌 75%、融資暴增 244%；近 N 日漲跌用原始收盤 | 事件表補兩張官方表；多日漲跌一律用 `recommend.data.adjusted_close`；`tests/test_close_check.py`。參考價跳動超過 5% 又沒有事件，收盤 Telegram 會提醒 |
 | 12-30 | 錯的收盤存了兩個月，沒有任何通知 | 收盤那輪重抓前一天官方收盤逐欄核對（`scrapers/close_check.py`），不一致就進 Telegram；修正用 `python main.py --refetch-close 日期` |
 | 12-30 | 用「沒報錯、測試全過」當成驗證通過 | `scripts/git_guard.py`：報告「### 實證」五格沒填滿、或標題認不出來就擋；`tests/test_git_guard.py::test_report_without_real_evidence_is_blocked` |
+| 12-31 | 長表先列前 20 檔，排序後還是原本那 20 檔（推薦頁早就處理過，逆轟頁沒照抄） | `tests/test_momentum_generator.py::test_long_tables_refold_after_sort`（用 node 跑真的程式）。**表格有收合又能排序，排序後要重挑** |
 
 ---
 

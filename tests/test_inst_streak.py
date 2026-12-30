@@ -63,16 +63,28 @@ def test_exchange_that_has_not_published_yet_is_not_a_zero_day():
     assert inst_days([], [], {}) == {None: []}
 
 
+def test_one_mislabelled_stock_does_not_publish_for_its_exchange():
+    """9 是上市、股票池還標上櫃；上櫃 30 日還沒公布，不可因為它一檔有資料就讓整個上櫃歸零（2026-12-30 Cody：過半才算）。"""
+    ex = dict.fromkeys("1239", "TPEx")
+    rows = [(d, s) for s in "123" for d in (28, 29)] + [(d, "9") for d in (28, 29, 30)]
+    days = inst_days(*zip(*rows), ex)
+    assert days["TPEx"] == [28, 29] == days[None]
+    assert inst_streak(on_days([28, 29], [5000, 5000], days["TPEx"])) == 2
+    half, more = rows + [(30, "1")], rows + [(30, "1"), (30, "2")]
+    assert inst_days(*zip(*half), ex)["TPEx"] == [28, 29]             # 剛好一半不算
+    assert inst_days(*zip(*more), ex)["TPEx"] == [28, 29, 30]
+
+
 def test_ranking_uses_exchange_days(tmp_path, monkeypatch):
     path = str(tmp_path / "t.db")
     con = duckdb.connect(path)
     con.execute("CREATE TABLE institutional (stock_id VARCHAR, date DATE, foreign_net BIGINT, trust_net BIGINT, dealer_net BIGINT, total_net BIGINT)")
     con.execute("CREATE TABLE daily_prices (stock_id VARCHAR, date DATE, close DOUBLE, change_pct DOUBLE, volume BIGINT)")
-    rows = [("1111", d) for d in (28, 29, 30)] + [("2222", d) for d in (28, 30)] + [("3333", d) for d in (28, 29)]
+    rows = [(s, d) for s in ("1111", "4444") for d in (28, 29, 30)] + [("2222", d) for d in (28, 30)] + [("3333", d) for d in (28, 29)]
     for sid, day in rows:                       # 2222 缺 29 日；3333 是上櫃，30 日還沒公布
         con.execute("INSERT INTO institutional VALUES (?, ?, 5000, 5000, 0, 10000)", [sid, f"2026-12-{day}"])
     con.close()
-    monkeypatch.setattr(institutional, "_load_exchange_map", lambda: {"1111": "TWSE", "2222": "TWSE", "3333": "TPEx"})
+    monkeypatch.setattr(institutional, "_load_exchange_map", lambda: {"1111": "TWSE", "4444": "TWSE", "2222": "TWSE", "3333": "TPEx"})
     got = {r["stock_id"]: (r["foreign_streak"], r["both_streak"], r["cum_foreign"])
            for r in institutional.scan_institutional("2026-12-30", db_path=path)}
-    assert got == {"1111": (3, 3, 15000), "2222": (1, 1, 10000), "3333": (2, 2, 10000)}
+    assert got == {"1111": (3, 3, 15000), "4444": (3, 3, 15000), "2222": (1, 1, 10000), "3333": (2, 2, 10000)}

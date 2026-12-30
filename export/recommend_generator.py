@@ -499,7 +499,7 @@ section{margin-top:24px}
 .alert{padding:1px 7px;border-radius:999px;font-size:.75rem;font-weight:700;color:var(--ui-ink);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2)}
 .chip-cons{padding:1px 7px;border-radius:999px;font-size:.75rem;font-weight:700;color:var(--ui-muted);border:1px solid var(--ui-border-strong);background:var(--ui-surface-2);white-space:nowrap}
 .table-wrap{overflow-x:auto;border:1px solid var(--ui-border);border-radius:var(--ui-radius)}
-table{width:100%;border-collapse:collapse;font-size:.875rem}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:.875rem}   /* 合併框線會被固定欄的底色蓋掉 */
 th,td{padding:8px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--ui-border)}
 th{color:var(--ui-ink-3);font-size:.75rem;font-weight:500;letter-spacing:.04em;background:var(--ui-panel)}
 th[data-sort]{cursor:pointer;user-select:none}th[data-sort]:hover{color:var(--ui-ink)}
@@ -511,7 +511,7 @@ tbody tr:hover td{background:var(--ui-panel)}
 .s1>thead>tr>th:first-child,.s1>tbody>tr>td:first-child,.s2>thead>tr>th:nth-child(2),.s2>tbody>tr>td:nth-child(2){position:sticky;left:0;z-index:1}
 .s1>tbody>tr>td:first-child,.s2>tbody>tr>td:nth-child(2){background:var(--ui-bg)}
 .s1>tbody>tr:hover>td:first-child,.s2>tbody>tr:hover>td:nth-child(2){background:var(--ui-panel)}
-.hx-pin-cell{padding:8px 10px}
+.hx-pin-row{font-size:.75rem}.hx-pin-cell{padding:8px 10px}
 .more-rows{margin-top:12px;min-height:44px;padding:0 16px;border:1px solid var(--ui-border-strong);border-radius:6px;background:var(--ui-panel-2);color:var(--ui-ink);font-size:13px;cursor:pointer}
 .more-rows:hover{background:var(--ui-panel)}.more-rows:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
 .dayn{display:inline-block;padding:0 6px;border-radius:999px;background:var(--ui-panel-2);color:var(--ui-ink-2);font-size:.75rem}

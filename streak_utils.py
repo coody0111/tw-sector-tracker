@@ -42,12 +42,18 @@ def inst_streak(shares) -> int:
 
 def inst_days(dates, stock_ids, exchange_map: dict) -> dict:
     """{交易所: 該交易所有公布法人資料的日子（舊→新）}。某交易所當天還沒公布，那天就不在它的清單裡，
-    不會把整個市場當成沒買賣。查不到交易所的股票（ETF 等）用 None：只算每個交易所都公布了的日子。"""
-    days = {}
+    不會把整個市場當成沒買賣。查不到交易所的股票（ETF 等）用 None：只算每個交易所都公布了的日子。
+    那天要有過半股票（分母＝這批資料裡該交易所出現過的股票）有資料才算公布：只看有沒有任何一檔的話，
+    一檔標錯交易所就會讓整個市場歸零（2026-12-30 Cody）。"""
+    seen = {}
     for day, sid in zip(dates, stock_ids):
         ex = exchange_map.get(str(sid))
         if isinstance(ex, str) and ex:
-            days.setdefault(ex, set()).add(day)
+            seen.setdefault(ex, {}).setdefault(day, set()).add(str(sid))
+    days = {}
+    for ex, by_day in seen.items():
+        total = len(set().union(*by_day.values()))
+        days[ex] = {d for d, sids in by_day.items() if len(sids) * 2 > total}
     common = set.intersection(*days.values()) if days else set()
     return {**{ex: sorted(v) for ex, v in days.items()}, None: sorted(common)}
 

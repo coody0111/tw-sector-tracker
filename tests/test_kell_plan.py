@@ -317,6 +317,20 @@ def test_inside_bar_goes_before_zone_unless_dead_before_the_pop():
     assert (p["kind"], p["state"]) == ("inside", "stopped")    # 突破後的內縮棒失敗，不拿整理區蓋掉
     assert zone(inside={3})["kind"] == zone(inside={8})["kind"] == "base"        # 突破前就過期、已碰停損的不算
 
+    # 突破那天還有效的內縮棒，之後碰停損或過期都不換成停損較低的整理區（2026-12-30 Debugger：3711、5309、6257、4931）
+    assert zone(inside={9})["stop"] == 29.9
+    assert (zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["kind"], zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["state"]) == ("inside", "stopped")
+    for n in range(1, 8):
+        for low in (29.9, 30.2):
+            p = zone([(30.5, 30.8, low, 30.5, 300)] + [(30.5, 30.8, 30.2, 30.5, 300)] * (n - 1), inside={9})
+            assert p["kind"] == "inside" and p["state"] == ("expired" if n > 4 else "stopped" if low == 29.9 else "broken")
+
+
+def test_broken_then_back_under_the_key_says_so():
+    p = zone([(30.8, 30.9, 30, 30.2, 300)])
+    assert check(items_for(p, close=30.2)[0], "型態與關鍵價")[2].endswith("30.4，目前又跌回它下面")
+    assert "又跌回" not in check(items_for(p, close=30.4)[0], "型態與關鍵價")[2]
+
 
 def test_zone_text_and_event_conversion():
     items, _ = items_for(zone(), close=30.9)

@@ -27,7 +27,7 @@ def _md(day):
     return day[5:10].replace("-", "/")
 
 
-def _say(pivot):
+def _say(pivot, close):
     state = pivot["state"] if pivot else None
     if state in (None, "expired"):
         return "還沒有關鍵價，等縮量小 K 棒出現。"
@@ -38,7 +38,7 @@ def _say(pivot):
     if pivot["distance"] <= 0:
         return f"{where} {key}。停損 {stop} 不低於現價，算不出風險，先等。"
     if state == "broken":
-        return f"{where} {key}，{_md(pivot['break_day'])} 收盤已突破。跌到 {stop}{'（突破當天低點）' if pivot['raised'] else ''} 就是看錯了。"
+        return f"{where} {key}，{_md(pivot['break_day'])} 收盤已突破{'，目前又跌回它下面' if close is not None and close < pivot['key'] - 1e-9 else ''}。跌到 {stop}{'（突破當天低點）' if pivot['raised'] else ''} 就是看錯了。"
     return f"{where} {key}，收盤突破才看。跌到 {stop} 就是看錯了。"
 
 
@@ -74,7 +74,7 @@ def _ready_card(row, warnings, live):
         <strong>{format_price(number(row.get('close_price'))) or '—'}</strong>
         <span style="color:var(--ui-{tone})">{f'{change:+.2f}%' if change is not None else '—'}</span></div>
         <div class="wall-stage"><b>{name}</b><span>{_md(row['stage_day'])}</span><span>{escape(row.get('meta_sector') or '')}</span></div>
-        <p class="wall-say">{story}{_say(row['pivot'])}</p>
+        <p class="wall-say">{story}{_say(row['pivot'], number(row.get('close_price')))}</p>
         <div class="wall-plot">讀取走勢中…</div>
         <div class="wall-warn">{''.join(f'<span>{w}</span>' for w in warnings)}</div>
         <div class="wall-sector"><span data-asof></span></div>

@@ -36,12 +36,15 @@ def _plain(label):
 
 
 def pivot(rows, adj, inside, calendar, pop=None):
-    """關鍵價與停損：最近一根內縮 K 棒；沒有可用的，才用楔形突破前的整理區（規格 2026-12-30-pattern-page-kell.md §1）。
+    """關鍵價與停損：最近一根內縮 K 棒；突破那天它已失效，才用楔形突破前的整理區（規格 2026-12-30-pattern-page-kell.md §1）。
     rows＝[(日, 開, 高, 低, 收, 量)] 原價，calendar＝到最後一天的市場交易日，pop＝最後階段是楔形突破時的位置。"""
     i = next((k for k in range(len(rows) - 1, 0, -1) if inside[k]), None)
     own = None if i is None else _track(rows, adj, calendar, i, i, "inside")
-    # 突破之後才出現的內縮 K 棒，就算已碰停損也以它為準，不拿較舊的整理區蓋掉失敗
-    if pop is None or pop < BASE_DAYS or own and (own["state"] in ("wait", "broken") or i > pop):
+    if pop is None or pop < BASE_DAYS:
+        return own
+    # 突破那天內縮 K 棒還有效（或之後才出現），就一路以它為準：之後碰停損、過期都不換成停損較低的整理區
+    if own and (own["stop_day"] is None or own["stop_day"] >= rows[pop][0].isoformat()) \
+            and sum(rows[i][0] < day <= rows[pop][0] for day in calendar) <= VALID_DAYS:
         return own
     return _track(rows, adj, calendar, pop, pop - BASE_DAYS, "base") or own
 
@@ -114,6 +117,8 @@ def checks(close, stage, daily, week, pivot, limit, under):
         top = "整理區最高價" if pivot["kind"] == "base" else ""
         text = (f"{_md(pivot['break_day'])} 收盤已突破{top} {key:g}" if state == "broken"
                 else f"{_md(pivot['day'])} 縮量小 K 棒，收盤突破 {key:g} 才看")
+        if state == "broken" and close < key - EPS:
+            text += "，目前又跌回它下面"
         if pivot["converted"]:
             text += f"（原價 {pivot['raw_key']:g}，除權息後換算）"
         chase = gap >= CHASE - EPS

@@ -208,9 +208,9 @@ def test_card_draws_only_the_newest_shape():
                                                           signal("頭肩底", "2026-12-20", 7)])), "html.parser")
     art = node.select_one("article")
     assert art["data-shape"] == "雙底" and json.loads(art["data-lines"]) == [[["2026-12-29", 1]], [["2026-12-29", 2]]]
-    assert "圖上只畫最新的雙底" in node.text and "頭肩底" in node.text
+    assert "圖上只畫雙底這一個" in node.text and "頭肩底" in node.text
     one = BeautifulSoup(card(dict(stock_id="1", signals=[signal("雙底", "2026-12-29", 1)])), "html.parser")
-    assert "只畫最新" not in one.text
+    assert "圖上只畫" not in one.text
 
 
 def test_side_labels_keep_gap_and_stay_inside():

@@ -341,6 +341,7 @@ def test_ready_card_says_key_stop_and_warnings():
     assert warn(items={"延伸": "不符合", "型態與關鍵價": "不符合"}, below=True, liquid=False) == ["漲太遠", "已離開關鍵價，不追", "還在 10 週線下", "成交少"]
     assert warn(pivot=dict(state="stopped", stop_day="2026-12-23")) == ["已碰停損"]
     assert "突破當天低點" in ready_doc(ready_row(pivot=dict(kind="inside", raised=True))).text
+    assert "又跌回它下面" in ready_doc(ready_row(close_price=30.35)).text and "又跌回" not in ready_doc(ready_row(close_price=30.4)).text
     assert "還沒有關鍵價" in ready_doc(dict(ready_row(), pivot=None)).text
     assert "算不出風險" in ready_doc(ready_row(pivot=dict(distance=0))).text
 

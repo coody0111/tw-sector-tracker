@@ -70,7 +70,7 @@ def card(r, extra="", *, groups=None):
     if not labels:
         labels = [f"<span>{_text(p)}</span>" for p in r.get("patterns", [])]
     if len(drawn) > 1:
-        labels.append(f'<small class="wall-drawn">圖上只畫最新的{_text(shape["pattern"])}</small>')
+        labels.append(f'<small class="wall-drawn">圖上只畫{_text(shape["pattern"])}這一個</small>')
     warning = (f'<details class="shape-warning"><summary>形狀不標準</summary>{_text("、".join(reasons))}</details>'
                if reasons else "")
     fields = " ".join(_text(r.get(key)) for key in ("stock_id", "stock_name", "meta_sector"))

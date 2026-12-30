@@ -90,7 +90,7 @@ def test_page_positions_section():
            "2454": {"state": "等進場", "signal_date": "2026-12-08"}}
     html = _positions_html(pos, {"2330": "台積電"}, {"n": 3, "mean_r": -0.5, "win_rate": 1 / 3})
     assert "2330 台積電" in html and "94.00" in html and "84.80" in html and "等隔天開盤進場" in html
-    assert "實盤已出場 3 筆，平均 -0.50R，勝率 33%" in html
+    assert "實盤已出場 3 筆，平均 −0.50R，勝率 33%；另有 1 檔持有中，還沒算進去" in html
     assert "目前沒有持有中的逆轟訊號" in _positions_html({}, {}, None)
     assert "實盤還沒有出場紀錄" in _positions_html({}, {}, None)
 
@@ -149,3 +149,31 @@ def test_positions_still_skips_flat_rise_below_estimated_limit(tmp_path):
         con.execute("UPDATE daily_prices SET high=close, low=close WHERE date=?", [days[1]])
         nt.record_candidates(con, [_row("9105", close=6.70)], days[0])
         assert nt.positions(con, days[1]) == {}
+
+
+def _open(close, stop, trail, **kw):
+    return {"state": "持有中", "hit": None, "entry": 100.0, "close": close, "peak": 100.0, "hold": 5, "stop": stop,
+            "trail": trail, "signal_date": "2026-12-01", **kw}
+
+
+def test_positions_show_the_higher_exit_line_nearest_first_and_exits_on_top():
+    """2026-12-30 Cody：兩條出場線只列較高的；今天出場的在最上面，其餘離出場價近的在前，等進場的另列一行。"""
+    from bs4 import BeautifulSoup
+    from export.momentum_generator import _positions_html
+    pos = {"1111": _open(150.0, 94.0, 130.0), "2222": _open(95.0, 94.0, 80.0),
+           "3333": _open(93.0, 94.0, 80.0, state="出場", hit="停損"), "4444": {"state": "等進場", "signal_date": "2026-12-08"}}
+    soup = BeautifulSoup(_positions_html(pos, {"4444": "<b>等"}, None), "html.parser")
+    rows = [[td.get_text() for td in tr.find_all("td")] for tr in soup.select("tbody tr")]
+    assert [r[0][:4] for r in rows] == ["3333", "2222", "1111"]
+    assert "今天出場：停損" in rows[0][0] and rows[0][4] == "已出場"
+    assert rows[1][3].startswith("94.00停損 6%") and rows[2][3].startswith("130.00回落 20%")
+    assert (rows[1][4], rows[2][4]) == ("−1.1%", "−13.3%")
+    assert soup.select("tbody tr")[2].find_all("td")[3]["title"] == "停損 94.00、回落線 130.00"      # 沒列的那條仍查得到
+    assert "4444 <b>等" in soup.select_one(".wait-list").get_text() and "另有 2 檔持有中" in soup.select_one(".lead").get_text()
+
+
+def test_time_exit_does_not_claim_a_price_was_hit():
+    """滿 60 天出場時收盤還高過兩條線，不可以寫出場價（2026-12-30 情境檢查）。"""
+    from export.momentum_generator import _positions_html
+    html = _positions_html({"1111": _open(150.0, 94.0, 130.0, state="出場", hit="到期", hold=60)}, {}, None)
+    assert ">滿 60 天<" in html and ">130.00" not in html and "今天出場：到期" in html and "今天出場 1 檔" in html

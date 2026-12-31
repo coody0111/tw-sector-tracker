@@ -10,6 +10,7 @@ from export.kell_panel import panel as kell_panel, ready_panel
 from export.formatting import format_price
 from export.pattern_wall import WALL_CSS, WALL_JS, card, controls, number
 from export.ui_theme import SHARED_CSS, render_topbar
+from screener.patterns import PAUSED_PATTERNS
 
 _BULLISH = {"雙底", "頭肩底", "收斂三角", "上升三角", "下降楔型", "多頭拐點", "VCP突破"}
 _BEARISH = {"雙頂", "三角跌破"}
@@ -38,14 +39,15 @@ def _stock_row(r: dict) -> str:
     return card(r, _gap_badge(r))
 
 
-def _section(title: str, rows: list[dict], subtitle: str = "") -> str:
+def _section(title: str, rows: list[dict], subtitle: str = "", pattern: str = "") -> str:
     sub = f"<p style='color:var(--ui-muted);font-size:.75rem;margin:2px 0 10px'>{subtitle}</p>" if subtitle else ""
     def order(row):
         value = number(row.get("change_pct"))
         return (value is None, -(value or 0))
     rows = sorted(rows, key=order)
-    body = ("".join(_stock_row(r) for r in rows) if rows else
-            "<div class='ui-empty'><strong>目前沒有符合的標的</strong>資料不足或未命中訊號</div>")
+    empty = ("<strong>暫停偵測</strong>規則還要調整，這裡空白不代表沒有這種形態" if pattern in PAUSED_PATTERNS else
+             "<strong>目前沒有符合的標的</strong>資料不足或未命中訊號")
+    body = "".join(_stock_row(r) for r in rows) if rows else f"<div class='ui-empty'>{empty}</div>"
     return (
         f"<section style='margin-bottom:32px'>"
         f"<h2 style='font-size:1.125rem;font-weight:800;margin:0 0 6px'>{title}</h2>"
@@ -380,11 +382,11 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
                      f"多方 · 最多 50 檔 · {date_str}")
 
     tab2 = "\n".join([
-        _section("VCP 量縮底部突破",  s_vcp),
+        _section("VCP 量縮底部突破",  s_vcp, pattern="VCP突破"),
         _section("三角整理向上突破",  s_tri),
         _section("雙底",              s_dbl),
         _section("頭肩底", [r for r in bullish if "頭肩底" in r["patterns"] and r["score"] >= 2]),
-        _section("多頭排列拐點",     s60d),
+        _section("多頭排列拐點",     s60d, pattern="多頭拐點"),
     ])
 
     tab4 = "\n".join([

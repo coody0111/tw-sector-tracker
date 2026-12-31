@@ -97,3 +97,37 @@ def test_recommend_round_refreshes_branch_before_stock_chips():
 def test_default_db_path_is_isolated_in_tests():
     """conftest 把 BRANCH_DB_PATH 導到 tmp：在 master 資料夾跑 pytest 不能動真的 DB（2026-12-07 dev 測試建出 data/screener.db）。"""
     assert "no_branch_screener.db" in main.BRANCH_DB_PATH
+
+
+def test_close_run_reports_branch_outage_and_partial_failure(tmp_path, monkeypatch):
+    """2026-12-30 富邦換主機，分點停了兩天只寫在 log：沒收到離場提醒，看起來像沒有離場。"""
+    from scrapers.fubon_branch import FubonFetchError, FubonLayoutError
+
+    def gone(*a, **k):
+        raise FubonFetchError("7717 HTTP 410")
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", gone)
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), warnings=warnings)
+    assert len(warnings) == 1 and "全部抓不到" in warnings[0] and "不代表沒有離場" in warnings[0] and "410" in warnings[0]
+
+    replies = iter([[], FubonLayoutError("改版")])
+
+    def second_fails(*a, **k):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    (tmp_path / "b").mkdir()
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", second_fails)
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path / "b", STRONG), warnings=warnings)
+    assert len(warnings) == 1 and "有 1 檔抓不到" in warnings[0]
+
+
+def test_close_run_is_quiet_when_branch_data_is_fine_and_passes_warnings(tmp_path, monkeypatch):
+    import inspect
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", lambda *a, **k: [])
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), warnings=warnings)
+    assert warnings == []
+    assert "fresh_after=fresh_after, warnings=_run_warnings)" in inspect.getsource(main.run)

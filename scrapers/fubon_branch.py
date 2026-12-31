@@ -12,7 +12,8 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://fubon-ebrokerdj.fbs.com.tw/z/zc/zco/zco.djhtm"
+# 舊主機 fubon-ebrokerdj 2026-12-30 起回 410；新主機 12-31 比對 7717 存檔 30 筆差 0
+BASE_URL = "https://ebroker-dj.fbs.com.tw/z/zc/zco/zco.djhtm"
 REQUEST_GAP_SECONDS = 1.0        # 每次請求至少間隔（規格 §7）
 TIMEOUT_SECONDS = 20
 # 富邦會擋 python-requests 的預設 User-Agent（403）。用誠實標明身分的 UA，不冒充瀏覽器

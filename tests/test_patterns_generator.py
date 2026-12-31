@@ -92,3 +92,9 @@ def test_overview_tables_have_local_scroll_regions(tmp_path):
         assert "pt-scroll" in table.parent.get("class", [])
         assert table.parent["tabindex"] == "0"
         assert table.parent["aria-label"]
+
+
+def test_paused_patterns_say_paused_not_no_match():
+    from export.patterns_generator import _section
+    assert "暫停偵測" in _section("VCP", [], pattern="VCP突破") and "目前沒有符合" not in _section("VCP", [], pattern="VCP突破")
+    assert "目前沒有符合" in _section("雙底", [], pattern="雙底") and "暫停偵測" not in _section("雙底", [])

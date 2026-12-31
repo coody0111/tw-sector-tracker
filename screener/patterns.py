@@ -13,6 +13,12 @@ logger = logging.getLogger(__name__)
 
 _DB_PATH = "data/screener.db"
 _UNIVERSE_PATH = "data/stock_universe.csv"
+# 每檔用最近幾根日 K 找形態；日曆天要抓寬，連假多時才湊得滿（三角形、楔型至少要 62 根。
+# 2026-10-27～12-31 只抓 90 天，最多 61 根，全市場都偵測不到）
+_SCAN_BARS = 65
+_SCAN_DAYS = 150
+# 要 70／80 根、從來沒偵測到過；12-31 試跑結果不合用，Cody 決定先不開（頁面寫「暫停偵測」）
+PAUSED_PATTERNS = ("多頭拐點", "VCP突破")
 _INST_LOOKBACK_DAYS = 260   # 法人連買往回看幾天（日曆天），跟個股頁 export/stock_chips_data.PRICE_LOOKBACK_DAYS 一樣長
 
 # Score 門檻常數
@@ -861,14 +867,13 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
     改另一處。不在這裡關閉 `con`——`scan_patterns()` 讀完就關，`scan_and_track()`
     後面還要用同一個連線寫 `pattern_signals`，關閉時機由呼叫端決定。
     """
-    # Load up to 65 days of price data for all stocks
     price_df = con.execute("""
         SELECT stock_id, date, open, high, low, close, volume, change_pct
         FROM daily_prices
         WHERE date <= ?
-          AND date >= CAST(? AS DATE) - INTERVAL '90 days'
+          AND date >= CAST(? AS DATE) - CAST(? AS INTEGER)
         ORDER BY stock_id, date
-    """, [date_str, date_str]).df()
+    """, [date_str, date_str, _SCAN_DAYS]).df()
 
     # 法人買賣超：連買天數要算完整，不能只拿最近幾筆（2026-12-31 Cody：2382 投信連買 16 天只寫 10 天）
     inst_df = con.execute("""
@@ -914,8 +919,7 @@ def _load_chips_context(con: duckdb.DuckDBPyConnection, date_str: str) -> dict:
 
     if not price_df.empty:
         _normalize_volume(price_df)
-        # Keep only last 65 rows per stock
-        price_df = price_df.groupby("stock_id").tail(65).reset_index(drop=True)
+        price_df = price_df.groupby("stock_id").tail(_SCAN_BARS).reset_index(drop=True)
         price_df["date"] = pd.to_datetime(price_df["date"])
 
     # Build lookup maps for shareholder and margin
@@ -1019,7 +1023,7 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
         if detect_falling_wedge(grp):
             patterns.append("下降楔型")
             pattern_score += 2
-        if detect_breakout_confirm(grp):
+        if "多頭拐點" not in PAUSED_PATTERNS and detect_breakout_confirm(grp):
             patterns.append("多頭拐點")
             pattern_score += 2
         if detect_double_top(grp):
@@ -1028,7 +1032,7 @@ def scan_patterns(date_str: str, db_path: str = _DB_PATH) -> list[dict]:
         if detect_triangle_down(grp):
             patterns.append("三角跌破")
             pattern_score -= 2
-        if detect_vcp(grp):
+        if "VCP突破" not in PAUSED_PATTERNS and detect_vcp(grp):
             patterns.append("VCP突破")
             pattern_score += 3
         if detect_box_consolidation(grp):
@@ -1108,10 +1112,10 @@ def _detectors():
 def signal_drawing(prices, pattern, day):
     """僅用訊號日當時的掃描窗與偵測函式重建舊訊號。"""
     detector = _detectors().get(pattern)
-    if not detector or pattern in ("多頭拐點", "VCP突破"):
+    if not detector or pattern in PAUSED_PATTERNS:
         return None
     end = pd.Timestamp(day)
-    hist = prices[prices.date.between(end - pd.Timedelta(days=90), end)].tail(65)
+    hist = prices[prices.date.between(end - pd.Timedelta(days=_SCAN_DAYS), end)].tail(_SCAN_BARS)
     if hist.empty or hist.date.iloc[-1] != end:
         return None
     hist = hist.reset_index(drop=True)
@@ -1192,7 +1196,7 @@ def scan_and_track(
     }
 
     # ── 偵測今日新訊號並寫入 DB ───────────────────────────────────────────
-    detectors = _detectors()
+    detectors = {name: f for name, f in _detectors().items() if name not in PAUSED_PATTERNS}
     drawings = {}
     _BEARISH_PATTERNS = {"雙頂", "三角跌破"}
 
@@ -1274,19 +1278,19 @@ def scan_and_track(
         SELECT stock_id, pattern, signal_date, anchor, stop, target, rr, days_held, consec_below
         FROM pattern_signals
         WHERE status = 'active'
-        ORDER BY signal_date DESC, rr DESC
+        ORDER BY signal_date DESC, rr DESC, pattern
     """).df()
     if wall is not None:
-        # 只為舊訊號補齊當時的 90 個日曆天。不能用今日的 65 根往回截。
+        # 只為舊訊號補齊當時的掃描窗（_SCAN_DAYS）。不能用今日的 _SCAN_BARS 根往回截。
         older = active_final[active_final.signal_date < target_date]
         history = {}
         if not older.empty:
             prior = con.execute("""
                 SELECT stock_id, date, open, high, low, close, volume FROM daily_prices
                 WHERE stock_id IN (SELECT DISTINCT stock_id FROM pattern_signals WHERE status='active')
-                AND date BETWEEN CAST(? AS DATE) - INTERVAL '90 days' AND ?
+                AND date BETWEEN CAST(? AS DATE) - CAST(? AS INTEGER) AND ?
                 ORDER BY stock_id, date
-            """, [older.signal_date.min().date(), date_str]).df()
+            """, [older.signal_date.min().date(), _SCAN_DAYS, date_str]).df()
             history = {key: rows for key, rows in prior.groupby("stock_id")}
     con.close()
 

@@ -48,3 +48,5 @@
 | 12-31 | R1 比對筆數同時填 1,000 與 0，舊檢查忽略零值 | `scripts/git_guard.py` 先按欄名攔重複，再驗值。回歸測試 `test_duplicate_count_rejected_before_validation` 涵蓋兩種順序和三種結論。 |
 | 12-31 | 長表先列前 20 檔，排序後還是原本那 20 檔（推薦頁早就處理過，逆轟頁沒照抄） | `tests/test_momentum_generator.py::test_long_tables_refold_after_sort`（用 node 跑真的程式）。**表格有收合又能排序，排序後要重挑** |
 | 12-31 | 12/30 新增上櫃減資、變更面額兩個來源，個股資料的標記對照表沒跟著加：19 檔圖上沒標「減／面」，持股檢查也漏掉停損換算 | 每個會寫進事件表的來源都要有標記：`tests/test_stock_chips_data.py::test_every_event_source_has_a_chart_mark` |
+| 12-31 | 形態掃描只抓 90 個日曆天，連假多時湊不滿 62 根，三角形、楔型 10/27 起全市場都偵測不到；VCP、多頭拐點要 70／80 根，從來沒出現過，頁面卻寫「目前沒有符合的標的」 | `tests/test_patterns.py::test_scan_window_is_full_even_when_holidays_leave_61_days_in_90`、`test_every_running_detector_gets_enough_bars`。**某一類長期 0 筆，先查是不是根本算不出來** |
+| 12-31 | 富邦換主機，分點 12/30 起全部抓不到，只寫在 log；沒收到離場提醒，看起來像沒有離場 | 收盤 Telegram 的「資料完整性」會寫出來：`tests/test_main_branch.py::test_close_run_reports_branch_outage_and_partial_failure` |

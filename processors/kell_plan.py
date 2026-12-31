@@ -12,6 +12,7 @@ from recommend.ticks import round_tick, tick_down
 
 OK, NO, NA = "符合", "不符合", "—"
 VALID_DAYS = 5            # 關鍵價：成形次一交易日起 5 個市場交易日
+BASE_DAYS = 5             # 整理區看突破日之前幾天，同 kell_stages.PIVOT_DAYS（測試會對）
 STAGE_DAYS = 30
 CHASE = .05               # 現價離關鍵價
 WIDE, TOO_WIDE = .05, .08
@@ -20,7 +21,7 @@ MIN_WEEKS = 35
 REVENUE_LIKE = 40
 EPS = 1e-9
 # 白話名稱同 export/stock_chart_js.py::kellMarks（測試會對）
-PLAIN = {"反轉延伸": "跌太深", "楔形突破": "站回均線", "EMA 回抽站回": "拉回再站穩",
+PLAIN = {"反轉延伸": "跌太深", "楔形突破": "整理後站回均線", "站回均線": "站回均線，但沒整理好", "EMA 回抽站回": "拉回再站穩",
          "底部突破": "整理後突破", "衰竭延伸": "漲太遠", "楔形回落": "跌破均線"}
 READY = ("楔形突破", "EMA 回抽站回", "底部突破 1")
 
@@ -34,23 +35,35 @@ def _plain(label):
     return PLAIN[base] + (f"第 {number} 次" if number else "")
 
 
-def pivot(rows, adj, inside, calendar):
-    """最近一根內縮 K 棒的關鍵價與停損。rows＝[(日, 開, 高, 低, 收, 量)] 原價，calendar＝到最後一天的市場交易日。"""
+def pivot(rows, adj, inside, calendar, pop=None):
+    """關鍵價與停損：最近一根內縮 K 棒；突破那天它已失效，才用楔形突破前的整理區（規格 2026-12-30-pattern-page-kell.md §1）。
+    rows＝[(日, 開, 高, 低, 收, 量)] 原價，calendar＝到最後一天的市場交易日，pop＝最後階段是楔形突破時的位置。"""
     i = next((k for k in range(len(rows) - 1, 0, -1) if inside[k]), None)
-    if i is None:
-        return None
-    last = len(rows) - 1
+    own = None if i is None else _track(rows, adj, calendar, i, i, "inside")
+    if pop is None or pop < BASE_DAYS:
+        return own
+    # 突破那天內縮 K 棒還有效（或之後才出現），就一路以它為準：之後碰停損、過期都不換成停損較低的整理區
+    if own and (own["stop_day"] is None or own["stop_day"] >= rows[pop][0].isoformat()) \
+            and sum(rows[i][0] < day <= rows[pop][0] for day in calendar) <= VALID_DAYS:
+        return own
+    return _track(rows, adj, calendar, pop, pop - BASE_DAYS, "base") or own
+
+
+def _track(rows, adj, calendar, i, start, kind):
+    """從第 i 根起追蹤關鍵價。inside：高點當關鍵價，連前一根取低點；base：start 到 i 前一根的高低點，第 i 根已突破。"""
+    last, base = len(rows) - 1, kind == "base"
 
     def at(value, anchor, j, up):
         ratio = adj[anchor] / adj[j]
         return value if abs(ratio - 1) < EPS else round_tick(value * ratio, up=up)
 
-    key = rows[i][2]
-    stop, anchor = tick_down(min(rows[i][3], rows[i-1][3] * adj[i-1] / adj[i])), i
+    key = max(at(rows[k][2], k, i, True) for k in range(start, i)) if base else rows[i][2]
+    low = min(rows[k][3] * (adj[k] / adj[i]) for k in (range(start, i) if base else (i - 1, i)))
+    stop, anchor = tick_down(low), i
     if stop is None:
         return None
     age = sum(rows[i][0] < day <= rows[-1][0] for day in calendar[-60:])
-    state, break_day, stop_day = "wait", None, None
+    state, break_day, stop_day = ("broken", rows[i][0].isoformat(), None) if base else ("wait", None, None)
     for j in range(i + 1, last + 1):
         if rows[j][3] <= at(stop, anchor, j, False) + EPS:      # 盤中碰到就算，不等收盤
             state, stop_day = "stopped", rows[j][0].isoformat()
@@ -63,42 +76,49 @@ def pivot(rows, adj, inside, calendar):
         state = "expired"
     now_key, now_stop = at(key, i, last, True), at(stop, anchor, last, False)
     price = rows[last][4] if state == "broken" else now_key       # 預計成交價的預設值：已突破就買不到關鍵價了
-    return dict(day=rows[i][0].isoformat(), age=age, state=state, key=now_key, stop=now_stop, price=price,
+    return dict(kind=kind, since=rows[start][0].isoformat(), day=rows[i][0].isoformat(), age=age, state=state, key=now_key, stop=now_stop, price=price,
                 raw_key=key, raw_stop=stop, converted=abs(adj[i] / adj[last] - 1) >= EPS,
                 raised=anchor != i, break_day=break_day, stop_day=stop_day,
                 distance=(price - now_stop) / price)
 
 
-def checks(close, stage, daily, week, pivot):
-    """階段 → 延伸 → 型態與關鍵價 → 停損距離。回傳 (列, 不試算的原因)。任一列不是「符合」就不試算。"""
+def checks(close, stage, daily, week, pivot, limit, under):
+    """階段 → 延伸 → 型態與關鍵價 → 停損距離。回傳 (列, 不試算的原因)。
+    stage＝(階段, 日, 幾個交易日前, 只是站回的原因)；limit＝離 10 日 EMA 多遠算漲太遠；under＝收在兩條 EMA 之下。
+    任一列不是「符合」就不試算。"""
     if stage is None:
-        rows = [["階段", NO, "還沒有可用的階段"]]
+        rows = [["階段", NO, "還沒有可用的階段"] if limit is not None else ["階段", NA, "日線資料不足"]]
     else:
-        label, day, age = stage
+        label, day, age, why = stage
         text = f"{_plain(label)}（{_md(day)}）"
         ready = label in READY
-        rows = [["階段", OK if ready and age <= STAGE_DAYS else NO,
-                 text + (f"，階段已久（{age} 個交易日前）" if ready and age > STAGE_DAYS else "")]]
+        rows = [["階段", OK if ready and age <= STAGE_DAYS and not under else NO,
+                 text + (f"，階段已久（{age} 個交易日前）" if ready and age > STAGE_DAYS else "")
+                 + (f"，{why}" if why else "") + ("，目前收在兩條均線下" if ready and under else "")]]
 
-    if daily is None or not week:
+    if daily is None or limit is None or not week:
         rows.append(["延伸", NA, "日線或週線資料不足"])
     else:
-        far = [text for flag, text in ((daily >= .1 - 1e-12, f"離 10 日 EMA {daily:+.1%}，漲太遠"),
+        far = [text for flag, text in ((daily >= limit - 1e-12, f"離 10 日 EMA {daily:+.1%}，漲太遠（這檔 {limit:.1%} 起算）"),
                                        (week["count"], f"離 10 週 EMA {week['distance']:+.1f}%，週線第 {week['count']} 次延伸")) if flag]
         under = f"；但還在 10 週 EMA 下 {abs(week['distance']):.1f}%" if week["below"] else ""
         rows.append(["延伸", NO if far else OK, "；".join(far) if far else "沒有漲太遠" + under])
 
     state = pivot["state"] if pivot else None
     if state in (None, "expired"):
-        note = f"（{_md(pivot['day'])} 那根已逾 {VALID_DAYS} 個交易日）" if pivot else ""
+        what = "突破整理區" if pivot and pivot["kind"] == "base" else "那根"
+        note = f"（{_md(pivot['day'])} {what}已逾 {VALID_DAYS} 個交易日）" if pivot else ""
         rows += [["型態與關鍵價", NA, "內縮關鍵價 —，先看圖" + note], ["停損距離", NA, "沒有關鍵價，不算"]]
     elif state == "stopped":
         rows += [["型態與關鍵價", NO, f"已碰停損（{_md(pivot['stop_day'])} 盤中最低價）"],
                  ["停損距離", NA, "關鍵價已失效，不算"]]
     else:
         key, stop, gap, distance = pivot["key"], pivot["stop"], close / pivot["key"] - 1, pivot["distance"]
-        text = (f"{_md(pivot['break_day'])} 收盤已突破 {key:g}" if state == "broken"
+        top = "整理區最高價" if pivot["kind"] == "base" else ""
+        text = (f"{_md(pivot['break_day'])} 收盤已突破{top} {key:g}" if state == "broken"
                 else f"{_md(pivot['day'])} 縮量小 K 棒，收盤突破 {key:g} 才看")
+        if state == "broken" and close < key - EPS:
+            text += "，目前又跌回它下面"
         if pivot["converted"]:
             text += f"（原價 {pivot['raw_key']:g}，除權息後換算）"
         chase = gap >= CHASE - EPS
@@ -143,17 +163,18 @@ def return20(rows, adj, calendar):
     return rows[-1][4] * adj[-1] / (rows[base][4] * adj[base]) - 1
 
 
-def plan(rows, df, fast, inside, marks, week, week_closes, calendar):
+def plan(rows, df, fast, limit, under, inside, marks, week, week_closes, calendar):
     """個股自己算得出來的部分；大盤與領導股要跨檔，由 export/stock_chips_data.py 補上。"""
     adj = (df.close / df.raw_close).tolist()
     stage = None
     if marks:
-        i, label = marks[-1]
-        stage = label, rows[i][0], sum(rows[i][0] < day <= rows[-1][0] for day in calendar)
+        i, label, why = marks[-1]
+        stage = label, rows[i][0], sum(rows[i][0] < day <= rows[-1][0] for day in calendar), why
     ema = fast.iloc[-1]
     daily = float(df.close.iloc[-1] / ema - 1) if pd.notna(ema) else None
-    p = pivot(rows, adj, list(inside), calendar)
-    items, block = checks(rows[-1][4], stage, daily, week, p)
+    p = pivot(rows, adj, list(inside), calendar, marks[-1][0] if marks and marks[-1][1] == "楔形突破" else None)
+    items, block = checks(rows[-1][4], stage, daily, week, p, float(limit) if pd.notna(limit) else None,
+                          under)
     ranges = range_average(df)
     average = ranges[1] if ranges else None
     return dict(items=items, block=block, pivot=p, range20=average, cap=single_cap(average),

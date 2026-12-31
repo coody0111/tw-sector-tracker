@@ -106,9 +106,18 @@ def scan(rows, df, fast, slow, inside, week, calendar, refs, market):
 
 
 def add_stock(snapshot, payload, result):
+    who = dict(stock_id=payload["stock_id"], stock_name=payload["name"],
+               exchange=payload["exchange"], meta_sector=payload["sector"])
     if result:
         inst = (payload.get("inst") or {}) if payload["asof"].get("inst") == snapshot["date"] else {}
-        snapshot["rows"].append(dict(result, stock_id=payload["stock_id"], stock_name=payload["name"],
-                                     exchange=payload["exchange"], meta_sector=payload["sector"],
-                                     inst_streak_foreign=inst.get("foreign_streak"),
+        snapshot["rows"].append(dict(result, **who, inst_streak_foreign=inst.get("foreign_streak"),
                                      inst_streak_trust=inst.get("trust_streak")))
+    # 進場階段名單只看條件核對的「階段」列，不另外判斷
+    kell = payload["kell"]
+    plan = kell.get("plan") or {}
+    items = {name: status for name, status, _ in plan.get("items", [])}
+    if items.get("階段") == "符合":
+        day, label = kell["stages"][-1][:2]
+        snapshot["ready"].append(dict(who, stage=label, stage_day=day, pivot=plan["pivot"], items=items,
+                                      close_price=payload.get("close"), change_pct=payload.get("change_pct"),
+                                      below=bool((kell.get("week") or {}).get("below")), liquid=kell.get("liquid")))

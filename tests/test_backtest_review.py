@@ -266,3 +266,42 @@ def test_scope_is_passed_to_child(project, scope):
     run, _, _, _, _ = project
     run("import os; open('result.csv','w').write(os.environ['BACKTEST_REVIEW_SCOPE'])", scope)
     assert Path("result.csv").read_text(encoding="utf-8") == scope
+
+
+N3_NAMES = ["N3 demo.md", "demo (N3).md", "demo_N3.md", "demo.n3.md",
+            "驗證（Ｎ３）.md", "測試—N3：試跑.md", "N3-demo.md", "demo-N3.md"]
+
+
+@pytest.mark.parametrize("name", N3_NAMES)
+def test_n3_full_rejected_at_start_and_resume(project, name):
+    _, call, report, sent, _ = project
+    log = Path("docs/design/worklog") / name
+    log.write_text("合成", encoding="utf-8")
+    args = (log, "result.csv", "--", sys.executable, "-c", "open('result.csv','w').write('fixture')")
+    with pytest.raises(ValueError, match="n3-trial"):
+        call("run", "--scope", "full", *args)
+    assert not Path("result.csv").exists() and not sent
+
+    call("run", "--scope", "n3-trial", *args)
+    folder = next(Path(".git/backtest-review").iterdir())
+    path = folder / "state.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["scope"] = "full"  # 模擬修正前誤放的批次仍有待送通知
+    del data["sent"]["verify"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="n3-trial"):
+        call("resume", folder.name)
+    with pytest.raises(ValueError, match="n3-trial"):
+        report(folder.name, "debug", "pass")
+    assert path.read_bytes() == before and sent == ["pm", "debug", "verify"]
+
+
+@pytest.mark.parametrize("name", ["N30 demo.md", "demo (N31).md", "XN3.md", "N3A.md", "Ｎ３０.md"])
+def test_other_identifiers_allow_full(project, name):
+    _, call, _, sent, _ = project
+    log = Path("docs/design/worklog") / name
+    log.write_text("合成", encoding="utf-8")
+    call("run", "--scope", "full", log, "result.csv", "--", sys.executable,
+         "-c", "open('result.csv','w').write('fixture')")
+    assert sent == ["pm", "debug", "verify"]

@@ -11449,3 +11449,16 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 ### 請 Debugger 驗證
 - [ ] 合驗原入口與本次修正，回歸舊檔、純空白、三角色順序、重送及收據不明。
 - [ ] run 明列 full 或 n3-trial，實際核對持久化、全部通知、續送及 pass 條件。限縮 Verifier 須自寫算法逐筆比訊號、買賣日期、價格、沒買原因，正筆數、零差異、抓到反例才通過。全程不可要求或回報績效與評等。full 保留原職責。缺範圍不可默認 full。
+
+## [2026-12-31] 筆電：Orca 回測入口 R3 獨立 N3 標記
+
+### 改了什麼
+- scripts/backtest_review.py 的 scope_of 改按正規化後完整英數編號匹配，tests/test_backtest_review.py 補啟動、續送、回報及相鄰編號，更新 docs/design/backtest-review.md 和 2026-12-31-orca-backtest-review 工作紀錄。
+
+### 實際產出
+- 沿用 d0b5de250 的 check.py，四種 N3 檔名搭 full 的誤放由 2/4 變 0/4。空格與括號兩例原各 3 則，現在各 0，均未建檔。將誤放舊批次的待送狀態交新版 resume，兩例都擋下且檔案未改。另五種不同編號正常派工、續送不重複。
+- 證據 /private/tmp/orca-r3.H5vaYxj1/ 的 before/probe.log、after/probe.log 及 replay.log。
+
+### 請 Debugger 合驗
+- [ ] 只用隔離倉庫與模擬 Orca。勿跑 N3、真實派工或推送。核對啟動、續送、回報及 N30 等反例，回歸 R1/R2 和兩種範圍。
+- [ ] 核對原入口 31720078a、前次修訂 36233da4d 與本次修正，實際完整合驗才同列三筆。

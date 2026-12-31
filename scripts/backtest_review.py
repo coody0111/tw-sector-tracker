@@ -10,6 +10,7 @@ import re
 import shlex
 import subprocess
 import sys
+import unicodedata
 import uuid
 from contextlib import contextmanager
 
@@ -44,7 +45,9 @@ def scope_of(data):
     scope = data.get("scope")
     if scope not in SCOPES:
         raise ValueError("批次範圍缺失或不明，不可推定完整核對")
-    if scope != "n3-trial" and re.search(r"(?i)(?:^|[-_.])N3(?:[-_.]|$)", Path(data["log"]).name):
+    # 任務編號由英數組成。全形先正規化，底線、空白與標點都能分隔編號。
+    name = unicodedata.normalize("NFKC", Path(data["log"]).name).upper()
+    if scope != "n3-trial" and "N3" in re.findall(r"[A-Z0-9]+", name):
         raise ValueError("N3 筆電只可用 --scope n3-trial")
     return scope
 

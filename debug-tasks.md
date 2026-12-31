@@ -11436,3 +11436,16 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 ### 請 Debugger 驗證
 - [ ] 回測失敗或舊檔不派工，兩方通過前不發審查，受阻、退件、成功互不混用。
 - [ ] 工作區與產出核對、同時回報、重試與通知收據不明。未實測真實服務的部分請標明。
+
+## [2026-12-31] 筆電：回測入口 R1、R2 及每批核對範圍
+
+### 改了什麼
+- scripts/backtest_review.py、tests/test_backtest_review.py、開發指引及 docs/design/backtest-review.md。核對依據已摘入 docs/design/worklog/2026-12-31-orca-backtest-review.md。N3 第 4 版 §9.3 在筆電未提交草稿，請勿以舊版規格覆蓋本次範圍。
+- 原交接 31720078a 的 be29efd47 退件一併修正。只用合成檔和模擬 Orca，禁止啟動 N3、計算或寫出績效、真實派工或推送。
+
+### 實際產出
+- /private/tmp/n3-scope.NdnSKPld/ 兩批次各 6 則，含刻意模擬漏送再 resume，12 則範圍差異 0。限縮 Verifier 的四份錯誤證據全部被拒，狀態未變。舊檔 touch 兩種範圍及兩種純空白檔原本誤放，修正後均不派。
+
+### 請 Debugger 驗證
+- [ ] 合驗原入口與本次修正，回歸舊檔、純空白、三角色順序、重送及收據不明。
+- [ ] run 明列 full 或 n3-trial，實際核對持久化、全部通知、續送及 pass 條件。限縮 Verifier 須自寫算法逐筆比訊號、買賣日期、價格、沒買原因，正筆數、零差異、抓到反例才通過。全程不可要求或回報績效與評等。full 保留原職責。缺範圍不可默認 full。

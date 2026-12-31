@@ -44,13 +44,13 @@ def project(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["backtest_review.py", *map(str, args)])
         br.main()
 
-    def run(code="open('result.csv','w').write('fresh')"):
-        call("run", log, "result.csv", "--", sys.executable, "-c", code)
+    def run(code="open('result.csv','w').write('fresh')", scope="full"):
+        call("run", "--scope", scope, log, "result.csv", "--", sys.executable, "-c", code)
         return next(Path(".git/backtest-review").iterdir()).name
 
-    def report(batch, role, result):
+    def report(batch, role, result, evidence="對照 10 筆，差 0，反例已攔下"):
         branch[0] = br.ROLES[role][2]
-        call("report", batch, role, result, "對照 10 筆，差 0，反例已攔下")
+        call("report", batch, role, result, evidence)
 
     return run, call, report, sent, agents
 
@@ -142,3 +142,127 @@ def test_unblocked_and_review_rejection(project):
     assert sent[-3:] == ["review", "dev", "pm"]
     with pytest.raises(ValueError):
         report(batch, "review", "pass")
+
+
+TRIAL = {
+    "debug": "交易規則與邊界",
+    "verify": "自寫算法逐筆核對訊號、買賣日期、價格、沒買原因",
+    "review": "策略假設與資料時序",
+}
+PROOF = "；比對=12；差異=0；故意放錯=抓到"
+
+
+def capture_messages(monkeypatch):
+    messages = []
+    original = br.orca
+
+    def capture(action, *args):
+        if action == "send":
+            messages.append(args[1])
+        return original(action, *args)
+
+    monkeypatch.setattr(br, "orca", capture)
+    return messages
+
+
+@pytest.mark.parametrize("scope", ["full", "n3-trial"])
+def test_scope_persists_through_resume_and_all_approvals(project, monkeypatch, scope):
+    run, call, report, sent, _ = project
+    messages = capture_messages(monkeypatch)
+    batch = run(scope=scope)
+    path = Path(".git/backtest-review") / batch / "state.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["scope"] == scope
+    del data["sent"]["verify"]  # 模擬在尚未嘗試派給 Verifier 時中斷
+    path.write_text(json.dumps(data), encoding="utf-8")
+    call("resume", batch)
+    assert messages[2] == messages[3]
+    for role in TRIAL:
+        if scope == "n3-trial":
+            report(batch, role, "pass", TRIAL[role] + PROOF)
+        else:
+            report(batch, role, "pass")
+    assert sent == ["pm", "debug", "verify", "verify", "review", "pm"]
+    assert all(scope in m for m in messages)
+    if scope == "n3-trial":
+        assert all("筆電試跑，非結論" in m for m in messages)
+        assert TRIAL["verify"] in messages[2]
+        assert not any(term in m for term in ("勝率", "報酬", "回撤", "分級") for m in messages)
+    else:
+        assert all(term in messages[2] for term in ("勝率", "報酬", "回撤", "分級"))
+
+
+def test_trial_evidence_rejected_before_write(project, monkeypatch):
+    run, call, report, sent, _ = project
+    messages = capture_messages(monkeypatch)
+    batch = run(scope="n3-trial")
+    report(batch, "debug", "pass", TRIAL["debug"] + PROOF)
+    path = Path(".git/backtest-review") / batch / "state.json"
+    before = path.read_bytes()
+    ok = TRIAL["verify"] + PROOF
+    for bad in ["完成", ok.replace("沒買原因", ""), ok.replace("自寫算法", ""),
+                ok.replace("12", "0"), ok.replace("差異=0", "差異=1"),
+                ok.replace("抓到", "沒抓到"), ok + "；績效", TRIAL["debug"] + PROOF]:
+        with pytest.raises(ValueError):
+            report(batch, "verify", "pass", bad)
+        assert path.read_bytes() == before
+    assert "review" not in sent
+    report(batch, "verify", "blocked", "缺資料")
+    report(batch, "verify", "fail", ok.replace("差異=0", "差異=1"))
+    assert sent[-2:] == ["dev", "pm"]
+    assert all("n3-trial" in m for m in messages)
+
+
+def test_scope_required_and_n3_full_rejected_before_execution(project):
+    _, call, _, sent, _ = project
+    log = Path("docs/design/worklog/2026-12-31-N3-kell-backtest.md")
+    log.write_text("合成", encoding="utf-8")
+    args = (log, "result.csv", "--", sys.executable, "-c", "open('result.csv','w').close()")
+    with pytest.raises(SystemExit):
+        call("run", *args)
+    with pytest.raises(ValueError):
+        call("run", "--scope", "full", *args)
+    assert not Path("result.csv").exists() and not sent
+
+
+@pytest.mark.parametrize("scope", ["n3-trial", "full"])
+def test_touch_old_output_never_runs_command(project, scope):
+    run, _, _, sent, _ = project
+    Path("result.csv").write_text("old", encoding="utf-8")
+    with pytest.raises(ValueError):
+        run("from pathlib import Path; Path('marker').touch(); Path('result.csv').touch()", scope)
+    assert not sent and not Path("marker").exists()
+
+
+@pytest.mark.parametrize("blank", ["", "  \n", "\ufeff\u3000\t\n"])
+def test_blank_output_not_dispatched(project, blank):
+    run, _, _, sent, _ = project
+    with pytest.raises(ValueError):
+        run(f"open('result.csv','w',encoding='utf-8').write({blank!r})", "n3-trial")
+    assert not sent
+
+
+@pytest.mark.parametrize("change", ["missing", "unknown", "bad-proof"])
+def test_resume_fails_closed(project, change):
+    run, call, _, sent, _ = project
+    batch = run(scope="n3-trial")
+    path = Path(".git/backtest-review") / batch / "state.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if change == "missing":
+        del data["scope"]
+    elif change == "unknown":
+        data["scope"] = "other"
+    else:
+        data["reports"] = {role: {"result": "pass", "evidence": "ok"} for role in ("debug", "verify")}
+    del data["sent"]["start"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError):
+        call("resume", batch)
+    assert len(sent) == 3
+
+
+@pytest.mark.parametrize("scope", ["n3-trial", "full"])
+def test_scope_is_passed_to_child(project, scope):
+    run, _, _, _, _ = project
+    run("import os; open('result.csv','w').write(os.environ['BACKTEST_REVIEW_SCOPE'])", scope)
+    assert Path("result.csv").read_text(encoding="utf-8") == scope

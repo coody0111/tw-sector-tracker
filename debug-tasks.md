@@ -11673,3 +11673,86 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 - 驗過先不發佈，要等 Cody 看過形態頁。
 - 幸康 3332 停損 65.6 高於關鍵價 64.6：突破當天低點上移，規格允許，請確認文字不會讓人誤會。
 - `origin/laptop` 之後又有 `b14272d2c`～`58ecdbf01`（報告檢查規則），這次沒有收。
+
+## [2026-12-31] 筆電：no-prose 實證檢查與事故表移出
+
+### 改了什麼
+- scripts/git_guard.py 檢查比對與差異筆數、一致性及通過報告的反向測試結果。同步 CLAUDE-debugger.md 範本與 tests/test_git_guard.py。
+- CLAUDE-developer.md 保留操作規則，40 筆舊案例原樣搬到 docs/design/harness-incidents.md，另加本次案例。詳見 docs/design/worklog/2026-12-31-no-prose.md。
+- 僅檢查新增 bug-reports.md 的格式與欄位關係，無法證明填報真實性。未更動資料或網站。
+
+### 實際產出
+- 在隔離 Git 倉庫用暫存版程式與專案 githooks/pre-commit 實跑四份模擬報告，預期與實際退出碼一致，差異 0/4。正常通過 0，比 1 差 2 得 1，漏抓卻通過得 1，漏抓寫需要修改得 0。
+- 逐列核對舊表 40 筆，內容與順序差異 0。獨立暫存版防護測試 80 項全過。
+
+### 請 Debugger 驗證
+- [ ] 獨立用隔離倉庫檢查兩種通過結論、未驗、千分位和錯誤筆數。確認漏抓仍可如實交回需要修改。
+- [ ] 核對父版 40 筆紀錄、主文件連結、操作限制及 Debugger 範本。角色文件另有無關的本機修改，請只比較本次 commit。
+
+## [2026-12-31] 筆電：no-prose R1 重複筆數複驗
+
+### 改了什麼
+- 回應 a3edea0ab。scripts/git_guard.py 先按欄名攔截重複的「比了幾筆」「差幾筆」，移除依賴成功解析數值的重複檢查。另三格不變。
+- tests/test_git_guard.py 新增 24 例，更新事故表與 2026-12-31-no-prose 工作紀錄。無資料、頁面異動。
+
+### 實際產出
+- 隔離 Git 倉庫以同一份 githooks/pre-commit 分別執行舊版與修正版，沿用上次 run.py、reverse.py。兩輪各 36 組（僅重複筆數調換順序），舊版各差 3，新版各差 0。
+- 故意填 1,000 和 0 兩筆比對數，正反順序 × 三種結論的退出碼均從 0 變 1。單填 1,000 且差 0 仍為 0。證據在 /private/tmp/nop-r1.iXGCqUyx/ 的 before-run、before-reverse、after-run、after-reverse。
+
+### 請 Debugger 複驗
+- [ ] 兩個數量欄位分別重複填零、空白、文字或未驗時，順序及結論不應影響阻擋。
+- [ ] 單一有效數值、等量、超量、漏抓但要求修改與單格未驗仍依原規則處理。
+
+## [2026-12-31] 筆電：複驗通知明列原交接與本次 SHA
+
+### 改了什麼
+- scripts/dev_flow.py handoff 新增選用的 --revision-of 原交接完整 SHA，僅筆電明確退件可用。通知列合驗與只驗修正點兩種寫法。tests/test_workflow_j1.py 補隔離交接測試。詳 docs/design/worklog/2026-12-31-revision-handoff.md。
+- 本次是新任務，非已推送的 no-prose 複驗。驗證請使用臨時 Git 倉庫與模擬通知，勿向真實遠端推送。
+
+### 實際產出
+- 隔離實跑，通知紀錄只有兩則。第二則包含合驗 3d7e06163、7be0e11f6 及單驗 7be0e11f6 兩種選項，實際通知使用完整 SHA。
+- 刻意阻斷同步再重試，缺原參數被拒，正確參數重跑兩次未新增提交或重送。只報修訂通過時 ship 拒絕且本機模擬遠端未變，合驗後才更新。
+
+### 請 Debugger 驗證
+- [ ] 原交接短碼、報告 SHA、已推、未驗、已通過均不可拿來關聯，失敗前不得新增提交或通知。
+- [ ] 核對中斷重試、兩種涵蓋欄及 ship 擋放。普通交接、桌電與既有報告格式不受影響。
+
+## [2026-12-31] 筆電：Orca 回測自動交接入口
+
+### 改了什麼
+- scripts/backtest_review.py、tests/test_backtest_review.py、角色指引、docs/design/backtest-review.md。工作紀錄 docs/design/worklog/2026-12-31-orca-backtest-review.md。
+- 本次驗工具，不驗 N3。禁止真實傳訊、跑正式回測或推送。使用隔離工作區和模擬 Orca，測試檔已提供替身。
+
+### 實際產出
+- 真實 Orca 唯讀 check 五個角色完整。隔離三工作區的兩個程序同時回報後，模擬通知依序 PM、Claude Debugger、Codex Verifier、Codex Dev、PM，共 5 則，resume 後仍 5 則。
+- 故意覆寫產出，pass 被拒。故意遺失 debug 收據，resume 未重送。審查退件通知 Claude Dev 和 PM。
+
+### 請 Debugger 驗證
+- [ ] 回測失敗或舊檔不派工，兩方通過前不發審查，受阻、退件、成功互不混用。
+- [ ] 工作區與產出核對、同時回報、重試與通知收據不明。未實測真實服務的部分請標明。
+
+## [2026-12-31] 筆電：回測入口 R1、R2 及每批核對範圍
+
+### 改了什麼
+- scripts/backtest_review.py、tests/test_backtest_review.py、開發指引及 docs/design/backtest-review.md。核對依據已摘入 docs/design/worklog/2026-12-31-orca-backtest-review.md。N3 第 4 版 §9.3 在筆電未提交草稿，請勿以舊版規格覆蓋本次範圍。
+- 原交接 31720078a 的 be29efd47 退件一併修正。只用合成檔和模擬 Orca，禁止啟動 N3、計算或寫出績效、真實派工或推送。
+
+### 實際產出
+- /private/tmp/n3-scope.NdnSKPld/ 兩批次各 6 則，含刻意模擬漏送再 resume，12 則範圍差異 0。限縮 Verifier 的四份錯誤證據全部被拒，狀態未變。舊檔 touch 兩種範圍及兩種純空白檔原本誤放，修正後均不派。
+
+### 請 Debugger 驗證
+- [ ] 合驗原入口與本次修正，回歸舊檔、純空白、三角色順序、重送及收據不明。
+- [ ] run 明列 full 或 n3-trial，實際核對持久化、全部通知、續送及 pass 條件。限縮 Verifier 須自寫算法逐筆比訊號、買賣日期、價格、沒買原因，正筆數、零差異、抓到反例才通過。全程不可要求或回報績效與評等。full 保留原職責。缺範圍不可默認 full。
+
+## [2026-12-31] 筆電：Orca 回測入口 R3 獨立 N3 標記
+
+### 改了什麼
+- scripts/backtest_review.py 的 scope_of 改按正規化後完整英數編號匹配，tests/test_backtest_review.py 補啟動、續送、回報及相鄰編號，更新 docs/design/backtest-review.md 和 2026-12-31-orca-backtest-review 工作紀錄。
+
+### 實際產出
+- 沿用 d0b5de250 的 check.py，四種 N3 檔名搭 full 的誤放由 2/4 變 0/4。空格與括號兩例原各 3 則，現在各 0，均未建檔。將誤放舊批次的待送狀態交新版 resume，兩例都擋下且檔案未改。另五種不同編號正常派工、續送不重複。
+- 證據 /private/tmp/orca-r3.H5vaYxj1/ 的 before/probe.log、after/probe.log 及 replay.log。
+
+### 請 Debugger 合驗
+- [ ] 只用隔離倉庫與模擬 Orca。勿跑 N3、真實派工或推送。核對啟動、續送、回報及 N30 等反例，回歸 R1/R2 和兩種範圍。
+- [ ] 核對原入口 31720078a、前次修訂 36233da4d 與本次修正，實際完整合驗才同列三筆。

@@ -86,25 +86,58 @@ _FIELD_LINE = re.compile(r"^(?:[-*]\s+|\d+[.、]\s*)?(" + "|".join(EVIDENCE_FIEL
 _REPORT_TITLE = re.compile(r"^#{1,6}\s*(?:\[?\s*20\d\d-\d\d-\d\d\s*\]?\s*)?(?:筆電)?報告")
 # 沒驗就老實寫「未驗（原因）」，不逼人硬湊數字；但有未驗的格子就不能下「通過」的結論
 _UNVERIFIED = re.compile(r"^\s*未驗\s*[（(]\s*[^\s（()）]")
-_PASSED = re.compile(r"^(?:[-*]\s+\[[xX]\]\s*可以繼續|最終結論[：:]\s*通過)", re.MULTILINE)
+_PASSED = re.compile(r"^[ \t]*(?:[-*]\s+\[[xX]\]\s*可以繼續|最終結論[：:]\s*通過)", re.MULTILINE)
+
+
+_COUNT = re.compile(
+    r"\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*"
+    r"[筆檔項頁列組次個件家天日欄種條張]?\s*(?:（.*）|\(.*\))?\s*"
+)
+_DETECTED = re.compile(r"\s*(?:有抓到|成功攔截|核對有報)(?:[，,。；;、\s]|$)")
 
 
 def _missing_fields(section: str) -> list[str]:
-    if DOCS_ONLY.search(section):
+    fields = [m.groups() for line in section.splitlines()
+              if (m := _FIELD_LINE.match(line.strip().replace("**", "")))]
+    if not fields and DOCS_ONLY.search(section):
         return []
     done, unverified = set(), set()
-    for raw in section.splitlines():
-        if not (m := _FIELD_LINE.match(raw.strip().replace("**", ""))):
-            continue
-        if _UNVERIFIED.match(m.group(2)):
-            unverified.add(m.group(1))
-        elif EVIDENCE_FIELDS[m.group(1)][0].search(m.group(2)):
-            done.add(m.group(1))
+    seen_counts = set()
+    counts = {}
+    problems = []
+    passed = _PASSED.search(section.replace("**", ""))
+    for name, value in fields:
+        if name in ("比了幾筆", "差幾筆"):
+            if name in seen_counts:
+                problems.append(f"{name}重複，請合計後填一次")
+                continue
+            seen_counts.add(name)
+        if _UNVERIFIED.match(value):
+            unverified.add(name)
+        elif EVIDENCE_FIELDS[name][0].search(value):
+            if name in ("比了幾筆", "差幾筆"):
+                count = _COUNT.fullmatch(value)
+                if not count:
+                    problems.append(f"{name}請填單一非負整數，例如 1,975 筆（補充放括號）")
+                else:
+                    try:
+                        counts[name] = int(count[1].replace(",", ""))
+                    except ValueError:
+                        problems.append(f"{name}數字過長，請確認筆數")
+            if name == "故意放錯" and passed:
+                result = re.split(r"→|->", value, maxsplit=1)[1]
+                if not _DETECTED.match(result):
+                    problems.append("故意放錯後確實攔截才可通過，請寫「改動 → 有抓到，具體結果」，漏抓請選需要修改")
+            done.add(name)
+    if "比了幾筆" in counts and not counts["比了幾筆"]:
+        problems.append("比了幾筆必須大於 0")
+    if len(counts) == 2 and counts["差幾筆"] > counts["比了幾筆"]:
+        problems.append("差幾筆不能超過比了幾筆")
     bad = [f"{name}（{hint}；沒驗就寫「未驗（原因）」）" for name, (_, hint) in EVIDENCE_FIELDS.items()
            if name not in done | unverified]
-    if (left := [n for n in EVIDENCE_FIELDS if n in unverified - done]) and _PASSED.search(section):
+    if (left := [n for n in EVIDENCE_FIELDS if n in unverified]) and passed:
         bad.append(f"{'、'.join(left)}還沒驗，結論不能是通過／可以繼續")
-    return bad
+    return bad + problems
 
 
 def reports_missing_evidence(old: str | None, new: str | None) -> list[str]:

@@ -9,6 +9,8 @@ Codex 開新對話第一步在目前工作區跑 `python -B scripts/dev_flow.py 
 
 ---
 
+**筆電 Orca 回測**：Claude Dev 執行已授權的回測一律用 `python3 -B scripts/backtest_review.py run 工作紀錄.md 本輪產出 -- 原回測指令及參數`。成功產出後自動通知 PM 並派給 Claude Debugger、Codex Verifier，兩者通過才派 Codex Dev。三方通過前不得標記已驗證或採用。沿用正式回測授權與環境限制，見 [回測交接](docs/design/backtest-review.md)。
+
 ## 筆電工具分工：Claude Code 規劃，Codex 實作與驗證
 
 本節僅適用於筆電的 `laptop`（Developer）與 `laptop-debug`（Debugger）工作流程；桌電 `master`／`debug` 維持既有規則，不因共用或同步本文件而套用本節分工。先確認本機與分支；無法確認時先問 Cody，不切換分支來套用規則。

@@ -11422,3 +11422,17 @@ Cody 原話：「debugger 不報錯 請加上一條鐵律 別拿編譯log 或者
 ### 請 Debugger 驗證
 - [ ] 原交接短碼、報告 SHA、已推、未驗、已通過均不可拿來關聯，失敗前不得新增提交或通知。
 - [ ] 核對中斷重試、兩種涵蓋欄及 ship 擋放。普通交接、桌電與既有報告格式不受影響。
+
+## [2026-12-31] 筆電：Orca 回測自動交接入口
+
+### 改了什麼
+- scripts/backtest_review.py、tests/test_backtest_review.py、角色指引、docs/design/backtest-review.md。工作紀錄 docs/design/worklog/2026-12-31-orca-backtest-review.md。
+- 本次驗工具，不驗 N3。禁止真實傳訊、跑正式回測或推送。使用隔離工作區和模擬 Orca，測試檔已提供替身。
+
+### 實際產出
+- 真實 Orca 唯讀 check 五個角色完整。隔離三工作區的兩個程序同時回報後，模擬通知依序 PM、Claude Debugger、Codex Verifier、Codex Dev、PM，共 5 則，resume 後仍 5 則。
+- 故意覆寫產出，pass 被拒。故意遺失 debug 收據，resume 未重送。審查退件通知 Claude Dev 和 PM。
+
+### 請 Debugger 驗證
+- [ ] 回測失敗或舊檔不派工，兩方通過前不發審查，受阻、退件、成功互不混用。
+- [ ] 工作區與產出核對、同時回報、重試與通知收據不明。未實測真實服務的部分請標明。

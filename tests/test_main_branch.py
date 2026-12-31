@@ -131,3 +131,38 @@ def test_close_run_is_quiet_when_branch_data_is_fine_and_passes_warnings(tmp_pat
     main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), warnings=warnings)
     assert warnings == []
     assert "fresh_after=fresh_after, warnings=_run_warnings)" in inspect.getsource(main.run)
+
+
+def test_outage_count_includes_stocks_never_tried(tmp_path, monkeypatch):
+    """連續失敗會提早停手：沒試到的也沒抓齊，通知不能只算失敗的次數（12-31 Debugger：寫 5 檔、實際 44 檔）。"""
+    from scrapers.fubon_branch import FubonFetchError
+    day = date(2026, 5, 1)
+    todo = [(str(1000 + i), [("base", day, day), ("after", day, day)]) for i in range(9)]
+    monkeypatch.setattr(main, "_branch_todo", lambda *a: (9, todo))
+    monkeypatch.setattr(main, "_branch_gap_days", lambda *a: 0)
+    monkeypatch.setattr(main, "_save_branch_range", lambda *a: None)
+
+    def only_first_stock(sid, *a, **k):
+        if sid != "1000":
+            raise FubonFetchError("timeout")
+        return []
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", only_first_stock)
+    warnings = []
+    out = main._update_branch_ranges(False, db_path="x", warnings=warnings)
+    assert out["failed"] == main.BRANCH_MAX_CONSECUTIVE_FAILS and "有 8 檔抓不到" in warnings[0]
+
+
+def test_first_recovery_after_outage_says_alerts_may_be_missing_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", lambda *a, **k: [])
+    path = _db(tmp_path, STRONG)
+    main._update_branch_ranges(False, db_path=path)
+    last = date(2026, 5, 1) + timedelta(days=len(STRONG) - 1)
+    con = duckdb.connect(path)
+    con.execute("UPDATE branch_ranges SET end_date = end_date - 3")          # 停在 3 天前，中間漏 2 個交易日
+    con.close()
+    warnings = []
+    main._update_branch_ranges(False, db_path=path, warnings=warnings)
+    assert len(warnings) == 1 and "漏了 2 個交易日" in warnings[0] and "不會補發" in warnings[0]
+    warnings.clear()
+    main._update_branch_ranges(False, db_path=path, warnings=warnings)       # 同一天重跑不再說
+    assert warnings == [] and last

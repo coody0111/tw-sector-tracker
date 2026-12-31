@@ -1185,6 +1185,16 @@ def _close_exit_alerts(fresh_after, trade_date, universe):
         return []
 
 
+def _branch_gap_days(db_path: str) -> int:
+    """上次抓到的分點到今天之間，漏了幾個交易日（富邦停過）。沒抓過算 0。"""
+    con = connect_rw(db_path)
+    try:
+        return con.execute("SELECT count(DISTINCT date) FROM daily_prices WHERE date > (SELECT max(end_date) FROM branch_ranges) "
+                           "AND date < (SELECT max(date) FROM daily_prices)").fetchone()[0]
+    finally:
+        con.close()
+
+
 def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                           max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False,
                           fresh_after: set | None = None, warnings: list | None = None) -> dict:
@@ -1194,13 +1204,14 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
     失敗不影響頁面與推薦；有給 warnings（收盤那輪）就放進 Telegram 的資料異常，
     免得把「沒收到離場提醒」當成「沒有離場」。回傳 {"stocks", "fetched", "failed"}。"""
     out = {"stocks": 0, "fetched": 0, "failed": 0}
-    reason = ""
+    reason, todo, complete, gap = "", [], 0, 0
     if realtime:
         return out
     db_path = db_path or BRANCH_DB_PATH
     from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range
     try:
         out["stocks"], todo = _branch_todo(db_path, refresh_latest)
+        gap = _branch_gap_days(db_path)
         streak = 0
         for sid, need in todo:
             for period, start, end in need:
@@ -1223,14 +1234,18 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                 out["fetched"] += 1
                 if fresh_after is not None and period == "after" and rows:
                     fresh_after.add(sid)
+            else:
+                complete += 1
     except Exception as exc:
         reason = f"{type(exc).__name__}：{exc}"
         out["failed"] += 1
         logger.error("分點更新失敗（下次收盤重試）：%s", exc)
     finally:
         if reason and warnings is not None:
-            scope = f"有 {out['failed']} 檔" if out["fetched"] else "全部"
+            scope = f"有 {len(todo) - complete} 檔" if out["fetched"] else "全部"     # 提早停手、沒試到的也算
             warnings.append(f"分點資料{scope}抓不到，今天沒收到離場提醒不代表沒有離場（{reason[:120]}）")
+        if gap and out["fetched"] and warnings is not None:
+            warnings.append(f"分點資料恢復，之前漏了 {gap} 個交易日，那幾天的離場提醒有些不會補發")
         logger.info("分點：強勢股 %d 檔，新抓 %d 段、失敗 %d 段", out["stocks"], out["fetched"], out["failed"])
     return out
 

@@ -406,7 +406,7 @@ body.stock-mode .main-content>:not(#stock-view){display:none}
 <body>
   <a class="skip-link" href="#main-content">跳到籌碼內容</a>
   <div class="app-shell">
-  <header class="ui-topbar" data-ui="53f0b927e9"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>盤中資料，尚未收盤確認</strong><span>2026-12-31（週四）｜更新 01/01 14:51</span></div></div><div class="ui-settle" hidden data-src="settlement.json" aria-label="期貨選擇權結算日"></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
+  <header class="ui-topbar" data-ui="12ca3f4ac0"><div class="ui-topbar-inner"><div class="ui-brand"><span class="ui-wordmark">TW Sector Tracker</span><h1 class="ui-title">籌碼分析</h1></div><nav class="ui-nav" aria-label="主要功能"><a class="ui-nav-link" href="index.html">族群與資金</a><a class="ui-nav-link" href="patterns.html">形態掃描</a><a class="ui-nav-link" href="watchlist.html">我的研究</a><div class="ui-tools"><button type="button" class="ui-tools-btn active" aria-haspopup="true" aria-expanded="false" aria-controls="ui-tools-menu">工具 <span aria-hidden="true">▾</span></button><div class="ui-tools-menu" role="menu" hidden id="ui-tools-menu" aria-label="工具"><a role="menuitem" href="report.html">每日報告</a><a role="menuitem" href="recommend.html">個股推薦</a><a role="menuitem" href="momentum.html">逆轟策略</a><a role="menuitem" href="chips.html" aria-current="page">完整籌碼表</a></div></div></nav><div class="ui-search-box" role="search" data-root=""><input class="ui-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="搜尋股票或族群" placeholder="搜尋股票代號、名稱或族群" aria-controls="ui-search-results" autocomplete="off"><div class="ui-search-results" id="ui-search-results" role="listbox" aria-label="搜尋結果" hidden></div><p class="ui-search-status" role="status" hidden></p></div><div class="ui-date"><strong>收盤快照</strong><span>2026-12-31（週四）｜更新 01/02 20:03</span></div></div><div class="ui-settle" hidden data-src="settlement.json" aria-label="期貨選擇權結算日"></div></header><script>(function(){var t=document.querySelector('.ui-topbar');if(!t)return;var r=document.documentElement;function s(){r.style.setProperty('--ui-sticky-top',(getComputedStyle(t).position==='sticky'?t.offsetHeight:0)+'px')}s();if(window.ResizeObserver)new ResizeObserver(s).observe(t);window.addEventListener('resize',s)})();
 (function(){
   const tools = document.querySelector('.ui-tools');
   if (!tools) return;
@@ -1491,25 +1491,31 @@ function weekDistance(week) {
 // 小格、個股大圖和時間表共用。輪次與同日順序沿用產生器，不重算訊號。
 function kellMarks(k) {
   const names={
-    '反轉延伸':['跌太深','收盤比 10 日 EMA 低至少 10%。'],
-    '楔形突破':['站回均線','跌太深後 30 個交易日內，收盤首次同時站上 10 日和 20 日 EMA。'],
-    'EMA 回抽站回':['拉回再站穩','站回後 30 個交易日內，股價首次回到較高均線的上方 1% 以內或更低，收盤仍守住 20 日 EMA。'],
-    '底部突破':['整理後突破','前 10 個交易日都收在 20 日 EMA 上方，高低價差在 8% 內，當天收盤突破這段期間的最高價。'],
-    '衰竭延伸':['漲太遠','收盤比 10 日 EMA 高至少 10%。'],
-    '楔形回落':['跌破均線','漲太遠後 30 個交易日內，收盤首次同時跌破 10 日和 20 日 EMA。']
+    '反轉延伸':['跌太深','收盤離 10 日 EMA 太遠：低至少 5%，波動大的股票用平常單日振幅的 2 倍。只看距離，沒有看爆量和週線支撐。'],
+    '楔形突破':['整理後站回均線','回檔後先窄幅整理 5 天，收盤再站上 10 日和 20 日 EMA，並突破這 5 天的最高價。'],
+    '站回均線':['站回均線，但沒整理好','收盤站上兩條 EMA，但前面沒有符合 Kell 的整理，不算進場階段。'],
+    'EMA 回抽站回':['拉回再站穩','整理後站回均線、離開均線之後，第一次回到均線附近（1% 內），收盤仍守住 20 日 EMA。'],
+    '底部突破':['整理後突破','在均線附近整理 10 個交易日、高低價差在 8% 內，當天收盤突破這段期間的最高價。跌破均線就重新數。'],
+    '衰竭延伸':['漲太遠','收盤離 10 日 EMA 太遠：高至少 5%，波動大的股票用平常單日振幅的 2 倍。'],
+    '楔形回落':['跌破均線','收盤同時低於 10 日和 20 日 EMA，也低於前 5 日最低價。次數重新數。']
+  };
+  const candles={
+    '內縮 K 棒':'上升趨勢中靠近均線（2% 內），整根落在前一根的高低範圍內，量比前一天少。',
+    '外側反轉':'上升趨勢中回檔 2–5 天到均線附近（2% 內），盤中跌破前一天低點，收盤又回到那個低點上面。',
+    '突破缺口':'跳空當天沒回補，量至少是前 20 日平均的 1.5 倍，開盤高過前 60 個交易日最高價，而且 60 天內第一次。'
   };
   const recent=[], extra=[];
-  for (const [day,label] of k?.stages||[]) {
+  for (const [day,label,why] of k?.stages||[]) {
     const base=label.startsWith('底部突破 ');
     const key=base?'底部突破':label;
     if (!Object.hasOwn(names,key)) continue;
-    const [plain,note]=names[key];
+    const plain=names[key][0], note=names[key][1]+(why?'這次：'+why+'。':'');
     const count=base?' 第 '+label.slice(5)+' 次':'';
     const text=plain+count+'（'+key+'）';
     const above=key==='衰竭延伸'||key==='楔形回落';
     (day>=k.cycle?recent:extra).push({day,text,plain,note,above});
   }
-  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,above:true});
+  for (const [day,text] of k?.candles||[]) extra.push({day,text,plain:text,note:candles[text]||'',above:true});
   extra.sort((a,b)=>a.day.localeCompare(b.day));
   return {recent,extra};
 }
@@ -2142,8 +2148,8 @@ async function renderStockKChart(root, {s = {}, payload, keep, paired = false, w
       const pivot = marks && kell.plan?.pivot;
       if (pivot && ['wait','broken'].includes(pivot.state)) {
         // 除權息前後價位不同：線從最後一次事件日開始畫
-        const later = (stock.events || []).map(row => row[0]).filter(day => day > pivot.day && day <= kell.date);
-        planLines = {key:pivot.key, stop:pivot.stop, from:[pivot.day, ...later].sort().at(-1)};
+        const later = (stock.events || []).map(row => row[0]).filter(day => day > pivot.since && day <= kell.date);
+        planLines = {key:pivot.key, stop:pivot.stop, from:[pivot.since, ...later].sort().at(-1)};
       }
       macdReady = true;
       for (const row of stock.events || []) {
@@ -2391,9 +2397,9 @@ function _kpWeek30(plan) {
 }
 
 const _KP_SOURCES = `<details><summary>規則與來源</summary>
-  <p><b>Kell 的做法</b>　內縮 K 棒的高點當關鍵價、連續多根通常用最近一根（W3 01:43–01:45）。停損碰到就走，不等收盤（W4 00:13）；突破後移到突破當天低點（W4 00:14）。停損距離多半 1–3%，最多約 5%（W4 00:10）。部位大小是他的個人示例（W5 00:12–00:15）。他不看族群排名（W2 01:32）。</p>
-  <p><b>本專案定義</b>　關鍵價 5 個交易日有效；內縮棒與前一根的較低低點再往下一檔當停損，收盤後才上移；停損距離＝（預計成交價−停損）÷預計成交價，超過 8% 不試算；預計成交價未突破先填關鍵價、已突破先填最新收盤價；高於關鍵價 5% 不追；階段 30 個交易日內；日線離 10 日 EMA 10%、週線離 10 週 EMA 7% 算漲太遠；大盤紅燈公式；近 20 日勝過加權且族群內前 1/3；平均波幅 5% 以上單檔上限 7.5%，其餘 15%；全部停損合計 3%。</p>
-  <p>只認內縮 K 棒，會漏掉旗形、平台和缺口高點。</p></details>`;
+  <p><b>Kell 的做法</b>　內縮 K 棒的高點當關鍵價、連續多根通常用最近一根（W3 01:43–01:45）；整理末端收緊後的高點也是關鍵價，常和站回均線同時發生（W3 00:58、01:06）。停損碰到就走，不等收盤（W4 00:13）；突破後移到突破當天低點（W4 00:14）。停損距離多半 1–3%，最多約 5%（W4 00:10）。部位大小是他的個人示例（W5 00:12–00:15）。他不看族群排名（W2 01:32）。</p>
+  <p><b>本專案定義</b>　關鍵價 5 個交易日有效。內縮棒：與前一根的較低低點再往下一檔當停損，收盤後才上移。沒有可用的內縮棒、又剛整理後站回均線：用站回前 5 天的最高價當關鍵價，最低價再往下一檔當停損，不上移。停損距離＝（預計成交價−停損）÷預計成交價，超過 8% 不試算；預計成交價未突破先填關鍵價、已突破先填最新收盤價；高於關鍵價 5% 不追；階段 30 個交易日內；日線離 10 日 EMA 至少 5%（波動大的用平常單日振幅 2 倍）、週線離 10 週 EMA 7% 算漲太遠；整理後站回均線：距跌破至少 5 個交易日、回檔曾離 10 日 EMA 5% 以上、前 5 天高低差最多 8% 且不超過平常單日振幅 1.5 倍、兩條 EMA 沒有再拉開或相差 1% 內；拉回再站穩：回到均線 1% 內；整理後突破：整理 10 天、高低差最多 8%，距上次突破或站回至少 10 個交易日；靠近均線指 2% 內；突破缺口看前 60 個交易日，量至少是前 20 日平均的 1.5 倍；大盤紅燈公式；近 20 日勝過加權且族群內前 1/3；平均波幅 5% 以上單檔上限 7.5%，其餘 15%；全部停損合計 3%。</p>
+  <p>關鍵價只認內縮 K 棒和站回均線前的整理區，會漏掉旗形、平台和缺口高點。跌太深只看距離，沒有看爆量和週線支撐。</p></details>`;
 
 function _skvPlan(p) {
   const plan = p.kell?.date === p.asof?.price ? p.kell?.plan : null;

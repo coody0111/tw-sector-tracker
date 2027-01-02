@@ -239,3 +239,61 @@ def test_data_only_three_reviewed_sector_paths_are_allowed():
     blocked = ["data/stock_universe.csv.bak", "data/cache/sector_secondary.csv",
                "data/sector_overrides.CSV", "data/watchlist.csv", "data/.env", "data/screener.db"]
     assert forbidden_paths(allowed + blocked) == blocked
+
+
+@pytest.mark.parametrize("count", ["1,976 筆", "-1", "1.5", "1,97", "0/1975"])
+def test_invalid_difference_count(count):
+    assert reports_missing_evidence("", "## [2] 報告\n" + _swap("差幾筆", count))
+
+
+@pytest.mark.parametrize("decision", ["最終結論：通過", "- [x] 可以繼續下一個任務"])
+@pytest.mark.parametrize("result", ["沒抓到", "沒報錯", "未攔截", "不知道", "沒抓到 → 有抓到"])
+def test_passing_report_requires_detected_fault(decision, result):
+    body = _swap("故意放錯", "改成 101 → " + result)
+    assert reports_missing_evidence("", f"## [2] 報告\n{decision}\n{body}")
+
+
+def test_evidence_outcome_and_counts_in_hook(repo):
+    title = "## [2] 報告\n最終結論：通過\n"
+    body = EVIDENCE.replace("1,975 檔", "1 筆").replace("核對有報，", "有抓到，")
+    for text, expected in [
+        (body.replace("差幾筆：0", "差幾筆：2"), 1),
+        (body.replace("差幾筆：0", "差幾筆：1"), 0),
+        (body.replace("有抓到", "沒抓到"), 1),
+        (body, 0),
+    ]:
+        _stage(repo, "bug-reports.md", title + text)
+        assert pre_commit() == expected
+    _stage(repo, "bug-reports.md", title.replace("通過", "需要修改") + body.replace("有抓到", "沒抓到"))
+    assert pre_commit() == 0
+
+
+@pytest.mark.parametrize("body", [
+    _swap("比了幾筆", "0（第 1 批）"),
+    _swap("差幾筆", "2,000") + "\n實證：無（只改文件）",
+    EVIDENCE + "- 差幾筆：1",
+    EVIDENCE + "- 故意放錯：未驗（離線）\n最終結論：通過",
+    _swap("故意放錯", "改成 101 -> 沒抓到") + "\n **最終結論：通過**",
+])
+def test_contradictory_evidence_is_blocked(body):
+    assert reports_missing_evidence("", "## [2] 報告\n" + body)
+
+
+def test_report_accepts_counts_with_notes_and_detected_fault():
+    body = _swap("差幾筆", "0 筆（上市與上櫃）").replace("→ 核對有報", "-> 成功攔截")
+    assert not reports_missing_evidence("", "## [2] 報告\n最終結論：通過\n" + body)
+
+
+@pytest.mark.parametrize("decision", ["最終結論：通過", "- [x] 可以繼續下一個任務", "最終結論：需要修改"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("name, valid, extra", [
+    ("比了幾筆", "1,000 筆", "0"),
+    ("比了幾筆", "1,000 筆", ""),
+    ("差幾筆", "0", "無"),
+    ("差幾筆", "0", "未驗（缺資料）"),
+])
+def test_duplicate_count_rejected_before_validation(decision, reverse, name, valid, extra):
+    first, second = (extra, valid) if reverse else (valid, extra)
+    body = _swap(name, f"{first}\n- {name}：{second}")
+    errors = reports_missing_evidence("", f"## [2] 報告\n{decision}\n{body}")
+    assert any(f"{name}重複" in error for error in errors)

@@ -97,9 +97,35 @@ def check(items, name):
 
 
 def items_for(p, close=29.5, **kw):
-    base = dict(close=close, stage=("EMA 回抽站回", DAYS[8], 3), daily=0.01,
+    base = dict(close=close, stage=("EMA 回抽站回", DAYS[8], 3), daily=0.01, limit=.1, under=False,
                 week=dict(distance=-5.7, below=True, count=0), pivot=p)
-    return kp.checks(**{**base, **kw})
+    base.update(kw)
+    if base["stage"] and len(base["stage"]) == 3:
+        base["stage"] = (*base["stage"], "")
+    return kp.checks(**base)
+
+
+def test_stage_row_fails_once_price_is_under_both_averages():
+    """2026-12-28：403 檔顯示符合，236 檔收盤已在兩條 EMA 下。"""
+    assert check(items_for(pivot())[0], "階段")[1] == "符合"
+    row = check(items_for(pivot(), under=True)[0], "階段")
+    assert row[1] == "不符合" and row[2].endswith("目前收在兩條均線下")
+
+
+def test_short_history_shows_a_dash_not_a_fail():
+    items, block = items_for(pivot(), stage=None, daily=None, limit=None)
+    assert check(items, "階段")[1:] == ["—", "日線資料不足"] and "階段資料不足" in block
+    assert check(items_for(pivot(), stage=None)[0], "階段")[1] == "不符合"        # 資料夠、只是還沒走到任何階段
+
+
+def test_plain_reclaim_is_not_ready_and_says_why():
+    row = check(items_for(pivot(), stage=("站回均線", DAYS[8], 3, "沒有先窄幅整理"))[0], "階段")
+    assert row[1] == "不符合" and row[2].startswith("站回均線，但沒整理好（") and row[2].endswith("，沒有先窄幅整理")
+
+
+@pytest.mark.parametrize("daily,limit,want", [(.05, .05, "不符合"), (.0499, .05, "符合"), (.08, .09, "符合"), (.01, None, "—")])
+def test_daily_extension_uses_each_stocks_limit(daily, limit, want):
+    assert check(items_for(pivot(), daily=daily, limit=limit)[0], "延伸")[1] == want
 
 
 def with_distance(d):
@@ -251,3 +277,70 @@ def test_inside_bar_taken_before_the_eight_mark_cut():
 
 def test_cap_by_average_range():
     assert kp.single_cap(.05) == 7.5 and kp.single_cap(.0499) == 15 and kp.single_cap(None) is None
+
+
+# --- 整理區的關鍵價（規格 2026-12-30-pattern-page-kell.md §1）---
+ZONE = [(30, 30.6, 29.4, 30, 400)] * 5 + [(29.5, 30.2, 29.3, 29.8, 300)] * 4 + [(29.6, 30.4, 29.0, 30, 300), (30.1, 31, 29.9, 30.9, 600)]
+POP = 10                                                       # 突破日；前 5 天最高 30.4、最低 29.0
+
+
+def zone(after=(), adj=None, inside=(), pop=POP):
+    rows = [(d, *b) for d, b in zip(DAYS, [*ZONE, *after])]
+    return kp.pivot(rows, adj or [1.] * len(rows), [i in inside for i in range(len(rows))], [r[0] for r in rows], pop)
+
+
+def test_zone_key_is_prior_five_day_range():
+    assert kp.BASE_DAYS == ks.PIVOT_DAYS
+    p = zone()
+    assert (p["kind"], p["key"], p["stop"], p["state"], p["age"]) == ("base", 30.4, 28.95, "broken", 0)
+    assert (p["since"], p["day"], p["break_day"]) == (DAYS[5].isoformat(), DAYS[10].isoformat(), DAYS[10].isoformat())
+    assert p["price"] == 30.9 and p["distance"] == pytest.approx((30.9 - 28.95) / 30.9) and not p["raised"]
+    rows = [(d, *b) for d, b in zip(DAYS, [*ZONE[:-1], (30.1, 31, 28.5, 30.9, 600)])]
+    assert kp.pivot(rows, [1.] * 11, [False] * 11, DAYS[:11], POP)["stop"] == 28.95      # 突破當天的低點不算整理區
+    assert zone(pop=None) is None and zone(pop=4) is None      # 沒有楔形突破、前面不滿 5 天就沒有
+
+
+def test_zone_stop_and_expiry():
+    ok = (31, 31.5, 29, 31, 300)
+    assert zone([ok])["state"] == "broken"                     # 突破當天低點 29.9 不是停損，不上移
+    assert zone([(31, 31.5, 28.95, 31, 300)])["state"] == "stopped"      # 盤中碰到就算
+    assert zone([ok] * 5)["state"] == "broken" and zone([ok] * 6)["state"] == "expired"
+    items, block = items_for(zone([ok] * 6))
+    assert check(items, "型態與關鍵價")[2] == f"內縮關鍵價 —，先看圖（{kp._md(DAYS[10])} 突破整理區已逾 5 個交易日）" and block
+
+
+def test_inside_bar_goes_before_zone_unless_dead_before_the_pop():
+    quiet = (30.5, 30.8, 30.2, 30.6, 200)
+    assert zone(inside={9})["kind"] == "inside"                # 整理中的內縮棒還有效
+    assert zone([quiet], inside={11})["kind"] == "inside"
+    p = zone([quiet, (30.5, 30.6, 29.5, 30, 300)], inside={11})
+    assert (p["kind"], p["state"]) == ("inside", "stopped")    # 突破後的內縮棒失敗，不拿整理區蓋掉
+    assert zone(inside={3})["kind"] == zone(inside={8})["kind"] == "base"        # 突破前就過期、已碰停損的不算
+
+    rows = [(d, 30, 30.5, 29.5, 30, 300) for d in DAYS[:10]] + [(DAYS[10], 30.1, 31, 29.9, 30.9, 600)]
+    for i, kind in ((4, "base"), (5, "inside")):               # 都沒碰過停損：到突破那天滿 6 天算過期，5 天還有效
+        assert kp.pivot(rows, [1.] * 11, [k == i for k in range(11)], DAYS[:11], POP)["kind"] == kind
+    # 突破那天還有效的內縮棒，之後碰停損或過期都不換成停損較低的整理區（2026-12-30 Debugger：3711、5309、6257、4931）
+    assert zone(inside={9})["stop"] == 29.9
+    assert (zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["kind"], zone([(30.5, 30.8, 29.9, 30.5, 300)], inside={9})["state"]) == ("inside", "stopped")
+    for n in range(1, 8):
+        for low in (29.9, 30.2):
+            p = zone([(30.5, 30.8, low, 30.5, 300)] + [(30.5, 30.8, 30.2, 30.5, 300)] * (n - 1), inside={9})
+            assert p["kind"] == "inside" and p["state"] == ("expired" if n > 4 else "stopped" if low == 29.9 else "broken")
+
+
+def test_broken_then_back_under_the_key_says_so():
+    p = zone([(30.8, 30.9, 30, 30.2, 300)])
+    assert check(items_for(p, close=30.2)[0], "型態與關鍵價")[2].endswith("30.4，目前又跌回它下面")
+    assert "又跌回" not in check(items_for(p, close=30.4)[0], "型態與關鍵價")[2]
+
+
+def test_zone_text_and_event_conversion():
+    items, _ = items_for(zone(), close=30.9)
+    assert check(items, "型態與關鍵價")[2] == f"{kp._md(DAYS[10])} 收盤已突破整理區最高價 30.4"
+    # 整理期間除權息：之前的高低點先換到突破日的價位
+    p = zone(adj=[.9] * 7 + [1.] * 4)
+    assert p["key"] == 30.4 and p["stop"] == tick_down(29.3 * .9)
+    # 突破後除權息：換到最新價位，留原價
+    p = zone([(27.8, 28, 27.5, 27.9, 300)], adj=[.9] * 11 + [1.])
+    assert (p["key"], p["stop"], p["raw_key"], p["converted"], p["state"]) == (27.4, 26.05, 30.4, True, "broken")

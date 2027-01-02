@@ -29,8 +29,9 @@ from streak_utils import inst_days
 OUT_DIR = Path("docs/stocks")
 META_NAME = "_meta.json"
 SECTORS_NAME = "_sectors.json"
-SCHEMA_VERSION = 8  # 連買天數：不到 1 張、沒有法人買賣都算中斷（加 1 讓全部個股重產）
-EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "變更面額": "面"}
+SCHEMA_VERSION = 9  # 8＝連買天數：不到 1 張、沒有法人買賣都算中斷；9＝Kell 階段規則改版（加 1 讓全部個股重產）
+SCAN_VERSION = 3    # _kell.json；3＝多了進場階段名單與大盤列
+EVENT_MARKS = {"除權息": "除", "上櫃除權息": "除", "減資": "減", "上櫃減資": "減", "變更面額": "面", "上櫃變更面額": "面"}
 WARMUP_YEARS = 6      # 週／月 MACD 暖機：12/26/9 要約 34 根才起算、再幾十根才收斂（12-18 Debugger 🔴）
 PRICE_LOOKBACK_DAYS = 260                        # 強勢股波段 120 交易日＋底部 20 日（原 60 日籌碼也夠），日曆天抓寬
 SHAREHOLDER_LOOKBACK_DAYS = 7 * (HOLDER_HISTORY + 2)
@@ -336,7 +337,8 @@ def publish(db_path=None, universe_path=None, events_path=None, out_dir=None, fo
                 refs[event.stock_id][event.date.date()] = _event_prices(event)
             market = market_change(index, scan_day)
             context = calendar, refs, market
-            snapshot = dict(version=2, date=price_day, market=market, rows=[])
+            snapshot = dict(version=SCAN_VERSION, date=price_day, market=market, rows=[], ready=[],
+                            market_item=kell_plan.market_item(market_info))
         ohlcv = _ohlcv_by_stock(con, price_day, events, uni.stock_id.dropna().unique().tolist(), context, trading_days)
         markers = _markers_by_stock(events, price_day)
     finally:
@@ -392,7 +394,7 @@ def read_scan(day, intraday):
     path = OUT_DIR / "_kell.json"
     if path.exists():
         snapshot = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
+        if not isinstance(snapshot, dict) or snapshot.get("version") != SCAN_VERSION:
             return None
         if snapshot["date"] == day.isoformat() or (intraday and snapshot["date"] < day.isoformat()):
             return snapshot

@@ -6,10 +6,11 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote as _q
 
-from export.kell_panel import panel as kell_panel
+from export.kell_panel import panel as kell_panel, ready_panel
 from export.formatting import format_price
 from export.pattern_wall import WALL_CSS, WALL_JS, card, controls, number
 from export.ui_theme import SHARED_CSS, render_topbar
+from screener.patterns import PAUSED_PATTERNS
 
 _BULLISH = {"雙底", "頭肩底", "收斂三角", "上升三角", "下降楔型", "多頭拐點", "VCP突破"}
 _BEARISH = {"雙頂", "三角跌破"}
@@ -38,14 +39,15 @@ def _stock_row(r: dict) -> str:
     return card(r, _gap_badge(r))
 
 
-def _section(title: str, rows: list[dict], subtitle: str = "") -> str:
+def _section(title: str, rows: list[dict], subtitle: str = "", pattern: str = "") -> str:
     sub = f"<p style='color:var(--ui-muted);font-size:.75rem;margin:2px 0 10px'>{subtitle}</p>" if subtitle else ""
     def order(row):
         value = number(row.get("change_pct"))
         return (value is None, -(value or 0))
     rows = sorted(rows, key=order)
-    body = ("".join(_stock_row(r) for r in rows) if rows else
-            "<div class='ui-empty'><strong>目前沒有符合的標的</strong>資料不足或未命中訊號</div>")
+    empty = ("<strong>暫停偵測</strong>規則還要調整，這裡空白不代表沒有這種形態" if pattern in PAUSED_PATTERNS else
+             "<strong>目前沒有符合的標的</strong>資料不足或未命中訊號")
+    body = "".join(_stock_row(r) for r in rows) if rows else f"<div class='ui-empty'>{empty}</div>"
     return (
         f"<section style='margin-bottom:32px'>"
         f"<h2 style='font-size:1.125rem;font-weight:800;margin:0 0 6px'>{title}</h2>"
@@ -193,14 +195,13 @@ tbody td{padding:5px 10px;border-bottom:1px solid var(--ui-border);vertical-alig
 .pt tr:last-child td{border-bottom:none}
 .pt tr:hover td{background:var(--ui-surface-2)}
 .pattern-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.pattern-group{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;padding:12px 14px}.pattern-group>summary{cursor:pointer;list-style:none;color:var(--ui-text);font-size:.78rem;font-weight:700;letter-spacing:.04em}.pattern-group>summary::-webkit-details-marker{display:none}.pattern-group>summary::before{content:'＋';display:inline-block;width:18px;color:var(--ui-muted)}.pattern-group[open]>summary{margin-bottom:12px}.pattern-group[open]>summary::before{content:'−'}
+details.pattern-group{scroll-margin-top:120px}
 .pt-scroll{max-width:100%;overflow-x:auto}
 .pt-scroll:focus-visible{outline:2px solid var(--ui-muted);outline-offset:2px}
 @media(max-width:600px){
-  .tab-bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+  .tab-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
   .tab-btn,.exch-btn{min-height:44px;font-size:.875rem}
-  .tab-btn{grid-column:span 2;padding:4px;margin:0}
-  .tab-btn:nth-child(n+4){grid-column:span 3}
-  .tab-bar:has(.tab-btn:nth-child(6)) .tab-btn{grid-column:span 2}
+  .tab-btn{padding:4px;margin:0}
   .tab-btn.active{border-bottom-color:var(--ui-text);background:var(--ui-surface-2)}
 }
 @media(max-width:540px){
@@ -219,6 +220,7 @@ sortBar.addEventListener('click',e=>{
   if(e.target.matches('button'))sorts[sortKey()]=e.target.value;
 });
 function sortPanel(){
+  if(document.querySelector('#tab-ready.active')){sortBar.hidden=true;return;}   // 進場階段的順序由產生器排好
   const near=sortKey()==='kell' && document.querySelector('#kell-layers:not([hidden]) [aria-pressed=true]')?.value==='settling';
   sortBar.hidden=near;
   if(near){
@@ -231,7 +233,9 @@ function sortPanel(){
 const modeBar=document.querySelector('[data-control=mode]');
 let previousMode=null;
 function selectTabMode(id){
-  if(id==='tab-kell'){
+  const kell=['tab-ready','tab-kell'].includes(id);
+  modeBar.hidden=kell;
+  if(kell){
     if(previousMode)return;
     previousMode=modeBar.querySelector('[aria-pressed=true]');
     modeBar.querySelector('[value=kell]').click();
@@ -240,8 +244,18 @@ function selectTabMode(id){
     previousMode=null;
   }
 }
+// Kell 看最近幾天的關鍵價，預設 3 個月；舊形態的轉折點較早，預設 6 個月。兩邊各記各的選擇
+const tabMonths={kell:'3',other:'6'};
+let monthsFor='other';
+function selectTabMonths(id){
+  const bar=document.querySelector('[data-control=months]');
+  tabMonths[monthsFor]=bar.querySelector('[aria-pressed=true]').value;
+  monthsFor=id==='tab-overview'?'other':'kell';
+  bar.querySelector('[value="'+tabMonths[monthsFor]+'"]').click();
+}
 function switchTab(id, keepHash=false){
   selectTabMode(id);
+  selectTabMonths(id);
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
   document.querySelector('.tab-btn[data-tab="'+id+'"]').classList.add('active');
@@ -251,7 +265,10 @@ function switchTab(id, keepHash=false){
 }
 const _tabs=Array.from(document.querySelectorAll('.tab-btn'),b=>b.dataset.tab);
 const _h=location.hash.slice(1);
-switchTab(_tabs.includes(_h)?_h:'tab-screener',true);
+// 舊分頁現在是「其他形態」裡的一段，舊網址照樣開得到
+const _part=Array.from(document.querySelectorAll('details.pattern-group[id]')).find(d=>d.id===_h);
+switchTab(_tabs.includes(_h)?_h:_part?'tab-overview':'tab-ready',true);
+if(_part){_part.open=true;_part.scrollIntoView();}
 let _exch='';
 function toggleMeta(btn){
   const panel=document.getElementById(btn.getAttribute('aria-controls'));
@@ -278,6 +295,7 @@ function applyFilters(btn){
     document.getElementById('kell-description').textContent=descriptions[group] ?? selected.dataset.description;
   }
   const weekly=document.querySelector('#kell-week')?.getAttribute('aria-pressed')==='true';
+  const ready=document.querySelector('#kell-ready [aria-pressed=true]')?.value||'', readyCount={};
   let count=0;
   document.querySelectorAll('[data-exchange]').forEach(row=>{
     let show=!_exch||row.dataset.exchange===_exch;
@@ -285,8 +303,14 @@ function applyFilters(btn){
       show=show&&row.dataset.groups.split(' ').includes(group)&&(!weekly||row.dataset.week==='1');
       if(show)count++;
     }
+    if(row.dataset.ready!==undefined){
+      const tags=row.dataset.ready.split(' ');
+      if(show) for(const tag of ['',...tags]) readyCount[tag]=(readyCount[tag]||0)+1;
+      show=show&&(!ready||tags.includes(ready));
+    }
     row.style.display=show?'':'none';
   });
+  document.querySelectorAll('#kell-ready button').forEach(b=>{b.querySelector('small').textContent=readyCount[b.value]||0;});
   const counter=document.getElementById('kell-count');
   if(counter)counter.textContent=count?count+' 檔':group==='quiet'?'今天沒有':'沒有符合的股票';
   document.querySelectorAll('.meta-toggle').forEach(toggle=>{
@@ -304,6 +328,12 @@ document.getElementById('kell-filters')?.addEventListener('click',e=>{
   else b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   applyFilters();
   sortPanel();
+});
+document.getElementById('kell-ready')?.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  document.querySelectorAll('#kell-ready button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  applyFilters();
 });
 applyFilters();
 </script>
@@ -352,14 +382,12 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
                      f"多方 · 最多 50 檔 · {date_str}")
 
     tab2 = "\n".join([
-        _section("VCP 量縮底部突破",  s_vcp),
+        _section("VCP 量縮底部突破",  s_vcp, pattern="VCP突破"),
         _section("三角整理向上突破",  s_tri),
         _section("雙底",              s_dbl),
         _section("頭肩底", [r for r in bullish if "頭肩底" in r["patterns"] and r["score"] >= 2]),
-        _section("多頭排列拐點",     s60d),
+        _section("多頭排列拐點",     s60d, pattern="多頭拐點"),
     ])
-
-    tab3 = _meta_hits_section(results, "meta", trade_date)
 
     tab4 = "\n".join([
         _section("避開清單", s_avoid, "空方 · 僅命中看空形態"),
@@ -371,10 +399,10 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
     meta_overview = _meta_hits_section(results, "overview", trade_date) or "<div class='ui-empty'>目前沒有族群型態命中資料</div>"
     overview = (
         "<div class='pattern-overview' aria-label='型態研究總覽'>"
-        f"<details class='pattern-group' open><summary>值得研究 · 即日證據優先</summary>{tab1}</details>"
-        f"<details class='pattern-group' open><summary>形態分區 · 結構與事件</summary>{tab2}</details>"
-        f"<details class='pattern-group'><summary>META 熱區 · 族群命中分布</summary>{meta_overview}</details>"
-        f"<details class='pattern-group'><summary>避開／觀察 · 方向相反或尚未突破</summary>{tab4}</details>"
+        f"<details class='pattern-group' id='tab-screener' open><summary>值得研究 · 即日證據優先</summary>{tab1}</details>"
+        f"<details class='pattern-group' id='tab-patterns' open><summary>形態分區 · 結構與事件</summary>{tab2}</details>"
+        f"<details class='pattern-group' id='tab-meta'><summary>META 熱區 · 族群命中分布</summary>{meta_overview}</details>"
+        f"<details class='pattern-group' id='tab-avoid'><summary>避開／觀察 · 方向相反或尚未突破</summary>{tab4}</details>"
         "</div>"
     )
 
@@ -398,36 +426,24 @@ def generate(trade_date: date, results: list[dict], output_path: str, data_mode:
   <button class="exch-btn active" data-exch="" onclick="applyFilters(this)">全部</button>
   <button class="exch-btn" data-exch="TWSE" onclick="applyFilters(this)">上市</button>
   <button class="exch-btn" data-exch="TPEx" onclick="applyFilters(this)">上櫃</button>
-</div>
-{summary}</div>
+</div></div>
 {controls()}
 <div class="tab-bar ui-sticky-tabs">
-  <button class="tab-btn" data-tab="tab-overview" onclick="switchTab('tab-overview')">研究總覽</button>
-  <button class="tab-btn" data-tab="tab-screener" onclick="switchTab('tab-screener')">做多候選</button>
-  <button class="tab-btn" data-tab="tab-kell" onclick="switchTab('tab-kell')">Kell 掃描</button>
-  <button class="tab-btn" data-tab="tab-patterns" onclick="switchTab('tab-patterns')">形態分區</button>
-  <button class="tab-btn" data-tab="tab-meta"     onclick="switchTab('tab-meta')">META 熱區</button>
-  <button class="tab-btn" data-tab="tab-avoid"    onclick="switchTab('tab-avoid')">避開 / 觀察</button>
+  <button class="tab-btn" data-tab="tab-ready" onclick="switchTab('tab-ready')">Kell 進場階段</button>
+  <button class="tab-btn" data-tab="tab-kell" onclick="switchTab('tab-kell')">Kell 觀察名單</button>
+  <button class="tab-btn" data-tab="tab-overview" onclick="switchTab('tab-overview')">其他形態</button>
 </div>
 
-<div class="tab-panel" id="tab-overview">
-  {overview}
-</div>
-
-<div class="tab-panel" id="tab-screener">
-  {tab1}
+<div class="tab-panel" id="tab-ready">
+  {ready_panel((wall or {}).get("kell"))}
 </div>
 <div class="tab-panel" id="tab-kell">
   {kell_panel((wall or {}).get("kell"))}
 </div>
-<div class="tab-panel" id="tab-patterns">
-  {tab2}
-</div>
-<div class="tab-panel" id="tab-meta">
-  {tab3}
-</div>
-<div class="tab-panel" id="tab-avoid">
-  {tab4}
+<div class="tab-panel" id="tab-overview">
+  <p class="wall-info">這些不是 Kell 的形態，保留給你對照。舊規則回測「沒有證據」。</p>
+  <div class="wall-head">{summary}</div>
+  {overview}
 </div>
 <p class="wall-info">網站股票池 · 行情落後 {(wall or {}).get('lagging','—')} 檔，未列入掃描結果</p>
 </main>

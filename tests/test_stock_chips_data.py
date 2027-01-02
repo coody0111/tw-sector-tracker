@@ -112,7 +112,7 @@ def test_publish_upgrades_existing_snapshot_once_even_with_same_data_dates(env):
 
     assert scd.publish(**kw)
     payload = _read(stock_path)
-    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 8
+    assert payload["v"] == _read(meta_path)["v"] == scd.SCHEMA_VERSION == 9
     assert payload["adj_missing"] and payload["ohlcv"] and not payload["events"]
     assert payload["wk"][-1] == ["2026-11-23", 1599, 1602, 1598, 1600, 25000]
     assert payload["mo"][-1] == ["2026-11-02", 1599, 1602, 1598, 1600, 100000]
@@ -489,3 +489,10 @@ def test_latest_revenue_only_expected_month(day, month, report, want):
     con.execute("CREATE TABLE monthly_revenue (stock_id VARCHAR, revenue_month DATE, reported_yoy_pct DOUBLE, report_date DATE)")
     con.execute("INSERT INTO monthly_revenue VALUES ('2345', ?, 41.5, ?)", [month, report])
     assert scd._latest_revenue(con, day).get("2345") == want
+
+
+def test_every_event_source_has_a_chart_mark():
+    """2026-12-31：新增上櫃減資、變更面額後對照表沒跟著加，19 檔圖上沒標，持股檢查漏掉停損換算。"""
+    from scrapers.twse_events import EVENT_SOURCES, TPEX_SOURCES
+    marks = {name: scd.EVENT_MARKS.get(name) for _, name, *_ in (*EVENT_SOURCES, *TPEX_SOURCES)}
+    assert marks == {"除權息": "除", "上櫃除權息": "除", "減資": "減", "上櫃減資": "減", "變更面額": "面", "上櫃變更面額": "面"}

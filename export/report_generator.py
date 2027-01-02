@@ -21,21 +21,26 @@ def _dir(v) -> str:
 
 
 def _num(v, fmt: str, suffix: str = "") -> str:
-    return "—" if v is None else f"{v:{fmt}}{suffix}"
+    return "—" if v is None else f"{v:{fmt}}{suffix}".replace("-", "−")
 
 
 def _label(d: str) -> str:
     return f"{d}（週{WEEKDAYS[date.fromisoformat(d).weekday()]}）"
 
 
+def _title(title: str) -> str:
+    """手機放不下時整句換行，不要斷成「今／天」。"""
+    head, comma, tail = _e(title).partition("，")
+    return f"{head}{comma}<span>{tail}</span>" if comma else head
+
+
 def _head(r: dict) -> str:
-    tone = r.get("tone")
-    cls = " bull" if tone == "偏多" else (" bear" if (tone or "").startswith("偏空") else "")
-    badges = f'<span class="tone{cls}">大盤{tone}</span>' if tone else ""
+    # 大盤偏多／偏空標題就寫了，不再放一個一樣的標籤；標籤只留「暫定」
+    badges = ""
     if r["missing"]:
-        badges += f'<span class="tone provisional">暫定：缺{_e("、".join(r["missing"]))}</span>'
+        badges = f'<span class="tone provisional">暫定：缺{_e("、".join(r["missing"]))}</span>'
     points = "".join(f"<li>{_e(p)}</li>" for p in r["points"])
-    return (f'<section aria-labelledby="rp-h1">{badges}<h1 class="rp-h1" id="rp-h1">{_e(r["title"])}</h1>'
+    return (f'<section aria-labelledby="rp-h1">{badges}<h1 class="rp-h1" id="rp-h1">{_title(r["title"])}</h1>'
             f'<ul class="points">{points}</ul></section>')
 
 
@@ -60,7 +65,7 @@ def _weekly_gen():
 
 def _market(m: dict, indices: list | None = None) -> str:
     chg, pct, gap = m.get("taiex_change"), m.get("taiex_change_pct"), m.get("taiex_ma20_gap")
-    move = "—" if chg is None or pct is None else f"{chg:+,.2f}（{pct:+.2f}%）"
+    move = "—" if chg is None or pct is None else f"{chg:+,.2f}（{pct:+.2f}%）".replace("-", "−")
     fail = m.get("fail_rate")
     gap_pct = None if gap is None else gap * 100
     side = "—" if gap is None else ("在 20 日線上" if gap >= 0 else "在 20 日線下")
@@ -78,15 +83,19 @@ def _market(m: dict, indices: list | None = None) -> str:
 def _bars(rows: list, top: float) -> str:
     return "".join(
         f'<div class="bar"><span>{_e(x["sector"])}</span><span class="track"><i class="{_dir(x["net"])}" '
-        f'style="width:{abs(x["net"]) / top * 100:.1f}%"></i></span><b class="{_dir(x["net"])}">{x["net"]:+,.1f}</b></div>'
+        f'style="width:{abs(x["net"]) / top * 100:.1f}%"></i></span><b class="{_dir(x["net"])}">{_num(x["net"], "+,.1f")}</b></div>'
         for x in rows)
 
 
 def _big(b: dict | None) -> str:
     if not b:
         return ""
-    fmt = lambda xs: "、".join(f'{x["sector"]} {x["chg"]:+.2f}' for x in xs) or "—"
+    fmt = lambda xs: "、".join(f'{x["sector"]} {_num(x["chg"], "+.2f")}' for x in xs) or "—"
     return f'<p class="note">本週大戶持股比例增減（百分點）。增加：{_e(fmt(b["up"]))}。減少：{_e(fmt(b["down"]))}。</p>'
+
+
+def _none(side: str) -> str:
+    return f'<p class="note">沒有{side}的族群。</p>'
 
 
 def _chips(c: dict | None, big: dict | None) -> str:
@@ -96,11 +105,11 @@ def _chips(c: dict | None, big: dict | None) -> str:
     margin = c.get("margin_change")
     margin_text = "—" if margin is None else f'{"增" if margin >= 0 else "減"} {abs(margin):,} 張'
     top = max([abs(x["net"]) for x in c["buy"] + c["sell"]] or [1])
-    return (f'{head}<div class="sum"><span>外資 <b class="{_dir(c["foreign"])}">{c["foreign"]:+,.0f} 億</b></span>'
-            f'<span>投信 <b class="{_dir(c["trust"])}">{c["trust"]:+,.0f} 億</b></span>'
+    return (f'{head}<div class="sum"><span>外資 <b class="{_dir(c["foreign"])}">{_num(c["foreign"], "+,.0f")} 億</b></span>'
+            f'<span>投信 <b class="{_dir(c["trust"])}">{_num(c["trust"], "+,.0f")} 億</b></span>'
             f'<span>融資 <b>{margin_text}</b></span></div>'
-            f'<div class="cols"><div><h3>買超最多的族群（億）</h3>{_bars(c["buy"], top)}</div>'
-            f'<div><h3>賣超最多的族群（億）</h3>{_bars(c["sell"], top)}</div></div>'
+            f'<div class="cols"><div><h3>買超最多的族群（億）</h3>{_bars(c["buy"], top) or _none("買超")}</div>'
+            f'<div><h3>賣超最多的族群（億）</h3>{_bars(c["sell"], top) or _none("賣超")}</div></div>'
             f'<p class="note">股票池合計，約 1,036 檔，不是全市場官方總額。族群金額為外資＋投信。'
             f'個股法人與融資見<a href="chips.html">籌碼分析 →</a></p>{_big(big)}</section>')
 

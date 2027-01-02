@@ -180,7 +180,7 @@ def test_pattern_scores_and_fixed_assumptions(tmp_path):
     page = pattern_page(tmp_path, [ROW, dict(ROW, stock_id='2345', score=1, composite_score=55)])
     assert len(page.select("#tab-screener .pattern-card")) == 2
     assert not page.select(".pattern-score")
-    assert not any(w in page.get_text() for w in ("綜合分", "R:", "進場", "停損", "目標", "2R"))
+    assert not any(w in page.select_one("#tab-overview").get_text() for w in ("綜合分", "R:", "進場", "停損", "目標", "2R"))
     for s in ["沒有證據", "還沒回測", "2026H1", "未分級"]:
         assert s in page.get_text()
 

@@ -593,3 +593,60 @@ def test_handoff_recovers_committed_tree_and_does_not_requeue(pair):
     assert git(a, "rev-parse", "HEAD") == oid
     flow(a, *ARGS)
     assert len(log.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_revision_notification_does_not_grant_coverage(pair):
+    a, b, remote, log = pair
+    config(a)
+    base = git(a, "rev-parse", "HEAD")
+    draft(a)
+    flow(a, *ARGS)
+    first = git(a, "rev-parse", "HEAD")
+    report(b, first, "需要修改")
+    flow(a, "receive")
+    before = git(a, "rev-parse", "HEAD")
+    draft(a, "R1")
+    for invalid in (first[:9], base, before, "f" * 40):
+        assert "原交接" in flow(a, *ARGS, "--revision-of", invalid, ok=False)
+        assert git(a, "rev-parse", "HEAD") == before
+        assert not git(a, "diff", "--cached", "--name-only")
+    args = (*ARGS, "--revision-of", first)
+    append(b, "暫停", "x")
+    flow(a, *args, ok=False)
+    second = git(a, "rev-parse", "HEAD")
+    assert second != before and git(b, "rev-parse", "HEAD") == before
+    (b / "暫停").unlink()
+    assert "原交接參數" in flow(a, *ARGS, ok=False)
+    flow(a, *args)
+    flow(a, *args)
+    assert git(a, "rev-parse", "HEAD") == git(b, "rev-parse", "HEAD") == second
+    _, line = log.read_text(encoding="utf-8").splitlines()
+    message = json.loads(line)[-1]
+    assert f"涵蓋交接 commit：{first}、{second}" in message
+    assert "只驗修正點" in message and f"涵蓋交接 commit：{second}" in message
+    report(b, second)
+    flow(a, "receive")
+    assert first[:9] in flow(a, "ship", ok=False)
+    assert git(remote, "rev-parse", "laptop") == base
+    report(b, first + "、" + second)
+    flow(a, "receive")
+    flow(a, "ship")
+    assert git(remote, "rev-parse", "laptop") == git(a, "rev-parse", "HEAD")
+
+    draft(a, "已推送不可再關聯")
+    assert "尚未推送" in flow(a, *args, ok=False)
+
+
+@pytest.mark.parametrize("verdict", [None, "通過"])
+def test_revision_requires_rejected_original(pair, verdict):
+    a, b, _, log = pair
+    config(a)
+    draft(a)
+    flow(a, *ARGS)
+    first = git(a, "rev-parse", "HEAD")
+    if verdict:
+        report(b, first, verdict)
+        flow(a, "receive")
+    draft(a, "修訂")
+    assert "需要修改" in flow(a, *ARGS, "--revision-of", first, ok=False)
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 1

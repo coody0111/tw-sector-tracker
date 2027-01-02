@@ -22,6 +22,14 @@ def _signed(v, fmt: str = "+.2f", suffix: str = "") -> str:
     return f'<td class="r {_dir(v)}">{format(v, fmt).replace("-", "−")}{suffix}</td>'
 
 
+def _minus(v: float) -> str:
+    return f"{v:.2f}".replace("-", "−")
+
+
+def _plain(v: int) -> str:
+    return f'<td class="r">{v}</td>'.replace("-", "−")
+
+
 def _table(head: list, rows: list, left: int = 1, nosort: bool = False) -> str:
     th = "".join(("<th>" if i < left else '<th class="r">') + f"{_e(h)}</th>" for i, h in enumerate(head))
     body = "".join(f"<tr>{r}</tr>" for r in rows)
@@ -43,9 +51,10 @@ def _futures(w: dict) -> str:
     change = "" if w["futures_oi_change"] is None else f'，比上週 {w["futures_oi_change"]:+,} 口'.replace("-", "−")
     rows = [f'<th>{name}</th>{_signed(int(f[key]), "+,d")}' for name, key in
             (("外資及陸資", "foreign_net"), ("投信", "trust_net"), ("自營商", "dealer_net"))]
-    return (f'{head}<p class="lead">{_e(f["contract"])} 一般盤收 {format_price(f["close"])}，漲跌 {int(f["change"]):+,}，'
-            f'成交 {int(f["volume"]):,} 口，未平倉 {int(f["open_interest"]):,} 口。</p>'
-            f'{_table(["三大法人", "未平倉淨額（口）"], rows)}<p class="note">外資淨額{_e(change)}。</p>')
+    move = f'{int(f["change"]):+,}'.replace("-", "−")
+    return (f'{head}{_table(["三大法人", "未平倉淨額（口）"], rows)}<p class="note">外資淨額{_e(change)}。</p>'
+            f'<p class="note">{_e(f["contract"])} 一般盤收 {format_price(f["close"])}，漲跌 {move}，'
+            f'成交 {int(f["volume"]):,} 口，未平倉 {int(f["open_interest"]):,} 口。</p>')
 
 
 def _ratio_rows(rows: list) -> list:
@@ -53,15 +62,16 @@ def _ratio_rows(rows: list) -> list:
             f'<td class="r">{r["avg"]:,.1f}</td><td class="r">{r["ratio"]:.1f}%</td>' for r in rows]
 
 
-def _maintenance(m: dict) -> str:
+def _maintenance(m: dict) -> tuple[str, str]:
+    """（整體維持率、維持率最低名單）：整體只有三列，跟台指期並排，不然名稱和數字隔太遠。"""
     pct = lambda v: "—" if v is None else f"{v:.1f}%"
     head = ["股票", "融資張數", "收盤", "20 日均價", "維持率（估）"]
     scopes = [f'<th>{n}</th><td class="r">{pct(m[k])}</td>' for n, k in (("全部", "all"), ("上市", "twse"), ("上櫃", "tpex"))]
     lowest = m.get("lowest") or []
     return (f'<h3 class="sub">融資維持率（估）</h3>{_table(["範圍", "維持率（估）"], scopes)}'
             f'<p class="note">{m["n"]} 檔有融資的股票，用融資市值加權；{m["below_watch"]} 檔低於 {WATCH}%，'
-            f'{m["below_danger"]} 檔低於 {DANGER}%。</p>'
-            f'<h3 class="sub">維持率最低 {len(lowest)} 檔</h3>'
+            f'{m["below_danger"]} 檔低於 {DANGER}%。</p>',
+            f'<h3 class="sub in">維持率最低 {len(lowest)} 檔</h3>'
             + (_table(head, _ratio_rows(lowest)) if lowest else '<div class="empty">沒有融資資料。</div>')
             + '<p class="note">這是估計值，只適合看相對風險，不是真實維持率。官方沒有公布這個數字；公式假設融資成本等於 20 日均價，'
             '成本較低的舊融資實際上會比這裡安全。近 20 日有除權息的股票也會偏低。</p>')
@@ -69,8 +79,8 @@ def _maintenance(m: dict) -> str:
 
 def _holders(title: str, rows: list) -> str:
     body = [f'<th>{_e(r["stock_id"])} {_e(r["stock_name"])}</th><td>{_e(r["meta_sector"])}</td><td class="r">{r["lv12_15_pct"]:.2f}</td>'
-            f'{_signed(r["week_chg"])}<td class="r">{int(r["streak"])}</td>' for r in rows]
-    return f'<h3 class="sub">{title}</h3>{_table(["股票", "族群", "大戶持股%", "本週增減", "連續週數"], body, left=2)}'
+            f'{_signed(r["week_chg"])}{_plain(int(r["streak"]))}' for r in rows]
+    return f'<h3 class="sub in">{title}</h3>{_table(["股票", "族群", "大戶持股%", "本週增減", "連續週數"], body, left=2)}'
 
 
 def _pairs(left_title: str, left: list, right_title: str, right: list, key: str, fmt: str) -> str:
@@ -114,7 +124,7 @@ def _crash_list(data):
             f'{_table(head, rows[20:])}</details>') if len(rows) > 20 else ""
     return (f'<div class="crash-week"><h3 class="sub">崩跌週大戶增幅前 10%<br>'
             f'{_e(grade["grade"])}（崩跌週 {grade["weeks"]} 週樣本）</h3>'
-            f'<p class="note">截至集保日，{data["pool"]} 檔的 5 日還原報酬中位數 {data["median_pct"]:.2f}%。'
+            f'<p class="note">截至集保日，{data["pool"]} 檔的 5 日還原報酬中位數 {_minus(data["median_pct"])}%。'
             '大戶持有超過 400 張。股本週變動不超過 0.3%，20 日均成交值至少 3,000 萬元。'
             f'回測日期 {_e(grade["date"])}。</p>'
             f'{_table(head, rows[:20]) if rows else "無符合條件的股票"}{more}</div>')
@@ -125,8 +135,9 @@ def weekly_section(w: dict) -> str:
     end = f'（截至 {_e(w["date"])}）' if w.get("date") else ""
     scope = "上述" if w.get("crash_week") else ""
     points = "".join(f"<li>{_e(p)}</li>" for p in w["points"])
+    overall, lowest = _maintenance(w["maintenance"])
     return (f'<section id="{SECTION_ID}" aria-labelledby="rp-wk"><h2 id="rp-wk">本週籌碼{end}</h2>'
-            f'<ul class="points">{points}</ul>{_futures(w)}{_maintenance(w["maintenance"])}{_big(w)}{_margin(w)}'
+            f'<ul class="points">{points}</ul><div class="cols"><div>{_futures(w)}</div><div>{overall}</div></div>{lowest}{_big(w)}{_margin(w)}'
             '<p class="note">指數與融資從本週一起算，大戶是集保資料日對上一個資料日。'
             f'融資與大戶都是股票池合計（約 1,036 檔），不是全市場官方總額。{scope}排行沒有過濾流動性，'
             '小型股可能因為總股數少而變動較大。本段只描述籌碼變化，沒有回測過是否能當買賣依據。</p>'

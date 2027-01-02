@@ -97,3 +97,72 @@ def test_recommend_round_refreshes_branch_before_stock_chips():
 def test_default_db_path_is_isolated_in_tests():
     """conftest 把 BRANCH_DB_PATH 導到 tmp：在 master 資料夾跑 pytest 不能動真的 DB（2026-12-07 dev 測試建出 data/screener.db）。"""
     assert "no_branch_screener.db" in main.BRANCH_DB_PATH
+
+
+def test_close_run_reports_branch_outage_and_partial_failure(tmp_path, monkeypatch):
+    """2026-12-30 富邦換主機，分點停了兩天只寫在 log：沒收到離場提醒，看起來像沒有離場。"""
+    from scrapers.fubon_branch import FubonFetchError, FubonLayoutError
+
+    def gone(*a, **k):
+        raise FubonFetchError("7717 HTTP 410")
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", gone)
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), warnings=warnings)
+    assert len(warnings) == 1 and "全部抓不到" in warnings[0] and "不代表沒有離場" in warnings[0] and "410" in warnings[0]
+
+    replies = iter([[], FubonLayoutError("改版")])
+
+    def second_fails(*a, **k):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    (tmp_path / "b").mkdir()
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", second_fails)
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path / "b", STRONG), warnings=warnings)
+    assert len(warnings) == 1 and "有 1 檔抓不到" in warnings[0]
+
+
+def test_close_run_is_quiet_when_branch_data_is_fine_and_passes_warnings(tmp_path, monkeypatch):
+    import inspect
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", lambda *a, **k: [])
+    warnings = []
+    main._update_branch_ranges(False, db_path=_db(tmp_path, STRONG), warnings=warnings)
+    assert warnings == []
+    assert "fresh_after=fresh_after, warnings=_run_warnings)" in inspect.getsource(main.run)
+
+
+def test_outage_count_includes_stocks_never_tried(tmp_path, monkeypatch):
+    """連續失敗會提早停手：沒試到的也沒抓齊，通知不能只算失敗的次數（12-31 Debugger：寫 5 檔、實際 44 檔）。"""
+    from scrapers.fubon_branch import FubonFetchError
+    day = date(2026, 5, 1)
+    todo = [(str(1000 + i), [("base", day, day), ("after", day, day)]) for i in range(9)]
+    monkeypatch.setattr(main, "_branch_todo", lambda *a: (9, todo))
+    monkeypatch.setattr(main, "_branch_gap_days", lambda *a: 0)
+    monkeypatch.setattr(main, "_save_branch_range", lambda *a: None)
+
+    def only_first_stock(sid, *a, **k):
+        if sid != "1000":
+            raise FubonFetchError("timeout")
+        return []
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", only_first_stock)
+    warnings = []
+    out = main._update_branch_ranges(False, db_path="x", warnings=warnings)
+    assert out["failed"] == main.BRANCH_MAX_CONSECUTIVE_FAILS and "有 8 檔抓不到" in warnings[0]
+
+
+def test_first_recovery_after_outage_says_alerts_may_be_missing_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("scrapers.fubon_branch.fetch_range", lambda *a, **k: [])
+    path = _db(tmp_path, STRONG)
+    main._update_branch_ranges(False, db_path=path)
+    last = date(2026, 5, 1) + timedelta(days=len(STRONG) - 1)
+    con = duckdb.connect(path)
+    con.execute("UPDATE branch_ranges SET end_date = end_date - 3")          # 停在 3 天前，中間漏 2 個交易日
+    con.close()
+    warnings = []
+    main._update_branch_ranges(False, db_path=path, warnings=warnings)
+    assert len(warnings) == 1 and "漏了 2 個交易日" in warnings[0] and "不會補發" in warnings[0]
+    warnings.clear()
+    main._update_branch_ranges(False, db_path=path, warnings=warnings)       # 同一天重跑不再說
+    assert warnings == [] and last

@@ -48,7 +48,7 @@ def test_generate_screener_only_shows_bullish(tmp_path):
     generate(date(2026, 6, 27), _SAMPLE, str(out))
     html = out.read_text(encoding="utf-8")
     # Screener tab div should contain 台積電 (bullish, score 6)
-    screener_section = html.split('id="tab-screener"')[1].split('id="tab-patterns"')[0]
+    screener_section = html.split("id='tab-screener'")[1].split("id='tab-patterns'")[0]
     assert "2330" in screener_section
 
 
@@ -65,11 +65,11 @@ def test_gap_badge_renders_percent_volume_and_fill_state():
 
 
 def test_tab_init_does_not_rewrite_url(tmp_path):
-    """開頁就把網址改成 #tab-screener，瀏覽器載完會捲到那個分頁、一進來就往下跳（2026-11-30）。"""
+    """開頁就把網址改成預設分頁，瀏覽器載完會捲到那個分頁、一進來就往下跳（2026-11-30）。"""
     out = tmp_path / "patterns.html"
     generate(date(2026, 6, 27), _SAMPLE, str(out))
     html = out.read_text(encoding="utf-8")
-    assert "switchTab(_tabs.includes(_h)?_h:'tab-screener',true);" in html
+    assert "switchTab(_tabs.includes(_h)?_h:_part?'tab-overview':'tab-ready',true);" in html
     assert "if(!keepHash)history.replaceState" in html
 
 
@@ -92,3 +92,9 @@ def test_overview_tables_have_local_scroll_regions(tmp_path):
         assert "pt-scroll" in table.parent.get("class", [])
         assert table.parent["tabindex"] == "0"
         assert table.parent["aria-label"]
+
+
+def test_paused_patterns_say_paused_not_no_match():
+    from export.patterns_generator import _section
+    assert "暫停偵測" in _section("VCP", [], pattern="VCP突破") and "目前沒有符合" not in _section("VCP", [], pattern="VCP突破")
+    assert "目前沒有符合" in _section("雙底", [], pattern="雙底") and "暫停偵測" not in _section("雙底", [])

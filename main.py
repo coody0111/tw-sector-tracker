@@ -1185,20 +1185,33 @@ def _close_exit_alerts(fresh_after, trade_date, universe):
         return []
 
 
+def _branch_gap_days(db_path: str) -> int:
+    """上次抓到的分點到今天之間，漏了幾個交易日（富邦停過）。沒抓過算 0。"""
+    con = connect_rw(db_path)
+    try:
+        return con.execute("SELECT count(DISTINCT date) FROM daily_prices WHERE date > (SELECT max(end_date) FROM branch_ranges) "
+                           "AND date < (SELECT max(date) FROM daily_prices)").fetchone()[0]
+    finally:
+        con.close()
+
+
 def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                           max_requests: int = BRANCH_MAX_REQUESTS, refresh_latest: bool = False,
-                          fresh_after: set | None = None) -> dict:
+                          fresh_after: set | None = None, warnings: list | None = None) -> dict:
     """強勢股分點（規格 docs/design/specs/2026-12-07-branch-exit.md §7）：收盤那輪補抓缺的富邦區間，
     存 branch_ranges；晚上推薦那輪 refresh_latest=True，重抓當天的「拉回＋反彈」。
     某檔一段失敗就換下一檔（不重試）；連續失敗太多次整輪停。
-    失敗只記 log，不影響頁面與推薦。回傳 {"stocks", "fetched", "failed"}。"""
+    失敗不影響頁面與推薦；有給 warnings（收盤那輪）就放進 Telegram 的資料異常，
+    免得把「沒收到離場提醒」當成「沒有離場」。回傳 {"stocks", "fetched", "failed"}。"""
     out = {"stocks": 0, "fetched": 0, "failed": 0}
+    reason, todo, complete, gap = "", [], 0, 0
     if realtime:
         return out
     db_path = db_path or BRANCH_DB_PATH
     from scrapers.fubon_branch import FubonFetchError, FubonLayoutError, fetch_range
     try:
         out["stocks"], todo = _branch_todo(db_path, refresh_latest)
+        gap = _branch_gap_days(db_path)
         streak = 0
         for sid, need in todo:
             for period, start, end in need:
@@ -1210,6 +1223,7 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                 except (FubonFetchError, FubonLayoutError) as exc:
                     out["failed"] += 1
                     streak += 1
+                    reason = f"{type(exc).__name__}：{exc}"
                     logger.warning("分點 %s %s 抓不到：%s", sid, period, exc)
                     if streak >= BRANCH_MAX_CONSECUTIVE_FAILS:
                         logger.error("分點：富邦連續 %d 次失敗，這輪停止（下次收盤再試）", streak)
@@ -1220,9 +1234,18 @@ def _update_branch_ranges(realtime: bool, db_path: str | None = None,
                 out["fetched"] += 1
                 if fresh_after is not None and period == "after" and rows:
                     fresh_after.add(sid)
+            else:
+                complete += 1
     except Exception as exc:
+        reason = f"{type(exc).__name__}：{exc}"
+        out["failed"] += 1
         logger.error("分點更新失敗（下次收盤重試）：%s", exc)
     finally:
+        if reason and warnings is not None:
+            scope = f"有 {len(todo) - complete} 檔" if out["fetched"] else "全部"     # 提早停手、沒試到的也算
+            warnings.append(f"分點資料{scope}抓不到，今天沒收到離場提醒不代表沒有離場（{reason[:120]}）")
+        if gap and out["fetched"] and warnings is not None:
+            warnings.append(f"分點資料恢復，之前漏了 {gap} 個交易日，那幾天的離場提醒有些不會補發")
         logger.info("分點：強勢股 %d 檔，新抓 %d 段、失敗 %d 段", out["stocks"], out["fetched"], out["failed"])
     return out
 
@@ -2160,7 +2183,7 @@ def run(trade_date: date = None, realtime: bool = False, push: bool = True, summ
         if not realtime:
             if prices_are_new:
                 _check_close_quality(trade_date, set(unique_ids), _run_warnings)
-            _update_branch_ranges(realtime, fresh_after=fresh_after)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
+            _update_branch_ranges(realtime, fresh_after=fresh_after, warnings=_run_warnings)  # 先補強勢股分點，下一行的個股籌碼 JSON 才帶得到
             _update_emerging_db(trade_date, _run_warnings)   # 興櫃 16:30 出、收盤排程 17:00 跑
             _publish_stock_chips(push=False, scan_day=trade_date, index=taiex)     # 跟這次 push 一起帶上（盤中不產）
 
